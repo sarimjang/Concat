@@ -166,6 +166,14 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
 
     let version = agent.tool("concat_version", json!({}));
     assert_eq!(version["structuredContent"]["mcp"]["mode"], "headless");
+    // Decoding as the window does, with no settings pane to turn it on
+    // (concat-egy.1.3); Linux has no default device.
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert_eq!(
+        capabilities.contains("\"hardware-decode\""),
+        concat_media::HwDevice::platform_default().is_some(),
+        "{capabilities}"
+    );
 
     let created = agent.tool(
         "project_create",

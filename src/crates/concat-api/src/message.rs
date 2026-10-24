@@ -349,7 +349,9 @@ pub struct VersionInfo {
     pub dirs: Dirs,
     /// What this build serves, as names a caller tests for membership:
     /// what the API itself provides in every build, `events`, and what
-    /// only some builds do, `gpu` when frames composite on one; then what
+    /// only some builds do, `gpu` when frames composite on one and
+    /// `hardware-decode` when readers decode on the platform's device where
+    /// it is faster (none is chosen by default on Linux); then what
     /// the transport around it adds, `json-rpc`, `unix-socket` and `grpc`
     /// for each of the socket transports listening. A name absent from
     /// the list is not served, whatever the build; a name added later is

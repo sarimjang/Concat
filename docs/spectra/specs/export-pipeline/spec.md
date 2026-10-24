@@ -211,16 +211,16 @@ Evidence: concat-media/src/decode.rs:893-906
 - **WHEN** a decoder is opened with default options (`threads: 0`)
 - **THEN** `thread_count` is written as 0 and libavcodec picks the thread count
 
-### Requirement: Hardware decode is a process-wide switch set only by the window
+### Requirement: Hardware decode is a process-wide switch set by the window and the API
 
-The system SHALL keep hardware decode as a process-wide atomic preference that starts as software (0) and is read by every reader that follows the preference. The only production call that turns it on is `set_hardware_decode(true)` in the window's Settings pane restore; `concat --mcp` headless, the CLI and other processes never set it. When on, the platform default device is VideoToolbox (macOS/iOS), D3D11VA (Windows), MediaCodec (Android) and none on Linux; a stream uses the device only when `hardware_wins` (not 8-bit H.264), and any failure falls back to software.
+The system SHALL keep hardware decode as a process-wide atomic preference that starts as software (0) and is read by every reader that follows the preference. Production turns it on in two places: `set_hardware_decode(true)` in the window's Settings pane restore, and in `Api::new` (the API over the machine's directories), which every headless entry point - `concat --mcp` headless, the CLI, the server - goes through; `Api::with_dirs` (tests, embedders) leaves it as it is. `version` lists the capability `hardware-decode` while it is on. When on, the platform default device is VideoToolbox (macOS/iOS), D3D11VA (Windows), MediaCodec (Android) and none on Linux; a stream uses the device only when `hardware_wins` (not 8-bit H.264), and any failure falls back to software.
 
-Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-105, concat-media/src/hardware.rs:208-218, concat-media/src/hardware.rs:436-451, concat/src/panes/settings.rs:233-236
+Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-105, concat-media/src/hardware.rs:208-218, concat-media/src/hardware.rs:436-451, concat/src/panes/settings.rs:233-236, concat-api/src/lib.rs:282
 
 #### Scenario: Headless export
 
-- **WHEN** an export runs in a headless `concat --mcp` process
-- **THEN** every decoder that follows the preference decodes in software
+- **WHEN** an export runs in a headless `concat --mcp` process on macOS, Windows or Android
+- **THEN** decoders that follow the preference use the platform device where `hardware_wins`, as in the window, and `concat_version` lists `hardware-decode`
 
 #### Scenario: 8-bit H.264 in the window
 
@@ -229,7 +229,6 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 
 ## Known Gaps
 
-- Headless MCP / CLI / server-only processes never enable hardware decode — concat-egy.1.3.
 - No way to export a non-active timeline: `ExportSpec` has no `timelineId`, `Session::flattened_clips` hard-codes `None`, and six other paths read `active()`; switching via `selectTimeline` changes the saved `activeTimelineId` (concat-project/src/doc.rs:359) — concat-egy.2.1.
 - No export queue (second export is `Busy`), `export.cancel` cancels the shared slot rather than the named job, and MCP receives no completion push (Client drops events; only `export_wait` polling, max 600 s) — concat-egy.2.2.
 - An export keeps running after `project.close{save:false}` and the folder can be reopened meanwhile (verified headless, one `Api`: docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json); the window-plus-API case is not run, and closing during the export's cutout/stabilize pre-analysis lets the window's own analysis write the same caches at once, with frames silently exported uncut or unsteadied (read from code: docs/research/2026-10-24-ai-ops/spike-2.3/cache-concurrency.md) — concat-egy.2.3.

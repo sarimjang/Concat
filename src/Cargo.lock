@@ -1282,6 +1282,7 @@ dependencies = [
  "concat-effects",
  "concat-export",
  "concat-host",
+ "concat-media",
  "concat-project",
  "png 0.17.16",
  "schemars",
@@ -1368,6 +1369,7 @@ name = "concat-mcp"
 version = "0.2.8"
 dependencies = [
  "concat-api",
+ "concat-media",
  "concat-server",
  "serde_json",
  "tempfile",

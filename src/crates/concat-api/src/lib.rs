@@ -273,8 +273,13 @@ impl Stopper {
 
 impl Api {
     /// An API over this machine's app directories, reporting its jobs
-    /// through `events`.
+    /// through `events`, decoding as the window does: on the platform's
+    /// hardware where it is faster, a file it will not take in software.
+    /// The window turns that on from its settings pane, which an agent's
+    /// MCP server, the command line and the server never open, so their
+    /// exports decoded on the CPU alone (concat-egy.1.3).
     pub fn new(events: EventSink) -> Result<Api, String> {
+        concat_media::set_hardware_decode(true);
         Ok(Api::with_dirs(AppDirs::locate()?, events))
     }
 
@@ -506,6 +511,9 @@ impl Api {
                 let mut capabilities = self.capabilities.clone();
                 if self.monitor.has_gpu() {
                     capabilities.push("gpu".to_owned());
+                }
+                if concat_media::hardware_decode() {
+                    capabilities.push("hardware-decode".to_owned());
                 }
                 capabilities
             },
