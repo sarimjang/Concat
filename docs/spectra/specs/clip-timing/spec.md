@@ -143,17 +143,16 @@ Evidence: concat-project/src/commands/mod.rs:1203
 
 ### Requirement: MCP clip_speed forwards to setClipSpeed
 
-The system SHALL expose the MCP tool `clip_speed` as a direct forward of the `setClipSpeed` edit command, with its input schema cut from the API's generated command schema (so the `ripple` field and its doc comment appear in the schema). The tool's description SHALL mention only `speed` (0.0625–16) and that the timeline length changes.
+The system SHALL expose the MCP tool `clip_speed` as a direct forward of the `setClipSpeed` edit command, with its input schema cut from the API's generated command schema (so the `ripple` field and its doc comment appear in the schema). The tool's description SHALL state `speed` (0.0625–16), that the timeline length changes, and what `ripple: true` does to the later clips on the lane, as `clip_trim` and `clips_remove` state theirs.
 
 Evidence: concat-mcp/src/tools.rs:355, concat-mcp/src/tools.rs:357, concat-mcp/src/schema.rs:4
 
 #### Scenario: Reading the tool list
 
 - **WHEN** an MCP client lists tools
-- **THEN** `clip_speed`'s description does not mention `ripple`, unlike `clip_trim` and `clips_remove`
+- **THEN** `clip_speed`'s description mentions `ripple: true`, and its schema has a `ripple` property
 
 ## Known Gaps
 
-- concat-egy.3.1 — `clip_speed` MCP description and docs/MCP.md do not mention the existing `ripple` flag; agents do not discover it (concat-mcp/src/tools.rs:357).
 - concat-egy.3.2 — Ripple only moves clips on the same `track_id`; there is no timeline-wide / linked-lane ripple (detached audio via `detached_from`, title/caption lanes, BGM lanes stay put) (concat-project/src/commands/properties.rs:452).
 - concat-egy.3.3 — MCP `timeline_read` summary omits `speedCurve`, so a curved clip's timing cannot be reconstructed by an agent (concat-mcp/src/summary.rs:122).

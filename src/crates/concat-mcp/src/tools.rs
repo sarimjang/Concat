@@ -354,7 +354,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "clip_speed",
             "Change a clip's speed",
-            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes.",
+            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes. `ripple: true` moves the later clips on that lane by however far its end moved, so a clip sped up leaves no gap; without it the gap stays, and later clips move only out of the way of a clip that grew over them.",
             "setClipSpeed",
         ),
         command(
@@ -1186,6 +1186,24 @@ mod tests {
         assert_eq!(
             *seen.borrow(),
             vec![(50.0, 100.0), (60.0, 100.0), (99.9, 100.0), (100.0, 100.0)]
+        );
+    }
+
+    /// An agent finds `ripple` on `clip_speed` from the tool list, as it does
+    /// on `clip_trim` and `clips_remove`, rather than moving every later clip
+    /// itself after a speed change (concat-egy.3.1).
+    #[test]
+    fn clip_speed_says_it_can_ripple() {
+        let toolbox = Toolbox::new();
+        let (tool, schema) = toolbox.find("clip_speed").expect("a tool");
+        assert!(
+            tool.description.contains("`ripple: true`"),
+            "{}",
+            tool.description
+        );
+        assert!(
+            schema["properties"].get("ripple").is_some(),
+            "the schema carries the flag: {schema}"
         );
     }
 

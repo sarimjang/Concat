@@ -66,7 +66,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Export | `export_start`, `export_status`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image) |
 
-Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
+Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
 
 ## Protocol
 
