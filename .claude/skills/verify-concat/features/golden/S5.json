@@ -1,0 +1,189 @@
+{
+ "id": "S5",
+ "name": "overlay sandwiched between video lanes (video - shape - video) + a masked pixelate cover",
+ "covers": [
+  "B/C: an overlay that is not the top layer",
+  "privacy: masked mosaic stays covered"
+ ],
+ "privacy": {
+  "effect": "concat.pixelate"
+ },
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "G",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/long1080.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "v",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v.createdId}",
+    "edge": "end",
+    "delta": -54.0
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "mb",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/b.mp4"
+   }
+  },
+  {
+   "tool": "track_add",
+   "as": "L2",
+   "args": {
+    "path": "${WORK}/G"
+   }
+  },
+  {
+   "tool": "track_add",
+   "as": "L3",
+   "args": {
+    "path": "${WORK}/G"
+   }
+  },
+  {
+   "tool": "track_add",
+   "as": "L4",
+   "args": {
+    "path": "${WORK}/G"
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "mid",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 6.0,
+     "name": "mid",
+     "style": {
+      "kind": "square",
+      "size": 0.5,
+      "fill": "#ff00ff"
+     },
+     "trackId": "${steps.L2.createdId}"
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mid.createdId}",
+    "offsetX": 0.1
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "top",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.mb.createdId}",
+    "trackId": "${steps.L3.createdId}",
+    "start": 1.0
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.top.createdId}",
+    "scale": 0.5,
+    "offsetX": 0.15,
+    "offsetY": 0.05
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "cover",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.L4.createdId}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.cover.createdId}",
+    "edge": "end",
+    "delta": -54.0
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.cover.createdId}",
+    "patch": {
+     "videoEffects": [
+      {
+       "id": "concat.pixelate",
+       "params": {
+        "size": 24
+       }
+      }
+     ],
+     "muted": true
+    }
+   }
+  },
+  {
+   "tool": "clip_mask",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.cover.createdId}",
+    "mask": {
+     "shape": "rectangle",
+     "x": -0.4,
+     "y": -0.4,
+     "width": 0.4,
+     "height": 0.3,
+     "feather": 0.0
+    }
+   }
+  }
+ ],
+ "video": {
+  "width": 1920,
+  "height": 1080,
+  "rateNum": 30,
+  "rateDen": 1
+ },
+ "project": "${WORK}/G"
+}

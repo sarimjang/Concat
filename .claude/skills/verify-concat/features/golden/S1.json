@@ -1,0 +1,9 @@
+{
+ "id": "S1",
+ "name": "real project slice: on-and-above EP1 2122-2152 s (2 videos incl. masked pixelate, 12 shapes, 11 titles)",
+ "covers": ["the user's real overlay load (profile target)", "privacy: the real mosaic stays covered"],
+ "notes": "The source document is read (never written) at run time and sliced into the run's scratch evidence dir; no project bytes live in the repo. Golden output from this scenario contains the user's footage: keep it out of the repo.",
+ "slice": {"source": "/Users/slc_javi/Desktop/Concat/on-and-above/concat.json", "timeline": 0, "t0": 2122.0, "len": 30.0},
+ "privacy": {"effect": "concat.pixelate"},
+ "video": {"width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1}
+}

@@ -1,0 +1,303 @@
+{
+ "id": "S3",
+ "name": "titles: fade in/out, plate + wrap + stroke, word-by-word reveal (successive titles), keyed move/scale/rotation/opacity",
+ "covers": [
+  "B: a title still under changing opacity",
+  "C: block size vs shadow/stroke/plate margins"
+ ],
+ "notes": "No shipped effect package reads reveal_order(), so a per-word reveal cannot be built through MCP; a mask on a title is accepted but not drawn (preview and export ignore it), so no mask wipe either. The reveal here is three successive titles (WORD / WORD BY / WORD BY WORD, left-aligned at one anchor) plus an opacity key on the plate title.",
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "G",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/long1080.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "v",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v.createdId}",
+    "edge": "end",
+    "delta": -54.0
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "fade",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 0.5,
+    "duration": 5.0,
+    "above": true,
+    "style": {
+     "content": "Fade In / Out",
+     "fontSize": 0.08
+    },
+    "offsetY": 0.0
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.fade.createdId}",
+    "patch": {
+     "fadeIn": 1.0,
+     "fadeOut": 1.0
+    }
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "plate",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 0.0,
+    "duration": 6.0,
+    "above": true,
+    "style": {
+     "content": "多行字幕 plate wrap 測試 with stroke and a long line that wraps",
+     "fontFamily": "\"Hanken Grotesk\"",
+     "fontSize": 0.035,
+     "fontWeight": 600,
+     "align": "left",
+     "background": "#202020cc",
+     "maxWidth": 0.3,
+     "strokeWidth": 0.003,
+     "strokeColor": "#ff0000",
+     "shadow": true
+    },
+    "offsetY": 0.3
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.plate.createdId}",
+    "offsetX": -0.25
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.plate.createdId}",
+    "property": "opacity",
+    "at": 0.0,
+    "value": 0.0
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.plate.createdId}",
+    "property": "opacity",
+    "at": 0.3,
+    "value": 1.0
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "w1",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 0.5,
+    "duration": 0.5,
+    "above": true,
+    "style": {
+     "content": "WORD",
+     "fontSize": 0.07,
+     "color": "#ffd000",
+     "align": "left"
+    },
+    "offsetY": -0.3
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.w1.createdId}",
+    "offsetX": -0.3
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "w2",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 1.0,
+    "duration": 0.5,
+    "above": true,
+    "style": {
+     "content": "WORD BY",
+     "fontSize": 0.07,
+     "color": "#ffd000",
+     "align": "left"
+    },
+    "offsetY": -0.3
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.w2.createdId}",
+    "offsetX": -0.3
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "w3",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 1.5,
+    "duration": 4.0,
+    "above": true,
+    "style": {
+     "content": "WORD BY WORD",
+     "fontSize": 0.07,
+     "color": "#ffd000",
+     "align": "left"
+    },
+    "offsetY": -0.3
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.w3.createdId}",
+    "offsetX": -0.3
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.w3.createdId}",
+    "patch": {
+     "fadeOut": 0.5
+    }
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "mover",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 0.0,
+    "duration": 6.0,
+    "above": true,
+    "style": {
+     "content": "MOVING",
+     "fontSize": 0.05,
+     "color": "#00e0ff"
+    },
+    "offsetY": 0.15
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "offsetX",
+    "at": 0.0,
+    "value": -0.3
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "offsetX",
+    "at": 1.0,
+    "value": 0.3,
+    "ease": [
+     0.42,
+     0.0,
+     0.58,
+     1.0
+    ]
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "scale",
+    "at": 0.0,
+    "value": 0.8
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "scale",
+    "at": 1.0,
+    "value": 1.2
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "rotation",
+    "at": 0.0,
+    "value": 0.0
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.mover.createdId}",
+    "property": "rotation",
+    "at": 1.0,
+    "value": 10.0
+   }
+  }
+ ],
+ "video": {
+  "width": 1920,
+  "height": 1080,
+  "rateNum": 30,
+  "rateDen": 1
+ },
+ "project": "${WORK}/G"
+}
