@@ -1,0 +1,164 @@
+# project-ownership Specification
+
+## Purpose
+
+As-is baseline of who may hold a project folder open: the in-process register (`OpenProjects`) shared by a window and the API it embeds, the cross-process `concat.lock` file, how the API (`project.open` / `project.close`) and the window (`Studio::open_project`) claim, refuse and release a folder, and which MCP backend shares which register. Describes current code, not intended behaviour.
+
+## Requirements
+
+### Requirement: Holders and refusals
+
+The system SHALL identify an in-process holder as `Holder::Window` ("the window") or `Holder::Api` ("the API"), and SHALL express a failed claim as `Refusal::Here(holder)` (the other side of this process holds it) or `Refusal::Elsewhere(owner)` (another process holds it, `owner` read from its lock file). `Refusal` displays as "open in the window" / "open in the API", or "open in a Concat window" / "open in another Concat process" with "(process PID)" appended when the lock file names a pid.
+
+Evidence: concat-api/src/lib.rs:96-144
+
+#### Scenario: Refusal text for another window
+
+- **WHEN** a claim is refused because another process whose lock role is "window" with pid 4242 holds the folder
+- **THEN** the refusal reads "open in a Concat window (process 4242)"
+
+### Requirement: Claim keyed by canonical path
+
+The system SHALL key every claim by the canonicalized folder path, falling back to the path as given when it cannot be canonicalized. `OpenProjects` is a cheaply cloned `Arc<Mutex<BTreeMap<..>>>`; every clone is the same register.
+
+Evidence: concat-api/src/lib.rs:161-163, concat-api/src/lib.rs:1129-1133
+
+#### Scenario: Same folder through a symlink
+
+- **WHEN** the window holds `/a/Cut` and the API claims a symlink that resolves to `/a/Cut`
+- **THEN** both resolve to the same key and the API is refused with `Refusal::Here(Window)`
+
+### Requirement: OpenProjects::claim
+
+The system SHALL, when claiming a folder for a holder: return Ok if the same holder already holds it; return `Refusal::Here(other)` if the other in-process holder holds it; otherwise take `concat.lock` with role "window" or "api" and register the claim. A lock held by another process yields `Refusal::Elsewhere(owner)`. A lock that fails with an I/O error (folder not writable, no locking support) still registers the claim, without a lock.
+
+Evidence: concat-api/src/lib.rs:166-200
+
+#### Scenario: Claim the same folder twice as the same holder
+
+- **WHEN** the API claims a folder it already holds
+- **THEN** the claim succeeds and no new lock is taken
+
+#### Scenario: Read-only folder
+
+- **WHEN** a folder's `concat.lock` cannot be created
+- **THEN** the claim succeeds with no cross-process guard
+
+### Requirement: Release and holder query
+
+The system SHALL let `OpenProjects::release(path)` remove the claim for that folder whoever holds it, dropping its lock, and `OpenProjects::holder(path)` report the in-process holder or `None`.
+
+Evidence: concat-api/src/lib.rs:202-220
+
+#### Scenario: Release by either side
+
+- **WHEN** `release` is called for a folder the window holds
+- **THEN** the claim and its lock are removed regardless of the caller
+
+### Requirement: Cross-process lock file
+
+The system SHALL guard a folder across processes with `concat.lock` in that folder: opened read/write/create without truncation, locked exclusively without waiting (`flock` via `File::try_lock` on Unix, `LockFileEx` on one byte on Windows), re-checked to still be the file at the path, retried up to 4 times, then rewritten as `PID\nROLE\nSTARTED_MS\n`. Dropping the lock removes the file first and then unlocks. Because the lock is the OS's, a crashed process releases it and the next opener takes over the leftover file.
+
+Evidence: concat-host/src/lock.rs:1-27, concat-host/src/lock.rs:34-40, concat-host/src/lock.rs:81-141, concat-host/src/lock.rs:160-170
+
+#### Scenario: Stale lock file from a crashed process
+
+- **WHEN** `concat.lock` exists but no live process holds the OS lock on it
+- **THEN** `acquire` succeeds and overwrites the file with its own pid, role and start time
+
+#### Scenario: Live holder
+
+- **WHEN** another live process holds the OS lock
+- **THEN** `acquire` returns `LockError::Held(owner)`
+
+### Requirement: Lock owner parsing
+
+The system SHALL read a held lock file's owner as only its first two lines: `pid` (parsed as u32, absent if unparsable) and `role` ("window", "api", or empty). The third line (start time) is written but not parsed. `ProjectLock::holder(folder)` probes with a shared lock and reports the owner unless nobody or this process holds it; it is called only from tests.
+
+Evidence: concat-host/src/lock.rs:49-56, concat-host/src/lock.rs:143-158, concat-host/src/lock.rs:235-245, concat-host/src/lock.rs:265, concat-host/src/lock.rs:277
+
+#### Scenario: Owner of a lock written by this build
+
+- **WHEN** a refused process reads a lock file containing "4242\napi\n1730000000000\n"
+- **THEN** the owner is pid 4242, role "api", and the start time is ignored
+
+### Requirement: API project.open claims as the API
+
+The system SHALL, on `project.open`, return the existing session's view when the canonical folder is already open in this API; otherwise read the project and claim it as `Holder::Api`. A refusal fails with `ErrorCode::Refused` "<path> is <refusal>", suffixed with how to go through the window (`concat --mcp window`, Settings > Automation) when the holder is another process with role "window", or ". Close it there first" for another non-window process. If the session then fails to open, the claim is released. On success the project is remembered in recents (failure ignored).
+
+Evidence: concat-api/src/lib.rs:534-576
+
+#### Scenario: Window in the same process holds the folder
+
+- **WHEN** the embedded API's `project.open` targets the folder on screen
+- **THEN** it fails with `Refused` "<path> is open in the window" and no hint suffix
+
+#### Scenario: Another window process holds the folder
+
+- **WHEN** a headless `concat --mcp` opens a folder held by a Concat window process
+- **THEN** it fails with `Refused` naming that window's pid and telling the agent to use `concat --mcp window`
+
+### Requirement: API project.close
+
+The system SHALL, on `project.close{path, save}`, save first when `save` is true (a failed save aborts the close and keeps the claim), then drop the session and release the claim; a folder not open in this API fails with `ErrorCode::NotOpen` "<path> is not open - open it first". `save` defaults to false, dropping unsaved edits. The close does not consult running export jobs.
+
+Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-592, concat-api/src/lib.rs:1135-1140
+
+#### Scenario: Close without saving
+
+- **WHEN** `project.close{path}` is sent for an open project with unsaved edits
+- **THEN** the edits are dropped, the session is removed and the folder's claim and lock are released
+
+#### Scenario: Close while exporting
+
+- **WHEN** `project.close` is sent while a job started from that project is running
+- **THEN** the close proceeds without checking or cancelling the job
+
+### Requirement: Window opens a project
+
+The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
+
+Evidence: concat/src/studio.rs:8351-8393, concat/src/studio.rs:8604-8622, concat/src/studio.rs:9069-9073, concat/src/panes/start.rs:316-319, concat/src/lib.rs:2425-2436, concat/locales/en.json:744-745
+
+#### Scenario: Recent project held by the embedded API
+
+- **WHEN** the user picks a recent project that the window's own API server has open
+- **THEN** the project on screen (if any) has already been saved and released, and a failure toast "This project is open through the Remote API" is shown
+
+### Requirement: Window release of a project
+
+The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
+
+Evidence: concat/src/studio.rs:8632-8660
+
+#### Scenario: Switching projects
+
+- **WHEN** the window opens a different project
+- **THEN** the previous folder's claim and `concat.lock` are released after a successful save
+
+### Requirement: Register and slot sharing between window and embedded API
+
+The system SHALL give the window's API server the window's own `OpenProjects` register and `Exporter` slot (`share_open_projects`, `share_exporter`) when the Automation server starts, so within one process a folder is held by at most one of window/API and one export runs at a time. A standalone `Api` (headless MCP, tests) starts with its own empty register and slot.
+
+Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:628-663, concat-api/src/lib.rs:283-305, concat-api/src/lib.rs:347-358
+
+#### Scenario: Embedded server
+
+- **WHEN** Settings > Automation starts the server in a window process
+- **THEN** the server's `Api` refuses folders the window holds with `Refusal::Here(Window)`
+
+### Requirement: MCP backend selection determines ownership domain
+
+The system SHALL choose the MCP backend by mode: `window` requires the window's server; `headless` uses an in-process `Api`; `auto` (default) uses the window's server when reachable and falls back to headless, logging why. A headless backend shares no register with any window and is excluded from a window's folders only by `concat.lock`.
+
+Evidence: concat-mcp/src/backend.rs:1-22, concat-mcp/src/backend.rs:49-87, concat-mcp/src/backend.rs:168-191
+
+#### Scenario: Auto with no window server
+
+- **WHEN** `concat --mcp` starts in auto mode and no window server is discoverable
+- **THEN** it runs headless, and opening a folder the window holds is refused via `Refusal::Elsewhere`
+
+## Known Gaps
+
+- The window's refusal for `Refusal::Here` discards the holder and neither path shows since when the folder is held (`started` is written to `concat.lock` but not parsed); there is no take-over flow from the window, and an export keeps the API's claim until `project.close` — concat-egy.2.4.
+- Whether a running export survives `project.close{save:false}` is inferred from code (the job holds no session reference) but not verified at runtime; window and API each own separate `Cutouts`/`Stabilizers` caches that could write the same mask cache — concat-egy.2.3.

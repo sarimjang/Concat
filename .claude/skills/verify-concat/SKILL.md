@@ -1,0 +1,113 @@
+---
+name: verify-concat
+description: Drive this checkout's real Concat video-editor engine the way a user or agent does and prove a feature works with saved evidence (PNG frames, exported .mp4 + ffprobe, saved concat.json, MCP transcript). Primary surface is MCP stdio (`concat --mcp headless`) run fully isolated under a scratch HOME; JSON-RPC over TCP (`concat-cli serve`) is secondary; the GUI window is last resort. Use whenever you must confirm an editing/preview/export change works "in the real app", reproduce a timeline bug, or verify a feature from features/ — instead of only running cargo tests, and never through the session's `mcp__concat__*` tools.
+---
+
+# Verify Concat
+
+Concat is a Rust + Slint desktop video editor. Its whole editing engine (`concat_api::Api`) is reachable without a window through the MCP server built into the app binary. This skill runs that engine in a throwaway sandbox, drives it with real tool calls, and keeps the evidence. For build/test commands see the `run-concat` skill (its claim that there is "no headless way to drive" the app predates `--mcp headless`).
+
+## Hard rules
+
+- **Never verify through the session's `mcp__concat__*` tools.** They are wired to `/Applications/Concat.app/Contents/MacOS/concat --mcp window`, which drives the user's open Concat window and its projects.
+- **Never touch the user's instance.** Do not kill a `concat` process you did not start, do not open/modify `~/Desktop/Concat/` or any user project, do not call anything (not even `export.status`) on the address in `~/Library/Application Support/app.concat.editor/automation.json`, and do not cause that file to be rewritten. The helper records its mtime before and after every run and fails the run if it changed.
+- **Never run `concat-cli serve` without `--json 127.0.0.1:0`.** Its default `127.0.0.1:7420` is the port the user's window serves on.
+- Run engines and builds niced (`nice -n 19`, `cargo -j 4`): the user may be exporting long video on the same machine.
+
+## Isolate (why it is safe)
+
+| Fact | Code |
+| --- | --- |
+| macOS app dirs come only from `$HOME` (or a `portable/` folder beside the exe); there is no `--data-dir` flag | `src/crates/concat-host/src/dirs.rs:40-46`, `:169-176`, `:185-196` |
+| `--mcp` returns before any window, GPU surface or file log is opened | `src/crates/concat/src/main.rs:38-55` |
+| `headless` never connects to or starts a server; writes are restricted to `CONCAT_MCP_ROOTS` | `src/crates/concat-mcp/src/backend.rs:77-81`, `:177-193` |
+| `automation.json` is written only by the window's Automation page | `src/crates/concat/src/panes/settings.rs:653`, `src/crates/concat-server/src/discovery.rs` |
+| `concat-cli serve` writes no discovery file, but defaults to `127.0.0.1:7420` | `src/crates/concat-cli/src/main.rs:207-215`, `:260` |
+
+The helper therefore launches `nice -n 19 <bin> --mcp headless` with `HOME=<run>/home`, `XDG_CONFIG_HOME`/`XDG_DATA_HOME` under it, `CONCAT_MCP_ROOTS=<run>/work:<run>/evidence`, and `CONCAT_API_ADDRESS`, `CONCAT_API_TOKEN`, `CONCAT_MCP_MODE` removed (the same env block as `src/crates/concat-mcp/tests/e2e.rs:28-48`). It refuses a binary that has a `portable/` folder beside it.
+
+## Locations
+
+- Helper: `.claude/skills/verify-concat/scripts/concat-verify.py` (run from anywhere; paths below are relative to the repo root).
+- Journeys (one per feature): `.claude/skills/verify-concat/features/journeys/*.json`.
+- Evidence + scratch root: `$CONCAT_VERIFY_ROOT`, default `/private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence`. In a new session, point it at your own scratchpad: `export CONCAT_VERIFY_ROOT="<your scratchpad>/verify-evidence"`.
+- Per run: `<root>/<run-id>/home` (fake HOME), `<root>/<run-id>/work` (projects, exports), `<root>/<run-id>/evidence` (kept), `<root>/<run-id>/server.pid`. Shared test media: `<root>/fixtures/a.mp4` (4 s testsrc2 + 440 Hz), `<root>/fixtures/b.mp4` (3 s SMPTE bars + 660 Hz), both 320×180 @ 30 fps.
+
+## Launch
+
+```bash
+cd "<repo>/src" && nice -n 19 cargo build --profile quick -j 4 -p concat   # -> src/target/quick/concat
+.claude/skills/verify-concat/scripts/concat-verify.py fixtures             # once per root; ffmpeg, niced
+```
+
+There is no long-lived server: every `run` starts its own `concat --mcp headless` process, performs the MCP `initialize` handshake, runs the journey's tool calls in that one session (edits live in process memory until `project_save`), then closes stdin and waits for exit. Ready means the `initialize` reply arrived and `concat_version` answers with `mcp.mode == "headless"`. Teardown is automatic (stdin closed → exit 0; SIGTERM then SIGKILL of its own PID after 20 s).
+
+To test the installed build instead of the checkout, pass `--bin /Applications/Concat.app/Contents/MacOS/concat` (a second process with its own HOME; it never talks to the running window). The helper warns that this is not the checkout's code.
+
+## Doctor
+
+```bash
+.claude/skills/verify-concat/scripts/concat-verify.py doctor
+```
+
+Read-only for the user's state. It starts an isolated instance and prints `DOCTOR OK` only if: `concat --version` equals the workspace version in `src/Cargo.toml`; `concat_version` reports `mcp.mode: "headless"` and `writesUnder` equals exactly the run's `work/` and `evidence/`, and `dirs.config` lies under the scratch HOME; `lsof` shows the process listens on no TCP port (stdio has no port or token — this replaces the "port is ours / auth is valid" check); a `project_create` outside the roots is refused; the real `automation.json` mtime is unchanged. It also reports `headCommit` and `binaryOlderThanHead` and warns when the binary predates HEAD: many builds all report `0.2.8`, and an older one can lack features the checkout has (the installed Oct 19 build ignores `clip_speed`'s `ripple`). Report: `<root>/doctor-<timestamp>/evidence/doctor.json`. Run it first, and again whenever a run behaves oddly.
+
+## Drive
+
+```bash
+H=.claude/skills/verify-concat/scripts/concat-verify.py
+$H run .claude/skills/verify-concat/features/journeys/project-clip.json
+$H run .claude/skills/verify-concat/features/journeys/mask-pixelate.json
+$H run .claude/skills/verify-concat/features/journeys/speed-ripple.json
+$H run .claude/skills/verify-concat/features/journeys/export-mp4.json
+$H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
+```
+
+A journey is `{"name", "steps": [...]}`. Step kinds:
+
+- `{"tool": "<mcp tool>", "args": {...}, "as": "<name>", "expect": [...], "timeout": s, "progress": true, "allowError": true}` — one MCP `tools/call`. Real tool names: `concat_version`, `project_create`, `project_open`, `project_save`, `project_close`, `project_get`, `timeline_read`, `media_import`, `media_probe`, `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_remove`, `clip_update`, `clip_mask`, `clip_speed`, `clip_transform`, `clip_frame`, `title_add`, `captions_add`, `keyframe_set`, `effect_layer_add`, `track_add`, `effects_list`, `edit_apply` (`command` = any `op`, or `{"op":"batch","commands":[...]}`), `edit_undo`, `edit_redo`, `preview_frame`, `export_start`, `export_wait`, `export_status`, `export_cancel`. Schemas: `src/crates/concat-mcp/src/tools.rs` (`catalogue()`).
+- `{"copy": "<file>", "to": "<name in evidence>"}` — keep a side effect (`concat.json`, the `.mp4`); `.json` files are parsed into `json`.
+- `{"ffprobe": "<mp4>"}` → `{duration, size, width, height, codec, streams}`.
+- `{"extract": "<mp4>", "time": s, "to": "<png>"}` — one decoded frame of an export.
+- `{"diff": ["<a.png>", "<b.png>"], "box": [x, y, w, h]}` → `{insideMean, outsideMean, bbox}` (box in frame fractions).
+- `{"image": "<png>"}` → `{size, mode}`.
+
+Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes, and `clips[id=c3]` selectors. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
+
+Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes, top to bottom); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
+
+Ad-hoc checks without a journey:
+
+```bash
+$H diff <root>/<run>/evidence/before.png <root>/<run>/evidence/after.png --box 0.3875,0.3,0.225,0.4
+```
+
+Secondary surface — JSON-RPC over TCP, same `Api`, same method names as the MCP tools' backing methods (`project.create`, `project.open`, `media.import`, `edit.apply` with `{"command":{"op":"setClipSpeed",...}}`, `preview.frame`, `export.run`, `export.status`). Build `concat-cli` (`nice -n 19 cargo build --profile quick -j 4 -p concat-cli`) and start it with `HOME=<run>/home nice -n 19 src/target/quick/concat-cli serve --json 127.0.0.1:0 --root <run>/work`; it prints the bound address and a minted token. Each connection sends `{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"<printed token>"}}` first, then newline-delimited requests. Kill only the PID you started. This surface is documented, not exercised by the helper.
+
+GUI (last resort): `HOME=<run>/home src/target/quick/concat` opens a window on scratch settings; only a human or a computer-use tool can drive it. Never launch it without the HOME override.
+
+## Evidence
+
+Standards: drive the same tools an agent user calls (no test-only setters); for every claim capture the action (the step's request in `NN-<tool>.json` and `transcript.jsonl`) and the resulting state (the returned timeline, a frame, a file); prove side effects on disk (`concat.json` after `project_save`, the `.mp4` after export, re-`project_open` for persistence); compare before/after frames rather than eyeballing one; no mocks — the engine decodes, renders and encodes for real. `preview_frame` renders the true composited frame (on the GPU when one is available).
+
+Each run's `evidence/` holds: `journey.json`, one `NN-<step>.json` per step (arguments, result, expectation failures), `NN-preview_frame.png` for inline images, files named by `output`/`to`, `transcript.jsonl` (all MCP traffic, images elided), `engine.log` (engine stderr), and `summary.json` (pass/fail, exit code, the real `automation.json` mtime before/after, and the scratch app-support listing that proves HOME redirection). The helper prints `PASS <evidence dir>` or `FAIL <evidence dir>`.
+
+## Cleanup
+
+```bash
+.claude/skills/verify-concat/scripts/concat-verify.py cleanup                  # every run under the root
+.claude/skills/verify-concat/scripts/concat-verify.py cleanup --run-id <run-id>
+```
+
+Stops only a PID from a `server.pid` this helper wrote, and only if its command line still contains `--mcp headless`; removes `home/` and `work/`; keeps `evidence/` and `fixtures/`. Run it after every failed attempt too. Never `pkill concat`.
+
+## Helpers
+
+- `scripts/concat-verify.py fixtures [--force]` — test media.
+- `scripts/concat-verify.py doctor` — health check above.
+- `scripts/concat-verify.py run <journey.json> [--run-id ID] [--var K=V] [--keep-going]` — drive + evidence.
+- `scripts/concat-verify.py diff <a.png> <b.png> [--box x,y,w,h]` — frame comparison.
+- `scripts/concat-verify.py cleanup [--run-id ID]` — teardown.
+- Global flags (before the subcommand): `--root DIR`, `--bin PATH`, `--nice N`.
+
+Feature recipes and their gotchas: `features/README.md`.

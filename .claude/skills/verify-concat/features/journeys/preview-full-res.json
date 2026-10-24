@@ -1,0 +1,14 @@
+{
+  "name": "preview-full-res: a 1080p frame at its own size, and the default fitted size",
+  "steps": [
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Full", "video": {"width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Full", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Full", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0}},
+    {"tool": "title_add", "args": {"path": "${WORK}/Full", "start": 0.0, "duration": 4.0, "above": true, "style": {"content": "FULL RES"}}},
+    {"tool": "preview_frame", "as": "fitted", "args": {"path": "${WORK}/Full", "time": 1.0},
+     "expect": [{"path": "width", "eq": 1280}]},
+    {"tool": "preview_frame", "as": "full", "args": {"path": "${WORK}/Full", "time": 1.0, "width": 1920, "height": 1080, "output": "${EVIDENCE}/full-1080p.png"}},
+    {"image": "${EVIDENCE}/full-1080p.png", "as": "size", "expect": [{"path": "size.0", "eq": 1920}, {"path": "size.1", "eq": 1080}]}
+  ]
+}

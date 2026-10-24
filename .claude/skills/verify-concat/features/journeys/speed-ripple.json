@@ -1,0 +1,27 @@
+{
+  "name": "speed-ripple: double a clip's speed with and without ripple",
+  "steps": [
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Speed", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Speed", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "media_import", "as": "mb", "args": {"path": "${WORK}/Speed", "file": "${FIXTURES}/b.mp4"}},
+    {"tool": "clips_add_sequence", "as": "seq",
+     "args": {"path": "${WORK}/Speed", "mediaIds": ["${steps.ma.createdId}", "${steps.mb.createdId}"], "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0},
+     "expect": [{"path": "timeline.clips.#len", "eq": 2}, {"path": "timeline.clips.1.start", "approx": 4.0}, {"path": "timeline.duration", "approx": 7.0}]},
+    {"tool": "clip_speed", "as": "rippled",
+     "args": {"path": "${WORK}/Speed", "clipId": "${steps.seq.timeline.clips.0.id}", "speed": 2.0, "ripple": true},
+     "expect": [{"path": "timeline.clips[id=${steps.seq.timeline.clips.0.id}].duration", "approx": 2.0},
+                {"path": "timeline.clips[id=${steps.seq.timeline.clips.0.id}].speed", "approx": 2.0},
+                {"path": "timeline.clips[id=${steps.seq.timeline.clips.1.id}].start", "approx": 2.0},
+                {"path": "timeline.duration", "approx": 5.0}]},
+    {"tool": "edit_undo", "as": "undone", "args": {"path": "${WORK}/Speed"},
+     "expect": [{"path": "timeline.clips[id=${steps.seq.timeline.clips.1.id}].start", "approx": 4.0}]},
+    {"tool": "clip_speed", "as": "gapped",
+     "args": {"path": "${WORK}/Speed", "clipId": "${steps.seq.timeline.clips.0.id}", "speed": 2.0, "ripple": false},
+     "expect": [{"path": "timeline.clips[id=${steps.seq.timeline.clips.0.id}].duration", "approx": 2.0},
+                {"path": "timeline.clips[id=${steps.seq.timeline.clips.1.id}].start", "approx": 4.0}]},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Speed", "time": 1.0, "output": "${EVIDENCE}/sped-1s.png"}},
+    {"tool": "project_save", "args": {"path": "${WORK}/Speed"}},
+    {"copy": "${WORK}/Speed/concat.json", "to": "concat.json", "expect": [{"path": "json", "contains": "\"speed\""}]}
+  ]
+}

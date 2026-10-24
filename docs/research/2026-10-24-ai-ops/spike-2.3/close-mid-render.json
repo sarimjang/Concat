@@ -1,0 +1,178 @@
+{
+ "name": "spike 2.3: does an export keep running after project_close{save:false}, and can the project be reopened meanwhile? (closed mid-render)",
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "Spike",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "ma",
+   "args": {
+    "path": "${WORK}/Spike",
+    "file": "${FIXTURES}/long1080.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "args": {
+    "path": "${WORK}/Spike",
+    "mediaId": "${steps.ma.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "project_save",
+   "args": {
+    "path": "${WORK}/Spike"
+   }
+  },
+  {
+   "tool": "export_start",
+   "as": "job",
+   "args": {
+    "path": "${WORK}/Spike",
+    "output": "${WORK}/spike.mp4"
+   }
+  },
+  {
+   "tool": "export_wait",
+   "as": "warmup",
+   "timeout": 20,
+   "args": {
+    "job": "${steps.job.job}",
+    "timeoutSeconds": 4
+   }
+  },
+  {
+   "tool": "export_status",
+   "as": "before_close",
+   "args": {
+    "job": "${steps.job.job}"
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "running"
+    },
+    {
+     "path": "frame",
+     "gt": 0
+    }
+   ]
+  },
+  {
+   "tool": "project_close",
+   "as": "closed",
+   "args": {
+    "path": "${WORK}/Spike",
+    "save": false
+   }
+  },
+  {
+   "tool": "export_status",
+   "as": "after_close",
+   "args": {
+    "job": "${steps.job.job}"
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "running"
+    }
+   ]
+  },
+  {
+   "tool": "project_open",
+   "as": "reopened",
+   "args": {
+    "path": "${WORK}/Spike"
+   }
+  },
+  {
+   "tool": "export_status",
+   "as": "after_reopen",
+   "args": {
+    "job": "${steps.job.job}"
+   }
+  },
+  {
+   "tool": "export_wait",
+   "as": "done",
+   "timeout": 660,
+   "progress": true,
+   "args": {
+    "job": "${steps.job.job}",
+    "timeoutSeconds": 600
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "done"
+    }
+   ]
+  },
+  {
+   "copy": "${WORK}/spike.mp4",
+   "to": "spike.mp4"
+  },
+  {
+   "ffprobe": "${EVIDENCE}/spike.mp4",
+   "as": "probe",
+   "expect": [
+    {
+     "path": "duration",
+     "approx": 60.0,
+     "tol": 0.3
+    },
+    {
+     "path": "width",
+     "eq": 1920
+    },
+    {
+     "path": "streams",
+     "contains": "audio"
+    }
+   ]
+  },
+  {
+   "extract": "${EVIDENCE}/spike.mp4",
+   "time": 45.0,
+   "to": "export-45s.png"
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Spike",
+    "time": 45.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/preview-45s.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/preview-45s.png",
+    "${EVIDENCE}/export-45s.png"
+   ],
+   "as": "match",
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 12.0
+    }
+   ]
+  }
+ ]
+}

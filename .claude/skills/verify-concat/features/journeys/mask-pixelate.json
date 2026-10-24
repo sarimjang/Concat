@@ -1,0 +1,26 @@
+{
+  "name": "mask-pixelate: pixelate only a centred rectangle of the picture",
+  "steps": [
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Redact", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Redact", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "clip_add", "as": "base",
+     "args": {"path": "${WORK}/Redact", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Redact", "time": 1.0, "width": 320, "height": 180, "output": "${EVIDENCE}/before.png"}},
+    {"tool": "track_add", "as": "lane", "args": {"path": "${WORK}/Redact"}},
+    {"tool": "clip_add", "as": "cover",
+     "args": {"path": "${WORK}/Redact", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.lane.createdId}", "start": 0.0},
+     "expect": [{"path": "timeline.clips.#len", "eq": 2}]},
+    {"tool": "clip_update", "as": "fx",
+     "args": {"path": "${WORK}/Redact", "clipId": "${steps.cover.createdId}", "patch": {"videoEffects": [{"id": "concat.pixelate", "params": {"size": 24}}]}},
+     "expect": [{"path": "timeline.clips[id=${steps.cover.createdId}]", "contains": "concat.pixelate"}]},
+    {"tool": "clip_mask", "as": "masked",
+     "args": {"path": "${WORK}/Redact", "clipId": "${steps.cover.createdId}", "mask": {"shape": "rectangle", "x": 0.0, "y": 0.0, "width": 0.4, "height": 0.4, "feather": 0.0}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Redact", "time": 1.0, "width": 320, "height": 180, "output": "${EVIDENCE}/after.png"}},
+    {"diff": ["${EVIDENCE}/before.png", "${EVIDENCE}/after.png"], "box": [0.3875, 0.3, 0.225, 0.4], "as": "delta",
+     "expect": [{"path": "insideMean", "gt": 3.0}, {"path": "outsideMean", "lt": 0.5}]},
+    {"tool": "project_save", "args": {"path": "${WORK}/Redact"}},
+    {"copy": "${WORK}/Redact/concat.json", "to": "concat.json",
+     "expect": [{"path": "json", "contains": "concat.pixelate"}, {"path": "json", "contains": "rectangle"}]}
+  ]
+}

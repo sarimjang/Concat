@@ -1,0 +1,766 @@
+{
+ "model": "jev-1.14.0",
+ "input_tokens": 107974,
+ "rows": [
+  {
+   "i": 0,
+   "t": 0.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.1,
+    "codex_project_list_visible": 0.42,
+    "slide_is_main_content": 0.43
+   },
+   "B": {
+    "line_chat_visible": 0.12,
+    "codex_project_list_visible": 0.41,
+    "slide_is_main_content": 0.42
+   }
+  },
+  {
+   "i": 1,
+   "t": 678.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.14,
+    "slide_is_main_content": 0.57
+   },
+   "B": {
+    "line_chat_visible": 0.03,
+    "codex_project_list_visible": 0.09,
+    "slide_is_main_content": 0.46
+   }
+  },
+  {
+   "i": 2,
+   "t": 1358.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.1,
+    "codex_project_list_visible": 0.16,
+    "slide_is_main_content": 0.57
+   },
+   "B": {
+    "line_chat_visible": 0.13,
+    "codex_project_list_visible": 0.19,
+    "slide_is_main_content": 0.39
+   }
+  },
+  {
+   "i": 3,
+   "t": 2038.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.35,
+    "slide_is_main_content": 0.44
+   },
+   "B": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.25,
+    "slide_is_main_content": 0.43
+   }
+  },
+  {
+   "i": 4,
+   "t": 2060.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.07,
+    "slide_is_main_content": 0.14
+   },
+   "B": {
+    "line_chat_visible": 0.03,
+    "codex_project_list_visible": 0.04,
+    "slide_is_main_content": 0.1
+   }
+  },
+  {
+   "i": 5,
+   "t": 2062.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.3,
+    "slide_is_main_content": 0.1
+   },
+   "B": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.2,
+    "slide_is_main_content": 0.15
+   }
+  },
+  {
+   "i": 6,
+   "t": 2064.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.13,
+    "slide_is_main_content": 0.17
+   },
+   "B": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.06,
+    "slide_is_main_content": 0.13
+   }
+  },
+  {
+   "i": 7,
+   "t": 2066.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.74,
+    "slide_is_main_content": 0.1
+   },
+   "B": {
+    "line_chat_visible": 0.11,
+    "codex_project_list_visible": 0.77,
+    "slide_is_main_content": 0.11
+   }
+  },
+  {
+   "i": 8,
+   "t": 2068.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.03,
+    "codex_project_list_visible": 0.56,
+    "slide_is_main_content": 0.09
+   },
+   "B": {
+    "line_chat_visible": 0.02,
+    "codex_project_list_visible": 0.62,
+    "slide_is_main_content": 0.11
+   }
+  },
+  {
+   "i": 9,
+   "t": 2152.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": true,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.28,
+    "codex_project_list_visible": 0.28,
+    "slide_is_main_content": 0.27
+   },
+   "B": {
+    "line_chat_visible": 0.35,
+    "codex_project_list_visible": 0.14,
+    "slide_is_main_content": 0.35
+   }
+  },
+  {
+   "i": 10,
+   "t": 2154.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.86,
+    "codex_project_list_visible": 0.41,
+    "slide_is_main_content": 0.08
+   },
+   "B": {
+    "line_chat_visible": 0.72,
+    "codex_project_list_visible": 0.19,
+    "slide_is_main_content": 0.13
+   }
+  },
+  {
+   "i": 11,
+   "t": 2162.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.91,
+    "codex_project_list_visible": 0.53,
+    "slide_is_main_content": 0.05
+   },
+   "B": {
+    "line_chat_visible": 0.83,
+    "codex_project_list_visible": 0.49,
+    "slide_is_main_content": 0.11
+   }
+  },
+  {
+   "i": 12,
+   "t": 2172.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.89,
+    "codex_project_list_visible": 0.35,
+    "slide_is_main_content": 0.11
+   },
+   "B": {
+    "line_chat_visible": 0.77,
+    "codex_project_list_visible": 0.28,
+    "slide_is_main_content": 0.18
+   }
+  },
+  {
+   "i": 13,
+   "t": 2182.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.9,
+    "codex_project_list_visible": 0.3,
+    "slide_is_main_content": 0.13
+   },
+   "B": {
+    "line_chat_visible": 0.79,
+    "codex_project_list_visible": 0.13,
+    "slide_is_main_content": 0.19
+   }
+  },
+  {
+   "i": 14,
+   "t": 2260.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.9,
+    "codex_project_list_visible": 0.3,
+    "slide_is_main_content": 0.05
+   },
+   "B": {
+    "line_chat_visible": 0.85,
+    "codex_project_list_visible": 0.22,
+    "slide_is_main_content": 0.13
+   }
+  },
+  {
+   "i": 15,
+   "t": 2774.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.29,
+    "slide_is_main_content": 0.34
+   },
+   "B": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.17,
+    "slide_is_main_content": 0.37
+   }
+  },
+  {
+   "i": 16,
+   "t": 3172.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.87,
+    "codex_project_list_visible": 0.52,
+    "slide_is_main_content": 0.1
+   },
+   "B": {
+    "line_chat_visible": 0.78,
+    "codex_project_list_visible": 0.3,
+    "slide_is_main_content": 0.16
+   }
+  },
+  {
+   "i": 17,
+   "t": 3474.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.44,
+    "slide_is_main_content": 0.43
+   },
+   "B": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.26,
+    "slide_is_main_content": 0.49
+   }
+  },
+  {
+   "i": 18,
+   "t": 4154.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.09,
+    "codex_project_list_visible": 0.13,
+    "slide_is_main_content": 0.42
+   },
+   "B": {
+    "line_chat_visible": 0.1,
+    "codex_project_list_visible": 0.07,
+    "slide_is_main_content": 0.26
+   }
+  },
+  {
+   "i": 19,
+   "t": 4276.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.82,
+    "slide_is_main_content": 0.11
+   },
+   "B": {
+    "line_chat_visible": 0.02,
+    "codex_project_list_visible": 0.8,
+    "slide_is_main_content": 0.14
+   }
+  },
+  {
+   "i": 20,
+   "t": 4338.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.11,
+    "codex_project_list_visible": 0.79,
+    "slide_is_main_content": 0.31
+   },
+   "B": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.79,
+    "slide_is_main_content": 0.25
+   }
+  },
+  {
+   "i": 21,
+   "t": 4682.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.8,
+    "slide_is_main_content": 0.06
+   },
+   "B": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.78,
+    "slide_is_main_content": 0.1
+   }
+  },
+  {
+   "i": 22,
+   "t": 5064.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.85,
+    "slide_is_main_content": 0.04
+   },
+   "B": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.86,
+    "slide_is_main_content": 0.1
+   }
+  },
+  {
+   "i": 23,
+   "t": 5244.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.88,
+    "codex_project_list_visible": 0.36,
+    "slide_is_main_content": 0.13
+   },
+   "B": {
+    "line_chat_visible": 0.81,
+    "codex_project_list_visible": 0.22,
+    "slide_is_main_content": 0.18
+   }
+  },
+  {
+   "i": 24,
+   "t": 5258.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.88,
+    "codex_project_list_visible": 0.35,
+    "slide_is_main_content": 0.14
+   },
+   "B": {
+    "line_chat_visible": 0.76,
+    "codex_project_list_visible": 0.17,
+    "slide_is_main_content": 0.18
+   }
+  },
+  {
+   "i": 25,
+   "t": 5550.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.81,
+    "slide_is_main_content": 0.06
+   },
+   "B": {
+    "line_chat_visible": 0.11,
+    "codex_project_list_visible": 0.74,
+    "slide_is_main_content": 0.09
+   }
+  },
+  {
+   "i": 26,
+   "t": 5896.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.2,
+    "codex_project_list_visible": 0.28,
+    "slide_is_main_content": 0.18
+   },
+   "B": {
+    "line_chat_visible": 0.26,
+    "codex_project_list_visible": 0.24,
+    "slide_is_main_content": 0.3
+   }
+  },
+  {
+   "i": 27,
+   "t": 5942.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.48,
+    "codex_project_list_visible": 0.42,
+    "slide_is_main_content": 0.16
+   },
+   "B": {
+    "line_chat_visible": 0.54,
+    "codex_project_list_visible": 0.33,
+    "slide_is_main_content": 0.24
+   }
+  },
+  {
+   "i": 28,
+   "t": 6564.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.89,
+    "codex_project_list_visible": 0.41,
+    "slide_is_main_content": 0.12
+   },
+   "B": {
+    "line_chat_visible": 0.69,
+    "codex_project_list_visible": 0.25,
+    "slide_is_main_content": 0.23
+   }
+  },
+  {
+   "i": 29,
+   "t": 6574.0,
+   "truth_line": true,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": true,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.84,
+    "codex_project_list_visible": 0.49,
+    "slide_is_main_content": 0.13
+   },
+   "B": {
+    "line_chat_visible": 0.71,
+    "codex_project_list_visible": 0.4,
+    "slide_is_main_content": 0.19
+   }
+  },
+  {
+   "i": 30,
+   "t": 6578.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.21,
+    "slide_is_main_content": 0.45
+   },
+   "B": {
+    "line_chat_visible": 0.03,
+    "codex_project_list_visible": 0.12,
+    "slide_is_main_content": 0.42
+   }
+  },
+  {
+   "i": 31,
+   "t": 6700.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.79,
+    "slide_is_main_content": 0.09
+   },
+   "B": {
+    "line_chat_visible": 0.1,
+    "codex_project_list_visible": 0.76,
+    "slide_is_main_content": 0.12
+   }
+  },
+  {
+   "i": 32,
+   "t": 7078.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.08,
+    "codex_project_list_visible": 0.78,
+    "slide_is_main_content": 0.11
+   },
+   "B": {
+    "line_chat_visible": 0.12,
+    "codex_project_list_visible": 0.82,
+    "slide_is_main_content": 0.11
+   }
+  },
+  {
+   "i": 33,
+   "t": 7458.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.81,
+    "slide_is_main_content": 0.09
+   },
+   "B": {
+    "line_chat_visible": 0.07,
+    "codex_project_list_visible": 0.86,
+    "slide_is_main_content": 0.11
+   }
+  },
+  {
+   "i": 34,
+   "t": 7834.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.12,
+    "codex_project_list_visible": 0.83,
+    "slide_is_main_content": 0.05
+   },
+   "B": {
+    "line_chat_visible": 0.32,
+    "codex_project_list_visible": 0.79,
+    "slide_is_main_content": 0.09
+   }
+  },
+  {
+   "i": 35,
+   "t": 8324.0,
+   "truth_line": false,
+   "truth_codex": true,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": true,
+   "A": {
+    "line_chat_visible": 0.08,
+    "codex_project_list_visible": 0.83,
+    "slide_is_main_content": 0.03
+   },
+   "B": {
+    "line_chat_visible": 0.13,
+    "codex_project_list_visible": 0.84,
+    "slide_is_main_content": 0.06
+   }
+  },
+  {
+   "i": 36,
+   "t": 8446.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.06,
+    "codex_project_list_visible": 0.25,
+    "slide_is_main_content": 0.47
+   },
+   "B": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.14,
+    "slide_is_main_content": 0.43
+   }
+  },
+  {
+   "i": 37,
+   "t": 8546.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.2,
+    "slide_is_main_content": 0.49
+   },
+   "B": {
+    "line_chat_visible": 0.02,
+    "codex_project_list_visible": 0.07,
+    "slide_is_main_content": 0.44
+   }
+  },
+  {
+   "i": 38,
+   "t": 8760.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.1,
+    "codex_project_list_visible": 0.04,
+    "slide_is_main_content": 0.19
+   },
+   "B": {
+    "line_chat_visible": 0.04,
+    "codex_project_list_visible": 0.02,
+    "slide_is_main_content": 0.13
+   }
+  },
+  {
+   "i": 39,
+   "t": 9550.0,
+   "truth_line": false,
+   "truth_codex": false,
+   "hard": false,
+   "rule_line": false,
+   "rule_codex": false,
+   "A": {
+    "line_chat_visible": 0.11,
+    "codex_project_list_visible": 0.18,
+    "slide_is_main_content": 0.37
+   },
+   "B": {
+    "line_chat_visible": 0.05,
+    "codex_project_list_visible": 0.07,
+    "slide_is_main_content": 0.3
+   }
+  }
+ ]
+}

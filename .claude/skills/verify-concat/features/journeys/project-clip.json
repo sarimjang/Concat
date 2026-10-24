@@ -1,0 +1,27 @@
+{
+  "name": "project-clip: create a project, import two clips, place them, save",
+  "steps": [
+    {"tool": "concat_version", "as": "version", "expect": [{"path": "mcp.mode", "eq": "headless"}]},
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Verify Cut", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}},
+     "expect": [{"path": "project.name", "eq": "Verify Cut"}, {"path": "timeline.clips.#len", "eq": 0}]},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Verify Cut", "file": "${FIXTURES}/a.mp4"},
+     "expect": [{"path": "media", "contains": "a.mp4"}]},
+    {"tool": "media_import", "as": "mb", "args": {"path": "${WORK}/Verify Cut", "file": "${FIXTURES}/b.mp4"}},
+    {"tool": "clip_add", "as": "c1",
+     "args": {"path": "${WORK}/Verify Cut", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0},
+     "expect": [{"path": "timeline.clips.#len", "eq": 1}, {"path": "timeline.clips.0.duration", "approx": 4.0}]},
+    {"tool": "clip_add", "as": "c2",
+     "args": {"path": "${WORK}/Verify Cut", "mediaId": "${steps.mb.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 4.0},
+     "expect": [{"path": "timeline.clips.#len", "eq": 2}, {"path": "timeline.clips.1.start", "approx": 4.0}, {"path": "timeline.duration", "approx": 7.0}]},
+    {"tool": "timeline_read", "as": "read", "args": {"path": "${WORK}/Verify Cut"},
+     "expect": [{"path": "timeline.clips.#len", "eq": 2}]},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Verify Cut", "time": 5.0}},
+    {"tool": "project_save", "args": {"path": "${WORK}/Verify Cut"}},
+    {"copy": "${WORK}/Verify Cut/concat.json", "to": "concat.json", "as": "saved",
+     "expect": [{"path": "json", "contains": "a.mp4"}, {"path": "json", "contains": "b.mp4"}, {"path": "json", "contains": "${steps.c2.createdId}"}]},
+    {"tool": "project_close", "args": {"path": "${WORK}/Verify Cut"}},
+    {"tool": "project_open", "as": "reopened", "args": {"path": "${WORK}/Verify Cut"},
+     "expect": [{"path": "timeline.clips.#len", "eq": 2}, {"path": "timeline.duration", "approx": 7.0}]}
+  ]
+}

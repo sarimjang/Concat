@@ -1,0 +1,284 @@
+# Concat 功能負責邊界（Spectra 步驟 0）
+
+> 狀態：baseline（as-is）已建立於 `docs/spectra/specs/*/spec.md`（10 個 capability，皆 `spectra validate --specs` valid）。
+> 本檔是**所有後續 Spectra change 的上位約束**：詞彙、capability 負責人、change 範圍、波次、防污染流程。
+> 任何 proposal 與本檔衝突時，先改本檔（需 user 核可），再改 proposal；不得在 proposal 內自行重新定義本檔的詞彙。
+>
+> 引用格式：`spec <capability>:<行>` 指 `docs/spectra/specs/<capability>/spec.md` 的行號；程式碼路徑相對於 `src/crates/`；以 HEAD e47a1051 為準。
+
+```text
+                 ┌──────────── 步驟 0（本檔）────────────┐
+                 │ 詞彙 · owner 表 · change 清單 · 波次   │
+                 └───────────────────┬───────────────────┘
+   Quick-fix 車道（W0，不開 change）  │
+   1.1–1.4 · 3.1 · 3.3 · 4.1(a) · 2.3 │  ← 必須在擁有該 capability 的 change propose 前完成
+                                     ▼
+ W1 地基：export-timeline-and-queue · timeline-wide-ripple · source-time-mapping · mask-pixel-rect · media-frames-api
+                                     ▼  （各自前置 archive 後）
+ W2：effect-layer-mask · keyframe-time-precision · timeline-markers-chapters · preview-auto-quality
+     · project-ownership-handoff
+                                     ▼
+ W3：ocr-redaction · mask-tracking · chapter-overlay-generator · region-matte（條件式，D-5 = B）
+                                     ▼
+ W4（只在 D-5 = B 時存在）：ocr-redaction 順延到此（前置 region-matte 在 W3）
+```
+
+---
+
+## a. 共用詞彙（Glossary）
+
+每個詞彙分三欄：**現況定義**（baseline spec + 程式碼 file:line）、**標準名稱**（之後所有 proposal / spec delta / API 參數 / MCP 說明 MUST 使用）、**禁止事項**。
+
+### a1. 座標空間
+
+Concat 現有**四個**座標空間，不是兩個。報告 B/C 把「畫面」等同輸出 frame，這是錯的（見 a1.2）。
+
+| 標準名稱 | 現況定義 | 原點 / 軸向 | 單位 | 證據 |
+| --- | --- | --- | --- | --- |
+| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2447-2450；concat-api/src/lib.rs:847-848 |
+| `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:871-906；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:342-352、:614-619 |
+| `media-source` | 素材原始畫面（as shot），crop/flip 之前 | 左上 (0,0)，x 右、y 下 | `fraction`（cutout 遮罩用）；`px` = 解碼後的素材像素 | spec vision-analysis:9-14、:68-73；concat-vision/src/lib.rs:39-45；concat-vision/src/apply.rs:10-43（`Mapping` 反做 flip 再反做 crop） |
+| `stabilize-space` | 穩定化追蹤內部座標 | 中心原點，y 下 | frame 高 = 1 | spec vision-analysis:172-177；concat-vision/src/stabilize/mod.rs:25-28；stabilize/track.rs:498-503 |
+
+**a1.1 單位標籤（MUST）**：任何新 API 參數若帶座標，必須同時帶 `space ∈ {output-frame, clip-picture, media-source}` 與 `unit ∈ {px, fraction, mask-units}`，或在 schema 中寫死其中一組並在說明寫明。`stabilize-space` 只限 vision 內部，不得出現在 API。
+bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`。
+
+**a1.2 已知錯誤公式（MUST NOT 沿用）**：報告 C §3.2 寫 `maskY = ((y0+y1)/2 − H/2)/W`，y 除以**寬**，這是錯的。程式碼的 y 除以**高**：concat-core/src/mask.rs:214、model.rs:889-890。bd 3.4 描述中的 `w=(x1-x0)/1080` 是「短邊 = 輸出高」的特例，只在 `Geometry.fitted` 等於 1920×1080 時成立。所有換算一律以 `Geometry.fitted` 為準。
+
+**a1.3 `output-frame` → `clip-picture` 會隨時間變**：這個換算取決於 clip 的 placement，而 scale/offsetX/offsetY/rotation 可以設 key（spec keyframes:9-14）。因此一個 px 矩形換成 mask 時，結果與時間有關。處理方式（拒絕／在指定時間換算／逐 key 換算）由 `mask-pixel-rect` 的 design.md 決定（見 f2 的 DD-2）。
+
+**a1.4 沒有媒體的 clip，畫面空間未定義**：Layer clip（效果層）沒有媒體，也沒有 `Geometry.fitted`，所以 `clip-picture` 對它沒有定義。由 `effect-layer-mask` 的 design.md 決定，並以 **effect-layers** spec delta（ADDED requirement）落實，不寫入 clip-mask；建議令 Layer 的 `clip-picture` 等於 `output-frame`（DD-5）。在那之前，任何 change 都不得假設 Layer 有 mask 空間。
+
+### a2. 時間域
+
+| 標準名稱 | 現況定義 | 單位 | 證據 |
+| --- | --- | --- | --- |
+| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:1769-1772；concat-export/src/resolve.rs:227-229、:285-312 |
+| `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:1774；concat-core/src/timeline.rs:63-74 |
+| `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1261-1262、:1283；concat-core/src/timeline.rs:233-241；effect：concat-export/src/lib.rs:1900-1914 |
+| `maskCacheTime` | cutout 遮罩快取的時間 = `sourceTime` 的毫秒值，落在 100 ms 格（MASK_RATE = 10）上，檔名 `<millis:09>.png` | ms | spec vision-analysis:20-25、:36-41；concat-vision/src/lib.rs:73-76；store.rs:64-67、:153-171 |
+| `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:63-68；resolve.rs:285-312 |
+
+**a2.1 映射方向（MUST）**：
+
+- `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping:9-14；concat-core/src/timeline.rs:306-326。現況中 engine 與 renderer 都經由它；唯一已知的繞道是 GUI 的 `source_at_playhead`（concat/src/studio.rs:10915-10917，用常速 `source_start + clamp(playhead − start, 0, duration) * speed`，見 spec time-mapping 的「GUI playhead-to-source helper uses the constant rate」），屬於要被 `source-time-mapping`（含 3.6）收編的技術債。新程式碼 MUST NOT 新增繞道。
+- `sourceTime → timelineTime` **現在不存在**（spec time-mapping:126-130）。由 `source-time-mapping` 唯一定義，標準名稱 `mapSourceTime(mediaId, sourceTime) → [timelineTime…]`，可能回傳 0 個或多個結果。其他 change 一律呼叫它，**MUST NOT** 自寫 `start + (src − sourceStart)/speed`。現有 GUI 轉錄的常速近似（concat/src/panes/captions.rs:211-212，`subject.start + segment.start / subject.speed`）屬於要被收編的技術債。
+
+**a2.2** 變速語意（source covered 不變，duration 改變）屬 `clip-timing` 定義，見 spec clip-timing:20-41；properties.rs:108、:115、:312-318。
+
+### a3. Ripple
+
+| 項目 | 現況定義 | 證據 |
+| --- | --- | --- |
+| 範圍 | **lane**：只影響同一 `track_id`；其他 lane（detached audio、字幕/標題、效果層、BGM）都不動 | spec clip-timing:47-52（Scenario「Other lanes are not rippled」:68）；properties.rs:454；clips.rs:351-352、:768 |
+| 旗標 | 每個指令各自帶的 wire 旗標 `ripple`（serde 預設 false），**不存進專案**。GUI 由 `prefs.magnetic` 決定 | spec clip-timing:73-78；commands/mod.rs:431、:581、:673、:697；concat/src/prefs.rs:94、:282 |
+| 觸發 | (a) `ripple && moved≠0`（雙向）；(b) clip 變長後蓋到後面的 clip（pushed），與 ripple 無關 | spec clip-timing:47-52；properties.rs:449-451 |
+| 相接容差 | 兩個同值常數：`placement::TOUCH = 1e-6` 與 `JOIN_EPSILON = 1e-6` | placement.rs:19；commands/clips.rs:754 |
+
+**標準名稱（MUST）**：
+
+- `rippleScope ∈ {lane, timeline}`，預設 `lane`，與現況相容。
+- 新文字中，「變更點（change point）」指觸發位移的 timelineTime；改速時 = 被改速 clip 的舊 end。
+- 相接容差統一稱 `touchEpsilon`（1e-6 s）。是否合併兩個常數由 `timeline-wide-ripple` 決定。
+
+**跨越變更點的 clip 如何處理** — ⚠ **DECISION NEEDED（D-3）**。可選項：
+
+1. 不動，保持原位（可能錯位）
+2. 整段平移 `moved`（起點也跟著移）
+3. 起點不動，end 隨 `moved` 伸縮（text/layer/image 可行；video/audio 等於 trim）
+4. 在變更點拆開，右半段平移
+5. 拒絕整批（all-or-nothing），由呼叫者先 split
+6. **比例重映射**：其他 lane 上**完全落在被改速 clip 範圍內**的 clip，依新速度縮放 start/duration，讓它跟著畫面內容走。原始 friction（馬賽克、徽章在改速後錯位）真正需要的是這一項。
+
+Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` capability 定義（見 D-2）。
+
+### a4. 遮罩語意
+
+現況有**兩種機制**。之後的文字 MUST NOT 只寫「mask」而不加限定詞。
+
+| 標準名稱 | 是什麼 | 空間 / 時間 | 套用順序 | 空遮罩的意思 | 證據 |
+| --- | --- | --- | --- | --- | --- |
+| `shape-mask` | `Clip.mask: ClipMask`，參數化形狀（circle/rectangle/…）。只能經 `updateClip.patch.mask` 寫入；MCP `clip_mask` 原樣轉送 | `clip-picture` / `mask-units`；可用 7 個 `mask*` key 隨 `clipFraction` 變化 | 效果鏈**之後**，在 GPU quad 內與 wipe、opacity 相乘進 alpha | 沒有 mask 就是整個畫面可見。export 時**只對 Video / Image clip 生效**：Audio 丟棄；Layer 走 effect-layers 的 flatten（mask 取空預設）；Text / Shape 以標題 still 重新加入，不套 mask | spec clip-mask:9、:58、:74、:122-127、:133-148；spec effect-layers:36-45；concat-export/src/flatten.rs:52-56、:65-76、:80-88；concat-render/src/gpu.rs:224-233、:1578-1626；concat-export/src/resolve.rs:297-312 |
+| `cutout-matte` | vision 分割產生的 8-bit 機率遮罩（0 = 背景，255 = 主體），存在快取中 | `media-source` fraction / `maskCacheTime` | 效果鏈**之前**，乘進解碼 frame 的 alpha | **空（None）= 整張畫面保留**：沒分析到、沒有快取、或空白且未修正時都是如此。對去背是對的，對打碼則相反 | spec vision-analysis:9-14、:52-57；concat-vision/src/store.rs:180-222；concat-export/src/lib.rs:1797-1805 |
+
+**後續 change 新增的標準名稱**：
+
+- `layer-mask`：效果層上的 `shape-mask`，限制 Treatment 只在區域內生效。由 `effect-layer-mask` 定義。空間見 a1.4。**空 = 該層不作用於任何像素（不打碼）**；沒有 mask = 現況的全畫面。這兩種狀態 MUST 能區分。
+- `region-matte`：條件式（D-5 選 B 才存在）。屬 raster 遮罩，**空 = 透明 / 不作用**，語意與 `cutout-matte` 相反，因此 MUST 使用不同的 subject key 與型別，不得重用 cutout 的空遮罩路徑。由 `region-matte` change 定義。
+- 「redaction / 打碼」指「在區域內套用 pixelate/blur Treatment」，不是去背。`cutout-matte` MUST NOT 用於打碼。
+
+### a5. Keyframe 時間單位
+
+| 項目 | 現況 | 證據 |
+| --- | --- | --- |
+| key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1261-1262 |
+| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1270-1276、:305-315、:2171-2180 |
+| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2273-2340；properties.rs:95-122 |
+| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:212-233 |
+| 插值 | cubic-bezier，沒有 hold/step | spec keyframes:53-58 |
+
+**標準名稱**：位置一律稱 `clipFraction`（線上欄位仍是 `at`）；相同 key 的判定距離稱 `keyEpsilon`，並 MUST 標明單位（`fraction` / `seconds` / `frames`）。
+
+**要改的話怎麼改** — ⚠ **DECISION NEEDED（D-4）**。`at` 有三個 capability 共用，所以 `keyframe-time-precision` MUST NOT 單方面改 `at` 的儲存單位，選項見 f1。改 `at` 的儲存單位等於修改 clip-timing（SpeedPoint）與 effect-layers（ParamKey）的語意。
+
+---
+
+## b. Capability 負責表
+
+**規則（MUST）**：
+
+1. **Owner 是一個序列，在 archive 時交接。** 每個 capability 在任一時刻**最多只有一個進行中的 change** 可以寫它的 spec delta（ADDED/MODIFIED/REMOVED）。序列目前只有「① W0 quick-fix → ② owner change」一種形式（見規則 3）：② MUST 等 ① 完成並同步 spec（e3）之後才能 propose；若日後新增第二個 owner change，後一個 MUST 等前一個 archive。表中 ① W0 後面的括號限制的是 **W0 quick-fix 車道**：W0 只能修改括號內列出的 requirement / Known Gaps 條目；② 的 owner change 不受括號限制（templates 列的括號例外，見該列）。
+2. 不在 owner 欄的 change **只能 reference**：可以讀、可以在 design 引用，不得寫 delta。需要改動時，必須回到本檔申請加入 owner 序列。**Reference 關係以 §c 的 References 欄為準（normative）**；本表最後一欄由 §c 推導，兩者不一致時以 §c 為準。change 要 reference §c 未列的 capability，先改 §c。
+3. **每個 capability 恰好有一個 owner change**（W0 quick-fix 車道不是 change）。例外：owner 為條件式且條件未成立的 capability 處於**凍結**狀態，可以沒有 owner（目前只有 vision-analysis：D-5 = A 時無 owner）；凍結期間任何 delta 都必須先回到本檔指定 owner。「序列」只用於 W0 → owner change 的交接：W0 修正必須在 owner change propose 前完成並同步 spec（e3）。不得有兩個 change 同時列在同一個 capability 的 Owns。Layer 的遮罩空間與行為屬 effect-layers（spec effect-layers:36-45 已定義 Layer flatten 時 mask 取空預設；clip-mask:133-148 只涵蓋 Video / Image），因此 effect-layer-mask 不需要擁有 clip-mask。
+
+| Capability | 狀態 | Owner 序列（依序） | 只能 reference 的 change（由 §c References 推導） |
+| --- | --- | --- | --- |
+| export-pipeline | baseline | ① quick-fix 車道 W0（1.2/1.3 只改「Encoder threading」「Hardware decode」）→ ② **export-timeline-and-queue** | timeline-markers-chapters、preview-auto-quality、project-ownership-handoff |
+| export-queue | 新 | **export-timeline-and-queue** | — |
+| project-ownership | baseline | **project-ownership-handoff** | export-timeline-and-queue |
+| clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **timeline-wide-ripple** | source-time-mapping、keyframe-time-precision、timeline-markers-chapters |
+| time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」）→ ② **source-time-mapping**（含 3.6） | export-timeline-and-queue、timeline-wide-ripple、media-frames-api、timeline-markers-chapters、ocr-redaction |
+| clip-mask | baseline | ① W0（3.3 只改 Known Gaps 的摘要條目）→ ② **mask-pixel-rect** | media-frames-api、effect-layer-mask、region-matte、ocr-redaction、mask-tracking、chapter-overlay-generator |
+| keyframes | baseline | ① W0（3.3 只改 Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目，刪除 mask 子句；key 位置/值部分保留）→ ② **keyframe-time-precision** | timeline-wide-ripple、mask-pixel-rect、effect-layer-mask、ocr-redaction、mask-tracking、chapter-overlay-generator |
+| effect-layers | baseline | **effect-layer-mask** | timeline-wide-ripple、keyframe-time-precision、region-matte、ocr-redaction、mask-tracking |
+| vision-analysis | baseline | **region-matte**（條件式，D-5 = B）；否則凍結 | export-timeline-and-queue（cutout/stabilize stage）、mask-pixel-rect（沿用 `Mapping`）、effect-layer-mask（cutout 不上 Layer）、project-ownership-handoff（快取併發）、ocr-redaction（沿用 ort runtime）、mask-tracking（沿用 LK tracker） |
+| preview-rendering | baseline | ① W0（4.1 若選 a）→ ② **preview-auto-quality** | mask-pixel-rect（`output-frame` 定義） |
+| templates | baseline | **timeline-markers-chapters**（只 REMOVE/MODIFY「Timeline data model carries no markers」，templates:100-105） | chapter-overlay-generator |
+| timeline-markers | 新 | **timeline-markers-chapters** | chapter-overlay-generator |
+| chapter-overlays | 新 | **chapter-overlay-generator** | — |
+| media-frames | 新 | **media-frames-api** | ocr-redaction、mask-tracking |
+| ocr-redaction | 新 | **ocr-redaction** | — |
+| mask-tracking | 新 | **mask-tracking** | — |
+
+---
+
+## c. Change 清單
+
+**命名變更**：
+
+- `region-redaction` 拆成 `effect-layer-mask`（6.2）與 `region-matte`（6.4，條件式）。原因：6.2 改 effect-layers 的 Layer 管線（讓 Layer 帶 `shape-mask`，只 reference clip-mask 的型別與單位），6.4 改 vision-analysis 的 raster 空遮罩語意。兩者機制、空間、時間域都不同（a4），放在同一個 change 會同時持有兩個不相干的 capability。
+- `ocr-region-redaction` 更名為 `ocr-redaction`，只擁有新 capability ocr-redaction。它只消費 layer-mask / region-matte，不定義它們。
+- `3.6` 由 quick-fix 改為併入 `source-time-mapping`。原因：它修改 time-mapping:93「GUI transcription…」，並呼叫 3.5 新建的函式。分開做等於同一個 capability 被修改兩次。
+- 其餘沿用 bd 原名。`timeline-markers-chapters` 沿用，它擁有的 capability 名為 `timeline-markers`。
+
+| # | Change | Wave | Owns | References | bd | 前置（必須已 archive／已決策） | Non-goals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | **export-timeline-and-queue** | 1 | export-pipeline、export-queue（新） | project-ownership、vision-analysis（cutout/stabilize stage）、time-mapping | concat-egy.2.1、2.2 | W0：1.2、1.3 已修並同步 spec | 釋放專案占用（→handoff）；章節文字輸出（→markers）；硬解/執行緒（W0）；cutout 快取併發（2.3） |
+| 2 | **timeline-wide-ripple** | 1 | clip-timing | keyframes（split 時重新錨定）、time-mapping（若選比例重映射）、effect-layers（Layer 也是 lane 上的 clip） | concat-egy.3.2 | W0：3.1；**D-3** | marker 位移（→markers）；GUI magnetic 預設（新 bd，見 bd-plan）；moveClips 語意 |
+| 3 | **source-time-mapping** | 1 | time-mapping | clip-timing（欄位與速度語意） | concat-egy.3.5、3.6 | W0：3.3 | 轉錄/SRT 進 API；字幕綁定素材（報告方案 C） |
+| 4 | **mask-pixel-rect** | 1 | clip-mask | preview-rendering（`output-frame`）、vision-analysis（`Mapping`）、keyframes（mask key） | concat-egy.3.4 | W0：3.3 | Layer 遮罩（→#6）；改檔案格式；raster 遮罩；追蹤；改 MCP `clip_mask` 現有預設值（只記錄） |
+| 5 | **media-frames-api** | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
+| 6 | **effect-layer-mask** | 2 | effect-layers（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入） | clip-mask（`ClipMask` 型別、`mask-units`、#4 的像素矩形 API）、keyframes（mask key 在 Layer 上的評估）、vision-analysis（cutout 不上 Layer） | concat-egy.6.2 | #4 archive | raster region-matte；OCR；CPU compositor（只在 cfg(test) 中使用，spec effect-layers:139）；驗證未知 effect id |
+| 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
+| 8 | **timeline-markers-chapters** | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2、5.3 | **D-2**；#2 archive | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；overlay 生成（→#14） |
+| 9 | **preview-auto-quality** | 2 | preview-rendering | export-pipeline（preview.frame 與 export 共用 flatten） | concat-egy.4.2 | **D-1**（4.1） | 改 headless `preview.frame` / MCP `preview_frame` 的尺寸規則 |
+| 10 | **project-ownership-handoff** | 2 | project-ownership | export-pipeline、vision-analysis（快取併發） | concat-egy.2.4 | spike 2.3；**D-6**；#1 archive | 改 export.run 語意；若 D-6 選 (b)，export 端的改動另開或併入下一個 export-pipeline owner |
+| 11 | **region-matte**（條件式） | 3 | vision-analysis | effect-layers、clip-mask | concat-egy.6.4 | **D-5 = B**；#6 archive | OCR；改 cutout 語意 |
+| 12 | **ocr-redaction** | 3（D-5 = B 時順延為 4） | ocr-redaction（新） | media-frames、effect-layers、clip-mask、time-mapping、keyframes、vision-analysis（ort；Windows 只用 CPU） | concat-egy.6.5 | #3、#4、#5、#6 archive；**D-5**（若選 B 則加 #11 archive，並順延至 W4） | 追蹤（→#13）；臉/物件偵測；雲端推論 |
+| 13 | **mask-tracking** | 3 | mask-tracking（新） | vision-analysis（LK、`stabilize-space`）、keyframes、clip-mask、effect-layers、media-frames | concat-egy.6.6 | #4、#6、#7 archive | OCR；自動偵測初始框（任何呼叫者都能提供 seed） |
+| 14 | **chapter-overlay-generator** | 3 | chapter-overlays（新） | timeline-markers、templates（title_add / FillSlot）、keyframes、clip-mask | concat-egy.5.4 | #8 archive（#7 為 related） | 擴充範本引擎做參數化；新增 KeyProperty |
+
+**Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike）、3.1、3.3、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
+
+---
+
+## d. Waves
+
+**W0（前置，非 change）**：quick-fix 會改到 baseline requirement，必須在該 capability 的 owner change propose **之前**完成並同步 spec（規則見 e3）。否則 change 的 delta 會以過時的 baseline 為基準。
+
+**W1：地基。五個 change 擁有的 capability 兩兩不相交**（export-pipeline + export-queue / clip-timing / time-mapping / clip-mask / media-frames）。
+
+- `export-timeline-and-queue`：定義「輸出流程」與 job 語意。之後的 handoff、章節、media-frames 背景化都要引用它。
+- `timeline-wide-ripple`：定義跨 lane 位移。markers 跟隨 ripple 的前提。
+- `source-time-mapping`：唯一的 `sourceTime → timelineTime`。OCR 時段、由素材時間建 marker、字幕都依賴它。
+- `mask-pixel-rect`：把 a1 的空間名稱與換算落實成 API。OCR、tracking、layer-mask 都依賴它。
+- `media-frames-api`：OCR 的資料入口（P0）。bd 原本寫 6.1 被 3.4 blocks，但 6.1 只需要輸出空間名稱一致（`media-source` px），不需要 3.4 的程式碼，因此降為 related，放進 W1。
+- 程式碼熱點（spec 不衝突，但檔案會撞）：`concat-mcp/src/tools.rs`、`concat-project/src/commands/mod.rs`、`concat-api/src/message.rs`、`concat-api/src/lib.rs`。處理規則見 e5。
+
+**W2：前置 change archive 或決策完成後才 propose。**
+
+- `effect-layer-mask`：不改 clip-mask，但 `layer-mask` 引用 mask-pixel-rect 定義的空間詞彙與像素矩形 API，因此必須等 mask-pixel-rect archive。
+- `keyframe-time-precision`：`at` 被 W1 的 mask-pixel-rect、timeline-wide-ripple（split 時重新錨定）引用，避免在 W1 期間移動語意。另外受 D-4 卡住。
+- `timeline-markers-chapters`：依 D-2 的建議（marker 用絕對時間並跟隨 ripple），依賴 timeline-wide-ripple。
+- `preview-auto-quality`：沒有前置 change，只等 D-1。放 W2 是為了控制同時進行的數量，不是因為依賴；也可以提前，只要不與 W1 衝突。
+- `project-ownership-handoff`：引用 W1 正在修改的 export-pipeline，並等 spike 2.3 與 D-6。
+
+**W3：消費者。**
+
+- `ocr-redaction`：需要抽幀、layer-mask、mapSourceTime、像素矩形全部到位。
+- `mask-tracking`：需要秒或幀精度的 key（6.3）與座標 API。bd 原本寫 6.6 被 6.5 blocks，但 seed 框可由任何呼叫者提供，因此降為 related，與 ocr-redaction 可並行（owns 不相交）。
+- `chapter-overlay-generator`：需要 markers 資料模型。
+- `region-matte`（條件式）：只在 D-5 選 B 時存在。前置 effect-layer-mask（W2）archive，所以放 W3。
+
+**W4（只在 D-5 = B 時存在）**：`ocr-redaction` 的前置多了 region-matte（W3），因此順延到 W4。D-5 = A（建議）時沒有 W4。
+
+---
+
+## e. 防污染規則與流程
+
+1. **Propose 前**：proposal.md MUST 有 `## Owns` 與 `## References` 兩節，capability 名稱必須與本檔 b 表一致；另需 `## Non-goals`（抄 c 表後可擴充）。執行 `spectra analyze <change>`，結果不得有未解的一致性問題。若 Owns 中的 capability 已有其他進行中 change（`spectra list` 查得到）→ 停止 propose。
+2. **詞彙**：spec delta 與 design.md MUST 使用 a 節的標準名稱（`output-frame` / `clip-picture` / `media-source` / `timelineTime` / `sourceTime` / `clipFraction` / `shape-mask` / `cutout-matte` / `layer-mask` / `rippleScope` / `keyEpsilon`）。需要新詞時，先改本檔再寫 proposal。
+3. **Quick-fix 與 baseline 同步**：豁免 change 的修正若改變了某條 baseline requirement 的行為，MUST 在同一個 commit 中修改該 spec 的 requirement/scenario 文字、移除對應的 Known Gaps 條目，並跑 `spectra validate --specs`（該指令會忽略 ITEM，從輸出中讀自己那一行）。若該 capability 已有進行中的 change，就改為把修正加進那個 change 的 tasks.md，不另行直接改 spec。
+4. **Apply 前**：執行 `spectra drift <change>`。若 drift 指向本 change 不擁有的 capability，或指向其他 change 已修改的熱點檔案，先 rebase 並更新 design，再 apply。
+5. **熱點檔案**：W1 的 change 修改 `tools.rs`、`commands/mod.rs`、`message.rs` 時，只能**新增**（新增 variant、tool、欄位），不得重排或改名既有項目；每個 apply session 開始前先 rebase。
+6. **bd 只當索引**：進度以 change 的 `tasks.md` 為準。bd task 只記 `change:<name>` / `wave:<n>` 標籤、前置依賴與決策結果；不得在 bd 描述中寫規格細節，有寫的以 spec 為準。
+7. **Archive 時交接**：archive 後才能 propose owner 序列中的下一個 change。archive 時檢查本檔 b 表的 Known Gaps 對應是否已移除。
+8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:183-189）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:686-711）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:897-918）。
+
+---
+
+## f. 待決策事項
+
+### f1. 需要 user 拍板（產品／架構）
+
+| ID | 決策 | 選項 | 建議 | 卡住 |
+| --- | --- | --- | --- | --- |
+| **D-1**（concat-egy.4.1） | 預覽預設品質 | (a) 預設改 Full（約 1 行，加改測試 monitor.rs:335-345）；(b) 維持 Half，由 4.2 提供 Auto（播放降級、暫停後升到全解析）並在畫面標示；(c) 依機器效能決定 | **(b)**，並讓 Auto 成為 4.2 完成後的新預設。「看起來模糊」的根因是暫停時沒有 refine，也沒有標示；直接改 Full 會讓 4K 播放變慢。若想先止血，可以 (a) 當暫時方案，等 4.2 完成時再切到 Auto | preview-auto-quality |
+| **D-2**（concat-egy.5.1） | Marker 錨定方式 | (a) 用 `timelineTime` 絕對時間，在 `rippleScope=timeline` 時跟著位移；(b) 錨定 clip + offset；(c) 兩者都支援（`anchor` 欄位） | **(a)**。YouTube 章節本身就是時間軸位置。(b) 在多 lane 時不確定該跟哪個 clip，被錨定的 clip 刪掉時也無法定義；(c) 留到需要時再加。lane 範圍的 ripple 不移動 marker | timeline-markers-chapters |
+| **D-3**（新） | ripple 遇到跨越變更點的 clip | 見 a3 的 1–6 | **6 + 3 + 5**：完全落在被改速 clip 內的 clip 用比例重映射（6）；跨越變更點的 text/layer/image 讓 end 伸縮（3）；跨越變更點的 video/audio 拒絕整批（5），說明原因。起點 ≥ 變更點的 clip 一律平移 | timeline-wide-ripple |
+| **D-4**（新） | keyframe 時間精度與遷移 | (a) `at` 維持 `clipFraction` 儲存，`keyEpsilon` 改以秒或幀表示，每個 clip 換算成比例（不需遷移）；(b) `at` 改存秒（要遷移專案檔、改 SpeedPoint/ParamKey）；(c) 同 (a)，並另加 hold/step 插值 | **(a)，epsilon 取半幀**（依 timeline fps）。hold/step 拆成另一個 bd，不放進本 change | keyframe-time-precision |
+| **D-5**（新） | OCR 打碼的表示方式，以及 6.4 是否保留 | (A) 用 `shape-mask` 矩形：每個時段一個 Layer clip，加上 `layer-mask`（必要時用 key）；(B) 用 raster `region-matte`（依 media-source 快取），需要 6.4，且 compositor 要支援用 raster 限制 Treatment 的範圍 | **(A)**。重用 #4、#6，不需要新的 raster 管線，可審計、可手改。6.4 延後（defer），在 mask-tracking 之後重新評估 | region-matte、ocr-redaction |
+| **D-6**（新，等 2.3 結果） | 專案占用的處理方式 | (a) App 顯示占用者與開始時間，並提供「接手」（API 端 save → release，需工作執行緒）；(b) export 用快照，送出後就釋放占用；(c) 唯讀開啟 | 先等 2.3 實跑結果。初步傾向 **(a)**。(b) 會改到 export-pipeline，必須排在 export owner 序列之後 | project-ownership-handoff |
+
+### f2. 交給 owner change 的 design.md 決定（不需 user；其他 change 不得再爭論）
+
+| ID | 所屬 change | 題目 | 預設建議 |
+| --- | --- | --- | --- |
+| DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:200-208）？ | 在 API 層拒絕 |
+| DD-2 | mask-pixel-rect | placement 有 key 時，`output-frame` 矩形如何換算 | 預設拒絕，並提供可選的 `atTime` 參數 |
+| DD-3 | mask-pixel-rect | MCP `clip_mask` 只帶 shape 時，一律套用 circle 的預設值 | 記錄成現況；要不要改另議 |
+| DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕 |
+| DD-5 | effect-layer-mask | Layer 的 `clip-picture` 空間 | 等於 `output-frame` |
+| DD-6 | media-frames-api | 輸出格式、單次呼叫上限、時間參數 | `sourceTime` 秒；PNG/JPEG；單次上限加分頁 |
+
+### f3. 未納入管理的觀察（沒有 bd id，只記錄）
+
+- Studio::open_project 在新專案的占用被拒絕時，畫面上會變成沒有任何專案（concat/src/studio.rs:8360-8376）。記入 2.4 的 notes。
+- template.instantiate 失敗時可能留下做到一半的專案資料夾（concat-host/src/templates.rs:295-341）[UNVERIFIED]。
+- MCP 沒有 `clip_cutout`、`template_save`，也沒有 typed 的 key 清除工具。
+- `AddLayerClip` 不驗證 effect_id（clips.rs:202-240）。
+- 改速在極短 clip 上會被 MIN_CLIP_DURATION 打破「source covered 不變」（properties.rs:115、:321）。
+- `moveClips` 以移到最近的空隙解決碰撞，自身重疊時不動作；以大量 move 手動重排時間很脆弱（concat-project/src/placement.rs:74）。（原 clip-timing spec 的 Observations）
+- GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5709 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
+- 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1759）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
+- 轉錄與 SRT 匯入/匯出只在 GUI，API/MCP/server 沒有入口（`rg -il "transcri|srt::" concat-api concat-mcp concat-server` 無結果）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal）
+- GUI 遮罩把手在 stretch_x≠stretch_y 時位置偏移（concat/src/studio/masking.rs:13-16）。
+
+## 追加：G7 Jev 整合（2026-10-24，未經 step 0 兩輪 review）
+
+| Change | Wave | owns | references | bd |
+|---|---|---|---|---|
+| jev-client | W1（無既有 capability 交集） | jev-client（新） | — | concat-egy.9.2 |
+| jev-settings | W2 | jev-settings（新） | jev-client | concat-egy.9.3 |
+| jev-mcp-tools | W2 | jev-mcp-tools（新） | jev-client | concat-egy.9.4 |
+
+- 前置決策：concat-egy.9.1（v1 範圍、預算、keyring、平台）。
+- J1 提議的 `jev-screen-detect` 不另立：本機 OCR 與螢幕偵測由 `ocr-redaction`（concat-egy.6.5）擁有；Jev 第二意見若經 concat-egy.9.7 證實有效，作為 ocr-redaction 的選用步驟並 reference jev-client。
+- 機會項目（concat-egy.9.5–9.9）先 spike；成功後新 capability（如 asset-search、smart-speed）於開 change 時再登記到本表。
+- 共用詞彙沿用本文件：時間一律 timelineTime/sourceTime；Jev 不接收任何需要數值精度的判斷（座標、時間換算由程式碼完成）。
+
+## 追加：export-timeline-and-queue 範圍擴充（2026-10-24，未經 step 0 review）
+
+- 新增 concat-egy.2.7：`export_start` 送出後自動釋放專案（`release`，MCP 預設開；有未存編輯時不釋放並回報）。依據 spike 2.3 ①（`docs/research/2026-10-24-ai-ops/spike-2.3/`）。
+- 新增 concat-egy.2.8：退出 App 時若有輸出 job 進行中 → 確認視窗。
+- 兩者都由本 change 擁有（owns export-pipeline）；釋放沿用 project-ownership 既有的 close 語意，只 reference、不修改其 spec。
