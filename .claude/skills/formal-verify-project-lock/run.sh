@@ -5,7 +5,7 @@
 #   .claude/skills/formal-verify-project-lock/run.sh            # check
 #   .claude/skills/formal-verify-project-lock/run.sh --rehash   # after re-review: accept the covered code
 #
-# Exit: 0 all rules hold (known finding F1 reported, not failed)
+# Exit: 0 all rules hold
 #       1 a rule is broken - counterexample printed
 #       2 covered code changed shape; extract_facts.py cannot read it
 #       3 rules hold, but the covered code changed since the sync commit
@@ -53,9 +53,8 @@ echo "$FACTS" | sed 's/^/  /'
 
 # name | processes | opens per process | inode bound | invariants
 CHECKS=(
-  "two-processes|{p1, p2}|5|10|TypeOK LockExclusion HolderOwnsPath NoOrphanLock FreeWhenAllIdle"
-  "three-processes|{p1, p2, p3}|2|6|TypeOK LockExclusion HolderOwnsPath NoOrphanLock FreeWhenAllIdle"
-  "F1-claim|{p1, p2}|5|10|ClaimExclusion"
+  "two-processes|{p1, p2}|5|10|TypeOK LockExclusion HolderOwnsPath NoOrphanLock FreeWhenAllIdle ClaimExclusion"
+  "three-processes|{p1, p2, p3}|2|6|TypeOK LockExclusion HolderOwnsPath NoOrphanLock FreeWhenAllIdle ClaimExclusion"
 )
 
 failed=0
@@ -78,23 +77,12 @@ for check in "${CHECKS[@]}"; do
   stats="$(grep -E 'distinct states found' "$log" | tail -1)"
   broken="$(sed -n 's/^Error: Invariant \(.*\) is violated.*/\1/p' "$log" | head -1)"
   if grep -q "Model checking completed. No error has been found." "$log"; then
-    if [[ "$name" == F1-* ]]; then
-      echo "PASS  $name: ClaimExclusion now holds - finding F1 looks fixed; update SKILL.md ($stats)"
-    else
-      echo "PASS  $name ($stats)"
-    fi
+    echo "PASS  $name ($stats)"
   elif [[ -n "$broken" ]]; then
-    # F1 is only the known finding when the second editor got there with no
-    # lock (pc "nolock"); two "held" processes is a new, real break.
-    if [[ "$name" == F1-* && "$broken" == "ClaimExclusion" ]] &&
-      grep -E '^/\\ pc = ' "$log" | tail -1 | grep -q '"nolock"'; then
-      echo "KNOWN FINDING F1 still present: ClaimExclusion broken - a claim can succeed with no lock (see SKILL.md). trace: $log"
-    else
-      echo "FAIL  $name: invariant $broken is violated. Counterexample ($log):"
-      sed -n '/^Error: The behavior up to this point is:/,/^[0-9]* states generated/p' "$log" |
-        grep -E '^State [0-9]+|^/\\ (pc|path|fd|flock) '
-      failed=1
-    fi
+    echo "FAIL  $name: invariant $broken is violated. Counterexample ($log):"
+    sed -n '/^Error: The behavior up to this point is:/,/^[0-9]* states generated/p' "$log" |
+      grep -E '^State [0-9]+|^/\\ (pc|path|fd|flock) '
+    failed=1
   else
     echo "ERROR $name: TLC did not finish. Log: $log"
     tail -20 "$log"

@@ -7,6 +7,7 @@ Prints TLC constant lines on stdout, one fact per line:
     RemoveBeforeUnlock = TRUE
     CheckSameFile = TRUE
     IoClaimsWithoutLock = TRUE
+    ExhaustionRefuses = TRUE
 then, on stderr, `fingerprint <sha256>` of the covered code with comments
 and whitespace stripped.
 
@@ -101,6 +102,17 @@ def main():
     check_same = check > locked
     if "returnOk(ProjectLock" not in s_acq:
         fail("acquire's Ok return")
+    # What acquire returns once the retry loop is used up: the code after
+    # the closing brace of the `for attempt` loop that holds the Ok return.
+    tail = s_acq[s_acq.rfind("returnOk(ProjectLock") :]
+    tail = tail[tail.find("});") + 3 :]
+    tail = tail[tail.find("}") + 1 :]
+    if "Err(LockError::Held(" in tail:
+        exhaustion_refuses = True
+    elif "Err(could_not(" in tail:
+        exhaustion_refuses = False
+    else:
+        fail("acquire's return once ATTEMPTS are used up")
 
     s_claim = strip(claim)
     if "Err(lock::LockError::Io(_))=>None" in s_claim:
@@ -121,6 +133,7 @@ def main():
     print(f"RemoveBeforeUnlock = {tla(remove_first)}")
     print(f"CheckSameFile = {tla(check_same)}")
     print(f"IoClaimsWithoutLock = {tla(io_claims)}")
+    print(f"ExhaustionRefuses = {tla(exhaustion_refuses)}")
 
     covered = "\n".join(
         strip(x)

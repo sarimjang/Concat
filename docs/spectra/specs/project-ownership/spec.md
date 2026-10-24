@@ -30,9 +30,9 @@ Evidence: concat-api/src/lib.rs:161-163, concat-api/src/lib.rs:1129-1133
 
 ### Requirement: OpenProjects::claim
 
-The system SHALL, when claiming a folder for a holder: return Ok if the same holder already holds it; return `Refusal::Here(other)` if the other in-process holder holds it; otherwise take `concat.lock` with role "window" or "api" and register the claim. A lock held by another process yields `Refusal::Elsewhere(owner)`. A lock that fails with an I/O error (folder not writable, no locking support) still registers the claim, without a lock.
+The system SHALL, when claiming a folder for a holder: return Ok if the same holder already holds it; return `Refusal::Here(other)` if the other in-process holder holds it; otherwise take `concat.lock` with role "window" or "api" and register the claim. A lock held by another process yields `Refusal::Elsewhere(owner)`; so does contention that outlasts the lock's retry attempts (another process kept taking and letting go of `concat.lock`), which `acquire` reports as `LockError::Held` with an unknown owner (no pid, empty role), and which registers no claim. Only a lock that fails with an I/O error (folder not writable, no locking support) still registers the claim, without a lock.
 
-Evidence: concat-api/src/lib.rs:166-200
+Evidence: concat-api/src/lib.rs:166-201, concat-host/src/lock.rs:135-143
 
 #### Scenario: Claim the same folder twice as the same holder
 
@@ -43,6 +43,11 @@ Evidence: concat-api/src/lib.rs:166-200
 
 - **WHEN** a folder's `concat.lock` cannot be created
 - **THEN** the claim succeeds with no cross-process guard
+
+#### Scenario: Contention exhausts the lock's attempts
+
+- **WHEN** another process closes and reopens the folder on every one of the claim's lock attempts, so each lock taken is on a file that is no longer at the path
+- **THEN** the claim is refused with `Refusal::Elsewhere` and no claim is registered, rather than succeeding with no lock
 
 ### Requirement: Release and holder query
 

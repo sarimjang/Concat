@@ -184,7 +184,8 @@ impl OpenProjects {
                     Ok(lock) => Some(lock),
                     Err(lock::LockError::Held(owner)) => return Err(Refusal::Elsewhere(owner)),
                     // A folder that will not take the file: a read-only
-                    // one, which nobody can save over anyway.
+                    // one, which nobody can save over anyway. Contention
+                    // is never this: it comes back as `Held`.
                     Err(lock::LockError::Io(_)) => None,
                 };
                 open.insert(
@@ -1778,5 +1779,27 @@ mod tests {
             "{}",
             refused.message
         );
+    }
+
+    /// A folder that will not take `concat.lock` is still claimed, without a
+    /// lock: only contention is refused, never a read-only folder.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_is_claimed_without_a_lock() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = tempfile::tempdir().expect("scratch");
+        let folder = scratch.path().join("ReadOnly");
+        std::fs::create_dir(&folder).expect("folder");
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555))
+            .expect("read-only");
+        let path = folder.to_string_lossy().into_owned();
+        let open = OpenProjects::default();
+        let claimed = open.claim(&path, Holder::Api);
+        let lock_written = folder.join(lock::FILE).exists();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755))
+            .expect("writable again");
+        assert_eq!(claimed, Ok(()), "a read-only folder still opens");
+        assert_eq!(open.holder(&path), Some(Holder::Api));
+        assert!(!lock_written, "and holds no lock file");
     }
 }

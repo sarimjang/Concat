@@ -23,7 +23,7 @@ Needs `java` (any JDK >= 11), `python3`, `curl` the first time. It downloads `tl
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | `OK`: every rule holds in the bounds; known finding F1 printed as `KNOWN FINDING`, not a failure |
+| 0 | `OK`: every rule holds in the bounds |
 | 1 | `FAIL <check>: invariant X is violated` + counterexample. A rule broke |
 | 2 | `UNRECOGNIZED`: the covered code no longer has a shape `extract_facts.py` can read |
 | 3 | `STALE`: rules hold, but the covered code changed since the sync commit |
@@ -31,14 +31,15 @@ Needs `java` (any JDK >= 11), `python3`, `curl` the first time. It downloads `tl
 ## How the model is tied to the code
 
 - `ProjectLock.tla` - the model. Each action is one system call in the code and carries the `file:line` it stands for.
-- `extract_facts.py` - reads four facts out of the current source on every run and feeds them to TLC as constants, so editing the code changes what is checked:
+- `extract_facts.py` - reads five facts out of the current source on every run and feeds them to TLC as constants, so editing the code changes what is checked:
   - `Attempts` <- `const ATTEMPTS` (lock.rs:40)
-  - `RemoveBeforeUnlock` <- whether `Drop for ProjectLock` calls `remove_file(&self.path)` before `unlock(&file)` (lock.rs:164-168)
-  - `CheckSameFile` <- whether `if !same_file(&file, &path) { continue; }` follows `try_lock(&file, true)` in `acquire` (lock.rs:108-118)
-  - `IoClaimsWithoutLock` <- whether `OpenProjects::claim` maps `Err(lock::LockError::Io(_)) => None` (lib.rs:188)
+  - `RemoveBeforeUnlock` <- whether `Drop for ProjectLock` calls `remove_file(&self.path)` before `unlock(&file)` (lock.rs:171-175)
+  - `CheckSameFile` <- whether `if !same_file(&file, &path) { continue; }` follows `try_lock(&file, true)` in `acquire` (lock.rs:109-119)
+  - `IoClaimsWithoutLock` <- whether `OpenProjects::claim` maps `Err(lock::LockError::Io(_)) => None` (lib.rs:189)
+  - `ExhaustionRefuses` <- whether `acquire`, once `ATTEMPTS` are used up, returns `Err(LockError::Held(..))` (refused by `claim` as `Refusal::Elsewhere`) rather than `Err(could_not(..))` = `Io` (lock.rs:135-143)
 - `fingerprint.txt` - sha256 of the covered code with comments and whitespace removed. Any other edit to the covered functions gives exit 3 until someone re-reads the model against the code.
 
-The four facts are all the script sees. Everything else the model says depends on a human or agent having checked it against the code at the sync commit.
+The five facts are all the script sees. Everything else the model says depends on a human or agent having checked it against the code at the sync commit.
 
 ## Coverage record
 
@@ -46,8 +47,8 @@ The four facts are all the script sees. Everything else the model says depends o
 
 | File | Covered |
 | --- | --- |
-| `src/crates/concat-host/src/lock.rs` | `ATTEMPTS`, `ProjectLock::acquire` (open / try_lock / same_file / write / retry loop / Io on exhaustion), `impl Drop for ProjectLock`, unix `same_file`, unix `try_lock` / `unlock` (assumed to be `flock(LOCK_EX/LOCK_NB)`) |
-| `src/crates/concat-api/src/lib.rs` | `OpenProjects::claim` (lines ~169-198), `OpenProjects::release` (~203-209), `Refusal` |
+| `src/crates/concat-host/src/lock.rs` | `ATTEMPTS`, `ProjectLock::acquire` (open / try_lock / same_file / write / retry loop / Held on exhaustion), `impl Drop for ProjectLock`, unix `same_file`, unix `try_lock` / `unlock` (assumed to be `flock(LOCK_EX/LOCK_NB)`) |
+| `src/crates/concat-api/src/lib.rs` | `OpenProjects::claim` (lines ~169-201), `OpenProjects::release` (~204-210), `Refusal` |
 | Callers, not modeled step by step | `studio.rs` ~8371-8390 (window claim + refusal), `concat-api/src/lib.rs` `adopt` ~548 and `close` ~589, studio.rs ~8523 / ~8655 releases |
 
 ### Does my change touch this?
@@ -65,9 +66,8 @@ Model: N processes, one folder, the file `<folder>/concat.lock` as an inode that
 
 | Check | Bounds | Rules |
 | --- | --- | --- |
-| `two-processes` | 2 processes, each opens the project up to 5 times, <= 10 lock files ever created | `TypeOK`, `LockExclusion`, `HolderOwnsPath`, `NoOrphanLock`, `FreeWhenAllIdle` |
+| `two-processes` | 2 processes, each opens the project up to 5 times, <= 10 lock files ever created | `TypeOK`, `LockExclusion`, `HolderOwnsPath`, `NoOrphanLock`, `FreeWhenAllIdle`, `ClaimExclusion` |
 | `three-processes` | 3 processes, 2 opens each, <= 6 lock files | same |
-| `F1-claim` | as `two-processes` | `ClaimExclusion` (known finding, see below) |
 
 - `LockExclusion`: at most one process has a `ProjectLock` (acquire returned Ok, Drop not started).
 - `HolderOwnsPath`: while a process holds the lock, `concat.lock` at the path is the very file it locked - why every later opener is refused. It usually breaks first, a few steps before `LockExclusion`.
@@ -75,21 +75,9 @@ Model: N processes, one folder, the file `<folder>/concat.lock` as an inode that
 - `FreeWhenAllIdle`: when nobody is opening or holding, the folder can be taken (no permanent occupation, no deadlock).
 - `ClaimExclusion`: at most one process has the folder claimed in `OpenProjects`, with or without a lock.
 
-## Known finding F1 (open, not fixed)
+## Fixed finding F1 (concat-egy.2.5)
 
-`ClaimExclusion` fails. Counterexample, in the code's words (two processes, 42 states in the TLC trace):
-
-1. Process A opens the project: `acquire` creates `concat.lock` (file #1), locks it, `same_file` ok -> holds it.
-2. Process B calls `claim` -> `acquire`, opens `concat.lock` (file #1) - not yet locked by B.
-3. A closes the project: `Drop` removes `concat.lock`, unlocks file #1. A opens it again: creates file #2, locks it, holds it.
-4. B's `try_lock` on file #1 succeeds (nobody holds #1 any more); `same_file` sees the path is now file #2 -> `continue`.
-5. Steps 2-4 repeat until B has used all `ATTEMPTS` (4).
-6. `acquire` returns `LockError::Io("another process kept taking and letting go of it")` (lock.rs:134).
-7. `claim` maps `LockError::Io(_)` to `None` (lib.rs:188 - commented as "a read-only folder") and returns `Ok(())`. B now edits the project with no lock while A holds file #2. Two editors.
-
-Likelihood: low - A must close and reopen the project four times inside one `acquire` call of B's (microseconds per attempt), e.g. a scripted agent looping open/close. The model shows it is reachable, not that it is common. A fix would distinguish "kept taking and letting go" from a genuine I/O failure in `claim` (refuse instead of claiming with `None`). Do not weaken `ClaimExclusion` to make this pass. When the code is fixed, `run.sh` prints `PASS F1-claim ... finding F1 looks fixed`; then delete this section and move F1-claim into the must-pass list in `run.sh`.
-
-`run.sh` only treats F1 as known when the broken state has the second editor in `pc = "nolock"`. Two processes both in `"held"` is reported as `FAIL`.
+`ClaimExclusion` used to fail: a second process B whose `acquire` lost the file `ATTEMPTS` (4) times in a row to A closing and reopening the project got `LockError::Io("another process kept taking and letting go of it")`, and `claim` mapped every `Io` to `None` (the read-only path) and returned `Ok` - two editors, B with no lock. `acquire` now ends an exhausted loop with `LockError::Held` with an unknown owner, so `claim` refuses with `Refusal::Elsewhere`; only a genuine `Io` (the file cannot be made or locked) still claims with no lock. `ClaimExclusion` is in the must-pass list of both checks; `ExhaustionRefuses = FALSE` (the old code) brings the 42-state counterexample back as a plain `FAIL`. Do not weaken `ClaimExclusion` to make a change pass.
 
 ## Reading a failure: real bug or modeling error?
 
@@ -116,8 +104,8 @@ If several changes landed without rechecking, `/pstack:maintain-formal-verificat
 - Verified only inside the bounds above (2 processes x 5 opens, 3 processes x 2 opens). A pass is not a proof for more processes or opens.
 - `run.sh` passes `-deadlock` to TLC: every process has a bounded number of opens, so states where all have stopped are expected, not deadlocks. "No permanent occupation" is checked by `FreeWhenAllIdle` and `NoOrphanLock` instead; there is no liveness (fairness) property.
 - Unix only: `flock` semantics and the inode compare in unix `same_file`. The Windows branches (`LockFileEx` on one byte, `same_file` = `path.exists()`, `PermissionDenied` retry) are not modeled.
-- Assumes the file system honours `flock` and that `open`/`flock`/`stat`/`unlink` succeed. Every other `LockError::Io` (read-only folder, `ENOLCK`, a failed write) is out of scope; note that each of them also ends in a claim with no lock (lib.rs:188).
-- The write of pid/role into the file (lock.rs:119-128) is folded into the Ok step: it changes bytes, never the path or a lock.
+- Assumes the file system honours `flock` and that `open`/`flock`/`stat`/`unlink` succeed. Every other `LockError::Io` (read-only folder, `ENOLCK`, a failed write) is out of scope; note that each of them still ends in a claim with no lock (lib.rs:189).
+- The write of pid/role into the file (lock.rs:120-129) is folded into the Ok step: it changes bytes, never the path or a lock.
 - One folder, one canonical path. `key_of` canonicalization, symlinks or two spellings of one folder are not modeled.
 - The in-process layer (window and API sharing one `Mutex<BTreeMap>` in `OpenProjects`) is assumed serialized and is not modeled; `Refusal::Here` is not checked.
 - Not covered: what a refused caller does next (studio.rs / `adopt` error paths), autosave, export jobs, the `Session` itself.

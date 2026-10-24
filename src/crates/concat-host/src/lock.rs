@@ -58,7 +58,8 @@ pub struct Owner {
 /// Why a folder could not be taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LockError {
-    /// Another process holds it.
+    /// Another process holds it, or kept taking and letting go of it for
+    /// as long as this one tried.
     Held(Owner),
     /// The lock file could not be made or locked: a folder that cannot be
     /// written, a file system without locks.
@@ -131,9 +132,15 @@ impl ProjectLock {
                 path,
             });
         }
-        Err(could_not(
-            &"another process kept taking and letting go of it",
-        ))
+        // Every attempt lost the file to another process letting go and
+        // taking it again: the folder is someone else's, not a folder that
+        // cannot be written, so a refusal - never `Io`, which a claim may
+        // take as read-only and go on with no lock (concat-egy.2.5). Which
+        // process it was is not known: the file changed hands each time.
+        Err(LockError::Held(Owner {
+            pid: None,
+            role: String::new(),
+        }))
     }
 
     /// The lock file.

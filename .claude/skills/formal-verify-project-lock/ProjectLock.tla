@@ -9,7 +9,7 @@
 (* order in which two processes' calls can interleave. Unix only (flock,   *)
 (* inode compare in same_file); the Windows branches are not modeled.      *)
 (*                                                                         *)
-(* The four BOOLEAN/number constants below are not chosen by hand: run.sh  *)
+(* The five BOOLEAN/number constants below are not chosen by hand: run.sh  *)
 (* reads them out of the Rust source on every run (extract_facts.py).      *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
@@ -17,9 +17,10 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS
     Procs,               \* the processes that may open the folder
     Attempts,            \* lock.rs:40   const ATTEMPTS
-    RemoveBeforeUnlock,  \* lock.rs:164  Drop: remove_file before unlock?
-    CheckSameFile,       \* lock.rs:116  `if !same_file(&file, &path) { continue; }` present?
-    IoClaimsWithoutLock, \* lib.rs:188   `Err(lock::LockError::Io(_)) => None` present?
+    RemoveBeforeUnlock,  \* lock.rs:171  Drop: remove_file before unlock?
+    CheckSameFile,       \* lock.rs:117  `if !same_file(&file, &path) { continue; }` present?
+    IoClaimsWithoutLock, \* lib.rs:189   `Err(lock::LockError::Io(_)) => None` present?
+    ExhaustionRefuses,   \* lock.rs:140  attempts used up -> `Err(LockError::Held(..))`, not Io?
     MaxSessions,         \* bound: how many times each process opens the project
     MaxInodes            \* bound: how many concat.lock files may ever be created
 
@@ -32,19 +33,19 @@ VARIABLES
     flock,      \* inode -> process holding its exclusive flock, or Free
     pc,         \* where each process is (see the actions)
     fd,         \* inode of the `file` the process has open in acquire/Drop
-    attempt,    \* lock.rs:88 `for attempt in 1..=ATTEMPTS`
+    attempt,    \* lock.rs:89 `for attempt in 1..=ATTEMPTS`
     sessions    \* how many opens each process has started (bound only)
 
 vars == <<path, nextInode, flock, pc, fd, attempt, sessions>>
 
 \* pc values
 \*  "idle"   not trying to open the folder (also: refused, closed, crashed)
-\*  "open"   about to OpenOptions..create(true).open(&path)      lock.rs:89-94
-\*  "lock"   has `file`, about to try_lock(&file, true)          lock.rs:108
-\*  "same"   holds the flock, about to same_file(&file, &path)   lock.rs:116
-\*  "held"   acquire returned Ok; claim inserted with Some(lock)  lib.rs:183,190
-\*  "nolock" acquire returned Io; claim inserted with None        lib.rs:188,190
-\*  "rel2"   inside Drop, between its two calls                   lock.rs:164-168
+\*  "open"   about to OpenOptions..create(true).open(&path)      lock.rs:90-95
+\*  "lock"   has `file`, about to try_lock(&file, true)          lock.rs:109
+\*  "same"   holds the flock, about to same_file(&file, &path)   lock.rs:117
+\*  "held"   acquire returned Ok; claim inserted with Some(lock)  lib.rs:183,191
+\*  "nolock" acquire returned Io; claim inserted with None        lib.rs:189,191
+\*  "rel2"   inside Drop, between its two calls                   lock.rs:171-175
 PCs == {"idle", "open", "lock", "same", "held", "nolock", "rel2"}
 
 TypeOK ==
@@ -71,7 +72,7 @@ CloseFd(p) == [i \in DOMAIN flock |-> IF flock[i] = p /\ i = fd[p] THEN Free ELS
 
 (* ---- OpenProjects::claim -> ProjectLock::acquire --------------------- *)
 
-\* studio.rs:8374 (window) or lib.rs:548 (API) calls claim; no claim in
+\* studio.rs:8374 (window) or lib.rs:549 (API) calls claim; no claim in
 \* this process yet (lib.rs:178), so it calls acquire.
 StartClaim(p) ==
     /\ pc[p] = "idle"
@@ -81,7 +82,7 @@ StartClaim(p) ==
     /\ sessions' = [sessions EXCEPT ![p] = @ + 1]
     /\ UNCHANGED <<path, nextInode, flock, fd>>
 
-\* lock.rs:89-94  open(read, write, create, truncate(false)): one atomic
+\* lock.rs:90-95  open(read, write, create, truncate(false)): one atomic
 \* syscall; creates a fresh inode when nothing is at the path.
 Open(p) ==
     /\ pc[p] = "open"
@@ -95,46 +96,48 @@ Open(p) ==
     /\ pc' = [pc EXCEPT ![p] = "lock"]
     /\ UNCHANGED <<attempt, sessions>>
 
-\* lock.rs:108-110  try_lock(&file, true): flock(LOCK_EX|LOCK_NB).
+\* lock.rs:109-111  try_lock(&file, true): flock(LOCK_EX|LOCK_NB).
 TryLock(p) ==
     /\ pc[p] = "lock"
     /\ IF flock[fd[p]] = Free
          THEN /\ flock' = [flock EXCEPT ![fd[p]] = p]
-              \* lock.rs:116 - with the check gone, Ok is returned right away
+              \* lock.rs:117 - with the check gone, Ok is returned right away
               /\ pc' = [pc EXCEPT ![p] = IF CheckSameFile THEN "same" ELSE "held"]
               /\ UNCHANGED fd
-         ELSE \* lock.rs:110 WouldBlock -> Held -> lib.rs:185 Refusal::Elsewhere
+         ELSE \* lock.rs:111 WouldBlock -> Held -> lib.rs:185 Refusal::Elsewhere
               /\ pc' = [pc EXCEPT ![p] = "idle"]
               /\ fd' = [fd EXCEPT ![p] = 0]
               /\ UNCHANGED flock
     /\ UNCHANGED <<path, nextInode, attempt, sessions>>
 
-\* lock.rs:116-131  same_file compares the fd's inode with stat(path). The
-\* write of pid/role (lock.rs:119-128) only changes the file's bytes, never
+\* lock.rs:117-132  same_file compares the fd's inode with stat(path). The
+\* write of pid/role (lock.rs:120-129) only changes the file's bytes, never
 \* the path or a lock, so it is folded into the Ok branch.
 SameFile(p) ==
     /\ pc[p] = "same"
     /\ IF path = fd[p]
-         THEN /\ pc' = [pc EXCEPT ![p] = "held"]       \* lock.rs:129 Ok
+         THEN /\ pc' = [pc EXCEPT ![p] = "held"]       \* lock.rs:130 Ok
               /\ UNCHANGED <<flock, fd, attempt>>
-         ELSE \* lock.rs:117 continue: `file` dropped, its flock goes with it
+         ELSE \* lock.rs:118 continue: `file` dropped, its flock goes with it
               /\ flock' = CloseFd(p)
               /\ fd' = [fd EXCEPT ![p] = 0]
               /\ IF attempt[p] < Attempts
                    THEN /\ attempt' = [attempt EXCEPT ![p] = @ + 1]
                         /\ pc' = [pc EXCEPT ![p] = "open"]
-                   ELSE \* lock.rs:134 loop exhausted -> LockError::Io
+                   ELSE \* lock.rs:140 loop exhausted: LockError::Held ->
+                        \* lib.rs:185 Refusal::Elsewhere ("idle"); before the
+                        \* fix LockError::Io -> lib.rs:189 claim with None
                         /\ attempt' = [attempt EXCEPT ![p] = 0]
                         /\ pc' = [pc EXCEPT ![p] =
-                                    IF IoClaimsWithoutLock THEN "nolock" \* lib.rs:188 None
-                                                           ELSE "idle"]
+                                    IF ~ExhaustionRefuses /\ IoClaimsWithoutLock
+                                      THEN "nolock" ELSE "idle"]
     /\ UNCHANGED <<path, nextInode, sessions>>
 
 (* ---- OpenProjects::release -> drop(ProjectLock) ---------------------- *)
 
-\* lib.rs:203-208 release removes the Claim; lock.rs:164 Drop runs.
-\* First call of Drop: lock.rs:165 remove_file(path), or, with the two lines
-\* swapped, lock.rs:167 unlock(&file).
+\* lib.rs:204-209 release removes the Claim; lock.rs:171 Drop runs.
+\* First call of Drop: lock.rs:172 remove_file(path), or, with the two lines
+\* swapped, lock.rs:174 unlock(&file).
 ReleaseFirst(p) ==
     /\ pc[p] = "held"
     /\ IF RemoveBeforeUnlock
@@ -157,7 +160,7 @@ ReleaseSecond(p) ==
     /\ fd' = [fd EXCEPT ![p] = 0]
     /\ UNCHANGED <<nextInode, attempt, sessions>>
 
-\* A claim made with no lock (lib.rs:188 None) is released with no file work.
+\* A claim made with no lock (lib.rs:189 None) is released with no file work.
 ReleaseNoLock(p) ==
     /\ pc[p] = "nolock"
     /\ pc' = [pc EXCEPT ![p] = "idle"]
