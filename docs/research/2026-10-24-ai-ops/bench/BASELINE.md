@@ -144,3 +144,25 @@ synthetic case，腳本為 scratch 內 `export-bench.py` 的複本，只把 `cod
 - **上游 #457 不是速度修正**：它修的是 WebM 匯出的選格正確性，對吞吐無可量測影響。
 - **仍未測**：(c) 2.8 h 全長、檔案深處（in-point 遠大於 600 s）解碼、更多 clip / 效果的專案。下一步應在視窗路徑下直接量測（例如在 scratch HOME 開 GUI 實例匯出同一 180 s 段），或至少跑一次 `--in-point 9000` 排除 (c)。
 - 提醒：`quick` ≠ release；但 installed（release）與 quick 數字同級，profile 不是 4 倍落差的來源。
+
+## 慢速根因定位：真實專案 30 秒切片（concat-egy.1.5，2026-10-24）
+
+方法：從 on-and-above 的 EP1 時間軸切出 2122–2152 秒，保留原本的 clip 結構（只讀原專案，切片放在 scratch），以 headless 輸出。變體是每次拿掉一類 clip。binary 為上游 971ad1d9 加我們的修正（quick 建置），H.264 1080p30，load 7–10。
+
+| 變體 | 內容 | fps | 每格耗時 |
+| --- | --- | --- | --- |
+| all | 主影片 + 馬賽克影片 1 + shape 12 + text 11 | 14.6 / 16.3 / 16.9 | ~62 ms |
+| no-shape | 拿掉 12 個 shape | 24.9 | 40 ms |
+| no-text | 拿掉 11 個 text | 29.3 | 34 ms |
+| no-mosaic | 拿掉馬賽克影片（第二次解碼 + pixelate + 矩形遮罩） | 19.1 | 52 ms |
+| video-only | 只有主影片 | 80.7 | 12 ms |
+
+假設逐一檢驗：
+
+- **H1 硬體解碼**：排除。30 秒 AV1 片段，強制 VideoToolbox 硬解 84.6 / 91.0 fps，軟解 90.9 / 86.6 fps。
+- **H2 視窗路徑**：排除。headless 就重現了 15–17 fps，比視窗回報的 18–22 fps 還慢，視窗沒有額外拖慢。
+- **H3 長片後段解碼**：排除。EP3 video-only 在來源約 10150 秒處 86.6 fps，約 6350 秒處 80.6 fps。
+- **H4 機器同時忙碌**：次要因素。同一切片在旁邊跑兩個 ffmpeg 解碼時，從 16.9 降到 13.1 fps（約 −22%）。
+- **H5 專案內容**：**主因**。疊加的 still（shape 與 text）每個每格約 2–3 ms，23 個就讓每格從 12 ms 變成約 60 ms。馬賽克影片每格約 16 ms。
+
+推論 [UNVERIFIED]：每個 still 的成本和面積無關（一條細線的進度條也差不多貴），像是每個 still 都以全畫面大小合成。下一步要讀 still 的合成路徑（concat-export/src/flatten.rs:52 的「Titles and shapes rasterise separately and rejoin as stills」），並做 profile 確認。
