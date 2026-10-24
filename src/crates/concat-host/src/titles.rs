@@ -316,6 +316,10 @@ impl Titles {
                         Painting::Title(_) => Some(Arc::clone(&art.reveal)),
                         Painting::Shape(_) => None,
                     },
+                    // Over the painted frame, as over any still: a title
+                    // wiped on by a keyed mask. It used to be left behind
+                    // here, so a mask the edit accepted drew nothing.
+                    mask: clip.mask,
                     ..ExportClip::blank(ClipKind::Image, clip.start, clip.duration, index)
                 },
                 block: art.block,
@@ -931,5 +935,91 @@ mod tests {
             Path::new(&out[0].clip.path).is_file(),
             "painted to disk like a title"
         );
+    }
+
+    /// A mask set on a title or a shape reaches its still, for the export
+    /// and the monitor alike, with its keys: the edit took it, and the
+    /// picture used to show nothing of it (concat-egy.3.10).
+    #[test]
+    fn a_mask_on_a_title_or_a_shape_reaches_its_still() {
+        use concat_project::model::{ClipMask, KeyEase, MaskShape};
+
+        let dirs = scratch("masked");
+        let mut editor = Editor::new();
+        let title = editor
+            .apply(Command::AddTextClip {
+                above: false,
+                track_id: None,
+                start: 0.0,
+                style: None,
+                duration: Some(3.0),
+                offset_y: None,
+            })
+            .expect("a title is added")
+            .created_id
+            .expect("with an id");
+        let shape = editor
+            .apply(Command::AddShapeClip {
+                above: true,
+                track_id: None,
+                start: 0.0,
+                style: None,
+                duration: Some(3.0),
+                name: "Square".to_owned(),
+            })
+            .expect("a shape is added")
+            .created_id
+            .expect("with an id");
+        let wipe = ClipMask {
+            x: -0.25,
+            width: 0.5,
+            ..ClipMask::of(MaskShape::Rectangle)
+        };
+        for id in [&title, &shape] {
+            editor
+                .apply(Command::UpdateClip {
+                    clip_id: id.clone(),
+                    patch: concat_project::commands::ClipPatch {
+                        mask: Some(Some(wipe)),
+                        ..Default::default()
+                    },
+                })
+                .expect("masked");
+        }
+        editor
+            .apply(Command::SetClipKey {
+                clip_id: title.clone(),
+                property: KeyProperty::MaskX,
+                at: 1.0,
+                value: 0.25,
+                ease: KeyEase::LINEAR,
+            })
+            .expect("keyed");
+
+        let titles = Titles::new(&dirs);
+        for out in [
+            titles.clips(editor.project(), 640, 360),
+            titles.clips_live(editor.project(), 640, 360),
+        ] {
+            assert_eq!(out.len(), 2);
+            for still in &out {
+                let mask = still.clip.mask.expect("the mask rides along");
+                assert_eq!(mask.shape, MaskShape::Rectangle);
+                assert_eq!(mask.width, 0.5);
+            }
+            let keyed = out
+                .iter()
+                .find(|still| still.clip_id == title)
+                .expect("the title");
+            assert!(
+                keyed
+                    .clip
+                    .animation
+                    .iter()
+                    .any(|key| key.property == "maskX"),
+                "the mask's keys ride along too"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dirs.data.parent().expect("a scratch root"));
     }
 }

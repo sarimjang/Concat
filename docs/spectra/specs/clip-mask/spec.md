@@ -130,21 +130,21 @@ Evidence: concat-render/src/plan.rs:19-22, concat-render/src/plan.rs:282-290, co
 - **WHEN** a clip has both a cutout matte and a circle mask
 - **THEN** a pixel's alpha is the product of the matte's alpha and the circle's coverage (and opacity)
 
-### Requirement: Mask reaches export only for Video and Image clips
+### Requirement: Mask reaches export for every picture clip
 
-The system SHALL carry `Clip.mask` into the export plan only for `Video` and `Image` clips (an `Audio` clip's mask is dropped; `Layer` clips do not take this path, their flattening is defined by the effect-layers capability; `Text` and `Shape` clips are skipped here and rejoin the export as rasterised title stills, so their mask has no effect) and convert it with `ClipMask::engine()` to the engine's `ShapeMask`, and SHALL evaluate the per-frame mask from the clip's mask plus its keyed numbers; a clip with keys on mask properties but no mask SHALL render unmasked.
+The system SHALL carry `Clip.mask` into the export plan for `Video` and `Image` clips, and for `Text` and `Shape` clips on the still each is painted to (an `Audio` clip's mask is dropped; `Layer` clips do not take this path, their flattening is defined by the effect-layers capability), the monitor's painted stills carrying it alike, and convert it with `ClipMask::engine()` to the engine's `ShapeMask`, and SHALL evaluate the per-frame mask from the clip's mask plus its keyed numbers; a clip with keys on mask properties but no mask SHALL render unmasked.
 
-Evidence: concat-export/src/flatten.rs:52-56, concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:97-108, concat-export/src/flatten.rs:174-176, concat-export/src/resolve.rs:327, concat-project/src/model.rs:1022-1035, concat-core/src/timeline.rs:251-259, concat-render/src/plan.rs:825
+Evidence: concat-export/src/flatten.rs:52-56, concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:97-108, concat-export/src/flatten.rs:174-176, concat-host/src/titles.rs:322, concat-export/src/resolve.rs:327, concat-project/src/model.rs:1022-1035, concat-core/src/timeline.rs:251-259, concat-render/src/plan.rs:825
 
 #### Scenario: Mask keys without a mask
 
 - **WHEN** a clip has `maskX` keys but `Clip.mask` is `None`
 - **THEN** `mask_at` returns `None` and the picture is drawn whole
 
-#### Scenario: Mask on a Text or Shape clip has no effect in export
+#### Scenario: Mask on a Text or Shape clip
 
-- **WHEN** a `Text` or `Shape` clip in the document has a `mask` value and the timeline is exported
-- **THEN** `flatten` produces no `ExportClip` for it (the title still is rasterised without the mask), so the exported title is not masked
+- **WHEN** a `Text` or `Shape` clip has a `mask` value (and keys on its mask numbers) and the timeline is previewed or exported
+- **THEN** the still it is painted to carries that mask and those keys, and only the masked part of the title or shape is drawn; the still is the whole output frame, so the mask's fractions are of the frame
 
 ## Known Gaps
 

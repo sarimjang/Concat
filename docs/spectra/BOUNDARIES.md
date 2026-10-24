@@ -152,7 +152,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | project-ownership | baseline | ① W0（2.5 只改 `OpenProjects::claim` 的鎖競態相關 requirement；2.3 只改 Known Gaps 的 spike 結果）→ ② **export-timeline-and-queue**（只限 ADDED「`export.run` 的 release 經 `OpenProjects::release` 釋放 claim」，與改寫 Known Gap「export keeps the API's claim」）→ ③ **project-ownership-handoff** | — |
 | clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **timeline-wide-ripple** | source-time-mapping、keyframe-time-precision、timeline-markers-chapters |
 | time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」，已改名為「MCP timeline summary exposes clip timing and speed curve」）→ ② **source-time-mapping**（含 3.6） | export-timeline-and-queue、timeline-wide-ripple、media-frames-api、timeline-markers-chapters、ocr-redaction |
-| clip-mask | baseline | ① W0（3.3 只改 Known Gaps 的摘要條目）→ ② **mask-pixel-rect** | media-frames-api、effect-layer-mask、region-matte、ocr-redaction、mask-tracking、chapter-overlay-generator |
+| clip-mask | baseline | ① W0（3.3 只改 Known Gaps 的摘要條目；3.10 只改「Mask reaches export only for Video and Image clips」，已改名為「Mask reaches export for every picture clip」）→ ② **mask-pixel-rect** | media-frames-api、effect-layer-mask、region-matte、ocr-redaction、mask-tracking、chapter-overlay-generator |
 | keyframes | baseline | ① W0（3.3 只改 Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目，刪除 mask 子句；key 位置/值部分保留）→ ② **keyframe-time-precision** | timeline-wide-ripple、mask-pixel-rect、effect-layer-mask、ocr-redaction、mask-tracking、chapter-overlay-generator |
 | sound-layers | baseline（spec 待建，concat-egy.11） | 凍結（無規劃 change） | timeline-wide-ripple |
 | effect-layers | baseline | **effect-layer-mask** | timeline-wide-ripple、keyframe-time-precision、region-matte、ocr-redaction、mask-tracking |
@@ -205,7 +205,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 17 | **jev-mcp-tools** | 2 | jev-mcp-tools（新） | jev-client | concat-egy.9.4 | #15 archive | `jev_ask` 通用工具（D-7 已排除）；其他工具的 Jev 參數（→各擁有者） |
 | 18 | **asset-search** | 2 | asset-search（新） | jev-client、jev-mcp-tools（`jevBand` 型別） | concat-egy.9.5 | 9.5 spike 達標（中文查詢 top-5 ≥ 80%）；#15、#17 archive | 改效果目錄內容；生成效果說明文字；範本與字型搜尋（templates 屬 #8）；音效素材清單的搜尋（屬新 UI 功能，不是嵌入，D-7）；修改 `catalogue.list` 既有欄位（只新增 `query`，遵守 e5） |
 
-**Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
+**Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
 ---
 
