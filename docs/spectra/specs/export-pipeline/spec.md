@@ -170,14 +170,19 @@ Evidence: concat-mcp/src/tools.rs:30-51, concat-mcp/src/tools.rs:428-460, concat
 
 ### Requirement: Encoder threading
 
-The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL write the codec context's `thread_count` only when `threads > 0`; with `threads == 0` the context keeps FFmpeg's default. For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones.
+The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones.
 
-Evidence: concat-export/src/lib.rs:1653-1663, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:694-702, concat-media/src/encode.rs:104-141
+Evidence: concat-export/src/lib.rs:1653-1663, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:694-703, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 
 - **WHEN** an H.264 export runs on macOS
-- **THEN** libx264 is tried first and `thread_count` is never set by Concat
+- **THEN** libx264 is tried first and Concat writes `thread_count = 0` before opening, so x264 picks its own thread count (the output's x264 SEI reads `threads=22` on a 15-core M5 Pro)
+
+#### Scenario: Software encoder with default threads
+
+- **WHEN** any linked software video encoder (libx264, libx265, libsvtav1, libaom-av1) is opened with `threads: 0`
+- **THEN** the opened context's `thread_count` is not 1
 
 ### Requirement: Decoder threading
 
@@ -208,7 +213,6 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 
 ## Known Gaps
 
-- `EncodeOptions.threads == 0` is documented as "let it count the cores" but `thread_count` is never written, so libx264 runs with the context default (single thread) — concat-egy.1.2.
 - Headless MCP / CLI / server-only processes never enable hardware decode — concat-egy.1.3.
 - No way to export a non-active timeline: `ExportSpec` has no `timelineId`, `Session::flattened_clips` hard-codes `None`, and six other paths read `active()`; switching via `selectTimeline` changes the saved `activeTimelineId` (concat-project/src/doc.rs:357) — concat-egy.2.1.
 - No export queue (second export is `Busy`), `export.cancel` cancels the shared slot rather than the named job, and MCP receives no completion push (Client drops events; only `export_wait` polling, max 600 s) — concat-egy.2.2.

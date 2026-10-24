@@ -730,9 +730,10 @@ fn open_video(
             (*context).color_primaries = primaries.into();
             (*context).color_trc = transfer.into();
         }
-        if options.threads > 0 {
-            (*context).thread_count = i32::from(options.threads);
-        }
+        // Always written: zero lets the encoder count the cores, but only
+        // libx264's own defaults start at zero - libavcodec allocates the
+        // rest (libx265, SVT-AV1, ...) at one thread (concat-egy.1.2).
+        (*context).thread_count = i32::from(options.threads);
     }
     if global_header {
         video.set_flags(ffmpeg::codec::Flags::GLOBAL_HEADER);
@@ -2508,6 +2509,58 @@ mod tests {
         )
         .expect("opens");
         assert_eq!(format, Pixel::NV12);
+    }
+
+    /// `threads: 0` means "let it count the cores", and the opened context
+    /// says so: libavcodec allocates most encoders' contexts at one thread
+    /// (libx264's own defaults say auto, libx265's and SVT-AV1's do not),
+    /// so zero has to be written, not left (concat-egy.1.2).
+    #[test]
+    fn zero_threads_opens_every_software_encoder_unpinned() {
+        ffi::init();
+        let tags = (
+            ffmpeg::color::Primaries::BT709,
+            ffmpeg::color::TransferCharacteristic::BT709,
+            ffmpeg::color::Space::BT709,
+        );
+        let mut opened = 0;
+        for (name, codec) in [
+            ("libx264", VideoCodec::H264),
+            ("libx265", VideoCodec::Hevc),
+            ("libsvtav1", VideoCodec::Av1),
+            ("libaom-av1", VideoCodec::Av1),
+        ] {
+            let Some(found) = encoder::find_by_name(name) else {
+                eprintln!("{name} not in the linked FFmpeg; skipped");
+                continue;
+            };
+            let path = std::env::temp_dir().join(format!("concat-encode-threads-{name}.mp4"));
+            let options = EncodeOptions {
+                codec,
+                threads: 0,
+                hardware: false,
+                ..EncodeOptions::default()
+            };
+            assert_eq!(options.threads, 0);
+            let (encoder, _) = open_video(
+                name,
+                found,
+                &path,
+                (320, 180),
+                ffmpeg::Rational::new(30, 1),
+                &options,
+                tags,
+                None,
+                true,
+                Attempt::AsAsked,
+            )
+            .unwrap_or_else(|error| panic!("{name} opens: {error}"));
+            // SAFETY: the encoder owns a live, opened AVCodecContext.
+            let threads = unsafe { (*encoder.as_ptr()).thread_count };
+            assert_ne!(threads, 1, "{name} was opened on one thread");
+            opened += 1;
+        }
+        assert!(opened > 0, "no software encoder linked to check");
     }
 
     /// On a Radeon, ten-bit HEVC is AMF's, and its file says Main 10 - the
