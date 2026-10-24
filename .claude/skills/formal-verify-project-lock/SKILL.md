@@ -43,7 +43,7 @@ The five facts are all the script sees. Everything else the model says depends o
 
 ## Coverage record
 
-**Sync commit:** `e47a1051be3c8df0618eeb557b22ee5355620044` (the model was last confirmed to describe the code at this commit; `fingerprint.txt` matches it).
+**Sync commit:** `1d201e5f082f250b7f186b62b2f4f0f387e71499` (the model was last confirmed to describe the code at this commit; `fingerprint.txt` matches it).
 
 | File | Covered |
 | --- | --- |
@@ -54,7 +54,7 @@ The five facts are all the script sees. Everything else the model says depends o
 ### Does my change touch this?
 
 ```bash
-git diff --name-only e47a1051be3c8df0618eeb557b22ee5355620044 -- \
+git diff --name-only 1d201e5f082f250b7f186b62b2f4f0f387e71499 -- \
   src/crates/concat-host/src/lock.rs src/crates/concat-api/src/lib.rs src/crates/concat/src/studio.rs
 ```
 
