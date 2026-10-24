@@ -149,6 +149,5 @@ Evidence: concat-export/src/flatten.rs:52-56, concat-export/src/flatten.rs:65-76
 ## Known Gaps
 
 - No pixel-rectangle or explicit coordinate-space input for masks; callers must convert pixel boxes to picture-relative fractions themselves, and the "picture" size (`Geometry.fitted`) is not reported anywhere through MCP (concat-egy.3.4).
-- `timeline_read` / MCP summary does not report a clip's mask at all, so an agent cannot read back the current mask (concat-egy.3.3).
 - Region-sourced masks with "empty means not redacted" semantics do not exist; only the shape mask and the cutout matte exist (concat-egy.6.4).
 - Mask tracking into keyframes does not exist (concat-egy.6.6).

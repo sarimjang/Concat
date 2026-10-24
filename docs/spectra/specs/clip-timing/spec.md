@@ -155,4 +155,3 @@ Evidence: concat-mcp/src/tools.rs:355, concat-mcp/src/tools.rs:357, concat-mcp/s
 ## Known Gaps
 
 - concat-egy.3.2 — Ripple only moves clips on the same `track_id`; there is no timeline-wide / linked-lane ripple (detached audio via `detached_from`, title/caption lanes, BGM lanes stay put) (concat-project/src/commands/properties.rs:452).
-- concat-egy.3.3 — MCP `timeline_read` summary omits `speedCurve`, so a curved clip's timing cannot be reconstructed by an agent (concat-mcp/src/summary.rs:122).

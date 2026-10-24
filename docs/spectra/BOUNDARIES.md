@@ -151,7 +151,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | export-queue | 新 | **export-timeline-and-queue** | — |
 | project-ownership | baseline | ① W0（2.5 只改 `OpenProjects::claim` 的鎖競態相關 requirement；2.3 只改 Known Gaps 的 spike 結果）→ ② **export-timeline-and-queue**（只限 ADDED「`export.run` 的 release 經 `OpenProjects::release` 釋放 claim」，與改寫 Known Gap「export keeps the API's claim」）→ ③ **project-ownership-handoff** | — |
 | clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **timeline-wide-ripple** | source-time-mapping、keyframe-time-precision、timeline-markers-chapters |
-| time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」）→ ② **source-time-mapping**（含 3.6） | export-timeline-and-queue、timeline-wide-ripple、media-frames-api、timeline-markers-chapters、ocr-redaction |
+| time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」，已改名為「MCP timeline summary exposes clip timing and speed curve」）→ ② **source-time-mapping**（含 3.6） | export-timeline-and-queue、timeline-wide-ripple、media-frames-api、timeline-markers-chapters、ocr-redaction |
 | clip-mask | baseline | ① W0（3.3 只改 Known Gaps 的摘要條目）→ ② **mask-pixel-rect** | media-frames-api、effect-layer-mask、region-matte、ocr-redaction、mask-tracking、chapter-overlay-generator |
 | keyframes | baseline | ① W0（3.3 只改 Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目，刪除 mask 子句；key 位置/值部分保留）→ ② **keyframe-time-precision** | timeline-wide-ripple、mask-pixel-rect、effect-layer-mask、ocr-redaction、mask-tracking、chapter-overlay-generator |
 | sound-layers | baseline（spec 待建，concat-egy.11） | 凍結（無規劃 change） | timeline-wide-ripple |

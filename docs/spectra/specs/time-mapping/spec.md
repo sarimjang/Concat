@@ -112,19 +112,23 @@ Evidence: concat-project/src/srt.rs:37, concat-project/src/srt.rs:159, concat-pr
 - **WHEN** an SRT authored against the original footage is imported after the video was trimmed or sped up
 - **THEN** cues land at the SRT's own times on the timeline, not at the re-timed positions of the footage
 
-### Requirement: MCP timeline summary exposes constant timing only
+### Requirement: MCP timeline summary exposes clip timing and speed curve
 
-The MCP `timeline_read` summary SHALL report per clip `start`, `duration`, `end`, `sourceStart` (media clips only), and `speed` when it differs from 1 (alongside non-timing fields such as volume, opacity and transform).
+The MCP `timeline_read` summary SHALL report per clip `start`, `duration`, `end`, `sourceStart` (media clips only), `speed` when it differs from 1, and `speedCurve` (the clip's curve points as the document holds them) when the clip has a curve (alongside non-timing fields such as volume, opacity, transform and mask).
 
-Evidence: concat-mcp/src/summary.rs:96, concat-mcp/src/summary.rs:103, concat-mcp/src/summary.rs:112, concat-mcp/src/summary.rs:123
+Evidence: concat-mcp/src/summary.rs:96, concat-mcp/src/summary.rs:103, concat-mcp/src/summary.rs:112, concat-mcp/src/summary.rs:123, concat-mcp/src/summary.rs:169
 
 #### Scenario: Curved clip in the summary
 
 - **WHEN** an agent reads the timeline summary of a clip with a speed curve
-- **THEN** it sees `speed` as the curve mean, plus `start`, `duration`, `end` and `sourceStart`
+- **THEN** it sees `speedCurve` with every point, `speed` as the curve mean, plus `start`, `duration`, `end` and `sourceStart`
+
+#### Scenario: Constant-rate clip in the summary
+
+- **WHEN** an agent reads the timeline summary of a clip without a speed curve
+- **THEN** the clip has no `speedCurve` field
 
 ## Known Gaps
 
 - concat-egy.3.5 — No source→timeline function, API method or MCP tool exists anywhere in the repo (only timeline→source, `source_time_at`): no `timeline.mapSourceTime`, and `captions_add` has no source-time mode; agents must hand-compute and cannot handle one source time appearing in zero or several clips (concat-mcp/src/tools.rs:758, concat-core/src/timeline.rs:306).
 - concat-egy.3.6 — GUI transcription maps segments with `clip.speed` (curve mean) instead of the curve, so captions drift on curved clips (concat/src/panes/captions.rs:211). The GUI `source_at_playhead` helper likewise ignores curves (concat/src/studio.rs:11055).
-- concat-egy.3.3 — `timeline_read` summary omits `speedCurve` (concat-mcp/src/summary.rs:122).

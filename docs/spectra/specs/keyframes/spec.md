@@ -152,5 +152,5 @@ Evidence: concat-mcp/src/summary.rs:154-162
 
 - `KEY_EPSILON` is a fraction of clip length, so the minimum distinct-key spacing on a 2.8 h clip is about 20 s; no seconds- or frame-based spacing exists (concat-egy.6.3).
 - No hold/step interpolation; an instant switch needs two keys within one frame, which `KEY_EPSILON` forbids on long clips (concat-egy.6.3, proposed as optional extension in that task).
-- The MCP summary hides key positions/values (and the mask itself), so an agent cannot read keys back without the full document (concat-egy.3.3).
+- The MCP summary hides key positions/values, so an agent cannot read keys back without the full document.
 - Converting a mask track (e.g. from detection/tracking) into keys has no command (concat-egy.6.6).

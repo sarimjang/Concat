@@ -163,6 +163,18 @@ fn clip_of(clip: &Value) -> Value {
     if clip.get("cutout").is_some_and(|cutout| !cutout.is_null()) {
         out.insert("cutout".into(), json!(true));
     }
+    // A curve sets the clip's timing where `speed` is only its mean, and a
+    // mask what of the picture shows: whole, so an agent can read back
+    // what it set without the full document (concat-egy.3.3).
+    if let Some(curve) = clip["speedCurve"]
+        .as_array()
+        .filter(|curve| !curve.is_empty())
+    {
+        out.insert("speedCurve".into(), Value::Array(curve.clone()));
+    }
+    if let Some(mask) = clip.get("mask").filter(|mask| !mask.is_null()) {
+        out.insert("mask".into(), mask.clone());
+    }
     Value::Object(out)
 }
 
@@ -217,7 +229,10 @@ mod tests {
                         { "id": "c1", "kind": "video", "trackId": "t2", "start": 0.0, "duration": 5.0,
                           "mediaId": "m1", "sourceStart": 1.0, "volume": 1.0, "opacity": 1.0, "speed": 2.0,
                           "videoEffects": [{ "id": "concat.warm" }],
-                          "keys": [{ "property": "scale" }, { "property": "scale" }] }
+                          "keys": [{ "property": "scale" }, { "property": "scale" }],
+                          "speedCurve": [{ "at": 0.0, "speed": 1.0 }, { "at": 1.0, "speed": 3.0 }],
+                          "mask": { "shape": "rectangle", "x": 0.1, "y": 0.0, "width": 0.5,
+                                    "height": 0.3, "rotation": 0.0, "roundness": 0.0, "feather": 0.1 } }
                       ] }
                 ]
             },
@@ -237,6 +252,14 @@ mod tests {
         assert_eq!(clips[0]["effects"], json!(["concat.warm"]));
         assert_eq!(clips[0]["keyframed"], json!(["scale"]));
         assert!(clips[0].get("volume").is_none(), "a default is left out");
+        assert_eq!(
+            clips[0]["speedCurve"][1]["speed"], 3.0,
+            "the curve, not only its mean"
+        );
+        assert_eq!(clips[0]["mask"]["shape"], "rectangle");
+        assert_eq!(clips[0]["mask"]["width"], 0.5);
+        assert!(clips[1].get("speedCurve").is_none(), "no curve, no field");
+        assert!(clips[1].get("mask").is_none(), "no mask, no field");
         assert_eq!(clips[1]["text"], "Hi");
         assert_eq!(clips[1]["opacity"], 0.5);
         assert!(clips[1].get("media").is_none());
