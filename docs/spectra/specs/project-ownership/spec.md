@@ -161,4 +161,4 @@ Evidence: concat-mcp/src/backend.rs:1-22, concat-mcp/src/backend.rs:49-87, conca
 ## Known Gaps
 
 - The window's refusal for `Refusal::Here` discards the holder and neither path shows since when the folder is held (`started` is written to `concat.lock` but not parsed); there is no take-over flow from the window, and an export keeps the API's claim until `project.close` — concat-egy.2.4.
-- Whether a running export survives `project.close{save:false}` is inferred from code (the job holds no session reference) but not verified at runtime; window and API each own separate `Cutouts`/`Stabilizers` caches that could write the same mask cache — concat-egy.2.3.
+- A running export survives `project.close{save:false}` and the folder can be reopened meanwhile (verified headless, one `Api`: docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json); window and API each own separate `Cutouts`/`Stabilizers` caches that could write the same mask cache, not yet verified — concat-egy.2.3.
