@@ -123,7 +123,7 @@ Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-592, concat
 
 The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
 
-Evidence: concat/src/studio.rs:8351-8393, concat/src/studio.rs:8604-8622, concat/src/studio.rs:9069-9073, concat/src/panes/start.rs:316-319, concat/src/lib.rs:2425-2436, concat/locales/en.json:744-745
+Evidence: concat/src/studio.rs:8491-8533, concat/src/studio.rs:8744-8762, concat/src/studio.rs:9209-9213, concat/src/panes/start.rs:316-319, concat/src/lib.rs:2431-2442, concat/locales/en.json:744-745
 
 #### Scenario: Recent project held by the embedded API
 
@@ -134,7 +134,7 @@ Evidence: concat/src/studio.rs:8351-8393, concat/src/studio.rs:8604-8622, concat
 
 The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
 
-Evidence: concat/src/studio.rs:8632-8660
+Evidence: concat/src/studio.rs:8772-8800
 
 #### Scenario: Switching projects
 

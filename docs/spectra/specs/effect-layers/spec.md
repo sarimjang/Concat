@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:61-66
 
 The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`) with a chain of exactly the one named package at its defaults, a duration of 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane.
 
-Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:401-414, concat-project/src/commands/clips.rs:202-240, concat-mcp/src/tools.rs:388-392
+Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:402-416, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:389-393
 
 #### Scenario: Layer added without lane or duration
 
@@ -37,7 +37,7 @@ Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod
 
 The system SHALL flatten a `Layer` clip into an `ExportClip` of kind `Layer` that is muted, has no audio, no media path, is `hidden` when its lane is not visible, and carries only `fade_in`, `fade_out`, `effects` (the clip's `video_effects`), `opacity`, and its lane index; every other field (including `mask`, `cutout`, `mask_dir`) takes the blank default (`None` / empty).
 
-Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/lib.rs:349-351
+Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/lib.rs:355-357
 
 #### Scenario: Mask on a layer is not carried
 
@@ -75,7 +75,7 @@ Evidence: concat-export/src/resolve.rs:227-258
 
 The system SHALL, for each output frame, take the treatments that cover the frame time, sort them by ascending track, convert each to a `PlannedTreatment { track, effects, strength }` (passes and strength resolved at that time), and attach them to the `FramePlan` before the compositor renders it. The paused-preview path SHALL build `PlannedTreatment`s from the same `Treatment` list.
 
-Evidence: concat-export/src/lib.rs:1959-1991, concat-export/src/lib.rs:2132-2135, concat-export/src/lib.rs:2345-2352, concat-render/src/plan.rs:717-726
+Evidence: concat-export/src/lib.rs:2119-2155, concat-export/src/lib.rs:2296-2299, concat-export/src/lib.rs:2504-2511, concat-render/src/plan.rs:717-726
 
 #### Scenario: Two overlapping layers
 
@@ -86,7 +86,7 @@ Evidence: concat-export/src/lib.rs:1959-1991, concat-export/src/lib.rs:2132-2135
 
 The system SHALL, in the GPU compositor, for each planned treatment in ascending track order: draw the previous ground plus every layer whose track is strictly lower than the treatment's track into a pooled texture; when strength <= 0 or the treatment has no effects, use that texture as the new ground unchanged; otherwise run the treatment's passes over the whole-frame texture (with clip start 0, so a shader's `clip_time` reads the timeline clock) and, when strength < 1, blend the treated texture over the untreated by the strength. Layers on the treatment's track or above SHALL be drawn over the result untreated. "Beneath" means every lower track index, not only the same lane.
 
-Evidence: concat-render/src/gpu.rs:1487-1550, concat-render/src/plan.rs:246-249
+Evidence: concat-render/src/gpu.rs:1494-1557, concat-render/src/plan.rs:246-249
 
 #### Scenario: Layer above two lanes
 
@@ -102,7 +102,7 @@ Evidence: concat-render/src/gpu.rs:1487-1550, concat-render/src/plan.rs:246-249
 
 The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those with track below the transition's incoming track (applied to both the outgoing and incoming stages before they are combined) and the rest (applied over the combined picture).
 
-Evidence: concat-export/src/lib.rs:1977-1987, concat-export/src/lib.rs:2052-2062
+Evidence: concat-export/src/lib.rs:2137-2147, concat-export/src/lib.rs:2216-2226
 
 #### Scenario: Layer under the incoming lane
 
@@ -113,7 +113,7 @@ Evidence: concat-export/src/lib.rs:1977-1987, concat-export/src/lib.rs:2052-2062
 
 The system SHALL resolve a non-layer clip's effect chain to the enabled entries of `effects` whose package has a shader, in their applied order, and SHALL evaluate keyed parameters at the clip's own fraction of time (`engine_clip.fraction_at(time)`) each frame. Unknown package ids SHALL contribute no pass.
 
-Evidence: concat-export/src/resolve.rs:380-383, concat-export/src/resolve.rs:451-463, concat-export/src/lib.rs:1900-1914, concat-effects/src/catalogue.rs:1211-1225
+Evidence: concat-export/src/resolve.rs:380-383, concat-export/src/resolve.rs:451-463, concat-export/src/lib.rs:2057-2071, concat-effects/src/catalogue.rs:1211-1225
 
 #### Scenario: Disabled entry in chain
 
@@ -124,7 +124,7 @@ Evidence: concat-export/src/resolve.rs:380-383, concat-export/src/resolve.rs:451
 
 The system SHALL render a picture layer in this order: the cutout matte is multiplied into the decoded frame's alpha before the layer is planned (see vision-analysis); then crop/flips/fit (when the plan draws them) and the clip's effect passes run over the picture; then the shape mask (`clip.mask`, as `PlannedLayer.shape`), fades and wipes weigh it in the placed quad; then placement and blend. The export and preview paths SHALL NOT populate `PlannedLayer.mask`; a cutout reaches the compositor only as frame alpha.
 
-Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1567-1626, concat-export/src/lib.rs:1733-1745, concat-export/src/lib.rs:1797-1811, concat-export/src/lib.rs:1359-1384, concat-render/src/plan.rs:825
+Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1574-1633, concat-export/src/lib.rs:1756-1756, concat-export/src/lib.rs:1916-1916, concat-export/src/lib.rs:1437-1462, concat-render/src/plan.rs:825
 
 #### Scenario: Pixelate on a clip with a shape mask
 
@@ -140,7 +140,7 @@ Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1567-1626, c
 
 The system SHALL render exports and previews with `WgpuCompositor` (on the machine's GPU or its software adapter); the CPU compositor (`reference`) SHALL exist only under `cfg(test)` as a parity oracle and does not apply effects or treatments. When no GPU and no software adapter is available the export SHALL fail with the `NO_RENDERER` message.
 
-Evidence: concat-render/src/lib.rs:18-28, concat-render/src/reference.rs:46-56, concat-export/src/lib.rs:1491-1496
+Evidence: concat-render/src/lib.rs:18-28, concat-render/src/reference.rs:46-56, concat-export/src/lib.rs:1569-1574
 
 #### Scenario: No renderer
 

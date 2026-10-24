@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how timeline time relates to source-media time, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map, the caption data model, MCP `captions_add`, GUI transcription placement and SRT import/export. Describes the code at HEAD e47a1051; it is not a design target.
+As-is baseline of how timeline time relates to source-media time, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map, the caption data model, MCP `captions_add`, GUI transcription placement and SRT import/export. Describes the code at upstream 971ad1d9 (citations re-anchored from e47a1051, see docs/spectra/BOUNDARIES.md); it is not a design target.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ Evidence: concat-core/src/timeline.rs:329, concat-core/src/retime.rs:222
 
 The system SHALL carry a project clip's `source_start`, `speed` and `speed_curve` (as `(at, speed)` pairs, plus slopes for a smooth curve) into the export clip that the engine maps. A project clip has no `hold` field; the engine's `hold` flag SHALL only be set by the export step that builds a held last frame for a transition pre-roll.
 
-Evidence: concat-export/src/flatten.rs:93, concat-export/src/flatten.rs:100, concat-export/src/flatten.rs:102, concat-export/src/lib.rs:194, concat-export/src/lib.rs:908, concat-export/src/lib.rs:974
+Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, concat-export/src/flatten.rs:122, concat-export/src/lib.rs:200, concat-export/src/lib.rs:945, concat-export/src/lib.rs:1011
 
 #### Scenario: Freeze of a transition pre-roll
 
@@ -48,7 +48,7 @@ Evidence: concat-export/src/flatten.rs:93, concat-export/src/flatten.rs:100, con
 
 The GUI SHALL compute the source instant of a clip under the playhead as `source_start + clamp(playhead - start, 0, duration) * speed`, using the clip's `speed` (the curve mean for a curved clip) rather than the engine map.
 
-Evidence: concat/src/studio.rs:10915, concat/src/studio.rs:10917
+Evidence: concat/src/studio.rs:11055, concat/src/studio.rs:11057
 
 #### Scenario: Playhead past the clip's end
 
@@ -59,7 +59,7 @@ Evidence: concat/src/studio.rs:10915, concat/src/studio.rs:10917
 
 The system SHALL represent a caption as an ordinary `ClipKind::Text` clip whose only timing is `start` and `duration` on the timeline and whose words are `text.content`; a text clip SHALL have an empty `media_id` and no field linking it to a media item, a source time or another clip. Edits to video clips (trim, split, move, speed, ripple on another lane) SHALL NOT move caption clips except through the same-lane ripple rules that apply to any clip.
 
-Evidence: concat-project/src/model.rs:1759, concat-project/src/model.rs:1769, concat-project/src/model.rs:1772, concat-project/src/model.rs:1878, concat-project/src/model.rs:1894
+Evidence: concat-project/src/model.rs:1771, concat-project/src/model.rs:1781, concat-project/src/model.rs:1784, concat-project/src/model.rs:1891, concat-project/src/model.rs:1907
 
 #### Scenario: Video clip sped up after captions were placed
 
@@ -70,7 +70,7 @@ Evidence: concat-project/src/model.rs:1759, concat-project/src/model.rs:1769, co
 
 The system SHALL apply `AddTextClip { track_id: None, above: true, start, duration, style, offset_y }` by choosing the first free lane above the highest lane occupied over `[start, start + duration)` (minting a new top lane when none is free), placing the clip at the nearest free start on that lane, defaulting `duration` to 4 s, flooring it at `MIN_CLIP_DURATION`, and clamping `offset_y` to ±`MAX_OFFSET`.
 
-Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mod.rs:35, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:882
+Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mod.rs:35, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:893
 
 #### Scenario: Caption over a busy picture lane
 
@@ -81,9 +81,9 @@ Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mo
 
 The system SHALL expose MCP `captions_add { path, captions: [{start, end, text}], style?, offsetY? }` that validates each entry has numeric `start`, `end` and a string `text` with `start >= 0` and `end > start`, rejects unknown top-level fields, defaults `offsetY` to 0.35 and the style to Hanken Grotesk weight 600 size 0.04, and sends one `edit.apply` of a `batch` of `addTextClip { trackId: null, above: true, start, duration: end - start, style, offsetY }` commands (one undo step). `start` and `end` SHALL be interpreted as timeline seconds.
 
-Note: unknown top-level fields are rejected, but extra fields inside a caption entry are ignored (each entry reads only `start`, `end` and `text`; there is no per-entry key check and the item schema has no `additionalProperties: false`), so e.g. a `sourceTime` field has no effect and the caption is placed at `start` (concat-mcp/src/tools.rs:781, concat-mcp/src/tools.rs:786, concat-mcp/src/tools.rs:645).
+Note: unknown top-level fields are rejected, but extra fields inside a caption entry are ignored (each entry reads only `start`, `end` and `text`; there is no per-entry key check and the item schema has no `additionalProperties: false`), so e.g. a `sourceTime` field has no effect and the caption is placed at `start` (concat-mcp/src/tools.rs:785, concat-mcp/src/tools.rs:790, concat-mcp/src/tools.rs:649).
 
-Evidence: concat-mcp/src/tools.rs:366, concat-mcp/src/tools.rs:754, concat-mcp/src/tools.rs:767, concat-mcp/src/tools.rs:796, concat-mcp/src/tools.rs:804, concat-mcp/src/tools.rs:814
+Evidence: concat-mcp/src/tools.rs:367, concat-mcp/src/tools.rs:758, concat-mcp/src/tools.rs:771, concat-mcp/src/tools.rs:800, concat-mcp/src/tools.rs:808, concat-mcp/src/tools.rs:818
 
 #### Scenario: Invalid caption range
 
@@ -94,7 +94,7 @@ Evidence: concat-mcp/src/tools.rs:366, concat-mcp/src/tools.rs:754, concat-mcp/s
 
 The GUI SHALL transcribe a clip's sound over the source window starting at `source_start` and lasting `duration * speed`, receive segments timed in seconds from the window start, and add one batch of caption text clips at timeline `start = clip.start + segment.start / clip.speed` with `duration = max((segment.end - segment.start) / clip.speed, 0.2)`, skipping empty segments. It SHALL use the clip's `speed` (the curve mean for a curved clip), not the speed curve. Transcription SHALL be available only in the GUI; no API, MCP or server method exposes it.
 
-Evidence: concat/src/panes/captions.rs:82, concat/src/panes/captions.rs:492, concat/src/panes/captions.rs:496, concat/src/panes/captions.rs:521, concat/src/panes/captions.rs:211, concat/src/panes/captions.rs:212, concat-speech/src/transcribe.rs:258, concat-speech/src/transcribe.rs:270
+Evidence: concat/src/panes/captions.rs:82, concat/src/panes/captions.rs:492, concat/src/panes/captions.rs:496, concat/src/panes/captions.rs:521, concat/src/panes/captions.rs:211, concat/src/panes/captions.rs:212, concat-speech/src/transcribe.rs:334, concat-speech/src/transcribe.rs:346
 
 #### Scenario: Transcribing a speed-2 clip
 
@@ -125,6 +125,6 @@ Evidence: concat-mcp/src/summary.rs:96, concat-mcp/src/summary.rs:103, concat-mc
 
 ## Known Gaps
 
-- concat-egy.3.5 — No source→timeline function, API method or MCP tool exists anywhere in the repo (only timeline→source, `source_time_at`): no `timeline.mapSourceTime`, and `captions_add` has no source-time mode; agents must hand-compute and cannot handle one source time appearing in zero or several clips (concat-mcp/src/tools.rs:754, concat-core/src/timeline.rs:306).
-- concat-egy.3.6 — GUI transcription maps segments with `clip.speed` (curve mean) instead of the curve, so captions drift on curved clips (concat/src/panes/captions.rs:211). The GUI `source_at_playhead` helper likewise ignores curves (concat/src/studio.rs:10915).
+- concat-egy.3.5 — No source→timeline function, API method or MCP tool exists anywhere in the repo (only timeline→source, `source_time_at`): no `timeline.mapSourceTime`, and `captions_add` has no source-time mode; agents must hand-compute and cannot handle one source time appearing in zero or several clips (concat-mcp/src/tools.rs:758, concat-core/src/timeline.rs:306).
+- concat-egy.3.6 — GUI transcription maps segments with `clip.speed` (curve mean) instead of the curve, so captions drift on curved clips (concat/src/panes/captions.rs:211). The GUI `source_at_playhead` helper likewise ignores curves (concat/src/studio.rs:11055).
 - concat-egy.3.3 — `timeline_read` summary omits `speedCurve` (concat-mcp/src/summary.rs:122).

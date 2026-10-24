@@ -10,7 +10,7 @@ Describes, as-is, user-set keyframes on clips (`ClipKey`) and on effect paramete
 
 The system SHALL allow clip keys only on the thirteen `KeyProperty` values, with wire names `scale`, `offsetX`, `offsetY`, `rotation`, `opacity`, `volume`, `maskX`, `maskY`, `maskWidth`, `maskHeight`, `maskRotation`, `maskRoundness`, `maskFeather`; the seven `mask*` properties map one-to-one to `ClipMask` fields.
 
-Evidence: concat-project/src/model.rs:1026-1064, concat-project/src/model.rs:1066-1105, concat-project/src/model.rs:1107-1138
+Evidence: concat-project/src/model.rs:1038-1076, concat-project/src/model.rs:1078-1117, concat-project/src/model.rs:1119-1150
 
 #### Scenario: Unknown property name
 
@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:1026-1064, concat-project/src/model.rs:106
 
 The system SHALL store each key's `at` as a fraction `0..=1` of the clip's timeline duration (not seconds, not source time), and the engine SHALL evaluate keys at `fraction = clamp((time - clip.start) / clip.duration, 0, 1)`.
 
-Evidence: concat-project/src/model.rs:1248-1268, concat-core/src/timeline.rs:233-241, concat-core/src/timeline.rs:243-259
+Evidence: concat-project/src/model.rs:1260-1280, concat-core/src/timeline.rs:233-241, concat-core/src/timeline.rs:243-259
 
 #### Scenario: Key at one quarter of a 20 s clip
 
@@ -32,7 +32,7 @@ Evidence: concat-project/src/model.rs:1248-1268, concat-core/src/timeline.rs:233
 
 The system SHALL store a clip key's `value` as the absolute number the inspector shows (mask keys in the `ClipMask` units), and on export SHALL send a keyed property's base as its neutral (1 for scale/opacity/volume, 0 for offsets/rotation) so the engine's multiplicative/additive tracks reproduce the absolute values; for mask properties the mask travels whole and each keyed track replaces that mask number outright; a keyed property no longer reads its constant.
 
-Evidence: concat-project/src/model.rs:1248-1256, concat-project/src/model.rs:1806-1812, concat-export/src/flatten.rs:212-233, concat-export/src/flatten.rs:235-249, concat-core/src/animate.rs:288-299, concat-core/src/animate.rs:315-336
+Evidence: concat-project/src/model.rs:1260-1268, concat-project/src/model.rs:1818-1824, concat-export/src/flatten.rs:232-253, concat-export/src/flatten.rs:255-269, concat-core/src/animate.rs:288-299, concat-core/src/animate.rs:315-336
 
 #### Scenario: Keyed opacity on a clip whose constant is 0
 
@@ -43,7 +43,7 @@ Evidence: concat-project/src/model.rs:1248-1256, concat-project/src/model.rs:180
 
 The system SHALL treat two keys on the same property (or the same effect parameter) whose `at` differ by at most `KEY_EPSILON = 0.002` (a fraction of clip length, not a duration) as the same key: setting replaces the nearest such key, clearing removes the nearest such key, and neighbour lookup skips keys within that distance.
 
-Evidence: concat-project/src/model.rs:1270-1276, concat-project/src/model.rs:2171-2180, concat-project/src/model.rs:2210-2224, concat-project/src/model.rs:2226-2252, concat-project/src/model.rs:305-315
+Evidence: concat-project/src/model.rs:1282-1288, concat-project/src/model.rs:2184-2193, concat-project/src/model.rs:2223-2237, concat-project/src/model.rs:2239-2265, concat-project/src/model.rs:317-327
 
 #### Scenario: Minimum spacing scales with clip length
 
@@ -54,7 +54,7 @@ Evidence: concat-project/src/model.rs:1270-1276, concat-project/src/model.rs:217
 
 The system SHALL describe how a key is approached from the previous one with `KeyEase([x1, y1, x2, y2])`, serialised as a bare array, defaulting to linear `[0,0,1,1]`, reading legacy names `linear`/`in`/`out`/`inOut`, falling back to linear for anything unreadable, and clamping `x1`/`x2` to `0..=1`; between keys the engine SHALL interpolate `a + (b - a) * ease(t)`, hold the first key's value before it and the last key's value after it.
 
-Evidence: concat-project/src/model.rs:1141-1235, concat-project/src/model.rs:1237-1246, concat-core/src/animate.rs:168-188
+Evidence: concat-project/src/model.rs:1153-1247, concat-project/src/model.rs:1249-1258, concat-core/src/animate.rs:168-188
 
 #### Scenario: Before the first key
 
@@ -65,7 +65,7 @@ Evidence: concat-project/src/model.rs:1141-1235, concat-project/src/model.rs:123
 
 The system SHALL implement `setClipKey { clipId, property, at, value, ease? }` by clamping `at` to `0..=1`, clamping `value` like the field (scale to the scale range, opacity to `0..=1`, volume to `>= 0`, offsets and rotation unclamped, mask numbers via `ClipMask::clamp`), replacing a key within `KEY_EPSILON` or inserting one, keeping keys sorted by property then `at`, and reporting `applied` only when `keys` changed; an unknown clip id SHALL be a no-op, and a non-finite `at`, `value` or ease number SHALL refuse the command with `NotANumber`. The command SHALL NOT require the clip to have a mask for mask properties.
 
-Evidence: concat-project/src/commands/mod.rs:451-468, concat-project/src/commands/properties.rs:171-205, concat-project/src/commands/mod.rs:1080-1085, concat-project/src/commands/mod.rs:1191-1193, concat-project/src/model.rs:2376-2385
+Evidence: concat-project/src/commands/mod.rs:459-476, concat-project/src/commands/properties.rs:171-205, concat-project/src/commands/mod.rs:1088-1093, concat-project/src/commands/mod.rs:1199-1201, concat-project/src/model.rs:2389-2398
 
 #### Scenario: Mask key clamped
 
@@ -81,7 +81,7 @@ Evidence: concat-project/src/commands/mod.rs:451-468, concat-project/src/command
 
 The system SHALL implement `clearClipKey { clipId, property, at }` as removing the nearest key on that property within `KEY_EPSILON` of `at` (applied false when none), and `clearClipKeys { clipId, property }` as removing every key on that property, returning it to its constant.
 
-Evidence: concat-project/src/commands/mod.rs:469-485, concat-project/src/commands/properties.rs:207-233, concat-project/src/model.rs:2254-2271
+Evidence: concat-project/src/commands/mod.rs:477-493, concat-project/src/commands/properties.rs:207-233, concat-project/src/model.rs:2267-2284
 
 #### Scenario: Clearing where no key is
 
@@ -92,7 +92,7 @@ Evidence: concat-project/src/commands/mod.rs:469-485, concat-project/src/command
 
 The system SHALL store keys for an applied effect as `AppliedFilter.keys: map<param, [ParamKey{at, value, ease}]>` with the same clip-fraction `at`, `KEY_EPSILON` and ease rules, and SHALL implement `setEffectKey`/`clearEffectKey`/`clearEffectKeys` against `video_effects[entry]` only (an out-of-range entry is a no-op) without clamping the value to the package's range.
 
-Evidence: concat-project/src/model.rs:252-281, concat-project/src/model.rs:305-405, concat-project/src/commands/mod.rs:486-520, concat-project/src/commands/properties.rs:235-298
+Evidence: concat-project/src/model.rs:264-293, concat-project/src/model.rs:317-417, concat-project/src/commands/mod.rs:494-528, concat-project/src/commands/properties.rs:235-298
 
 #### Scenario: Entry out of range
 
@@ -103,7 +103,7 @@ Evidence: concat-project/src/model.rs:252-281, concat-project/src/model.rs:305-4
 
 The system SHALL re-window a clip's and its effects' keys (`rewindow_keys`) when a trim, split, freeze-frame split or merge changes the span the clip covers, so each key stays on the same picture instant and keys cut off are replaced by an edge key holding the ride's value there; a constant speed change (`setClipSpeed`) SHALL change the duration without re-windowing, so keys keep their fractions and stretch with the clip.
 
-Evidence: concat-project/src/model.rs:2273-2340, concat-project/src/model.rs:1897-1927, concat-project/src/commands/clips.rs:298, concat-project/src/commands/clips.rs:339, concat-project/src/commands/clips.rs:396-403, concat-project/src/commands/clips.rs:598-604, concat-project/src/commands/clips.rs:670, concat-project/src/commands/properties.rs:95-122
+Evidence: concat-project/src/model.rs:2286-2353, concat-project/src/model.rs:1910-1940, concat-project/src/commands/clips.rs:309, concat-project/src/commands/clips.rs:350, concat-project/src/commands/clips.rs:407-414, concat-project/src/commands/clips.rs:609-615, concat-project/src/commands/clips.rs:681, concat-project/src/commands/properties.rs:95-122
 
 #### Scenario: Split keeps keys on the picture
 
@@ -119,7 +119,7 @@ Evidence: concat-project/src/model.rs:2273-2340, concat-project/src/model.rs:189
 
 The system SHALL, when reading a document, drop clip keys whose `at` is outside `0..=1` or whose value is non-finite, clamp values to their field's range (rotation unwrapped), and sort keys by property then `at`.
 
-Evidence: concat-project/src/model.rs:2045-2062, concat-project/src/model.rs:2376-2385
+Evidence: concat-project/src/model.rs:2058-2075, concat-project/src/model.rs:2389-2398
 
 #### Scenario: Hand-edited key past the end
 
@@ -130,7 +130,7 @@ Evidence: concat-project/src/model.rs:2045-2062, concat-project/src/model.rs:237
 
 The system SHALL expose MCP `keyframe_set` → `setClipKey`, `keyframe_clear` → `clearClipKey` (marked destructive) and `effect_key_set` → `setEffectKey`, each a direct command pass-through with schema cut from the API, describing `at` as a fraction of the clip's length and `value` in the property's own units; clearing all keys of a property or an effect key SHALL be reachable only through `edit_apply`.
 
-Evidence: concat-mcp/src/tools.rs:374-386, concat-mcp/src/tools.rs:393-398, concat-mcp/src/tools.rs:257-262, concat-project/src/commands/mod.rs:257
+Evidence: concat-mcp/src/tools.rs:375-387, concat-mcp/src/tools.rs:394-399, concat-mcp/src/tools.rs:258-263, concat-project/src/commands/mod.rs:257
 
 #### Scenario: Clearing a whole property from MCP
 

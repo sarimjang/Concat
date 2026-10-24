@@ -47,7 +47,7 @@ Evidence: concat-api/src/lib.rs:62-64, concat-api/src/lib.rs:91-94, concat-api/s
 
 The system SHALL derive every timeline-dependent part of an export from the project's active timeline: the empty-timeline check, frame size and rate (`Session::settings`), colour space (`Session::video`), the flattened clip list (`Session::flattened_clips` passes `None` as the timeline id), titles, cutout requests and stabilize requests. The active timeline is the one whose id equals `active_timeline_id`, falling back to the first timeline when none matches.
 
-Evidence: concat-api/src/lib.rs:666, concat-host/src/session.rs:177-191, concat-host/src/session.rs:306-311, concat-host/src/titles.rs:228, concat-host/src/cutout.rs:163, concat-host/src/stabilize.rs:93, concat-project/src/model.rs:2666-2671, concat-export/src/flatten.rs:200-208
+Evidence: concat-api/src/lib.rs:666, concat-host/src/session.rs:177-191, concat-host/src/session.rs:306-311, concat-host/src/titles.rs:228, concat-host/src/cutout.rs:163, concat-host/src/stabilize.rs:93, concat-project/src/model.rs:2679-2684, concat-export/src/flatten.rs:220-228
 
 #### Scenario: Multi-timeline project
 
@@ -63,7 +63,7 @@ Evidence: concat-api/src/lib.rs:666, concat-host/src/session.rs:177-191, concat-
 
 The system SHALL expose `concat_export::flatten::flatten_timeline_in(project, timeline_id, project_dir)`, which flattens the timeline named by `timeline_id`, or the active one when `None`, falling back to the first timeline when the named one does not exist; text and shape clips are excluded (titles rejoin as stills), and clips whose track or media is missing are skipped. Only `project_dir: Some(..)` lets cutout masks and stabilization data render.
 
-Evidence: concat-export/src/flatten.rs:25-60, concat-export/src/flatten.rs:79, concat-export/src/flatten.rs:200-208
+Evidence: concat-export/src/flatten.rs:25-60, concat-export/src/flatten.rs:96, concat-export/src/flatten.rs:220-228
 
 #### Scenario: Unknown timeline id at engine level
 
@@ -74,7 +74,7 @@ Evidence: concat-export/src/flatten.rs:25-60, concat-export/src/flatten.rs:79, c
 
 The system SHALL build the complete render input on the API thread before the job starts: the `ExportRequest` (from `export::request`, with the spec's width/height/rate written over the timeline's), the painted title stills, and the lists of outstanding cutout analyses and stabilize measurements. The spawned `ExportJob` owns only this snapshot plus shared `Arc<Cutouts>`, `Arc<Stabilizers>` and the event sink; it holds no reference to the `Session` or `Api`.
 
-Evidence: concat-api/src/lib.rs:720-737, concat-api/src/lib.rs:752-761, concat-api/src/lib.rs:917-927, concat-host/src/export.rs:62-84
+Evidence: concat-api/src/lib.rs:720-737, concat-api/src/lib.rs:752-761, concat-api/src/lib.rs:917-927, concat-host/src/export.rs:66-88
 
 #### Scenario: Edit after start
 
@@ -85,7 +85,7 @@ Evidence: concat-api/src/lib.rs:720-737, concat-api/src/lib.rs:752-761, concat-a
 
 The system SHALL allow at most one export per `Exporter` slot: `Exporter::begin` claims a `SingleFlight` slot and refuses a second claim with "a export is already running - wait for it or cancel it first", which `export.run` returns as `ErrorCode::Busy`; the slot is freed when the job's claim is dropped at the end of the job thread. In a window process the API's slot is replaced by the window's own via `share_exporter`, so window exports and API exports exclude each other.
 
-Evidence: concat-host/src/jobs.rs:38-57, concat-host/src/jobs.rs:98-110, concat-host/src/export.rs:128-155, concat-api/src/lib.rs:739-742, concat-api/src/lib.rs:347-351, concat/src/panes/settings.rs:657-663
+Evidence: concat-host/src/jobs.rs:38-57, concat-host/src/jobs.rs:98-110, concat-host/src/export.rs:132-159, concat-api/src/lib.rs:739-742, concat-api/src/lib.rs:347-351, concat/src/panes/settings.rs:657-663
 
 #### Scenario: Second export while one runs
 
@@ -112,7 +112,7 @@ Evidence: concat-api/src/lib.rs:282-305, concat-api/src/lib.rs:884-913, concat-a
 
 The system SHALL answer `export.status{job}` by reaping ended threads and returning the Book's `JobStatus` (`job`, `path`, `output`, `state` running|done|cancelled|failed, optional `stage`, `frame`, `total`, `fraction` 0..1, `width`/`height` once done, `error` once failed or cancelled), or `ErrorCode::NotFound` when the Book has no such job.
 
-Evidence: concat-api/src/lib.rs:331-341, concat-api/src/message.rs:404-446, concat-api/src/job.rs:133-145
+Evidence: concat-api/src/lib.rs:331-341, concat-api/src/message.rs:404-448, concat-api/src/job.rs:133-145
 
 #### Scenario: Unknown job
 
@@ -123,7 +123,7 @@ Evidence: concat-api/src/lib.rs:331-341, concat-api/src/message.rs:404-446, conc
 
 The system SHALL run a job's phases in order on its own thread: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report, then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{output,width,height}` or `export.failed{error}` event, the error being `ErrorCode::Cancelled` when the slot's cancel flag was raised.
 
-Evidence: concat-api/src/lib.rs:929-1000, concat-api/src/job.rs:65-91, concat-export/src/lib.rs:1210-1223, concat-export/src/lib.rs:1872-1893
+Evidence: concat-api/src/lib.rs:929-1000, concat-api/src/job.rs:65-91, concat-export/src/lib.rs:1243-1258, concat-export/src/lib.rs:1985-2050
 
 #### Scenario: Progress cadence on a slow render
 
@@ -150,7 +150,7 @@ Evidence: concat-api/src/lib.rs:775-791, concat-host/src/jobs.rs:63-70, concat-a
 
 The system SHALL forward every job event to every JSON-RPC connection subscribed to the server's hub as a notification whose `method` is the event tag (`cutout.progress`, `stabilize.progress`, `export.progress`, `export.done`, `export.failed`) and whose params are the event's fields. The blocking `concat_server::client::Client` (used by the MCP window backend) reads past and drops these notifications, and the headless MCP backend constructs its `Api` with a sink that discards events.
 
-Evidence: concat-api/src/message.rs:643-713, concat-api/src/rpc.rs:121-130, concat-server/src/json.rs:324-330, concat-server/src/client.rs:1-10, concat-mcp/src/backend.rs:177-180
+Evidence: concat-api/src/message.rs:645-715, concat-api/src/rpc.rs:121-130, concat-server/src/json.rs:324-330, concat-server/src/client.rs:1-10, concat-mcp/src/backend.rs:177-180
 
 #### Scenario: MCP client
 
@@ -161,7 +161,7 @@ Evidence: concat-api/src/message.rs:643-713, concat-api/src/rpc.rs:121-130, conc
 
 The system SHALL expose `export_start` (wrapping `export.run`, described as rendering the active timeline), `export_status` (wrapping `export.status`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing — also accepting video/audio/mux), returns the status once not running, returns the current status with a `note` when the time is up, and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
 
-Evidence: concat-mcp/src/tools.rs:30-51, concat-mcp/src/tools.rs:428-460, concat-mcp/src/tools.rs:821-880
+Evidence: concat-mcp/src/tools.rs:30-52, concat-mcp/src/tools.rs:429-461, concat-mcp/src/tools.rs:825-884
 
 #### Scenario: Wait timeout
 
@@ -172,7 +172,7 @@ Evidence: concat-mcp/src/tools.rs:30-51, concat-mcp/src/tools.rs:428-460, concat
 
 The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones.
 
-Evidence: concat-export/src/lib.rs:1653-1663, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:694-703, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
+Evidence: concat-export/src/lib.rs:1731-1742, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:727-736, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 
@@ -188,7 +188,7 @@ Evidence: concat-export/src/lib.rs:1653-1663, concat-media/src/encode.rs:284-288
 
 The system SHALL open every decoder with frame and slice threading and set `thread_count` to `DecodeOptions.threads` unconditionally, so 0 lets libavcodec count cores.
 
-Evidence: concat-media/src/decode.rs:868-881
+Evidence: concat-media/src/decode.rs:893-906
 
 #### Scenario: Default decode
 
@@ -214,6 +214,6 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 ## Known Gaps
 
 - Headless MCP / CLI / server-only processes never enable hardware decode — concat-egy.1.3.
-- No way to export a non-active timeline: `ExportSpec` has no `timelineId`, `Session::flattened_clips` hard-codes `None`, and six other paths read `active()`; switching via `selectTimeline` changes the saved `activeTimelineId` (concat-project/src/doc.rs:357) — concat-egy.2.1.
+- No way to export a non-active timeline: `ExportSpec` has no `timelineId`, `Session::flattened_clips` hard-codes `None`, and six other paths read `active()`; switching via `selectTimeline` changes the saved `activeTimelineId` (concat-project/src/doc.rs:359) — concat-egy.2.1.
 - No export queue (second export is `Busy`), `export.cancel` cancels the shared slot rather than the named job, and MCP receives no completion push (Client drops events; only `export_wait` polling, max 600 s) — concat-egy.2.2.
 - An export keeps running after `project.close{save:false}` and the folder can be reopened meanwhile (verified headless, one `Api`: docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json); the window-plus-API case is not yet verified, and window and API each own a separate `Cutouts`/`Stabilizers` cache that could write the same mask cache — concat-egy.2.3.

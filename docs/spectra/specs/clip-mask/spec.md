@@ -10,7 +10,7 @@ Describes, as-is, a clip's shape mask (`ClipMask`): its stored fields and units,
 
 The system SHALL store a clip's mask as `Clip.mask: Option<ClipMask>` with fields `shape`, `x`, `y`, `width`, `height`, `rotation`, `roundness`, `feather`, `invert`, where `x` is the centre's offset from the picture's centre as a fraction of the picture's width (positive right), `y` is the offset as a fraction of the picture's height (positive down), `width` and `height` are fractions of the picture's shorter side, `rotation` is clockwise degrees about the mask centre, `roundness` and `feather` are `0..=1`, and `invert` keeps the outside of the shape.
 
-Evidence: concat-project/src/model.rs:871-906, concat-project/src/model.rs:1833-1836, concat-core/src/mask.rs:94-121
+Evidence: concat-project/src/model.rs:883-918, concat-project/src/model.rs:1845-1848, concat-core/src/mask.rs:94-121
 
 #### Scenario: Offset units differ per axis, size units share the short side
 
@@ -26,7 +26,7 @@ Evidence: concat-project/src/model.rs:871-906, concat-project/src/model.rs:1833-
 
 The system SHALL support exactly the shapes `linear`, `mirror`, `circle`, `rectangle`, `heart`, `star` (lowercase on the wire), SHALL default to `circle`, and SHALL read an unknown or unreadable shape value as `circle` rather than failing.
 
-Evidence: concat-project/src/model.rs:824-844, concat-project/src/model.rs:1703-1706, concat-core/src/mask.rs:19-37, concat-core/src/mask.rs:50-61
+Evidence: concat-project/src/model.rs:836-856, concat-project/src/model.rs:1715-1718, concat-core/src/mask.rs:19-37, concat-core/src/mask.rs:50-61
 
 #### Scenario: Unknown shape name in a document
 
@@ -37,7 +37,7 @@ Evidence: concat-project/src/model.rs:824-844, concat-project/src/model.rs:1703-
 
 The system SHALL give `ClipMask::of(shape)` the box (1.0, 1.0) for linear, (1.0, 0.33) for mirror, (0.8, 0.5) for rectangle and (0.66, 0.66) for circle, heart and star, centred with zero rotation, roundness, feather and no invert; and SHALL fill any field missing from a deserialised mask from `ClipMask::default()`, which is the circle's values, regardless of the shape given.
 
-Evidence: concat-project/src/model.rs:881, concat-project/src/model.rs:908-912, concat-project/src/model.rs:923-944
+Evidence: concat-project/src/model.rs:893, concat-project/src/model.rs:920-924, concat-project/src/model.rs:935-956
 
 #### Scenario: Rectangle sent without a size
 
@@ -48,7 +48,7 @@ Evidence: concat-project/src/model.rs:881, concat-project/src/model.rs:908-912, 
 
 The system SHALL clamp `x` and `y` to `[-2.0, 2.0]`, `width` and `height` to `[0.01, 4.0]`, and `roundness` and `feather` to `[0, 1]`, SHALL leave `rotation` unwrapped, and SHALL replace a non-finite number with the value of a fresh mask of the same shape when tidying (on `updateClip` and when a document is read).
 
-Evidence: concat-project/src/model.rs:914-921, concat-project/src/model.rs:946-961, concat-project/src/model.rs:978-1008, concat-project/src/model.rs:2037
+Evidence: concat-project/src/model.rs:926-933, concat-project/src/model.rs:958-973, concat-project/src/model.rs:990-1020, concat-project/src/model.rs:2050
 
 #### Scenario: Oversized box is clamped
 
@@ -59,7 +59,7 @@ Evidence: concat-project/src/model.rs:914-921, concat-project/src/model.rs:946-9
 
 The system SHALL set a clip's mask only through the `updateClip` command's `patch.mask` (absent = unchanged, `null` = remove, value = replace after `ClipMask::tidy`), SHALL refuse the whole command with `NotANumber` when any mask number is non-finite, and SHALL keep the clip's mask keys when the mask is removed.
 
-Evidence: concat-project/src/commands/mod.rs:127-139, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1111-1121, concat-project/src/commands/mod.rs:1191-1193
+Evidence: concat-project/src/commands/mod.rs:127-139, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1119-1129, concat-project/src/commands/mod.rs:1199-1201
 
 #### Scenario: Removing the mask keeps its keys
 
@@ -75,7 +75,7 @@ Evidence: concat-project/src/commands/mod.rs:127-139, concat-project/src/command
 
 The system SHALL expose MCP tool `clip_mask` with exactly the arguments `path`, `clipId`, `mask` (the `ClipMask` schema or `null`), SHALL reject any other argument as unknown, and SHALL translate the call into an `updateClip` edit whose patch contains only `mask`, without converting any coordinates.
 
-Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:320-330, concat-mcp/src/tools.rs:613-627, concat-mcp/src/tools.rs:729-751
+Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:321-331, concat-mcp/src/tools.rs:617-631, concat-mcp/src/tools.rs:733-755
 
 #### Scenario: Extra argument rejected
 
@@ -91,7 +91,7 @@ Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:320-330, concat-
 
 The system SHALL evaluate the mask in the clip's picture space: the `u,v` coordinates span `0..1` across the picture as it is seen (after crop and flips), the picture's width and height used for aspect and short-side units are `Geometry.fitted` (the crop rectangle contain-fitted into the output frame, before the clip's scale and stretch), and the mask therefore moves, scales and rotates with the clip's placement.
 
-Evidence: concat-project/src/model.rs:871-875, concat-render/src/plan.rs:338-352, concat-render/src/plan.rs:578-640, concat-render/src/gpu.rs:58-62, concat-render/src/gpu.rs:231
+Evidence: concat-project/src/model.rs:883-887, concat-render/src/plan.rs:338-352, concat-render/src/plan.rs:578-640, concat-render/src/gpu.rs:58-62, concat-render/src/gpu.rs:231
 
 #### Scenario: 4:3 source in a 16:9 frame
 
@@ -134,7 +134,7 @@ Evidence: concat-render/src/plan.rs:19-22, concat-render/src/plan.rs:282-290, co
 
 The system SHALL carry `Clip.mask` into the export plan only for `Video` and `Image` clips (an `Audio` clip's mask is dropped; `Layer` clips do not take this path, their flattening is defined by the effect-layers capability; `Text` and `Shape` clips are skipped here and rejoin the export as rasterised title stills, so their mask has no effect) and convert it with `ClipMask::engine()` to the engine's `ShapeMask`, and SHALL evaluate the per-frame mask from the clip's mask plus its keyed numbers; a clip with keys on mask properties but no mask SHALL render unmasked.
 
-Evidence: concat-export/src/flatten.rs:52-56, concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:80-88, concat-export/src/flatten.rs:154-156, concat-export/src/resolve.rs:327, concat-project/src/model.rs:1010-1023, concat-core/src/timeline.rs:251-259, concat-render/src/plan.rs:825
+Evidence: concat-export/src/flatten.rs:52-56, concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:97-108, concat-export/src/flatten.rs:174-176, concat-export/src/resolve.rs:327, concat-project/src/model.rs:1022-1035, concat-core/src/timeline.rs:251-259, concat-render/src/plan.rs:825
 
 #### Scenario: Mask keys without a mask
 

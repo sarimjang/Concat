@@ -4,7 +4,7 @@
 > 本檔是**所有後續 Spectra change 的上位約束**：詞彙、capability 負責人、change 範圍、波次、防污染流程。
 > 任何 proposal 與本檔衝突時，先改本檔（需 user 核可），再改 proposal；不得在 proposal 內自行重新定義本檔的詞彙。
 >
-> 引用格式：`spec <capability>:<行>` 指 `docs/spectra/specs/<capability>/spec.md` 的行號；程式碼路徑相對於 `src/crates/`；以 HEAD e47a1051 為準。
+> 引用格式：`spec <capability>:<行>` 指 `docs/spectra/specs/<capability>/spec.md` 的行號；程式碼路徑相對於 `src/crates/`；以上游 origin/main 971ad1d9 為準（2026-10-24 同步；舊基準 e47a1051 的行號已用 `docs/spectra/tools/reanchor.py` 換算）。
 
 ```text
                  ┌──────────── 步驟 0（本檔）────────────┐
@@ -36,15 +36,15 @@ Concat 現有**四個**座標空間，不是兩個。報告 B/C 把「畫面」�
 
 | 標準名稱 | 現況定義 | 原點 / 軸向 | 單位 | 證據 |
 | --- | --- | --- | --- | --- |
-| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2447-2450；concat-api/src/lib.rs:847-848 |
-| `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:871-906；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:342-352、:614-619 |
+| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2487-2490；concat-api/src/lib.rs:847-848 |
+| `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:883-918；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:342-352、:614-619 |
 | `media-source` | 素材原始畫面（as shot），crop/flip 之前 | 左上 (0,0)，x 右、y 下 | `fraction`（cutout 遮罩用）；`px` = 解碼後的素材像素 | spec vision-analysis:9-14、:68-73；concat-vision/src/lib.rs:39-45；concat-vision/src/apply.rs:10-43（`Mapping` 反做 flip 再反做 crop） |
 | `stabilize-space` | 穩定化追蹤內部座標 | 中心原點，y 下 | frame 高 = 1 | spec vision-analysis:172-177；concat-vision/src/stabilize/mod.rs:25-28；stabilize/track.rs:498-503 |
 
 **a1.1 單位標籤（MUST）**：任何新 API 參數若帶座標，必須同時帶 `space ∈ {output-frame, clip-picture, media-source}` 與 `unit ∈ {px, fraction, mask-units}`，或在 schema 中寫死其中一組並在說明寫明。`stabilize-space` 只限 vision 內部，不得出現在 API。
 bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`。
 
-**a1.2 已知錯誤公式（MUST NOT 沿用）**：報告 C §3.2 寫 `maskY = ((y0+y1)/2 − H/2)/W`，y 除以**寬**，這是錯的。程式碼的 y 除以**高**：concat-core/src/mask.rs:214、model.rs:889-890。bd 3.4 描述中的 `w=(x1-x0)/1080` 是「短邊 = 輸出高」的特例，只在 `Geometry.fitted` 等於 1920×1080 時成立。所有換算一律以 `Geometry.fitted` 為準。
+**a1.2 已知錯誤公式（MUST NOT 沿用）**：報告 C §3.2 寫 `maskY = ((y0+y1)/2 − H/2)/W`，y 除以**寬**，這是錯的。程式碼的 y 除以**高**：concat-core/src/mask.rs:214、model.rs:901-902。bd 3.4 描述中的 `w=(x1-x0)/1080` 是「短邊 = 輸出高」的特例，只在 `Geometry.fitted` 等於 1920×1080 時成立。所有換算一律以 `Geometry.fitted` 為準。
 
 **a1.3 `output-frame` → `clip-picture` 會隨時間變**：這個換算取決於 clip 的 placement，而 scale/offsetX/offsetY/rotation 可以設 key（spec keyframes:9-14）。因此一個 px 矩形換成 mask 時，結果與時間有關。處理方式（拒絕／在指定時間換算／逐 key 換算）由 `mask-pixel-rect` 的 design.md 決定（見 f2 的 DD-2）。
 
@@ -54,15 +54,15 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 | 標準名稱 | 現況定義 | 單位 | 證據 |
 | --- | --- | --- | --- |
-| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:1769-1772；concat-export/src/resolve.rs:227-229、:285-312 |
-| `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:1774；concat-core/src/timeline.rs:63-74 |
-| `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1261-1262、:1283；concat-core/src/timeline.rs:233-241；effect：concat-export/src/lib.rs:1900-1914 |
+| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:1781-1784；concat-export/src/resolve.rs:227-229、:285-312 |
+| `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:1786；concat-core/src/timeline.rs:63-74 |
+| `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1273-1274、:1295；concat-core/src/timeline.rs:233-241；effect：concat-export/src/lib.rs:2057-2071 |
 | `maskCacheTime` | cutout 遮罩快取的時間 = `sourceTime` 的毫秒值，落在 100 ms 格（MASK_RATE = 10）上，檔名 `<millis:09>.png` | ms | spec vision-analysis:20-25、:36-41；concat-vision/src/lib.rs:73-76；store.rs:64-67、:153-171 |
 | `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:63-68；resolve.rs:285-312 |
 
 **a2.1 映射方向（MUST）**：
 
-- `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping:9-14；concat-core/src/timeline.rs:306-326。現況中 engine 與 renderer 都經由它；唯一已知的繞道是 GUI 的 `source_at_playhead`（concat/src/studio.rs:10915-10917，用常速 `source_start + clamp(playhead − start, 0, duration) * speed`，見 spec time-mapping 的「GUI playhead-to-source helper uses the constant rate」），屬於要被 `source-time-mapping`（含 3.6）收編的技術債。新程式碼 MUST NOT 新增繞道。
+- `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping:9-14；concat-core/src/timeline.rs:306-326。現況中 engine 與 renderer 都經由它；唯一已知的繞道是 GUI 的 `source_at_playhead`（concat/src/studio.rs:11055-11057，用常速 `source_start + clamp(playhead − start, 0, duration) * speed`，見 spec time-mapping 的「GUI playhead-to-source helper uses the constant rate」），屬於要被 `source-time-mapping`（含 3.6）收編的技術債。新程式碼 MUST NOT 新增繞道。
 - `sourceTime → timelineTime` **現在不存在**（spec time-mapping:126-130）。由 `source-time-mapping` 唯一定義，標準名稱 `mapSourceTime(mediaId, sourceTime) → [timelineTime…]`，可能回傳 0 個或多個結果。其他 change 一律呼叫它，**MUST NOT** 自寫 `start + (src − sourceStart)/speed`。現有 GUI 轉錄的常速近似（concat/src/panes/captions.rs:211-212，`subject.start + segment.start / subject.speed`）屬於要被收編的技術債。
 
 **a2.2** 變速語意（source covered 不變，duration 改變）屬 `clip-timing` 定義，見 spec clip-timing:20-41；properties.rs:108、:115、:312-318。
@@ -71,7 +71,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 | 項目 | 現況定義 | 證據 |
 | --- | --- | --- |
-| 範圍 | **lane**：只影響同一 `track_id`；其他 lane（detached audio、字幕/標題、效果層、BGM）都不動 | spec clip-timing:47-52（Scenario「Other lanes are not rippled」:68）；properties.rs:454；clips.rs:351-352、:768 |
+| 範圍 | **lane**：只影響同一 `track_id`；其他 lane（detached audio、字幕/標題、效果層、BGM）都不動 | spec clip-timing:47-52（Scenario「Other lanes are not rippled」:68）；properties.rs:454；clips.rs:362-363、:779 |
 | 旗標 | 每個指令各自帶的 wire 旗標 `ripple`（serde 預設 false），**不存進專案**。GUI 由 `prefs.magnetic` 決定 | spec clip-timing:73-78；commands/mod.rs:431、:581、:673、:697；concat/src/prefs.rs:94、:282 |
 | 觸發 | (a) `ripple && moved≠0`（雙向）；(b) clip 變長後蓋到後面的 clip（pushed），與 ripple 無關 | spec clip-timing:47-52；properties.rs:449-451 |
 | 相接容差 | 兩個同值常數：`placement::TOUCH = 1e-6` 與 `JOIN_EPSILON = 1e-6` | placement.rs:19；commands/clips.rs:754 |
@@ -99,8 +99,8 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 
 | 標準名稱 | 是什麼 | 空間 / 時間 | 套用順序 | 空遮罩的意思 | 證據 |
 | --- | --- | --- | --- | --- | --- |
-| `shape-mask` | `Clip.mask: ClipMask`，參數化形狀（circle/rectangle/…）。只能經 `updateClip.patch.mask` 寫入；MCP `clip_mask` 原樣轉送 | `clip-picture` / `mask-units`；可用 7 個 `mask*` key 隨 `clipFraction` 變化 | 效果鏈**之後**，在 GPU quad 內與 wipe、opacity 相乘進 alpha | 沒有 mask 就是整個畫面可見。export 時**只對 Video / Image clip 生效**：Audio 丟棄；Layer 走 effect-layers 的 flatten（mask 取空預設）；Text / Shape 以標題 still 重新加入，不套 mask | spec clip-mask:9、:58、:74、:122-127、:133-148；spec effect-layers:36-45；concat-export/src/flatten.rs:52-56、:65-76、:80-88；concat-render/src/gpu.rs:224-233、:1578-1626；concat-export/src/resolve.rs:297-312 |
-| `cutout-matte` | vision 分割產生的 8-bit 機率遮罩（0 = 背景，255 = 主體），存在快取中 | `media-source` fraction / `maskCacheTime` | 效果鏈**之前**，乘進解碼 frame 的 alpha | **空（None）= 整張畫面保留**：沒分析到、沒有快取、或空白且未修正時都是如此。對去背是對的，對打碼則相反 | spec vision-analysis:9-14、:52-57；concat-vision/src/store.rs:180-222；concat-export/src/lib.rs:1797-1805 |
+| `shape-mask` | `Clip.mask: ClipMask`，參數化形狀（circle/rectangle/…）。只能經 `updateClip.patch.mask` 寫入；MCP `clip_mask` 原樣轉送 | `clip-picture` / `mask-units`；可用 7 個 `mask*` key 隨 `clipFraction` 變化 | 效果鏈**之後**，在 GPU quad 內與 wipe、opacity 相乘進 alpha | 沒有 mask 就是整個畫面可見。export 時**只對 Video / Image clip 生效**：Audio 丟棄；Layer 走 effect-layers 的 flatten（mask 取空預設）；Text / Shape 以標題 still 重新加入，不套 mask | spec clip-mask:9、:58、:74、:122-127、:133-148；spec effect-layers:36-45；concat-export/src/flatten.rs:52-56、:65-76、:97-108；concat-render/src/gpu.rs:224-233、:1585-1633；concat-export/src/resolve.rs:297-312 |
+| `cutout-matte` | vision 分割產生的 8-bit 機率遮罩（0 = 背景，255 = 主體），存在快取中 | `media-source` fraction / `maskCacheTime` | 效果鏈**之前**，乘進解碼 frame 的 alpha | **空（None）= 整張畫面保留**：沒分析到、沒有快取、或空白且未修正時都是如此。對去背是對的，對打碼則相反 | spec vision-analysis:9-14、:52-57；concat-vision/src/store.rs:180-222；concat-export/src/lib.rs:1916-1916 |
 
 **後續 change 新增的標準名稱**：
 
@@ -112,10 +112,10 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 
 | 項目 | 現況 | 證據 |
 | --- | --- | --- |
-| key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1261-1262 |
-| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1270-1276、:305-315、:2171-2180 |
-| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2273-2340；properties.rs:95-122 |
-| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:212-233 |
+| key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1273-1274 |
+| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1282-1288、:317-327、:2184-2193 |
+| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2286-2353；properties.rs:95-122 |
+| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:232-253 |
 | 插值 | cubic-bezier，沒有 hold/step | spec keyframes:53-58 |
 
 **標準名稱**：位置一律稱 `clipFraction`（線上欄位仍是 `at`）；相同 key 的判定距離稱 `keyEpsilon`，並 MUST 標明單位（`fraction` / `seconds` / `frames`）。
@@ -166,7 +166,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | jev-client | 新 | **jev-client** | jev-settings、jev-mcp-tools、asset-search、ocr-redaction（條件式） |
 | jev-settings | 新 | **jev-settings** | — |
 | jev-mcp-tools | 新 | **jev-mcp-tools**（只限 `jev_status` 與共用的 `jevBand` 回傳型別） | asset-search |
-| asset-search | 新（現況：UI 效果目錄以名稱/說明子字串比對，`concat/src/studio.rs:1271`；MCP `effects_list`（RPC `catalogue.list`）只能依 `kind` 篩選，沒有查詢；範本無搜尋；無 spec） | **asset-search**（含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
+| asset-search | 新（現況：UI 效果目錄以名稱/說明子字串比對，`concat/src/studio.rs:1311`；MCP `effects_list`（RPC `catalogue.list`）只能依 `kind` 篩選，沒有查詢；範本無搜尋；無 spec） | **asset-search**（含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
 
 **嵌入規則**：在某個既有工具或 UI 流程加 Jev 參數或欄位，由**擁有該功能的 change** 擁有（例：`effects_list.query` 屬 asset-search），jev-mcp-tools 不擁有其他工具的參數。
 
@@ -251,7 +251,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 5. **熱點檔案**：任何 change（不限 W1）修改 `tools.rs`、`commands/mod.rs`、`message.rs` 時，只能**新增**（新增 variant、tool、欄位），不得重排或改名既有項目；每個 apply session 開始前先 rebase。
 6. **bd 只當索引**：進度以 change 的 `tasks.md` 為準。bd task 只記 `change:<name>` / `wave:<n>` 標籤、前置依賴與決策結果；不得在 bd 描述中寫規格細節，有寫的以 spec 為準。
 7. **Archive 時交接**：archive 後才能 propose owner 序列中的下一個 change。archive 時檢查本檔 b 表的 Known Gaps 對應是否已移除。
-8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:183-189）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:686-711）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:897-918）。
+8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:183-189）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:688-713）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:901-922）。
 
 ---
 
@@ -273,7 +273,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 | ID | 所屬 change | 題目 | 預設建議 |
 | --- | --- | --- | --- |
-| DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:200-208）？ | 在 API 層拒絕 |
+| DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:220-228）？ | 在 API 層拒絕 |
 | DD-2 | mask-pixel-rect | placement 有 key 時，`output-frame` 矩形如何換算 | 預設拒絕，並提供可選的 `atTime` 參數 |
 | DD-3 | mask-pixel-rect | MCP `clip_mask` 只帶 shape 時，一律套用 circle 的預設值 | 記錄成現況；要不要改另議 |
 | DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕 |
@@ -285,14 +285,14 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ### f3. 未納入管理的觀察（沒有 bd id，只記錄）
 
-- Studio::open_project 在新專案的占用被拒絕時，畫面上會變成沒有任何專案（concat/src/studio.rs:8360-8376）。記入 2.4 的 notes。
+- Studio::open_project 在新專案的占用被拒絕時，畫面上會變成沒有任何專案（concat/src/studio.rs:8500-8516）。記入 2.4 的 notes。
 - template.instantiate 失敗時可能留下做到一半的專案資料夾（concat-host/src/templates.rs:295-341）[UNVERIFIED]。
 - MCP 沒有 `clip_cutout`、`template_save`，也沒有 typed 的 key 清除工具。
-- `AddLayerClip` 不驗證 effect_id（clips.rs:202-240）。
+- `AddLayerClip` 不驗證 effect_id（clips.rs:202-251）。
 - 改速在極短 clip 上會被 MIN_CLIP_DURATION 打破「source covered 不變」（properties.rs:115、:321）。
 - `moveClips` 以移到最近的空隙解決碰撞，自身重疊時不動作；以大量 move 手動重排時間很脆弱（concat-project/src/placement.rs:74）。（原 clip-timing spec 的 Observations）
-- GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5709 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
-- 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1759）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
+- GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5826 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
+- 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1771）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
 - 轉錄與 SRT 匯入/匯出只在 GUI，API/MCP/server 沒有入口（`rg -il "transcri|srt::" concat-api concat-mcp concat-server` 無結果）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal）
 - GUI 遮罩把手在 stretch_x≠stretch_y 時位置偏移（concat/src/studio/masking.rs:13-16）。
 
