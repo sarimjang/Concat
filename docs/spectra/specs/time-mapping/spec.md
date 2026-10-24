@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how timeline time relates to source-media time, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map, the caption data model, MCP `captions_add`, GUI transcription placement and SRT import/export. Describes the code at upstream 971ad1d9 (citations re-anchored from e47a1051, see docs/spectra/BOUNDARIES.md); it is not a design target.
+As-is baseline of how timeline time relates to source-media time, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map, the caption data model, MCP `captions_add`, GUI transcription placement and SRT import/export. Describes the code at HEAD e47a1051; it is not a design target.
 
 ## Requirements
 
@@ -92,9 +92,9 @@ Evidence: concat-mcp/src/tools.rs:367, concat-mcp/src/tools.rs:758, concat-mcp/s
 
 ### Requirement: GUI transcription places captions with the clip's constant speed
 
-The GUI SHALL transcribe a clip's sound over the source window starting at `source_start` and lasting `duration * speed`, receive segments timed in seconds from the window start, and add one batch of caption text clips at timeline `start = clip.start + segment.start / clip.speed` with `duration = max((segment.end - segment.start) / clip.speed, 0.2)`, skipping empty segments. It SHALL use the clip's `speed` (the curve mean for a curved clip), not the speed curve. Transcription SHALL be available only in the GUI; no API, MCP or server method exposes it.
+The GUI SHALL transcribe a clip's sound over the source window starting at `source_start` and lasting `duration * speed`, receive segments timed in seconds from the window start, and add one batch of caption text clips at timeline `start = clip.start + segment.start / clip.speed` with `duration = max((segment.end - segment.start) / clip.speed, 0.2)`, skipping empty segments. The segments arrive already drawn in to the speech the Silero VAD detects, falling back to whisper's own times when the VAD model is unavailable. It SHALL use the clip's `speed` (the curve mean for a curved clip), not the speed curve. Transcription SHALL be available only in the GUI; no API, MCP or server method exposes it.
 
-Evidence: concat/src/panes/captions.rs:82, concat/src/panes/captions.rs:492, concat/src/panes/captions.rs:496, concat/src/panes/captions.rs:521, concat/src/panes/captions.rs:211, concat/src/panes/captions.rs:212, concat-speech/src/transcribe.rs:334, concat-speech/src/transcribe.rs:346
+Evidence: concat/src/panes/captions.rs:82, concat/src/panes/captions.rs:492, concat/src/panes/captions.rs:496, concat/src/panes/captions.rs:521, concat/src/panes/captions.rs:211, concat/src/panes/captions.rs:212, concat-speech/src/transcribe.rs:334, concat-speech/src/transcribe.rs:346, concat-speech/src/transcribe.rs:273, concat-speech/src/transcribe.rs:605, concat-speech/src/transcribe.rs:627
 
 #### Scenario: Transcribing a speed-2 clip
 

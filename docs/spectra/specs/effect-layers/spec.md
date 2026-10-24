@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how Concat applies video effects: per-clip effect chains (`videoEffects`) and adjustment layers (`ClipKind::Layer`, resolved to a `Treatment` / `PlannedTreatment`) that treat the composited stack beneath them. Describes current code behaviour only; evidence paths are relative to `src/crates/`.
+As-is baseline of how Concat applies video effects: per-clip effect chains (`videoEffects`) and adjustment layers (`ClipKind::Layer`, resolved to a `Treatment` / `PlannedTreatment`) that treat the composited stack beneath them. `ClipKind::SoundLayer` (wire `"soundLayer"`) is placed by the same `AddLayerClip` command but treats the audio mix, not the picture; its mix behaviour is out of scope here (see BOUNDARIES b: sound-layers). Describes current code behaviour only; evidence paths are relative to `src/crates/`.
 
 ## Requirements
 
@@ -19,14 +19,19 @@ Evidence: concat-project/src/model.rs:61-66
 
 ### Requirement: Adding an effect layer
 
-The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`) with a chain of exactly the one named package at its defaults, a duration of 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane.
+The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`). When `sound` is false or absent it SHALL create a clip of kind `Layer` whose `video_effects` is exactly the one named package at its defaults; when `sound` is true it SHALL create a clip of kind `SoundLayer` whose `filters` holds that package and whose `video_effects` is empty. In both cases the duration is 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane. `effect_id` is not validated against the package kind.
 
-Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:402-416, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:389-393
+Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:402-424, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:389-393
 
 #### Scenario: Layer added without lane or duration
 
 - **WHEN** `addLayerClip` is applied with `effectId = "concat.pixelate"`, a `start`, and no `trackId` or `duration`
 - **THEN** a `Layer` clip of 5 seconds is created on the first free lane above the occupied lanes over that span, with `video_effects = [concat.pixelate]` at default params
+
+#### Scenario: Sound layer added
+
+- **WHEN** `addLayerClip` is applied with `effectId = "concat.telephone"` and `sound = true`
+- **THEN** a `SoundLayer` clip is created with `filters = [concat.telephone]`, empty `video_effects` and no media, on a lane above the picture
 
 #### Scenario: Named lane is gone
 
@@ -124,7 +129,7 @@ Evidence: concat-export/src/resolve.rs:380-383, concat-export/src/resolve.rs:451
 
 The system SHALL render a picture layer in this order: the cutout matte is multiplied into the decoded frame's alpha before the layer is planned (see vision-analysis); then crop/flips/fit (when the plan draws them) and the clip's effect passes run over the picture; then the shape mask (`clip.mask`, as `PlannedLayer.shape`), fades and wipes weigh it in the placed quad; then placement and blend. The export and preview paths SHALL NOT populate `PlannedLayer.mask`; a cutout reaches the compositor only as frame alpha.
 
-Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1574-1633, concat-export/src/lib.rs:1756-1756, concat-export/src/lib.rs:1916-1916, concat-export/src/lib.rs:1437-1462, concat-render/src/plan.rs:825
+Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1574-1633, concat-export/src/lib.rs:1834-1846, concat-export/src/lib.rs:1899-1913, concat-export/src/lib.rs:1437-1462, concat-render/src/plan.rs:825
 
 #### Scenario: Pixelate on a clip with a shape mask
 
@@ -159,5 +164,7 @@ Evidence: concat-effects/packages/concat.pixelate/effect.toml:1-25, concat-effec
 - **THEN** blocks are 16 pixels across, each the average of 16 taps inside the block
 
 ## Known Gaps
+
+- The desktop GUI no longer adds picture effects to a clip's own `videoEffects`: the Effects shelf lays a `Layer` (concat/ui/workspace/media-pane.slint:2755-2767), and the inspector shows a clip's Effects tab only when a chain already exists (concat/ui/workspace/config-pane.slint:261-271). Per-clip picture chains are created only through API/MCP `clip_update`, templates or older projects.
 
 - A layer/treatment has no mask or region channel: `Treatment`, `PlannedTreatment` and the flattened layer carry no mask, so an adjustment layer always treats the full frame beneath it. Tracked by concat-egy.6.2.

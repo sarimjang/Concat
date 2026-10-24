@@ -119,16 +119,32 @@ Evidence: concat-api/src/lib.rs:331-341, concat-api/src/message.rs:404-448, conc
 - **WHEN** `export.status` names a job this API never started
 - **THEN** it fails with `ErrorCode::NotFound` "no job … : it never ran, or ended long ago"
 
+### Requirement: Output length is the timeline's own frame count
+
+The system SHALL render `total_frames = rate.frames_in(end)`, where `end` is the maximum over all flattened clips (audio and hidden ones included) of the clip's frame-grid-quantised start plus its quantised duration, not the f64 seconds' sum rounded. An export whose count is not positive fails with "the timeline is empty". The audio mix uses the same `end`, so the video and audio tracks have equal length.
+
+Evidence: concat-export/src/lib.rs:1205-1208, concat-export/src/lib.rs:1253, concat-export/src/lib.rs:1281-1288; test `the_exported_frame_count_is_the_timelines_own`
+
+#### Scenario: Last frame drawn
+
+- **WHEN** a timeline ends between two frame-grid points
+- **THEN** the export draws the timeline's own last frame and no black frame follows it
+
 ### Requirement: Job phases and progress reporting
 
-The system SHALL run a job's phases in order on its own thread: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report, then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{output,width,height}` or `export.failed{error}` event, the error being `ErrorCode::Cancelled` when the slot's cancel flag was raised.
+The system SHALL run a job's phases in order on its own thread: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report. If the hardware encoder stops taking frames (an `Error::Stalled` with `hardware: true`, no frame accepted for 10 s) during the render or at its finish, the render starts again once from frame 0 with `EncodeOptions.software_only = true`, first emitting progress `(0, total)` with stage "rendering in software" and then reporting under that stage; any other encode failure, or a second stall, ends the job. Then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{output,width,height}` or `export.failed{error}` event, the error being `ErrorCode::Cancelled` when the slot's cancel flag was raised.
 
-Evidence: concat-api/src/lib.rs:929-1000, concat-api/src/job.rs:65-91, concat-export/src/lib.rs:1243-1258, concat-export/src/lib.rs:1985-2050
+Evidence: concat-api/src/lib.rs:929-1000, concat-api/src/job.rs:65-91, concat-export/src/lib.rs:1243-1258, concat-export/src/lib.rs:1761-1766, concat-export/src/lib.rs:1966-1993, concat-export/src/lib.rs:2000-2023, concat-export/src/lib.rs:2038-2050, concat-media/src/encode.rs:1589
 
 #### Scenario: Progress cadence on a slow render
 
 - **WHEN** each frame takes longer than one second
 - **THEN** a "rendering" progress event is emitted for every frame
+
+#### Scenario: Hardware encoder stalls mid-render
+
+- **WHEN** the hardware encoder accepts no frame for 10 s during the render
+- **THEN** progress drops to frame 0 with stage "rendering in software" and the whole file is rendered again on a software encoder, once
 
 #### Scenario: Cancelled render
 
@@ -159,9 +175,9 @@ Evidence: concat-api/src/message.rs:645-715, concat-api/src/rpc.rs:121-130, conc
 
 ### Requirement: MCP export tools
 
-The system SHALL expose `export_start` (wrapping `export.run`, described as rendering the active timeline), `export_status` (wrapping `export.status`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing — also accepting video/audio/mux), returns the status once not running, returns the current status with a `note` when the time is up, and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
+The system SHALL expose `export_start` (wrapping `export.run`, described as rendering the active timeline), `export_status` (wrapping `export.status`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing — also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once not running, returns the current status with a `note` when the time is up, and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
 
-Evidence: concat-mcp/src/tools.rs:30-52, concat-mcp/src/tools.rs:429-461, concat-mcp/src/tools.rs:825-884
+Evidence: concat-mcp/src/tools.rs:30-52, concat-mcp/src/tools.rs:47, concat-mcp/src/tools.rs:429-461, concat-mcp/src/tools.rs:825-884
 
 #### Scenario: Wait timeout
 
@@ -170,9 +186,9 @@ Evidence: concat-mcp/src/tools.rs:30-52, concat-mcp/src/tools.rs:429-461, concat
 
 ### Requirement: Encoder threading
 
-The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones.
+The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones. On the one software retry after a hardware stall, `software_only` is set, which keeps only CPU encoders.
 
-Evidence: concat-export/src/lib.rs:1731-1742, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:727-736, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
+Evidence: concat-export/src/lib.rs:1731-1742, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:727-736, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs:648-662, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 

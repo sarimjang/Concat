@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how a clip's place and length on the timeline are defined and changed by edit commands: the timing fields of a project clip, speed changes (constant and curve), trims, splits, moves, ripple deletes, and how later clips on the same lane follow ("ripple" / the GUI's "magnetic timeline"). Describes the code at upstream 971ad1d9 (citations re-anchored from e47a1051, see docs/spectra/BOUNDARIES.md); it is not a design target.
+As-is baseline of how a clip's place and length on the timeline are defined and changed by edit commands: the timing fields of a project clip, speed changes (constant and curve), trims, splits, moves, ripple deletes, and how later clips on the same lane follow ("ripple" / the GUI's "magnetic timeline"). Describes the code at HEAD e47a1051; it is not a design target.
 
 ## Requirements
 

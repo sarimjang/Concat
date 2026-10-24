@@ -92,3 +92,55 @@ synthetic case，腳本為 scratch 內 `export-bench.py` 的複本，只把 `cod
 - 平均 22.2 → 30.1 fps（+35%），CPU 363% → 530%。run 2 的 baseline 跑前 load 較高，保守看 run 1：+21%。
 - 修正前 libx265 的 context 以 `thread_count=1` 開啟（libavcodec 預設），修正後為 0。
 - 輸出檔未保留 encoder 名稱；「走 libx265」是依 `CONCAT_HARDWARE_ENCODE=0` 把 `hevc_videotoolbox` 濾掉後、macOS HEVC 清單只剩 libx265 推得（`encode.rs` `VideoCodec::encoders`）。
+
+## 上游 971ad1d9 同步後
+
+量測 2026-10-24 21:55–22:12，同機器、同腳本、同 fixture / 來源錄影。分支 `fix/w0-export-threads-lock` rebase 到 `origin/main` 971ad1d9 後的 HEAD `925cd005`。
+
+### 三個二進位
+
+| 名稱 | 來源 | 建置 |
+| --- | --- | --- |
+| `concat-fix` | 舊基準（merge-base `1d04d147`，2026-10-22）+ concat-egy.1.2 | `quick` |
+| `concat-upstream` | HEAD `925cd005`（含上游 #457 系列：39ebb75e、bac31a3f、1dac19b7、93c18b72 等） | `quick`，複製為 scratchpad `bench2/concat-upstream` |
+| installed | `/Applications/Concat.app/Contents/MacOS/concat`，mtime 2026-10-19，`CFBundleVersion 0.2.8`，無內嵌 commit | release（安裝版） |
+
+三者 `--version` 都是 `concat 0.2.8`。installed 走 helper `--bin`，另起一個 scratch HOME 的 `--mcp headless` 行程，不碰使用者視窗。
+
+### H.264 匯出（fix / upstream 交替各兩次，installed 只跑 realistic 一次）
+
+| Run | 二進位 | synthetic fps（CPU%） | realistic fps（CPU%） | 跑前 1 分鐘 load（syn / real） |
+| --- | --- | --- | --- | --- |
+| 1 | fix | 77.92（445.4） | 79.12（242.4） | 11.99 / 14.27 |
+| 1 | upstream | 73.18（431.2） | 88.74（262.4） | 11.58 / 11.13 |
+| 2 | fix | 87.59（502.8） | 77.47（232.3） | 10.60 / 10.77 |
+| 2 | upstream | 70.23（418.2） | 78.00（248.1） | 13.47 / 15.93 |
+| 1 | **installed** | — | **88.41（261.9）** | — / 18.00 |
+
+- 平均：synthetic fix 82.8 vs upstream 71.7；realistic fix 78.3 vs upstream 83.4。方向互相矛盾、皆在已知 ~37% 雜訊帶內（load 10.6–18），**上游同步對匯出吞吐無可歸因的差異**。
+- 每一輸出的 x264 SEI 皆 `threads=22 lookahead_threads=3`；引擎最大執行緒 81–83；ps 峰值 CPU 364–601%。
+- 每組跑前 `uptime`（3 個 load）：fix-1 11.99 15.18 13.48 · upstream-1 11.58 14.34 13.33 · fix-2 10.60 13.37 13.06 · upstream-2 13.47 13.74 13.24 · installed-1 18.00 16.24 14.33。
+- 報告：scratchpad `bench2/{fix,upstream}-{1,2}.json`、`bench2/installed-1.json`；證據 `verify-evidence/bench-{synthetic,realistic}-20261024-*`：fix `215542`/`215606`、`215842`/`215904`；upstream `215715`/`215741`、`220015`/`220041`；installed `bench-realistic-20261024-220152`。
+
+### 輸出畫面比對
+
+**bench 抽格（realistic `export-22.5s.png` / `export-90s.png`）**：fix、installed、原始基線（`-204130`）三者逐位元組相同；upstream 與它們不同，但差異極小（全畫面平均差 0.383 / 0.007 灰階，無位移）。這兩個時間點對應來源 frame 18675 / 20700，k ≡ 0 (mod 3)，毫秒時間戳正好整除，39ebb75e 不改它們的選格；剩下的微差是別的幀變了之後 x264 rate control 連帶的再量化，不是換格。synthetic（h264 mp4 來源）`export-30s.png` 兩者相同。
+
+**專門的換格驗證**：來源 30 fps CFR、WebM `time_base 1/1000`，frame N 的戳記 = round(N/30 s, ms)：N≡0 精確、N≡1 往前捨、N≡2 往後進（晚 0.33 ms）。舊碼 `pts <= target` 只會在 N≡2 的那一格誤判、拿到前一格。bench 段大多是靜止投影片（相鄰格差 ≤0.02），一格位移看不出來，所以另做 3 s 匯出（in-point 648 s，內含兩個硬切：648.533 s = N≡1、649.867 s = N≡2），兩個 quick 二進位各一次（`verify-evidence/framepos-{fix,upstream}/evidence/pos.mp4`），把每個輸出格對來源 k−1/k/k+1 求平均絕對差：
+
+| 輸出格 k | 來源戳記 | fix 選到 | upstream 選到 |
+| --- | --- | --- | --- |
+| 15（切點前） | 648.500 | 切前畫面 ✓ | 切前畫面 ✓ |
+| 16（N≡1 切點） | 648.533 | **切後（k）✓** | **切後（k）✓** |
+| 55（切點前） | 649.833 | 切前 ✓ | 切前 ✓ |
+| 56（N≡2 切點） | 649.867 | **切前畫面（k−1，晚一格；與來源 k 差 69.8）** | **切後（k）✓（差 0.28）** |
+
+（靜止段的 k 與 k±1 差值同為 0.1–0.4，無法分辨，不列為證據。）結果完全符合 39ebb75e「each frame in its place, not the one before」：舊碼在晚戳記的格上輸出前一格，上游修正後落在正確格；早戳記的格兩者本來就對。bac31a3f / 1dac19b7 處理可變幀率與靜止段的 preview / seek，本來源是 CFR，與此匯出無關；93c18b72 是音畫起點對齊，不影響畫面選格。
+
+### 對 concat-egy.1.5 的結論
+
+- **「版本 / 建置差異」假設被排除**：已安裝 App 的同一顆 binary（Oct 19、release、早於 #457）在 headless 下 realistic = **88.41 fps、262% CPU**，與 checkout quick 建置（77–89 fps）同級，在當時 load 18 下仍遠高於回報的 18–22 fps。4 倍落差遠超雜訊帶，單次量測足以區分。
+- **「視窗匯出路徑」假設被支持（未直接證實）**：同 binary、同素材類型、同設定，差別只剩從視窗觸發匯出（UI 執行緒 / 預覽 / GPU 合成 / 行程優先權等）。
+- **上游 #457 不是速度修正**：它修的是 WebM 匯出的選格正確性，對吞吐無可量測影響。
+- **仍未測**：(c) 2.8 h 全長、檔案深處（in-point 遠大於 600 s）解碼、更多 clip / 效果的專案。下一步應在視窗路徑下直接量測（例如在 scratch HOME 開 GUI 實例匯出同一 180 s 段），或至少跑一次 `--in-point 9000` 排除 (c)。
+- 提醒：`quick` ≠ release；但 installed（release）與 quick 數字同級，profile 不是 4 倍落差的來源。

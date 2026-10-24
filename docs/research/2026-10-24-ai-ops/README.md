@@ -37,3 +37,12 @@ nice -n 19 ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30:duration=60 \
   "$CONCAT_VERIFY_ROOT/fixtures/long1080.mp4"
 .claude/skills/verify-concat/scripts/concat-verify.py run docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json
 ```
+
+## 上游同步後的勘誤（2026-10-24，origin/main 971ad1d9）
+
+本目錄的報告保留寫作當時（基準 e47a1051）的原文。以下結論在同步上游後已經過時，以本節為準：
+
+- **J1 §net**：`concat-host/src/net.rs` 現在有兩個 agent。`agent()`（:22-32）信任隨附加上系統的根憑證；`strict_agent()`（:34-47）只信任隨附根憑證，音效清單與更新 manifest 已改用它（上游 41ca63a4）。Jev 改用 `strict_agent()`，見 BOUNDARIES D-9。
+- **J2 A5（字幕可能聽錯）**：「Whisper 沒有信心值」不正確。whisper-rs 0.16 有 `no_speech_probability` 與 `token_probability`，只是 Concat 的 `Segment`（concat-speech/src/transcribe.rs:334-343）在 :619-631 把它們丟掉了。應先做離線的聲學篩選（concat-egy.9.10），Jev 只處理語意層。`transcribe.rs:258` 的引用改為 :334。
+- **J2 A1/A2（效果庫搜尋）**：比對對象是 manifest 的英文 name/description，效果名稱沒有在地化，所以中文查詢在現況下必然找不到（concat/src/studio.rs:1311）。Jev 必須以非同步方式嵌入（BOUNDARIES b 表的「非同步規則」）。
+- **A（輸出）**：x264 單執行緒的假設不成立，見 `bench/BASELINE.md` 與 concat-egy.1.2。

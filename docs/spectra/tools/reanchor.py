@@ -43,7 +43,9 @@ class FileMap:
         self.hunks = []  # (old_start, old_len, new_start, new_len)
         self.gone = False
         try:
-            out = git("diff", "-U0", "--no-color", old, new, "--", path)
+            # -w: re-indenting a block (e.g. wrapping it in a loop) is not a change
+            # to the code a citation points at.
+            out = git("diff", "-w", "-U0", "--no-color", old, new, "--", path)
         except subprocess.CalledProcessError:
             out = ""
         if "\ndeleted file mode" in out or out.startswith("deleted file mode"):
@@ -64,7 +66,8 @@ class FileMap:
             if line < os_:
                 break
             if line < os_ + ol:  # inside an edited or deleted block
-                return max(ns, 1), True
+                # Keep the line's offset within the block; flagged for a re-read.
+                return max(ns + min(line - os_, max(nl - 1, 0)), 1), True
             shift += nl - ol
         return line + shift, False
 
