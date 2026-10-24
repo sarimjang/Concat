@@ -952,6 +952,14 @@ impl WgpuCompositor {
         self.device.adapter_info()
     }
 
+    /// How many frames this compositor has copied to the GPU so far. A
+    /// frame the pool already holds - the same picture drawn again - is
+    /// not counted, so an export whose stills stopped being kept shows up
+    /// here as one upload per still per frame, where its pictures do not.
+    pub fn uploads(&self) -> u64 {
+        self.uploads
+    }
+
     /// Whether this compositor draws on a software adapter (WARP, lavapipe)
     /// rather than a GPU. The pictures are the same; the time is not, by
     /// one or two orders, which is what a test that draws hundreds of them

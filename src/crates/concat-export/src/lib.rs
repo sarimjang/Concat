@@ -1123,9 +1123,9 @@ pub fn render(request: &ExportRequest, reporter: Reporter<'_>) -> Result<String,
 /// one upload for the clip's whole span.
 ///
 /// What is kept is bounded by the lanes: a lane has at most one live clip,
-/// and a clip is let go when it leaves. A picture drawn twice in one frame
-/// - a still over its own blurred backdrop - still uploads the second time,
-/// since the pool only matches slots the frame has not claimed yet.
+/// and a clip is let go when it leaves. A picture drawn twice in one frame,
+/// such as a still over its own blurred backdrop, still uploads the second
+/// time, since the pool only matches slots the frame has not claimed yet.
 struct StillFrames<K>(HashMap<K, Arc<Frame>>);
 
 impl<K> Default for StillFrames<K> {
@@ -1164,8 +1164,19 @@ impl<K: Copy + Eq + std::hash::Hash> StillFrames<K> {
 pub fn render_on(
     request: &ExportRequest,
     compositor: Option<WgpuCompositor>,
-    mut reporter: Reporter<'_>,
+    reporter: Reporter<'_>,
 ) -> Result<String, String> {
+    render_counting(request, compositor, reporter).map(|(path, _)| path)
+}
+
+/// [`render_on`], also saying how many frames went to the GPU (see
+/// [`WgpuCompositor::uploads`]): the measure a test holds the stills'
+/// one-upload-a-clip to, which the pictures alone cannot show.
+fn render_counting(
+    request: &ExportRequest,
+    compositor: Option<WgpuCompositor>,
+    mut reporter: Reporter<'_>,
+) -> Result<(String, u64), String> {
     if !request.effect_time_offset.is_finite()
         || request.effect_time_offset.abs() > concat_project::model::ranges::MAX_TIME
     {
@@ -1266,8 +1277,8 @@ pub fn render_on(
     // way the file was made. The mux used to write it directly, and a mux
     // that failed - the disk full, a read error - left a truncated file
     // where the previous export had been (audit 2026-10-09, finding 4).
-    let result = (|| -> Result<(), String> {
-        render_picture(
+    let result = (|| -> Result<u64, String> {
+        let uploads = render_picture(
             request,
             compositor,
             rate,
@@ -1294,14 +1305,15 @@ pub fn render_on(
             &muxed
         };
         std::fs::rename(finished, &output)
-            .map_err(|error| format!("could not write {}: {error}", output.display()))
+            .map_err(|error| format!("could not write {}: {error}", output.display()))?;
+        Ok(uploads)
     })();
 
     let _ = std::fs::remove_file(&silent);
     let _ = std::fs::remove_file(&mixed);
     let _ = std::fs::remove_file(&muxed);
 
-    result.map(|()| output.to_string_lossy().into_owned())
+    result.map(|uploads| (output.to_string_lossy().into_owned(), uploads))
 }
 
 /// The timeline's end and how many frames it runs for, on the frame grid the
@@ -1711,7 +1723,8 @@ fn headless<T>(draw: impl FnOnce(&mut WgpuCompositor) -> T) -> Result<T, String>
     Ok(draw(&mut gpu))
 }
 
-/// Composites every frame of the timeline into a soundless video file.
+/// Composites every frame of the timeline into a soundless video file, and
+/// says how many frames went to the GPU doing it, on every device it drew on.
 fn render_picture(
     request: &ExportRequest,
     compositor: Option<WgpuCompositor>,
@@ -1721,7 +1734,7 @@ fn render_picture(
     transitions: Vec<TransitionSpan>,
     destination: &Path,
     reporter: &mut Reporter<'_>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let effect_offset = quantise(request.effect_time_offset, rate);
     let mut compositor = match compositor {
         Some(lent) => lent,
@@ -1783,6 +1796,8 @@ fn render_picture(
 
     // How many devices have died under this export so far; see `recovered`.
     let mut losses = 0;
+    // Frames uploaded by the devices that died; the living one counts its own.
+    let mut uploaded_before = 0;
     // A clip whose speed changes, or runs backwards, cannot be followed by a
     // paced decoder: each of its frames is sought by its own source time,
     // through a pool that keeps the reader rolling where it can.
@@ -2010,6 +2025,7 @@ fn render_picture(
                     adapter.name,
                     time.as_f64(),
                 );
+                uploaded_before += compositor.uploads();
                 compositor = recovered(losses, hdr)?;
                 composed = composite_treated(
                     &mut EffectClock {
@@ -2043,7 +2059,11 @@ fn render_picture(
         }
 
         match encoder.finish() {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                let uploads = uploaded_before + compositor.uploads();
+                log::info!("export: {total_frames} frames drawn with {uploads} uploads to the GPU");
+                return Ok(uploads);
+            }
             Err(error) => {
                 drop(encoder);
                 again_in_software(&error, &mut options, total_frames, total_frames)?;
@@ -3708,6 +3728,95 @@ mod tests {
         let result = render_on(&request, Some(failing), reporter);
         let _ = std::fs::remove_dir_all(&dir);
         result.expect("the export goes on on a fresh device");
+    }
+
+    /// A still over footage goes to the GPU once for its whole span, the
+    /// footage once a frame. The file looks the same either way - a still
+    /// uploaded again every frame is only slower, three times over with a
+    /// dozen titles on screen - so the count is what holds the kept stills
+    /// in place (concat-egy.1.7).
+    #[test]
+    fn a_still_goes_to_the_gpu_once_for_its_whole_span() {
+        use concat_core::frame::Frame;
+        use concat_media::{EncodeOptions, Encoder, FrameSink};
+
+        if WgpuCompositor::new().is_none() {
+            return; // nothing to draw on here
+        }
+        let dir =
+            std::env::temp_dir().join(format!("concat-export-uploads-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        // A still is a one-frame stream to the decoder, whatever its file.
+        let write = |name: &str, side: u32, frames: usize, colour: [u8; 4]| {
+            let path = dir.join(name);
+            let mut encoder = Encoder::create(
+                &path,
+                side,
+                side,
+                FrameRate::THIRTY,
+                &EncodeOptions::default(),
+            )
+            .ok()?;
+            let mut frame = Frame::black(side, side);
+            frame.fill(colour);
+            for _ in 0..frames {
+                encoder.write_frame(&frame).expect("writes");
+            }
+            encoder.finish().expect("finishes");
+            Some(path.to_string_lossy().into_owned())
+        };
+        let frames = 30;
+        let (Some(footage_path), Some(still_path)) = (
+            write("footage.mp4", 64, frames, [0, 0, 0, 255]),
+            write("still.mp4", 32, 1, [200, 40, 40, 255]),
+        ) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            return; // no ffmpeg here
+        };
+        let mut footage = clip("video", 0, 0.0, 1.0, 0.0);
+        footage.path = footage_path;
+        footage.media_width = Some(64);
+        footage.media_height = Some(64);
+        let mut still = clip("image", 1, 0.0, 1.0, 0.0);
+        still.path = still_path;
+        still.media_width = Some(32);
+        still.media_height = Some(32);
+        let request = ExportRequest {
+            output: dir.join("out.mp4").to_string_lossy().into_owned(),
+            width: 64,
+            height: 64,
+            rate_num: 30,
+            rate_den: 1,
+            crf: 30,
+            preset: "ultrafast".into(),
+            codec: VideoCodec::H264,
+            ten_bit: false,
+            rate_mode: RateMode::Vbr,
+            bitrate_kbps: 0,
+            color_range: concat_media::ColorRange::Limited,
+            color_space: ColorSpace::Sdr,
+            hdr: false,
+            effect_time_offset: 0.0,
+            clips: vec![footage, still],
+        };
+        let cancel = AtomicBool::new(false);
+        let mut progress = |_: i64, _: i64, _: &'static str| {};
+        let reporter = Reporter {
+            progress: &mut progress,
+            cancel: &cancel,
+        };
+        let result = render_counting(&request, None, reporter);
+        let _ = std::fs::remove_dir_all(&dir);
+        let (_, uploads) = result.expect("exports");
+        // Each layer without a mask binds the one white pixel; two layers
+        // in a frame claim two slots of it, uploaded on the first frame.
+        // A still uploaded every frame again would make it 62.
+        let masks = 2;
+        assert_eq!(
+            uploads,
+            frames as u64 + 1 + masks,
+            "one upload a footage frame, one for the still's whole second"
+        );
     }
 
     /// A device that dies under an export is replaced: first by a fresh
