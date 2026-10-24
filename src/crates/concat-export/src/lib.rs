@@ -1114,6 +1114,41 @@ pub fn render(request: &ExportRequest, reporter: Reporter<'_>) -> Result<String,
     render_on(request, None, reporter)
 }
 
+/// The pictures of stills - titles, shapes, photographs - kept while their
+/// clip is on the playhead. A still's decoder converts its one picture
+/// afresh for every output frame, each a new [`Frame`] with a new id, and
+/// the compositor's texture pool keys on that id: so every still was
+/// uploaded again on every frame, two thirds of an export's time with a
+/// dozen titles over the footage. Handing the same frame back makes it
+/// one upload for the clip's whole span.
+///
+/// What is kept is bounded by the lanes: a lane has at most one live clip,
+/// and a clip is let go when it leaves. A picture drawn twice in one frame
+/// - a still over its own blurred backdrop - still uploads the second time,
+/// since the pool only matches slots the frame has not claimed yet.
+struct StillFrames<K>(HashMap<K, Arc<Frame>>);
+
+impl<K> Default for StillFrames<K> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<K: Copy + Eq + std::hash::Hash> StillFrames<K> {
+    fn get(&self, clip: K) -> Option<Arc<Frame>> {
+        self.0.get(&clip).cloned()
+    }
+
+    fn keep(&mut self, clip: K, frame: &Arc<Frame>) {
+        self.0.insert(clip, Arc::clone(frame));
+    }
+
+    /// Lets go of every still whose clip is not in `live`.
+    fn retain(&mut self, live: &[K]) {
+        self.0.retain(|clip, _| live.contains(clip));
+    }
+}
+
 /// Renders `request` and returns the path written, drawing on `compositor`
 /// where the caller has one to lend - the window's, a sibling of the
 /// monitor's on the device the window draws with - and on a device of its
@@ -1796,6 +1831,7 @@ fn render_picture(
         // output frame keeps each of them in step with the plan's source times
         // without any seeking - including retimed clips.
         let mut decoders: HashMap<ClipId, Decoder> = HashMap::new();
+        let mut still_frames: StillFrames<ClipId> = StillFrames::default();
 
         for index in 0..total_frames {
             reporter.cancelled()?;
@@ -1805,6 +1841,21 @@ fn render_picture(
 
             let mut layers: Vec<PlannedLayer> = Vec::with_capacity(plan.layers.len());
             for layer in &plan.layers {
+                // A cutout cuts a still by source time, so only an uncut
+                // still is the same picture on every frame.
+                let constant = stills.contains(&layer.clip) && !cutouts.contains_key(&layer.clip);
+                if constant && let Some(frame) = still_frames.get(layer.clip) {
+                    layers.push(filled(
+                        layer,
+                        frame,
+                        tracks.get(&layer.clip).copied().unwrap_or(0),
+                        passes_at(&chains, &reveal_maps, &timeline, layer.clip, time),
+                        geometry.get(&layer.clip),
+                        shapes_at(&shapes, layer, time, rate),
+                        stabilized.get(&layer.clip),
+                    ));
+                    continue;
+                }
                 if !layer.paced {
                     let (decode_width, decode_height) = decode_sizes
                         .get(&layer.clip)
@@ -1835,6 +1886,9 @@ fn render_picture(
                         .get(&layer.clip)
                         .and_then(|job| job.cut(&frame, layer.source_time))
                         .map_or(frame, std::sync::Arc::new);
+                    if constant {
+                        still_frames.keep(layer.clip, &frame);
+                    }
                     layers.push(filled(
                         layer,
                         frame,
@@ -1904,9 +1958,13 @@ fn render_picture(
                         Some(cut) => cut,
                         None => frame,
                     };
+                    let frame = std::sync::Arc::new(frame);
+                    if constant {
+                        still_frames.keep(layer.clip, &frame);
+                    }
                     layers.push(filled(
                         layer,
-                        std::sync::Arc::new(frame),
+                        frame,
                         tracks.get(&layer.clip).copied().unwrap_or(0),
                         passes_at(&chains, &reveal_maps, &timeline, layer.clip, time),
                         geometry.get(&layer.clip),
@@ -1976,6 +2034,7 @@ fn render_picture(
             // hold an ffmpeg process open for every clip it has ever passed.
             let live: Vec<ClipId> = plan.layers.iter().map(|layer| layer.clip).collect();
             decoders.retain(|clip, _| live.contains(clip));
+            still_frames.retain(&live);
 
             if progress_due(index, said.elapsed()) {
                 reporter.emit(index, total_frames, stage);
@@ -2672,6 +2731,29 @@ pub fn preview_moments(
 
 #[cfg(test)]
 mod tests {
+    /// A still's picture is handed out as the very same frame on every
+    /// output frame while its clip is on the playhead - so the compositor's
+    /// texture pool, which keys on the frame's id, uploads it once - and is
+    /// let go the moment the clip leaves.
+    #[test]
+    fn a_still_is_the_same_frame_until_its_clip_leaves() {
+        let mut stills: StillFrames<u32> = StillFrames::default();
+        assert!(
+            stills.get(7).is_none(),
+            "nothing kept before the first decode"
+        );
+        let decoded = Arc::new(Frame::black(4, 4));
+        stills.keep(7, &decoded);
+        let again = stills.get(7).expect("kept");
+        assert!(Arc::ptr_eq(&again, &decoded));
+        assert_eq!(again.id(), decoded.id(), "one id, so one upload");
+
+        stills.keep(9, &Arc::new(Frame::black(4, 4)));
+        stills.retain(&[9]);
+        assert!(stills.get(7).is_none(), "a clip that left is let go");
+        assert!(stills.get(9).is_some(), "one still on the playhead is kept");
+    }
+
     /// A treatment on track 1 runs over what track 0 drew and not over what
     /// track 2 draws on top of it, and its strength blends the result back.
     #[test]

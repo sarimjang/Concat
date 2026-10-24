@@ -166,3 +166,14 @@ synthetic case，腳本為 scratch 內 `export-bench.py` 的複本，只把 `cod
 - **H5 專案內容**：**主因**。疊加的 still（shape 與 text）每個每格約 2–3 ms，23 個就讓每格從 12 ms 變成約 60 ms。馬賽克影片每格約 16 ms。
 
 推論 [UNVERIFIED]：每個 still 的成本和面積無關（一條細線的進度條也差不多貴），像是每個 still 都以全畫面大小合成。下一步要讀 still 的合成路徑（concat-export/src/flatten.rs:52 的「Titles and shapes rasterise separately and rejoin as stills」），並做 profile 確認。
+
+## 修正 B：still 重用同一個 Frame（concat-egy.1.6）
+
+合成器本來就有以 `frame.id()` 為鍵的貼圖快取，但 still 的 decoder 每格轉換都產生新的 Frame（新 id），所以快取永遠沒命中。修正後，輸出迴圈對沒有 cutout 的 still 保存第一次解碼的 `Arc<Frame>`，每格重用。
+
+| 30 s 真實切片（EP1 2122–2152 s） | 修正前 | 修正後 |
+| --- | --- | --- |
+| all（2 影片、12 shape、11 text） | 17.46 / 16.84 fps | **51.36 / 53.51 fps**（約 3.1×） |
+| video-only（對照組） | 80.57 / 84.63 fps | 78.90 / 84.38 fps |
+
+產出物驗收：`golden.py compare` 7/7 PASS，逐格 bit-identical（含 S1 真實切片 900 格與打碼覆蓋）。剩下的差距（52 vs 80 fps）主要來自馬賽克 clip 的第二次解碼，會在 effect-layer-mask（concat-egy.6.2）完成後消失。
