@@ -1,89 +1,155 @@
-## 1. 輸出槽排隊
+## 1. 輸出槽與登記
 
-- [ ] 1.1 佇列放在共用輸出槽上，以號碼牌排隊：`concat-host` 的 `SingleFlight`（透過 `Exporter`）新增三項能力：
-  - 依號碼牌等候輪到自己的取得方式，用 Mutex＋Condvar，不忙等；
-  - 目前排隊數的查詢；
-  - 等候中看到 job 自己的取消旗標就放棄。
+- [ ] 1.1 佇列放在共用輸出槽上，以號碼牌排隊（One export slot at a time 的 host 端）：`concat-host` 的 `SingleFlight`／`Exporter` 新增：
+  - `Ticket` guard：在呼叫端執行緒領取；丟棄時撤回號碼並 `notify_all`；
+  - 「槽空且無人排隊就立即占槽」；
+  - `Ticket::wait(flag)`：輪到最小號碼且槽空才占槽，以 job 旗標當槽旗標；旗標升起就放棄；Condvar 等候加 `wait_timeout` 保險；
+  - `Job` 丟棄時 `notify_all`；
+  - `begin()` 在槽被占用或有號碼牌時回忙碌；
+  - 排隊數查詢，以及「持有者是否為某旗標」的判定（在 mutex 內）；
+  - `wake()`，供取消路徑使用。
 
-  既有的 `begin()` 不等候，槽空就直接取得，可以插在排隊者之前。驗證：`concat-host` 單元測試涵蓋：三張號碼牌依序取得；排隊數隨取得與放棄而遞減；等候中取消會返回「已取消」且不占槽；排隊者在等時 `begin()` 仍可取得空槽；`cargo test -p concat-host` 全綠。
+  驗證：`concat-host` 單元測試：三張號碼牌依序占槽；回覆前直接占槽；有號碼牌時 `begin()` 回忙碌；取消排隊者後在明顯短於逾時的時間內被喚醒並返回已取消；`Ticket` 丟棄後排隊數遞減、下一位被喚醒；持有者判定正確。`cargo test -p concat-host` 全綠。
+- [ ] 1.2 Book 支援排隊（Job identity and registry (Book)）：`concat-api` 的 `Book`：
+  - 以 job 序號為 key；
+  - 新增 `began(job)`，queued → running；
+  - 只有 done／failed／cancelled 才歸檔；
+  - 每筆記錄保存 path 與「是否有分析需求」，並提供查詢「某路徑上有無仍在排隊或執行、且有分析需求的 job」。
 
-## 2. 指定時間軸
+  驗證：`concat-api` 的 `job.rs` 測試：queued 狀態收到進度事件不被歸檔；12 個 job 依 j1…j12 排序；`began` 之後是 running；路徑查詢正確；既有 job 測試照樣通過。
 
-- [ ] 2.1 指定時間軸以「新增 _in 版本」貫穿：為以下函式新增接受時間軸 id 的版本：`Session` 的 settings、video、flattened clips；`Titles::clips`；`Cutouts::requests`；`Stabilizers::requests`；`export::request`。原函式改為以 active id 呼叫新版本，視窗端的呼叫行為不變。驗證：`concat-host` 單元測試：兩條時間軸、尺寸與標題不同的專案，以非 active 的 id 建出的請求，片段、標題、尺寸、幀率、色彩空間都來自該時間軸；既有測試不改斷言照樣全綠。
-- [ ] 2.2 [after: 2.1] Export binds to the requested timeline，並做到「未知 timelineId 在 API 層拒絕」：`ExportSpec` 新增 `timelineId`。`Api::export` 依 export.run request parameters 與 export.run defaults and validation order 的順序驗證，未知 id 回 `NotFound` 且訊息含該 id。輸出不改 `active_timeline_id`。驗證：`concat-api` 測試：
-  - `timelineId` 指向非 active 時間軸時，輸出長度與尺寸是該時間軸的，存檔後 `concat.json` 的 `activeTimelineId` 不變；
-  - 未知 id 回 `NotFound`、不建 job；
-  - 不帶 `timelineId` 時，既有測試照舊通過。
+## 2. 指定時間軸與快照
+
+- [ ] 2.1 時間軸以專案複本貫穿，並做到「未知 timelineId 在 API 層拒絕」（Export binds to the requested timeline、export.run request parameters、export.run defaults and validation order）：
+  - `ExportSpec` 新增 `timelineId`（只新增，BOUNDARIES e5）；
+  - `Api::export` 複製專案，並把複本的 active 設為目標時間軸，所有驗證都在複本上進行；未知 id 回 `NotFound` 並帶上該 id；
+  - `concat-host` 新增以 `Project`（而非 `Session`）為輸入的 `export::request` 版本，原函式改為呼叫它；
+  - `Cutouts::requests`／`Stabilizers::requests`／`Titles::clips` 不改。
+
+  驗證：`concat-api` 測試：
+  - 兩條尺寸與標題不同的時間軸，`timelineId` 指向非 active 時，輸出尺寸、長度、標題來自該時間軸，存檔後 `activeTimelineId` 不變；
+  - 未知 id 回 `NotFound` 且不建 job；
+  - 不帶 `timelineId` 時，既有測試不改斷言照樣通過。
+- [ ] 2.2 [after: 2.1] 快照是專案複本，輪到才建請求（Export request snapshot）：
+  - job 的快照改為「專案複本＋spec＋資料夾」；
+  - 占槽後，job 執行緒才畫標題、建 `ExportRequest`、算待做分析；
+  - 標題繪製器改為 API 與 job 執行緒共用並加鎖。
+
+  驗證：`concat-api` 測試：送出後編輯並存檔，job 輸出仍是送出當時的內容；既有輸出測試照樣通過。
 
 ## 3. API 佇列、取消與回報
 
-- [ ] 3.1 [after: 1.1, 2.2] Queued exports run in submission order：`ExportSpec` 新增 `queue`，`JobState` 新增 `Queued`。`queue: true` 的 job 在送出時就建好 Export request snapshot、進入 `queued`，輪到時才占槽並開始 Job phases and progress reporting 的各階段。One export slot at a time 的規則下，不帶 `queue` 仍回 `Busy`。驗證：`concat-api` 測試：
-  - 連送三個 `queue: true`，依序 running → done，任一時刻最多一個 running；
-  - 排隊期間編輯並存檔，排隊中的 job 輸出的仍是送出當時的內容；
-  - 不帶 `queue` 時，忙碌回 `Busy`。
-- [ ] 3.2 [after: 3.1] 取消改為逐 job，做到 export.cancel cancels the named job、Queued jobs are independent、Stopping the API stops its queue：
-  - 每個 job 用自己的取消旗標，`Api::cancel` 不再呼叫 `Exporter::cancel()`；
-  - 排隊中被取消就以 `Cancelled` 結束並發出 `export.failed`；
-  - `Stopper::cancel_all` 涵蓋排隊中的 job。
+- [ ] 3.1 [after: 1.1, 1.2, 2.2] Queued exports run in submission order，並讓 Job phases and progress reporting 從占槽開始（含 One export slot at a time 的 API 端）：
+  - `ExportSpec` 新增 `queue`，`JobState` 新增 `Queued`；
+  - `queue: true`：在 API 執行緒領號碼牌；槽空且無人排隊就在回覆前占槽（running），否則回覆 queued；
+  - job 執行緒等到輪到才占槽並呼叫 `began`，每個階段開始前檢查自己的旗標；
+  - 不帶 `queue` 時，忙碌或有人排隊都回 `Busy`，且不建 job。
 
   驗證：`concat-api` 測試：
-  - 取消排隊中的 j2 時 j1 不受影響；
+  - 連送三個 `queue: true`，回覆後的狀態為 running、queued、queued，依序 done，任一時刻最多一個 running；
+  - 有人排隊時，`queue:false` 回 `Busy`；
+  - 占槽後立刻取消，不跑任何分析。
+- [ ] 3.2 [after: 3.1] 取消改為逐 job（export.cancel cancels the named job、Queued jobs are independent、Stopping the API stops its queue）：
+  - `Api::cancel` 只升起該 job 的旗標並 `wake()`；
+  - 在 mutex 內確認持有者就是該 job 時，才取消本 API 的 `Cutouts`／`Stabilizers`；
+  - 不再呼叫 `Exporter::cancel()`；
+  - `Stopper` 多持有 `Exporter`，`cancel_all` 涵蓋排隊者並喚醒；
+  - `concat-server` 停止時的 join 不會等待其他持有者；
+  - NotFound 訊息改為 "no job … is queued or running"。
+
+  驗證：`concat-api` 測試：
+  - 取消排隊中的 j2 時，j2 在 j1 仍執行中就結束；
   - 共用槽被另一個持有者占著時，取消本 API 的排隊 job 不會升起持有者的旗標；
   - j2 失敗後 j3 照跑；
-  - `cancel_all` 讓排隊中的 job 以 cancelled 結束。
-- [ ] 3.3 [after: 3.1] 完成大小由檔案系統讀取，並提供 export_wait 與 export.list 的 API 端（涵蓋 export.status reply、Job identity and registry (Book)、Listing the jobs）：
-  - export.status reply 與 `export.done` 事件新增 `bytes`，讀取失敗時缺省；
-  - 新增 RPC `export.list`，依 Job identity and registry (Book) 與 Listing the jobs 的排序，回傳 `JobStatus[]`。
+  - `cancel_all` 讓排隊者立即以 cancelled 結束。
 
-  `message.rs` 只新增 variant 與欄位（BOUNDARIES e5）。驗證：`concat-api` 測試：done 的 job 的 `bytes` 等於輸出檔的實際大小；`export.list` 在 done／running／queued 混合時的順序正確。
-- [ ] 3.4 [after: 3.1] Version advertises the queue：`version` 的 `capabilities` 加入 `"export-queue"`。同時修正 `Event::ExportProgress` 文件中過時的 stage 名稱（實際是 rendering、rendering in software、mixing audio、muxing）。驗證：`version_names_what_the_build_serves` 測試更新後通過。
+  `concat-server` 測試：視窗持有者占槽時，停止伺服器不會卡住。
+- [ ] 3.3 [after: 3.1] 完成大小由檔案系統讀取，並處理 export_wait、export.list 與排隊中的回報的 API 端（export.status reply、Listing the jobs）：
+  - export.status reply 對排隊中的 job 回 `stage: "queued"`；
+  - `JobStatus` 與 `export.done` 新增 `bytes`，讀取失敗時缺省；
+  - 新增 RPC `export.list`；
+  - 更新 `Request::ExportRun`／`ExportCancel` 與 `Event::ExportProgress` 的文件，改寫過時的「second is refused as Busy」與 stage 名稱。
 
-## 4. 送出後釋放專案
+  驗證：`concat-api` 測試：done 的 `bytes` 等於輸出檔的實際大小；`export.list` 在 done／running／queued 混合時順序正確。
 
-- [ ] 4.1 釋放判定的順序與 saved revision（第一部分）：`Session` 新增 edit revision。apply、undo、redo 會遞增它；開啟與存檔成功時記錄 saved revision；提供「是否有未存編輯」的查詢。驗證：`concat-host` 單元測試：剛開啟時沒有未存；編輯後有；存檔後沒有；存檔後編輯再 undo 仍算有。
-- [ ] 4.2 [after: 4.1, 3.1] Export release goes through OpenProjects::release：`ExportSpec` 新增 `release`，`Started` 新增 `released` 與 `reason`。job 送出後依序判定：
-  1. 輸出時間軸上有 cutout／stabilize → `analysis-cache`；
-  2. 有未存編輯 → `unsaved`；
-  3. 都沒有 → 走 `Api::close(save:false)` 的同一條路徑。
+## 4. 釋放與批次送出
 
-  這也落實「RPC 維持相容預設，MCP 採新預設」的 RPC 端：缺值視同 false。驗證：`concat-api` 測試涵蓋 spec 決策表的五種組合；釋放後同一個 `OpenProjects` 可以被另一個持有者 claim，而 job 仍以 done 結束。
+- [ ] 4.1 [after: 3.1] 釋放判定的順序與 saved revision，做到 Export release goes through OpenProjects::release：
+  - `Session` 新增 revision：只在成功的 apply、實際有動作的 undo／redo 時遞增；開啟與存檔成功時記錄 saved revision；
+  - `ExportSpec` 新增 `release`，`Started` 新增 `released`、`reason`；
+  - 送出後依序判定：
+    1. 本次時間軸或同路徑上仍在排隊或執行的 job 有分析需求 → `analysis-cache`；
+    2. 有未存編輯 → `unsaved`；
+    3. 都沒有 → 走 `Api::close(save:false)` 的路徑。
+  - 這也落實「RPC 維持相容預設，MCP 採新預設」的 RPC 端：缺值視同 false。
 
-## 5. MCP 工具與文件
+  驗證：
+  - `concat-host` 測試：revision 的各種情況，包括失敗的 apply 不算、undo 回到存檔狀態仍算未存；
+  - `concat-api` 測試：spec 決策表的六列；釋放後，另一個持有者可以 claim 同專案，而 job 仍以 done 結束。
+- [ ] 4.2 [after: 4.1] 批次送出解決「釋放後無法再送」（Submitting several exports at once）：新增 RPC `export.enqueue{path, release?, jobs}`，回覆 `Enqueued{jobs, released, reason?}`。逐一驗證並建快照，全部通過才依序領號碼牌；任一失敗就回該錯誤並帶上索引，什麼都不建立；釋放只在最後判定一次。驗證：`concat-api` 測試：三條時間軸一次送出後依序 done、`released: true`；第二個 spec 的時間軸不存在時整批拒絕、沒有 job、專案仍占用。
+
+## 5. MCP 工具、版本辨識與文件
 
 - [ ] 5.1 [after: 3.2, 3.3, 4.2] MCP export tools，並落實「RPC 維持相容預設，MCP 採新預設」的 MCP 端：
-  - `export_start` 的 `queue` 與 `release` 沒給時填入 true，明確給 false 時照傳；說明寫明「預設會排隊並釋放專案，之後要繼續編輯需重新 `project_open`」；
-  - 新增 `export_list` 工具；
-  - `export_wait` 把 `queued` 視為未結束，並以 stage "queued" 回報。
+  - `export_start` 改為新的 action 種類，`queue`／`release` 缺值時填 true，明確給 false 時照傳；
+  - 新增 `export_queue`（包 `export.enqueue`，`release` 預設 true）與 `export_list`；
+  - 覆寫 schema 裡「缺值為 false」的說明；
+  - `export_status`／`export_cancel` 的說明加上 queued；
+  - `export_wait` 把 queued 視為未結束，逾時 note 分成 queued 與 running 兩種；
+  - `samples()` 加上新工具的範例；
+  - `tools.rs` 不重排、不改名既有項目（BOUNDARIES e5）。
 
-  `tools.rs` 只新增（BOUNDARIES e5）。驗證：
-  - `concat-mcp` 單元測試：預設值填入、明確給 false 時保留、queued 進度不推進；
-  - `concat-mcp/tests/e2e.rs`：headless 連送兩個 `export_start`，兩個都以 done 結束，`export_list` 列出兩者。
-- [ ] 5.2 [after: 5.1] `docs/MCP.md` 的輸出段落寫明：`timelineId`、排隊、釋放與 `reason`、`export_list`、`export-queue` 能力檢查，以及 `export.cancel` 不再取消視窗輸出的行為改變。驗證：內容審閱，並確認文件中的工具名、欄位名與 `tools.rs` 一致。
+  驗證：
+  - `concat-mcp` 單元測試：預設填入、明確給 false 時保留、queued 進度不推進、每個工具都有範例的測試通過；
+  - `concat-mcp/tests/e2e.rs`：headless 以 `export_queue` 送出兩條時間軸，兩個依序 done，`export_list` 列出兩者，回覆 `released: true`。
+- [ ] 5.2 [after: 5.1] 版本辨識與不重送（Version advertises the queue）：
+  - `version` 的 `capabilities` 加入 `"export-queue"`；
+  - MCP 視窗模式在使用新欄位或新方法前，先檢查視窗的能力，缺少就回 `Invalid`；
+  - backend 重新連線後，不重送 `export.run`／`export.enqueue`。
+
+  驗證：
+  - `version_names_what_the_build_serves` 更新後通過；
+  - `concat-mcp` 測試：以假的舊版能力清單觸發拒絕，且沒有送出任何請求；
+  - 重新連線的重送路徑對輸出請求回錯誤，而不是重送。
+- [ ] 5.3 [after: 5.2] `docs/MCP.md` 的輸出段落寫明：
+  - `timelineId`、排隊、`export_queue`、釋放與 `reason`、`export_list`；
+  - `export-queue` 能力檢查；
+  - `export.cancel` 不再取消視窗輸出；
+  - 有 API job 排隊時，視窗的輸出與合併會回忙碌；
+  - Mac ⌘Q 不會詢問。
+
+  驗證：內容審閱，並確認文件中的工具名、欄位名與 `tools.rs` 一致。
 
 ## 6. 退出確認
 
-- [ ] 6.1 [after: 1.1] 退出確認插在關閉動作之前，做到 Window asks before quitting while exports run：
-  - 新增 `Confirm::QuitWhileExporting { count }`，`count` = 槽被占用的 1 加上排隊數；
-  - 視窗自己的所有關閉路徑（標題列關閉、系統關閉請求、close-window 選單、版本切換）在呼叫 `close_window` 的關閉動作前先檢查，數量大於 0 就顯示確認並返回；
-  - 確認後照原本流程關閉；
+- [ ] 6.1 [after: 1.1] 退出確認插在關閉動作之前（Window asks before quitting while exports run）：
+  - 新增 `Confirm::QuitWhileExporting { count, exit }` 與只含資料的 `PendingExit`（一般關閉，或版本切換＋目標）；
+  - 搜尋所有生產環境的 `close_window` 呼叫點並逐一接上：先查共用 `Exporter`，數量大於 0 就顯示確認並返回，系統關閉請求回 `KeepWindowShown`；
+  - 確認後依 `exit` 重走同一條路徑並跳過檢查一次；存檔失敗仍走 `QuitWithoutSaving`；
+  - 素材合併在槽忙碌或有人排隊時，沿用既有的忙碌訊息；
   - 新增三個 i18n key，補齊 26 個語系；
-  - OS 終止路徑維持現狀。
+  - ⌘Q／Dock 與 OS 終止路徑不動。
 
   驗證：
-  - `concat` 單元測試：判斷邏輯在「無輸出」「僅執行中」「執行中＋排隊」三種情況下的數量與是否詢問；
+  - `concat` 單元測試：判斷邏輯在「無」「僅執行中」「執行中＋排隊」三種情況下的數量與是否詢問，以及兩種 `PendingExit` 確認後各自走回正確的路徑；
   - `every_shipped_locale_parses_names_itself_and_keys_off_the_inventory` 通過。
-- [ ] 6.2 [after: 6.1, 4.2] 人工 GUI 驗證退出確認：透過 API 啟動一個輸出 → 按視窗的關閉 → 出現確認，並寫明 1 個輸出 → 取消後視窗與輸出都繼續 → 再按關閉並確認後，App 結束。驗證：在 bd notes 記錄操作步驟與結果（含截圖路徑）。
+- [ ] 6.2 [after: 6.1, 4.1] checkpoint human-verify：人工 GUI 驗證退出確認。
+  - 操作：透過 API 啟動一個輸出 → 按視窗的關閉 → 出現確認並寫明 1 個 → 取消後視窗與輸出都繼續 → 再按關閉並確認後 App 結束。
+  - 驗證：由 user 操作（或在 user 同意下由 agent 以 GUI 自動化操作），在 bd notes 記錄步驟、結果與截圖路徑。
 
 ## 7. 驗收與 spec 同步
 
 - [ ] 7.1 [after: 5.1] verify-concat 新 journey（基於 spike-2.3）：
-  - headless 下以預設參數 `export_start`，回覆 `released: true` → 第二個 session `project_open` 同一專案成功 → `export_wait` 到 done → `ffprobe` 確認長度與音軌完整；
-  - 另一個 journey 連送兩集，兩者依序 done，`export_list` 的狀態變化符合 spec。
+  - headless 以預設參數 `export_start`，回覆 `released: true` → 第二個 session `project_open` 同一專案成功 → `export_wait` 到 done → `ffprobe` 確認長度與音軌完整；
+  - 另一個 journey 用 `export_queue` 一次送出兩條時間軸，兩者依序 done，`export_list` 的狀態變化符合 spec。
 
   驗證：兩個 journey 都 PASS，證據放在 scratchpad。
-- [ ] 7.2 [after: 7.1, 6.2] spec 同步收尾：
+- [ ] 7.2 [after: 7.1, 6.2, 5.3] spec 同步收尾：
   - 為本 change 的 delta requirement 補上 Evidence 行，使用實作後的位置；
-  - archive 前移除 export-pipeline Known Gaps 中屬 concat-egy.2.1、2.2 的條目，並把 project-ownership 的 Known Gap「export keeps the API's claim」改寫為現況；
-  - 更新 BOUNDARIES 中本 change 的狀態。
+  - archive 前：
+    - 移除 export-pipeline Known Gaps 中屬 concat-egy.2.1、2.2 的條目；
+    - 把 export-pipeline 的 Purpose 補上 `export.enqueue`／`export.list`；
+    - 把 project-ownership 的 Known Gap「export keeps the API's claim」改寫為現況。
+  - BOUNDARIES 中本 change 的狀態更新屬 checkpoint human-verify：先列出差異，由 user 核准後才寫入。
 
   驗證：`spectra validate export-timeline-and-queue` 與 `spectra validate --specs` 通過；`spectra analyze export-timeline-and-queue` 沒有 Critical。

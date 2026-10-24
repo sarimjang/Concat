@@ -16,7 +16,7 @@ The system SHALL accept `export.run` with a project `path` plus a flattened `Exp
 
 ### Requirement: export.run defaults and validation order
 
-The system SHALL validate an `export.run` in this order and fill defaults as follows: the `output` path must pass `writable` (when write roots are configured) else `Refused`; the project must be open else `NotOpen`; the exported timeline is the one named by `timelineId`, or the active timeline when `timelineId` is absent, and a `timelineId` naming no timeline of the project fails with `NotFound` naming the id (no fallback to another timeline); the exported timeline must have at least one clip else `Refused` "There is nothing on the timeline to export"; width/height default to the exported timeline's and pass `checked_size`; `crf` above 63 is `invalid`; rate defaults to the exported timeline's and passes `checked_rate`; `hdr` is true only when the exported timeline's colour space is HDR and `spec.hdr` is not false; codec defaults to H.264, or HEVC when `hdr`; H.264 with `hdr` is `invalid`; colour range defaults to limited; `crf` defaults to 20 and `preset` to "medium"; rate mode is always VBR with bitrate 0. A request that fails validation creates no job, queues nothing and releases nothing.
+The system SHALL validate an `export.run` in this order and fill defaults as follows: the `output` path must pass `writable` (when write roots are configured) else `Refused`; the project must be open else `NotOpen`; the exported timeline is the one named by `timelineId`, or the active timeline when `timelineId` is absent, and a `timelineId` naming no timeline of the project fails with `NotFound` naming the id (no fallback to another timeline); the exported timeline must have at least one clip else `Refused` "There is nothing on the timeline to export"; width/height default to the exported timeline's and pass `checked_size`; `crf` above 63 is `invalid`; rate defaults to the exported timeline's and passes `checked_rate`; `hdr` is true only when the exported timeline's colour space is HDR and `spec.hdr` is not false; codec defaults to H.264, or HEVC when `hdr`; H.264 with `hdr` is `invalid`; colour range defaults to limited; `crf` defaults to 20 and `preset` to "medium"; rate mode is always VBR with bitrate 0. All of this is checked when the call is accepted, before it replies. A request that fails validation, or that fails with `Busy`, creates no job, queues nothing and releases nothing.
 
 #### Scenario: Empty exported timeline
 
@@ -36,16 +36,16 @@ The system SHALL validate an `export.run` in this order and fill defaults as fol
 #### Scenario: Defaults
 
 - **WHEN** only `path` and `output` are given on an SDR timeline
-- **THEN** the job renders H.264, crf 20, preset "medium", limited range, eight bits, at the active timeline's size and rate
+- **THEN** the job renders H.264, crf 20, preset "medium", limited range, eight bits, at the exported timeline's size and rate
 
 ### Requirement: Export request snapshot
 
-The system SHALL build the complete render input on the API thread when `export.run` is accepted, whether the job starts at once or is queued: the `ExportRequest` (with the spec's width/height/rate written over the exported timeline's), the painted title stills of the exported timeline, and the lists of outstanding cutout analyses and stabilize measurements of the exported timeline. The job owns only this snapshot plus shared `Arc<Cutouts>`, `Arc<Stabilizers>` and the event sink; it holds no reference to the `Session` or `Api`, so editing, saving, closing or releasing the project after `export.run` returned does not change what the job renders.
+The system SHALL, when `export.run` (or `export.enqueue`) is accepted, take a copy of the session's project whose active timeline is the exported timeline, together with the spec and the project folder, and hand only that to the job; the job holds no reference to the `Session` or `Api`. The render input - the `ExportRequest` with the spec's width/height/rate written over the timeline's, the painted title and shape stills, and the outstanding cutout analyses and stabilize measurements - is built from that copy when the job takes the export slot. Editing, saving, closing or releasing the project after the call returned does not change what the job renders; media files are read when they are rendered.
 
 #### Scenario: Edit after start
 
 - **WHEN** the project is edited after `export.run` returned
-- **THEN** the running job keeps rendering the request built at start (it has no handle on the session)
+- **THEN** the running job keeps rendering the project as it was when the call was accepted (it has no handle on the session)
 
 #### Scenario: Edit while queued
 
@@ -54,7 +54,7 @@ The system SHALL build the complete render input on the API thread when `export.
 
 ### Requirement: One export slot at a time
 
-The system SHALL run at most one export per `Exporter` slot. `Exporter::begin` claims the slot for a job that does not wait and refuses a second claim with "a export is already running - wait for it or cancel it first", which `export.run` without `queue` returns as `ErrorCode::Busy` with no job id minted. An `export.run` with `queue: true` never fails for a busy slot: its job is queued and claims the slot when it is its turn (see export-queue). The slot is freed when the job holding it ends. In a window process the API's slot is replaced by the window's own via `share_exporter`, so window exports and API exports exclude each other; a window export that finds the slot free takes it, even ahead of queued API jobs.
+The system SHALL run at most one job per `Exporter` slot, where a job is an export or a media consolidation. A claim that does not wait - `Exporter::begin`, used by the window's export, by consolidation and by `export.run` without `queue` - is refused while a job holds the slot or any queued job is waiting for it, with "a export is already running - wait for it or cancel it first", which `export.run` without `queue` returns as `ErrorCode::Busy` with no job id minted. An `export.run` with `queue: true` never fails for a busy slot: when the slot is free and nothing is queued it holds the slot before replying, and otherwise its job is queued and claims the slot when it is its turn (see export-queue). The slot is freed when the job holding it ends, and waiting jobs are woken. In a window process the API's slot is replaced by the window's own via `share_exporter`, so window exports, consolidations and API exports exclude each other.
 
 #### Scenario: Second export while one runs
 
@@ -66,9 +66,14 @@ The system SHALL run at most one export per `Exporter` slot. `Exporter::begin` c
 - **WHEN** an export is running and `export.run` with `queue: true` is sent
 - **THEN** the call returns a job id at once, and that job's state is `queued` until the running export ends
 
+#### Scenario: Window export while API jobs wait
+
+- **WHEN** an API job is queued and the window's export is started
+- **THEN** the window's export is refused with the "already running" message, and the queued job keeps its turn
+
 ### Requirement: Job identity and registry (Book)
 
-The system SHALL name each accepted job `j1`, `j2`, … from a counter owned by one `Api` instance and return `Started{job, path, output, released, reason}` (`released` and `reason` per project-ownership's release requirement; `reason` absent when `released` is true or release was not asked). Each `Api` owns one `Book` that records queued and running jobs' stop flags and states and keeps the last 32 finished job statuses; the Book is fed by wrapping the event sink at construction, so it updates even when the caller's sink discards events. A job thread that ends without a terminal event is recorded as failed ("the job ended without a result") on the next reap. `export.list` returns this Book's statuses: queued and running jobs in submission order, then finished ones, newest first.
+The system SHALL name each accepted job `j1`, `j2`, … from a counter owned by one `Api` instance and return `Started{job, path, output, released, reason}` (`released` and `reason` per project-ownership's release requirement; `reason` absent when `released` is true or release was not asked). Each `Api` owns one `Book` that records each queued and running job's stop flag, project path, whether its timeline needs cutout or stabilize analysis, and status, ordered by the job's number (so `j10` follows `j9`), and keeps the last 32 finished job statuses; a job moves from queued to running when its thread takes the slot, and to finished only on a done, failed or cancelled outcome. The Book is fed by wrapping the event sink at construction, so it updates even when the caller's sink discards events. A job thread that ends without a terminal event is recorded as failed ("the job ended without a result") on the next reap. `export.list` returns this Book's statuses: queued and running jobs in job-number order, then finished ones, newest first.
 
 #### Scenario: Finished job falls out of the registry
 
@@ -80,9 +85,14 @@ The system SHALL name each accepted job `j1`, `j2`, … from a counter owned by 
 - **WHEN** a headless `concat --mcp` and a window's server each start an export
 - **THEN** both can be named `j1`, and each one's `export.status` and `export.list` only know its own
 
+#### Scenario: Ten or more jobs
+
+- **WHEN** twelve jobs are queued
+- **THEN** `export.list` lists them j1, j2, …, j9, j10, j11, j12
+
 ### Requirement: export.status reply
 
-The system SHALL answer `export.status{job}` by reaping ended threads and returning the Book's `JobStatus` (`job`, `path`, `output`, `state` queued|running|done|cancelled|failed, optional `stage`, `frame`, `total`, `fraction` 0..1, `width`/`height` and `bytes` (the written file's size) once done, `error` once failed or cancelled), or `ErrorCode::NotFound` when the Book has no such job.
+The system SHALL answer `export.status{job}` by reaping ended threads and returning the Book's `JobStatus` (`job`, `path`, `output`, `state` queued|running|done|cancelled|failed, optional `stage` - "queued" while queued, `frame`, `total`, `fraction` 0..1, `width`/`height` and `bytes` (the written file's size, absent when it could not be read) once done, `error` once failed or cancelled), or `ErrorCode::NotFound` when the Book has no such job.
 
 #### Scenario: Unknown job
 
@@ -94,9 +104,14 @@ The system SHALL answer `export.status{job}` by reaping ended threads and return
 - **WHEN** a job has finished writing `out.mp4` of 1 234 567 bytes
 - **THEN** its status has `state: "done"` and `bytes: 1234567`
 
+#### Scenario: Queued job
+
+- **WHEN** a job waits for the slot
+- **THEN** its status has `state: "queued"` and `stage: "queued"`
+
 ### Requirement: Job phases and progress reporting
 
-The system SHALL run a job's phases in order on its own thread, starting once the job holds the export slot: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report. If the hardware encoder stops taking frames (an `Error::Stalled` with `hardware: true`, no frame accepted for 10 s) during the render or at its finish, the render starts again once from frame 0 with `EncodeOptions.software_only = true`, first emitting progress `(0, total)` with stage "rendering in software" and then reporting under that stage; any other encode failure, or a second stall, ends the job. Then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{output,width,height,bytes}` or `export.failed{error}` event, the error being `ErrorCode::Cancelled` when the job's own cancel flag was raised. A queued job that is cancelled before it holds the slot ends with `export.failed` carrying `ErrorCode::Cancelled` and runs no phase.
+The system SHALL run a job's phases in order on its own thread, starting once the job holds the export slot and checking the job's own cancel flag before each phase: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report. If the hardware encoder stops taking frames (an `Error::Stalled` with `hardware: true`, no frame accepted for 10 s) during the render or at its finish, the render starts again once from frame 0 with `EncodeOptions.software_only = true`, first emitting progress `(0, total)` with stage "rendering in software" and then reporting under that stage; any other encode failure, or a second stall, ends the job. Then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{job,path,output,width,height,bytes}` or `export.failed{job,path,error}` event, the error being `ErrorCode::Cancelled` when the job's own cancel flag was raised. A queued job that is cancelled before it holds the slot ends with `export.failed` carrying `ErrorCode::Cancelled` and runs no phase.
 
 #### Scenario: Progress cadence on a slow render
 
@@ -113,9 +128,14 @@ The system SHALL run a job's phases in order on its own thread, starting once th
 - **WHEN** the job's cancel flag is raised mid-render
 - **THEN** the job ends with `export.failed` carrying `ErrorCode::Cancelled` and the Book records state `cancelled`
 
+#### Scenario: Cancelled just after taking the slot
+
+- **WHEN** a job's flag is raised in the instant after it took the slot and before its cutout analysis begins
+- **THEN** no analysis runs and the job ends as cancelled
+
 ### Requirement: MCP export tools
 
-The system SHALL expose `export_start` (wrapping `export.run`, described as rendering the timeline named by `timelineId` or else the active one, and stating that by default it queues behind a running export and releases the project, so continuing to edit needs `project_open` again), `export_status` (wrapping `export.status`), `export_list` (wrapping `export.list`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_start` defaults `queue` and `release` to true when the caller leaves them out; an explicit false is passed on. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), treats `queued` as not finished and reports it as stage "queued" with no progress, emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing — also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once neither queued nor running, returns the current status with a `note` when the time is up, and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
+The system SHALL expose `export_start` (wrapping `export.run`), `export_queue` (wrapping `export.enqueue`), `export_status` (wrapping `export.status`), `export_list` (wrapping `export.list`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_start` is described as rendering the timeline named by `timelineId` or else the active one, and as queueing behind a running export and releasing the project by default, after which exporting the same project again needs `project_open` first and several timelines are better sent together with `export_queue`. `export_start` and `export_queue` fill `queue` and `release` with true when the caller leaves them out and pass an explicit false on, and their schema descriptions say so. `export_status` and `export_cancel` are described as covering queued jobs. In window mode, before sending `export.run` with `timelineId`, `queue` or `release`, or any `export.enqueue` or `export.list`, the MCP server checks that the window's `version` lists `export-queue` and otherwise fails with `Invalid` saying the Concat window is too old; it never re-sends `export.run` or `export.enqueue` after reconnecting. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), treats `queued` as not finished and reports it as stage "queued" with no progress, emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing - also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once neither queued nor running, returns the current status with a `note` when the time is up ("still queued: …" or "still running: call export_wait again, or export_status"), and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
 
 #### Scenario: Wait timeout
 
@@ -124,8 +144,13 @@ The system SHALL expose `export_start` (wrapping `export.run`, described as rend
 
 #### Scenario: MCP defaults
 
-- **WHEN** an agent calls `export_start` with `path` and `output` only while another export is running
+- **WHEN** an agent calls `export_start` with `path` and `output` only while another project's export is running
 - **THEN** the job is queued rather than refused, and the reply carries `released`
+
+#### Scenario: Older window
+
+- **WHEN** the MCP server runs in window mode against a window whose `version` lacks `export-queue` and an agent calls `export_queue`
+- **THEN** the call fails with `Invalid` naming the window as too old, and nothing is sent to the window
 
 ## REMOVED Requirements
 
@@ -145,7 +170,7 @@ The system SHALL expose `export_start` (wrapping `export.run`, described as rend
 
 ### Requirement: Export binds to the requested timeline
 
-The system SHALL derive every timeline-dependent part of an export from the exported timeline (named by `timelineId`, else the active one): the empty-timeline check, frame size and rate defaults, colour space and HDR decision, the flattened clip list (`flatten_timeline_in` with that timeline's id), its background, the painted titles and shapes, the cutout requests and the stabilize requests. Exporting never changes `active_timeline_id`. With no `timelineId`, the active timeline is the one whose id equals `active_timeline_id`, falling back to the first timeline when none matches.
+The system SHALL derive every timeline-dependent part of an export from the exported timeline (named by `timelineId`, else the active one) by working on a copy of the project whose active timeline is the exported one: the empty-timeline check, frame size and rate defaults, colour space and HDR decision, the flattened clip list and its background, the painted titles and shapes, the cutout requests and the stabilize requests. The session's own project, and its `active_timeline_id`, are not changed. With no `timelineId`, the exported timeline is the one whose id equals `active_timeline_id`, falling back to the first timeline when none matches.
 
 #### Scenario: Multi-timeline project
 
@@ -166,7 +191,7 @@ The system SHALL derive every timeline-dependent part of an export from the expo
 
 ### Requirement: export.cancel cancels the named job
 
-The system SHALL accept `export.cancel{job}` only for a job this API still tracks as queued or running (else `NotFound` "no job … is running"). Cancelling a queued job takes it out of the queue: it never claims the slot and ends as `cancelled`. Cancelling a running job raises that job's own flag, and its cutout analysis or stabilize measurement when it is in that phase; it SHALL NOT raise the flag of another job holding the shared slot, such as an export the window started. `Stopper::cancel_all`, used at server shutdown, raises the flags of all this API's queued and running jobs.
+The system SHALL accept `export.cancel{job}` only for a job this API still tracks as queued or running (else `NotFound` "no job … is queued or running"). Cancelling raises that job's own flag and wakes the jobs waiting for the slot. A queued job then leaves the queue at once: it never claims the slot and ends as `cancelled`. A running job ends at its next check; when it holds the slot and is in its cutout analysis or stabilize measurement, that analysis is cancelled too. It SHALL NOT raise the flag of another job holding the shared slot, such as an export or consolidation the window started. `Stopper::cancel_all`, used at server shutdown, raises the flags of all this API's queued and running jobs and wakes the waiting ones.
 
 #### Scenario: Cancel by job id
 
@@ -176,9 +201,9 @@ The system SHALL accept `export.cancel{job}` only for a job this API still track
 #### Scenario: Cancel a queued job
 
 - **WHEN** j1 runs, j2 is queued, and `export.cancel{job:"j2"}` is sent
-- **THEN** j2 ends as cancelled without rendering, and j1 keeps running
+- **THEN** j2 ends as cancelled without rendering while j1 is still running, and j1 keeps running
 
 #### Scenario: The window's export is not touched
 
 - **WHEN** the window's own export holds the shared slot and the API cancels its queued job j3
-- **THEN** the window's export keeps running
+- **THEN** the window's export keeps running and j3 ends as cancelled

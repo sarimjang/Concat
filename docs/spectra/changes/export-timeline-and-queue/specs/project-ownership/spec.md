@@ -2,15 +2,15 @@
 
 ### Requirement: Export release goes through OpenProjects::release
 
-The system SHALL, when `export.run` is accepted with `release: true` (the MCP `export_start` default), decide right after the job is started or queued whether to release the project, and report the decision in the reply as `released` (true or false) with a `reason` when false:
+The system SHALL, when `export.run` or `export.enqueue` is accepted with `release: true` (the MCP `export_start` and `export_queue` default), decide right after its jobs are started or queued whether to release the project, and report the decision in the reply as `released` (true or false) with a `reason` when false:
 
-1. When any clip of the exported timeline has a cutout or stabilization switched on, the project is not released: `released: false`, `reason: "analysis-cache"`. The window's own analysis and the job's pre-analysis would otherwise write the same caches.
-2. Otherwise, when the session has edits made since it was last saved or opened, the project is not released: `released: false`, `reason: "unsaved"`. Nothing is saved on the caller's behalf.
-3. Otherwise the session is dropped and the claim is removed through `OpenProjects::release`, exactly as `project.close{save:false}` does, and the reply has `released: true`. The job keeps running from its snapshot; another holder (the window, or another API session) can claim the folder while it runs, and the caller has to `project.open` again to keep editing.
+1. When the exported timeline of any job of this call, or of any queued or running job this API holds on the same project folder, has a non-empty cutout or stabilize request list (the same lists the job's pre-analysis works from: cutouts on picture clips, stabilization on video clips), the project is not released: `released: false`, `reason: "analysis-cache"`. The window's own analysis and a job's pre-analysis would otherwise write the same caches.
+2. Otherwise, when the session has unsaved edits, the project is not released: `released: false`, `reason: "unsaved"`. Nothing is saved on the caller's behalf.
+3. Otherwise the session is dropped and the claim is removed through `OpenProjects::release`, exactly as `project.close{save:false}` does, and the reply has `released: true`. The jobs keep running from their snapshots; another holder (the window, or another API session) can claim the folder while they run, and the caller has to `project.open` again to edit or to export that project again.
 
-Whether a session has unsaved edits is decided by an edit revision kept per API session: every applied edit, undo and redo advances it, and the session records the revision at which it was last opened or saved; it has unsaved edits exactly when the two differ, so undoing back to the saved state still counts as unsaved.
+Whether a session has unsaved edits is decided by an edit revision kept per API session: it advances on each step that changed the edit history - an applied edit, an undo or a redo that did something - and the session records the revision at which it was last opened or saved; it has unsaved edits exactly when the two differ, so undoing back to the saved state still counts as unsaved, while a refused edit or an undo with nothing to undo does not count.
 
-A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`.
+A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
 #### Scenario: Released after submit
 
@@ -27,6 +27,11 @@ A project that is not released stays open and claimed as before the call. Withou
 - **WHEN** a clip on the exported timeline has a cutout switched on and the agent sends `export_start`
 - **THEN** the job starts, the reply has `released: false` and `reason: "analysis-cache"`, and the project stays claimed
 
+#### Scenario: An earlier job's analysis keeps the project
+
+- **WHEN** j1 exports timeline A, which has a stabilized clip, and is still queued or running, and the agent sends `export_start` for timeline B of the same project, which has none
+- **THEN** j2 is accepted, the reply has `released: false` and `reason: "analysis-cache"`, and the project stays claimed
+
 #### Scenario: Save clears unsaved edits
 
 - **WHEN** a session applies an edit, `project.save` succeeds, and the agent sends `export_start`
@@ -39,10 +44,11 @@ A project that is not released stays open and claimed as before the call. Withou
 
 ##### Example: release decision
 
-| Cutout or stabilize on the exported timeline | Unsaved edits | `release` | Reply |
-| --- | --- | --- | --- |
-| no | no | true | `released: true` |
-| no | yes | true | `released: false`, `reason: "unsaved"` |
-| yes | no | true | `released: false`, `reason: "analysis-cache"` |
-| yes | yes | true | `released: false`, `reason: "analysis-cache"` |
-| no | no | false or absent | `released: false`, no `reason` |
+| Analysis needed by this call's timelines | Analysis needed by another live job on the folder | Unsaved edits | `release` | Reply |
+| --- | --- | --- | --- | --- |
+| no | no | no | true | `released: true` |
+| no | no | yes | true | `released: false`, `reason: "unsaved"` |
+| yes | no | no | true | `released: false`, `reason: "analysis-cache"` |
+| no | yes | no | true | `released: false`, `reason: "analysis-cache"` |
+| yes | no | yes | true | `released: false`, `reason: "analysis-cache"` |
+| no | no | no | false or absent | `released: false`, no `reason` |
