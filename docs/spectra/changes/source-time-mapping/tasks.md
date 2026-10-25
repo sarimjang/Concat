@@ -199,7 +199,7 @@
 
 ## 6. 文件、驗證與收尾
 
-- [ ] 6.1 [after: 4.3] 文件。
+- [x] 6.1 [after: 4.3] 文件。
   - `docs/MCP.md` 說明 `timeline_map_source`，以及 `captions_add` 的素材時間模式：
     - 命中的排序與 `hidden` 的意思；
     - 起點取第一個不在隱藏 lane 上的命中；

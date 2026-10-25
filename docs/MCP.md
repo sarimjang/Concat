@@ -55,7 +55,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Area | Tools |
 | --- | --- |
 | Projects | `project_list`, `project_create`, `project_open`, `project_save`, `project_close`, `project_set_video` |
-| Reading | `timeline_read` (compact: lanes, clips in time order, media, ids), `project_get` (everything), `concat_version` |
+| Reading | `timeline_read` (compact: lanes, clips in time order, media, ids), `project_get` (everything), `timeline_map_source` (where moments of a media file play on the timeline), `concat_version` |
 | Media | `media_probe`, `media_import` |
 | Editing | `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_remove`, `clip_update`, `clip_transform`, `clip_speed`, `clip_frame`, `track_add` |
 | Picture | `clip_mask`, `clip_stabilize`, `timeline_background` |
@@ -76,6 +76,15 @@ Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remo
 - **Cancelling.** `export_cancel` stops the one job it names: a queued one at once, a running one at its next frame. It no longer stops an export you started in the window, and the window's Cancel no longer stops the agent's.
 - **Sharing the exporter with the window.** While an agent's exports wait in line, an export or a media consolidation you start in the window is refused as busy, so the order stays fixed; ask the agent to cancel its jobs if yours should go first. Closing the window while exports run or wait asks first how many would stop. On a Mac, quitting with ⌘Q or from the Dock does not ask.
 - **Older windows.** `concat_version` lists `export-queue` on a build that does all this. Through an older window, a plain `export_start` still exports the active timeline (not queued, not released, and the reply says so); `timelineId`, `queue`, `release`, `export_queue` and `export_list` are refused with a message to update Concat rather than ignored.
+
+### Source seconds
+
+A transcript or an SRT times what was said in seconds of the media file itself. Once the footage is cut and retimed, that is no longer where it plays on the timeline; these tools find out where it does, with the same arithmetic the exported frames come from, speed curves included.
+
+- **Finding a moment.** `timeline_map_source` takes a media item (`mediaId`, from the bin) and up to 10000 `sourceTimes`, seconds into that file. For each it lists every clip that plays it on the timeline `timelineId` names, or the active one, as `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`: earliest first and, at the same time, the lane drawn on top first. `timelineTime`, `clipStart` and `clipEnd` are timeline seconds. Footage used twice has two hits; a moment that was cut out has none. `hidden` means that lane's picture is switched off; its sound still plays. Video and audio clips count, including a clip showing an enhanced copy of the item; titles, images and a reversed copy do not. Nothing changes.
+- **Captions by source seconds.** Give `captions_add` a `mediaId` and time each entry with `sourceStart` and `sourceEnd` instead of `start` and `end`; the two kinds of entry can be mixed in one call. A caption starts at the first place its `sourceStart` plays on a lane that is not hidden (or the first place at all, when every one is hidden), ends where its `sourceEnd` plays in that same clip - at the clip's end when the clip is cut sooner, so a sentence running across a split ends at the split - and lasts at least 0.2 s. It goes on the active timeline. If any entry's `sourceStart` plays nowhere, or `mediaId` is not in the bin, nothing is added, and the error names the entry (`caption i`) and the time.
+- **Strict entries.** An entry carries exactly one pair - `start` and `end`, or `sourceStart` and `sourceEnd` - and its `text`, and no other key: an unknown key such as `sourceTime` is refused rather than ignored. A key whose value is `null` counts as left out, `mediaId` included. `mediaId` is needed when an entry uses source seconds, and refused when none does.
+- **Older windows.** `concat_version` lists `source-time` on a build that maps source times. Through an older window, `timeline_map_source`, and `captions_add` with any entry in source seconds, are refused with a message to update Concat (for captions, or to give timeline seconds instead); captions in timeline seconds work as before.
 
 ## Protocol
 
