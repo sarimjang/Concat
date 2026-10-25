@@ -63,10 +63,19 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Keyframes and effects | `keyframe_set`, `keyframe_clear`, `effects_list`, `effect_layer_add`, `effect_key_set` |
 | Anything else | `edit_apply` (any edit command, or a batch of them as one undo step), `edit_undo`, `edit_redo` |
 | Templates | `template_list`, `template_instantiate` |
-| Export | `export_start`, `export_status`, `export_wait` (with progress), `export_cancel` |
+| Export | `export_start`, `export_queue`, `export_status`, `export_list`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image) |
 
 Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
+
+### Exporting
+
+- **Which timeline.** `export_start` renders the timeline `timelineId` names, or the active one; the active timeline stays as it is.
+- **Queueing.** By default (`queue: true`) an export sent while another runs waits its turn instead of being refused as busy, and exports run one at a time in the order sent. `export_queue` sends several exports of one project at once - one timeline an episode, say: all are checked first, one that fails refuses the lot (its error names it as `jobs[i]`), and they run one after another. A failed or cancelled job does not stop the ones after it. `export_list` shows every job, queued and running ones first; `export_wait` treats a queued job as not ended yet.
+- **Releasing the project.** By default (`release: true`) the project is released once the export is accepted, so you can open it in the Concat window while it renders; the job renders from its own copy. The reply's `released` says whether it was, and `reason` why not: `unsaved` (save first - nothing is saved for the agent) or `analysis-cache` (a cutout or stabilized clip, whose analysis the window would otherwise write at the same time). Once released, the agent opens the project again before editing it or exporting it again - hence `export_queue` for a series.
+- **Cancelling.** `export_cancel` stops the one job it names: a queued one at once, a running one at its next frame. It no longer stops an export you started in the window, and the window's Cancel no longer stops the agent's.
+- **Sharing the exporter with the window.** While an agent's exports wait in line, an export or a media consolidation you start in the window is refused as busy, so the order stays fixed; ask the agent to cancel its jobs if yours should go first. Closing the window while exports run or wait asks first how many would stop. On a Mac, quitting with ⌘Q or from the Dock does not ask.
+- **Older windows.** `concat_version` lists `export-queue` on a build that does all this. Through an older window, a plain `export_start` still exports the active timeline (not queued, not released, and the reply says so); `timelineId`, `queue`, `release`, `export_queue` and `export_list` are refused with a message to update Concat rather than ignored.
 
 ## Protocol
 

@@ -132,7 +132,7 @@
   - `version_names_what_the_build_serves` 更新後通過；
   - `concat-mcp` 測試：以假的舊版能力清單，明確使用新功能時拒絕且沒有送出任何請求；只有預設值時送出的請求不含 `queue`／`release`，回覆帶 note；
   - 重新連線的重送路徑對輸出請求回錯誤，而不是重送。
-- [ ] 5.3 [after: 5.2] `docs/MCP.md` 的輸出段落寫明：
+- [x] 5.3 [after: 5.2] `docs/MCP.md` 的輸出段落寫明：
   - `timelineId`、排隊、`export_queue`、釋放與 `reason`、`export_list`；
   - `export-queue` 能力檢查；
   - `export.cancel` 不再取消視窗輸出，視窗的取消按鈕也不再取消 API 的輸出；
