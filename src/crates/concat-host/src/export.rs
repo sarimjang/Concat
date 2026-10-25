@@ -97,6 +97,7 @@ pub fn request_of(
         color_space: video.color_space,
         hdr: spec.hdr,
         effect_time_offset: 0.0,
+        canvas: video.canvas,
         clips,
     }
 }
