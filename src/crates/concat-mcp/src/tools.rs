@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use concat_api::{ApiError, ErrorCode, Request};
 use serde_json::{Map, Value, json};
 
+use crate::backend::SOURCE_TIME;
 use crate::backend::{Backend, EXPORT_QUEUE};
 use crate::schema::Schemas;
 use crate::summary;
@@ -93,6 +94,20 @@ fn export_start(arguments: Value) -> Result<Request, ApiError> {
 /// `export_queue`'s request.
 fn export_queue(arguments: Value) -> Result<Request, ApiError> {
     request("export.enqueue", defaulted(arguments, &["release"]))
+}
+
+/// What an agent is told when the tool `tool` needs source times mapped
+/// and the window behind this server is a build that cannot map them.
+/// Kept apart from [`too_old`], which names the export queue.
+fn no_source_time(tool: &str) -> ApiError {
+    let instead = if tool == "captions_add" {
+        ", or give each caption `start` and `end` in timeline seconds instead"
+    } else {
+        ""
+    };
+    ApiError::invalid(format!(
+        "the Concat window this server goes through is an older build that cannot map source times to the timeline (its version lacks \"{SOURCE_TIME}\"): update Concat{instead}"
+    ))
 }
 
 /// What a tool does with its arguments.
@@ -276,6 +291,14 @@ pub fn catalogue() -> Vec<Tool> {
             "Get the whole project",
             "An open project's full state: every timeline, clip field, media item and setting, as the editor holds it. Large; `timeline_read` is usually enough.",
             "project.get",
+            Raw,
+        )
+        .reading(),
+        method(
+            "timeline_map_source",
+            "Find source times on the timeline",
+            "Where moments of a media item's own time - seconds into the file, as a transcript or an SRT gives them - play on a timeline, after cutting and speed changes: for each of `sourceTimes` (seconds into media `mediaId`, from the bin), every clip that plays it, as `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`, earliest first and, at the same time, the lane drawn on top first. `timelineTime`, `clipStart` and `clipEnd` are seconds on the timeline; `hidden` means that lane's picture is switched off (its sound still plays). No hits means that moment was cut out. The timeline is `timelineId`'s, else the active one. Up to 10000 times a call, none negative; changes nothing.",
+            "timeline.mapSourceTime",
             Raw,
         )
         .reading(),
@@ -790,6 +813,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             if method == "export.list" && !backend.serves(EXPORT_QUEUE)? {
                 return Err(too_old("export_list"));
             }
+            if method == "timeline.mapSourceTime" && !backend.serves(SOURCE_TIME)? {
+                return Err(no_source_time(tool.name));
+            }
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
                 Reply::Raw => result,
@@ -1084,6 +1110,10 @@ mod tests {
             ("project_close", json!({ "path": "/tmp/Cut", "save": true })),
             ("timeline_read", json!({ "path": "/tmp/Cut" })),
             ("project_get", json!({ "path": "/tmp/Cut" })),
+            (
+                "timeline_map_source",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "sourceTimes": [12.5, 30.0], "timelineId": "tl1" }),
+            ),
             (
                 "project_set_video",
                 json!({ "path": "/tmp/Cut", "video": { "width": 1920, "height": 1080, "rateNum": 30000, "rateDen": 1001 } }),
@@ -1539,6 +1569,111 @@ mod tests {
         assert!(
             captions(json!({ "path": "/p", "captions": [{ "start": 2, "end": 1, "text": "x" }] }))
                 .is_err()
+        );
+    }
+
+    /// One tool call on any backend.
+    fn call_tool(backend: &mut dyn Backend, name: &str, arguments: Value) -> Outcome {
+        let cancelled = AtomicBool::new(false);
+        Toolbox::new()
+            .call(
+                name,
+                arguments,
+                Context {
+                    backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("a tool")
+    }
+
+    /// The refusal's code and message, from an outcome that is one.
+    fn refusal(outcome: &Outcome) -> (String, String) {
+        assert!(outcome.is_error);
+        let error = &outcome.structured.as_ref().expect("structured")["error"];
+        let text = |key: &str| error[key].as_str().unwrap_or_default().to_owned();
+        (text("code"), text("message"))
+    }
+
+    /// A window too old to map source times is told so in its own words -
+    /// not the export queue's - and is never asked.
+    #[test]
+    fn an_older_window_is_not_asked_to_map_source_times() {
+        let mut window = OldWindow::default();
+        let outcome = call_tool(
+            &mut window,
+            "timeline_map_source",
+            json!({ "path": "/p", "mediaId": "m1", "sourceTimes": [1.0] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("\"source-time\""), "{message}");
+        assert!(message.contains("update Concat"), "{message}");
+        assert!(!message.contains("export-queue"), "{message}");
+        assert!(!message.contains("timeline seconds"), "{message}");
+        assert!(window.sent.is_empty(), "nothing reached the window");
+
+        let (_, captions) = refusal(&Outcome::error(&no_source_time("captions_add")));
+        assert!(captions.contains("timeline seconds"), "{captions}");
+    }
+
+    /// Headless, the tool answers from this process's own API: a clip of
+    /// media at 5 s plays source 3 s at 8 s, and source 40 s nowhere.
+    #[test]
+    fn source_times_are_mapped_headless() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        api.restrict_writes_to(vec![scratch.path().to_path_buf()]);
+        let mut backend = crate::backend::Headless::with_api(api);
+        let mut call = |name: &str, arguments: Value| {
+            let outcome = call_tool(&mut backend, name, arguments);
+            assert!(!outcome.is_error, "{name}: {:?}", outcome.content);
+            outcome.structured.expect("structured")
+        };
+
+        let location = scratch.path().to_string_lossy().into_owned();
+        call(
+            "project_create",
+            json!({ "location": location, "name": "Cut" }),
+        );
+        let path = scratch.path().join("Cut").to_string_lossy().into_owned();
+        let media = call(
+            "edit_apply",
+            json!({ "path": path, "command": { "op": "addMedia", "item": {
+                "path": "/nowhere/m.mp4", "name": "m.mp4", "duration": 30.0, "kind": "video",
+                "width": 640, "height": 360, "frameRate": 30.0, "frameRateFraction": "30/1",
+                "videoCodec": "h264", "audioCodec": null, "hasAudio": false
+            } } }),
+        )["createdId"]
+            .clone();
+        let read = call("timeline_read", json!({ "path": path }));
+        let lane = read["timeline"]["tracks"][0]["id"].clone();
+        let clip = call(
+            "clip_add",
+            json!({ "path": path, "mediaId": media, "trackId": lane, "start": 5.0 }),
+        )["createdId"]
+            .clone();
+
+        let mapped = call(
+            "timeline_map_source",
+            json!({ "path": path, "mediaId": media, "sourceTimes": [3.0, 40.0] }),
+        );
+        assert_eq!(
+            mapped,
+            json!({ "times": [
+                { "sourceTime": 3.0, "hits": [{
+                    "clipId": clip, "trackId": lane, "timelineTime": 8.0,
+                    "clipStart": 5.0, "clipEnd": 35.0, "hidden": false
+                }] },
+                { "sourceTime": 40.0, "hits": [] }
+            ] })
         );
     }
 }

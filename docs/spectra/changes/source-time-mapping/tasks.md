@@ -84,7 +84,7 @@
 
 ## 4. MCP
 
-- [ ] 4.1 [after: 3.2] MCP 工具 `timeline_map_source`，以及 Version advertises source time mapping 的 MCP 端。
+- [x] 4.1 [after: 3.2] MCP 工具 `timeline_map_source`，以及 Version advertises source time mapping 的 MCP 端。
   - 實作：
     - 工具的參數與回覆同 RPC，標為唯讀。
     - 視窗模式下，`Backend::serves("source-time")` 為 false 時，以新的獨立訊息函式拒絕，不送出請求。

@@ -59,6 +59,10 @@ pub trait Backend: Send {
 /// `export.list`. An older one reads past the fields it does not know.
 pub const EXPORT_QUEUE: &str = "export-queue";
 
+/// The capability a Concat lists when it answers `timeline.mapSourceTime`.
+/// An older one refuses the method as unknown.
+pub const SOURCE_TIME: &str = "source-time";
+
 /// Whether a request is sent again on a fresh connection when the first
 /// dropped mid-call. Not one that starts an export: it may have been
 /// queued before the connection went, and a second would render twice.

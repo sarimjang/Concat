@@ -285,9 +285,8 @@ pub enum Request {
         path: String,
         /// The bin item the source times are in.
         media_id: String,
-        /// Seconds into the media, none negative, at most
-        /// [`MAX_SOURCE_TIMES`] of them. One past every clip's reach plays
-        /// nowhere.
+        /// Seconds into the media, none negative, at most 10000 of them.
+        /// One past every clip's reach plays nowhere.
         source_times: Vec<f64>,
         /// The timeline to look on; the active one when absent.
         #[serde(default)]
