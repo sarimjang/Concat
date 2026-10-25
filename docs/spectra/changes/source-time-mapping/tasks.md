@@ -73,7 +73,7 @@
     - 命中的 `hidden`。
     - 「Read only」：呼叫前後專案文件相同，`can_undo` 與 `Session::unsaved()` 都不變。
 
-- [ ] 3.2 [after: 3.1] Version advertises source time mapping（API 端），依「版本能力 `source-time`」。
+- [x] 3.2 [after: 3.1] Version advertises source time mapping（API 端），依「版本能力 `source-time`」。
   - 實作：
     - `CAPABILITIES` 加上 `"source-time"`。
     - `VersionInfo.capabilities` 的文件註解加上 `source-time`。

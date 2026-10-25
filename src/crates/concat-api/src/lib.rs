@@ -69,7 +69,7 @@ const DEFAULT_PRESET: &str = "medium";
 
 /// What every build of the API serves, before what is decided by the
 /// build or the embedder is added; see [`VersionInfo::capabilities`].
-const CAPABILITIES: &[&str] = &["events", "export-queue"];
+const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time"];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
 /// object its params are with `method` naming it, and every type a request
@@ -1662,7 +1662,11 @@ mod tests {
         assert_eq!(base.api_version, API_VERSION);
         assert_eq!(
             base.capabilities,
-            vec!["events".to_owned(), "export-queue".to_owned()]
+            vec![
+                "events".to_owned(),
+                "export-queue".to_owned(),
+                "source-time".to_owned()
+            ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
 
@@ -1672,7 +1676,7 @@ mod tests {
         let served = serde_json::to_value(ok(api.dispatch(Request::Version))).expect("JSON");
         assert_eq!(
             served["capabilities"],
-            json!(["events", "export-queue", "json-rpc", "grpc"]),
+            json!(["events", "export-queue", "source-time", "json-rpc", "grpc"]),
             "each name once, in the order added"
         );
     }

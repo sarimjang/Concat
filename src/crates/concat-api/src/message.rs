@@ -419,10 +419,12 @@ pub struct VersionInfo {
     /// Where this machine keeps recents, templates and models.
     pub dirs: Dirs,
     /// What this build serves, as names a caller tests for membership:
-    /// what the API itself provides in every build, `events` and
+    /// what the API itself provides in every build, `events`,
     /// `export-queue` (`export.run`'s `timelineId`, `queue` and `release`,
     /// `export.enqueue` and `export.list`; a build without it reads past
-    /// those fields and renders the active timeline), and what
+    /// those fields and renders the active timeline) and `source-time`
+    /// (`timeline.mapSourceTime`, which a build without it refuses as an
+    /// unknown method), and what
     /// only some builds do, `gpu` when frames composite on one and
     /// `hardware-decode` when readers decode on the platform's device where
     /// it is faster (none is chosen by default on Linux); then what
