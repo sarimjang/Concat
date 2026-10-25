@@ -83,7 +83,7 @@
 
 ## 4. 釋放與批次送出
 
-- [ ] 4.1 [after: 3.1] 釋放判定的順序與 saved revision，做到 Export release goes through OpenProjects::release：
+- [x] 4.1 [after: 3.1] 釋放判定的順序與 saved revision，做到 Export release goes through OpenProjects::release：
   - `Session` 新增 revision：每次成功的 apply（包含不進 undo 歷史的 `SelectTimeline`／`MoveTimeline`）、實際有動作的 undo／redo 時遞增；開啟與存檔成功時記錄 saved revision；
   - `ExportSpec` 新增 `release`，`Started` 新增 `released`、`reason`；
   - 送出後依序判定：
@@ -95,7 +95,7 @@
   驗證：
   - `concat-host` 測試：revision 的各種情況，包括失敗的 apply 不算、undo 回到存檔狀態仍算未存、存檔後移動時間軸分頁算未存；
   - `concat-api` 測試：spec 決策表的六列；釋放後，另一個持有者可以 claim 同專案，而 job 仍以 done 結束。
-- [ ] 4.2 [after: 4.1] 批次送出解決「釋放後無法再送」（Submitting several exports at once）：
+- [x] 4.2 [after: 4.1] 批次送出解決「釋放後無法再送」（Submitting several exports at once）：
   - 新增 RPC `export.enqueue{path, release?, jobs}`，回覆 `Enqueued{jobs:[{job, output}], released, reason?}`；
   - `jobs` 為空或 `output` 重複 → `Invalid`；
   - 逐一驗證並建快照，任一驗證失敗就回該錯誤，訊息寫明 `jobs[i]`，什麼都不建立；

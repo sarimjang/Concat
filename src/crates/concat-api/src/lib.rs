@@ -55,8 +55,9 @@ use concat_project::model::VideoSettings;
 use concat_project::{Command, Project};
 
 pub use message::{
-    API_VERSION, ApiError, Dirs, Done, ErrorCode, Event, ExportSpec, Fill, JobState, JobStatus,
-    PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started, VersionInfo, Written,
+    API_VERSION, ApiError, Dirs, Done, Enqueued, EnqueuedJob, ErrorCode, Event, ExportSpec, Fill,
+    JobState, JobStatus, PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started,
+    VersionInfo, Written,
 };
 
 /// The export sheet's middle quality, and what an export gets when the
@@ -248,6 +249,10 @@ pub struct Api {
     book: Arc<job::Book>,
     /// [`VersionInfo::capabilities`], in the order they were added.
     capabilities: Vec<String>,
+    /// An export to this output fails to start, as a thread that cannot
+    /// be spawned would: how a test reaches that road.
+    #[cfg(test)]
+    refuse_launch: Option<String>,
 }
 
 /// A way to stop the jobs of one [`Api`] from any thread, without waiting
@@ -315,6 +320,8 @@ impl Api {
             jobs: Jobs::default(),
             dirs,
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
+            #[cfg(test)]
+            refuse_launch: None,
         }
     }
 
@@ -500,6 +507,15 @@ impl Api {
             }
             Request::ExportStatus { job } => Ok(Reply::Job(self.job_status(&job)?)),
             Request::ExportList => Ok(Reply::Jobs(self.job_list())),
+            Request::ExportEnqueue {
+                path,
+                release,
+                jobs,
+            } => Ok(Reply::Enqueued(self.enqueue(
+                &path,
+                &jobs,
+                release.unwrap_or(false),
+            )?)),
             Request::PreviewFrame {
                 path,
                 time,
@@ -686,6 +702,116 @@ impl Api {
     /// shot where there is none; then the render, with the titles already
     /// painted here and rejoining the clip list as stills.
     pub fn export(&mut self, path: &str, spec: &ExportSpec) -> Result<Started, ApiError> {
+        let prepared = self.prepare(path, spec)?;
+        let analysis = prepared.analysis;
+        let mut started = self.launch(prepared, spec.queue.unwrap_or(false))?;
+        if spec.release.unwrap_or(false) {
+            let reason = self.release(&started.path, analysis);
+            started.released = reason.is_none();
+            started.reason = reason.map(str::to_owned);
+        }
+        Ok(started)
+    }
+
+    /// Lets go of the project at `path` after its exports were accepted,
+    /// as `project.close` without saving does, or says why not: a job on
+    /// it needs cutout or stabilize analysis, whose caches the window's
+    /// own analysis would write at the same time (DD-7), or the session
+    /// has edits nobody saved, which nothing here saves for the caller
+    /// (DD-8). Analysis first: it is the one that harms a render.
+    /// `analysis` says the exports just accepted need it themselves:
+    /// asked of them directly, since one that failed at once is no longer
+    /// in the book to be asked.
+    fn release(&mut self, path: &str, analysis: bool) -> Option<&'static str> {
+        if analysis || self.book.analysis_on(path) {
+            return Some("analysis-cache");
+        }
+        if self.session(path).is_ok_and(Session::unsaved) {
+            return Some("unsaved");
+        }
+        // The session was there a moment ago; were it not, there would be
+        // nothing of this API's left holding the project anyway.
+        let _ = self.close(path, false);
+        None
+    }
+
+    /// [`Request::ExportEnqueue`]: several exports of one project, each
+    /// checked as [`Api::export`] checks one before any is started, then
+    /// queued in the order given, and the project released once, after.
+    pub fn enqueue(
+        &mut self,
+        path: &str,
+        specs: &[ExportSpec],
+        release: bool,
+    ) -> Result<Enqueued, ApiError> {
+        if specs.is_empty() {
+            return Err(ApiError::invalid("jobs is empty: name one export or more"));
+        }
+        for (index, spec) in specs.iter().enumerate() {
+            if specs[..index]
+                .iter()
+                .any(|earlier| earlier.output == spec.output)
+            {
+                return Err(ApiError::invalid(format!(
+                    "jobs[{index}]: {} is written by an earlier job too",
+                    spec.output
+                )));
+            }
+        }
+        let at = |index: usize| {
+            move |error: ApiError| {
+                ApiError::new(error.code, format!("jobs[{index}]: {}", error.message))
+            }
+        };
+        let prepared = specs
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| self.prepare(path, spec).map_err(at(index)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let analysis = prepared.iter().any(|one| one.analysis);
+        let mut jobs: Vec<Started> = Vec::with_capacity(prepared.len());
+        for (index, one) in prepared.into_iter().enumerate() {
+            match self.launch(one, true) {
+                Ok(started) => jobs.push(started),
+                Err(error) => {
+                    // All or nothing: those of the batch already started
+                    // stop, the one holding the slot included.
+                    for started in &jobs {
+                        if let Some(flag) = self.book.flag(&started.job) {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    self.exporter.wake();
+                    return Err(at(index)(error));
+                }
+            }
+        }
+        let path = jobs
+            .first()
+            .map(|started| started.path.clone())
+            .unwrap_or_default();
+        let reason = if release {
+            self.release(&path, analysis)
+        } else {
+            None
+        };
+        Ok(Enqueued {
+            jobs: jobs
+                .into_iter()
+                .map(|started| EnqueuedJob {
+                    job: started.job,
+                    output: started.output,
+                })
+                .collect(),
+            released: release && reason.is_none(),
+            reason: reason.map(str::to_owned),
+        })
+    }
+
+    /// Checks an export, as of now, and takes what it will render: a copy
+    /// of the project with the exported timeline active, and the settled
+    /// spec. Nothing is started.
+    fn prepare(&self, path: &str, spec: &ExportSpec) -> Result<Prepared, ApiError> {
         self.writable(&spec.output)?;
         let session = self.session(path)?;
         let project = exported(session.project(), spec.timeline_id.as_deref())?;
@@ -749,11 +875,33 @@ impl Api {
         // with any cutout or stabilized clip writes those caches.
         let analysis = !Cutouts::requests(&project, &folder).is_empty()
             || !Stabilizers::requests(&project, &folder).is_empty();
+        Ok(Prepared {
+            path: project_path,
+            output: spec.output.clone(),
+            snapshot: Snapshot {
+                project,
+                folder,
+                spec: host_spec,
+                size: (width, height),
+                rate: (rate_num, rate_den),
+            },
+            analysis,
+        })
+    }
 
+    /// Starts a prepared export's job - running, or queued behind the
+    /// slot's holder when `queue` - without letting go of the project.
+    fn launch(&mut self, prepared: Prepared, queue: bool) -> Result<Started, ApiError> {
+        #[cfg(test)]
+        if self.refuse_launch.as_deref() == Some(prepared.output.as_str()) {
+            return Err(ApiError::failed(
+                "could not start the export: refused by the test",
+            ));
+        }
         // A job that does not wait is refused while the slot is held or
         // anyone waits for it; one that waits holds a free slot at once,
         // so its reply already says running, or takes a ticket in line.
-        let claim = if spec.queue.unwrap_or(false) {
+        let claim = if queue {
             self.exporter
                 .enqueue(Arc::new(AtomicBool::new(false)))
                 .map_err(ApiError::failed)?
@@ -770,24 +918,20 @@ impl Api {
         };
         let started = Started {
             job: self.jobs.mint(),
-            path: project_path,
-            output: spec.output.clone(),
+            path: prepared.path,
+            output: prepared.output,
+            released: false,
+            reason: None,
         };
         self.book.start(
             status(&started.job, &started.path, &started.output),
             cancel,
-            analysis,
+            prepared.analysis,
         );
         let job = ExportJob {
             name: started.job.clone(),
             path: started.path.clone(),
-            snapshot: Snapshot {
-                project,
-                folder,
-                spec: host_spec,
-                size: (width, height),
-                rate: (rate_num, rate_den),
-            },
+            snapshot: prepared.snapshot,
             titles: Arc::clone(&self.titles),
             cutouts: Arc::clone(&self.cutouts),
             stabilizers: Arc::clone(&self.stabilizers),
@@ -983,6 +1127,15 @@ const _: () = {
     const fn shared<T: Send + Sync>() {}
     shared::<Titles>();
 };
+
+/// An export checked and ready to start.
+struct Prepared {
+    path: String,
+    output: String,
+    snapshot: Snapshot,
+    /// The exported timeline has cutouts or stabilization to analyse.
+    analysis: bool,
+}
 
 /// What an export renders, as it stood when the export was accepted: a
 /// copy of the project with the exported timeline active, where its media
@@ -2179,6 +2332,281 @@ mod tests {
                 ("j1", JobState::Done)
             ]
         );
+        drop(holder);
+        api.finish();
+    }
+
+    fn released_to(scratch: &tempfile::TempDir, file: &str) -> ExportSpec {
+        ExportSpec {
+            release: Some(true),
+            ..queued_to(scratch, file)
+        }
+    }
+
+    fn started(response: Response) -> Started {
+        match ok(response) {
+            Reply::Started(started) => started,
+            _ => panic!("not a job"),
+        }
+    }
+
+    /// Puts a still with a cutout on `path`'s active timeline; its clip id.
+    fn cut_out(api: &mut Api, path: &str) -> String {
+        let added = view(ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::AddMedia {
+                item: still("/nowhere/still.png"),
+            }),
+        })));
+        let placed = view(ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::AddClipAtFirstFree {
+                media_id: added.created_id.expect("minted"),
+                start: 0.0,
+            }),
+        })));
+        let clip_id = placed.created_id.expect("minted");
+        ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::SetClipCutout {
+                clip_id: clip_id.clone(),
+                cutout: Some(
+                    serde_json::from_value(json!({ "mode": "auto", "subject": "person" }))
+                        .expect("a cutout"),
+                ),
+            }),
+        }));
+        clip_id
+    }
+
+    fn saves(api: &mut Api, path: &str) {
+        ok(api.dispatch(Request::ProjectSave {
+            path: path.to_owned(),
+            name: None,
+        }));
+    }
+
+    fn still_open(api: &mut Api, path: &str) -> bool {
+        matches!(
+            api.dispatch(Request::ProjectGet {
+                path: path.to_owned()
+            }),
+            Response::Result(_)
+        )
+    }
+
+    #[test]
+    fn a_saved_project_is_released_and_another_holder_can_open_it() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Released");
+        let (mut other, _other_scratch, _) = super::tests::api();
+        let refused = err(other.dispatch(Request::ProjectOpen { path: path.clone() }));
+        assert_ne!(
+            refused.code,
+            ErrorCode::NotFound,
+            "held: {}",
+            refused.message
+        );
+        let reply = started(run_export(&mut api, &path, released_to(&scratch, "1.mp4")));
+        assert!(reply.released);
+        assert_eq!(reply.reason, None);
+        assert!(!still_open(&mut api, &path), "the API let it go");
+        // Another holder - as the window would - opens it while it renders.
+        ok(other.dispatch(Request::ProjectOpen { path: path.clone() }));
+        api.finish();
+        assert_eq!(state(&mut api, "j1"), JobState::Done);
+    }
+
+    #[test]
+    fn unsaved_edits_keep_the_project() {
+        let (mut api, scratch, _) = api();
+        let (path, timeline) = titled(&mut api, &scratch, "Unsaved");
+        shape_timeline(&mut api, &path, &timeline, (64, 36), 0.5);
+        let reply = started(run_export(&mut api, &path, released_to(&scratch, "1.mp4")));
+        assert!(!reply.released);
+        assert_eq!(reply.reason.as_deref(), Some("unsaved"));
+        assert!(
+            still_open(&mut api, &path),
+            "still the API's, edits and all"
+        );
+        api.finish();
+    }
+
+    #[test]
+    fn analysis_keeps_the_project_before_unsaved_edits_do() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Analysis");
+        cut_out(&mut api, &path);
+        // Unsaved as well: analysis is the reason given.
+        let reply = started(run_export(&mut api, &path, released_to(&scratch, "1.mp4")));
+        assert!(!reply.released);
+        assert_eq!(reply.reason.as_deref(), Some("analysis-cache"));
+        assert!(still_open(&mut api, &path));
+        api.finish();
+
+        saves(&mut api, &path);
+        let reply = started(run_export(&mut api, &path, released_to(&scratch, "2.mp4")));
+        assert_eq!(reply.reason.as_deref(), Some("analysis-cache"), "saved too");
+        api.finish();
+    }
+
+    #[test]
+    fn an_earlier_jobs_analysis_keeps_the_project() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Earlier");
+        let clip_id = cut_out(&mut api, &path);
+        let holder = api.exporter().begin().expect("free");
+        // j1 waits with a cutout to find; then the cutout is taken off.
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        ok(api.dispatch(Request::EditApply {
+            path: path.clone(),
+            command: Box::new(Command::SetClipCutout {
+                clip_id,
+                cutout: None,
+            }),
+        }));
+        saves(&mut api, &path);
+        let reply = started(run_export(&mut api, &path, released_to(&scratch, "2.mp4")));
+        assert!(!reply.released);
+        assert_eq!(reply.reason.as_deref(), Some("analysis-cache"));
+        drop(holder);
+        api.finish();
+    }
+
+    #[test]
+    fn without_release_nothing_is_released_and_no_reason_given() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Kept");
+        for release in [None, Some(false)] {
+            let reply = started(run_export(
+                &mut api,
+                &path,
+                ExportSpec {
+                    release,
+                    ..queued_to(&scratch, "1.mp4")
+                },
+            ));
+            assert!(!reply.released);
+            assert_eq!(reply.reason, None);
+            assert!(still_open(&mut api, &path));
+            api.finish();
+        }
+    }
+
+    /// A saved project with three timelines, each holding a title, and
+    /// their ids.
+    fn series(api: &mut Api, scratch: &tempfile::TempDir) -> (String, Vec<String>) {
+        let (path, first) = titled(api, scratch, "Series");
+        let mut timelines = vec![first];
+        for _ in 0..2 {
+            let id = view(ok(api.dispatch(Request::EditApply {
+                path: path.clone(),
+                command: Box::new(Command::AddTimeline),
+            })))
+            .project
+            .active_timeline_id;
+            shape_timeline(api, &path, &id, (64, 36), 0.5);
+            timelines.push(id);
+        }
+        saves(api, &path);
+        (path, timelines)
+    }
+
+    fn episode(scratch: &tempfile::TempDir, timeline: &str, file: &str) -> ExportSpec {
+        ExportSpec {
+            output: scratch.path().join(file).to_string_lossy().into_owned(),
+            timeline_id: Some(timeline.to_owned()),
+            ..ExportSpec::default()
+        }
+    }
+
+    fn enqueue(api: &mut Api, path: &str, jobs: Vec<ExportSpec>) -> Response {
+        api.dispatch(Request::ExportEnqueue {
+            path: path.to_owned(),
+            release: Some(true),
+            jobs,
+        })
+    }
+
+    #[test]
+    fn a_series_is_queued_in_one_call_and_the_project_released_once() {
+        let (mut api, scratch, events) = api();
+        let (path, timelines) = series(&mut api, &scratch);
+        let specs = timelines
+            .iter()
+            .enumerate()
+            .map(|(index, id)| episode(&scratch, id, &format!("ep{index}.mp4")))
+            .collect();
+        let reply = match ok(enqueue(&mut api, &path, specs)) {
+            Reply::Enqueued(reply) => reply,
+            _ => panic!("not a batch"),
+        };
+        let names: Vec<_> = reply.jobs.iter().map(|job| job.job.as_str()).collect();
+        assert_eq!(names, ["j1", "j2", "j3"]);
+        assert!(reply.released);
+        assert_eq!(reply.reason, None);
+        assert!(!still_open(&mut api, &path));
+        api.finish();
+        for job in ["j1", "j2", "j3"] {
+            assert_eq!(state(&mut api, job), JobState::Done);
+        }
+        assert_eq!(speakers(&events), ["j1", "j2", "j3"]);
+    }
+
+    #[test]
+    fn one_bad_spec_refuses_the_whole_batch() {
+        let (mut api, scratch, _) = api();
+        let (path, timelines) = series(&mut api, &scratch);
+        let refused = err(enqueue(
+            &mut api,
+            &path,
+            vec![
+                episode(&scratch, &timelines[0], "ep0.mp4"),
+                episode(&scratch, "nope", "ep1.mp4"),
+                episode(&scratch, &timelines[2], "ep2.mp4"),
+            ],
+        ));
+        assert_eq!(refused.code, ErrorCode::NotFound);
+        assert!(refused.message.contains("jobs[1]"), "{}", refused.message);
+        assert!(refused.message.contains("nope"), "{}", refused.message);
+        assert!(api.job_list().is_empty(), "no job was made");
+        assert!(still_open(&mut api, &path), "nor the project let go");
+
+        let empty = err(enqueue(&mut api, &path, Vec::new()));
+        assert_eq!(empty.code, ErrorCode::Invalid);
+        let twice = err(enqueue(
+            &mut api,
+            &path,
+            vec![
+                episode(&scratch, &timelines[0], "same.mp4"),
+                episode(&scratch, &timelines[1], "same.mp4"),
+            ],
+        ));
+        assert_eq!(twice.code, ErrorCode::Invalid);
+        assert!(twice.message.contains("jobs[1]"), "{}", twice.message);
+        assert!(api.job_list().is_empty());
+    }
+
+    #[test]
+    fn a_batch_that_cannot_start_a_job_stops_the_ones_it_started() {
+        let (mut api, scratch, _) = api();
+        let (path, timelines) = series(&mut api, &scratch);
+        let second = episode(&scratch, &timelines[1], "ep1.mp4");
+        api.refuse_launch = Some(second.output.clone());
+        // j1 would take the free slot at once: held here, it waits.
+        let holder = api.exporter().begin().expect("free");
+        let refused = err(enqueue(
+            &mut api,
+            &path,
+            vec![episode(&scratch, &timelines[0], "ep0.mp4"), second],
+        ));
+        assert_eq!(refused.code, ErrorCode::Failed);
+        assert!(refused.message.contains("jobs[1]"), "{}", refused.message);
+        assert!(
+            settles(&mut api, "j1", JobState::Cancelled),
+            "the batch's first job is stopped"
+        );
+        assert!(still_open(&mut api, &path), "nothing released");
         drop(holder);
         api.finish();
     }

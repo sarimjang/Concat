@@ -231,6 +231,23 @@ pub enum Request {
     /// order they were sent, then the last few finished, newest first.
     #[serde(rename = "export.list")]
     ExportList,
+    /// Several exports of one project at once - a series, a timeline an
+    /// episode - checked together, queued in the order given and run one
+    /// after another. Any that fails its checks refuses the lot, its
+    /// message naming it as `jobs[i]`; nothing is started then. The
+    /// project is released once, after all are queued, when `release`
+    /// asks and nothing keeps it (see [`ExportSpec::release`]). Each
+    /// spec's own `queue` and `release` are not read.
+    #[serde(rename = "export.enqueue")]
+    ExportEnqueue {
+        /// The project folder.
+        path: String,
+        /// Releases the project once the jobs are queued. False when absent.
+        #[serde(default)]
+        release: Option<bool>,
+        /// The exports, in the order they run.
+        jobs: Vec<ExportSpec>,
+    },
 
     /// Composites the true frame at one instant. Written as a PNG to
     /// `output` when there is one, and handed back inline as a
@@ -318,6 +335,12 @@ pub struct ExportSpec {
     /// when absent.
     #[serde(default)]
     pub queue: Option<bool>,
+    /// Releases the project once the job is accepted, as `project.close`
+    /// without saving does, unless a job on it needs cutout or stabilize
+    /// analysis or the session has unsaved edits; the reply says which.
+    /// The job renders from its own copy either way. False when absent.
+    #[serde(default)]
+    pub release: Option<bool>,
 }
 
 /// What a request hands back. Serialised as the payload alone: the variant
@@ -348,6 +371,8 @@ pub enum Reply {
     Job(JobStatus),
     /// [`Request::ExportList`].
     Jobs(Vec<JobStatus>),
+    /// [`Request::ExportEnqueue`].
+    Enqueued(Enqueued),
     /// [`Request::PreviewFrame`] with an output: the file written.
     Written(Written),
     /// [`Request::PreviewFrame`] without one: the picture itself.
@@ -417,6 +442,41 @@ pub struct Started {
     pub job: String,
     /// The project it works on.
     pub path: String,
+    /// The file it will write.
+    pub output: String,
+    /// Whether the project was released when the job was accepted, so
+    /// another holder - the window - can open it while the job renders.
+    /// False when `release` was not asked, and when it was refused.
+    #[serde(default)]
+    pub released: bool,
+    /// Why a release that was asked for was refused: "analysis-cache"
+    /// while a job on the project needs cutout or stabilize analysis,
+    /// "unsaved" while the session has edits not saved. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The jobs [`Request::ExportEnqueue`] queued, and whether it let go of
+/// the project.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Enqueued {
+    /// One per export asked for, in the order they run.
+    pub jobs: Vec<EnqueuedJob>,
+    /// As [`Started::released`], for the batch as a whole.
+    #[serde(default)]
+    pub released: bool,
+    /// As [`Started::reason`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// One job [`Request::ExportEnqueue`] queued.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnqueuedJob {
+    /// Its name; every event about it carries it.
+    pub job: String,
     /// The file it will write.
     pub output: String,
 }
