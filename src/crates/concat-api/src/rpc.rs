@@ -138,6 +138,7 @@ impl Message {
 mod tests {
     use super::*;
     use crate::message::{Done, Reply};
+    use crate::message::{SourceHit, SourceTime, SourceTimes};
 
     #[test]
     fn an_envelope_parses_to_the_request_it_wraps() {
@@ -225,6 +226,71 @@ mod tests {
                     "job": "j1", "path": "/p", "output": "/o.mp4", "width": 16, "height": 9,
                     "bytes": 1_234_567
                 }
+            })
+        );
+    }
+
+    #[test]
+    fn mapping_source_times_has_its_shape_on_the_wire() {
+        let call = Call::parse(
+            r#"{"jsonrpc":"2.0","id":2,"method":"timeline.mapSourceTime","params":{"path":"/p","mediaId":"m1","sourceTimes":[17,30.5],"timelineId":"tl2"}}"#,
+        )
+        .expect("a call");
+        assert_eq!(
+            call.request,
+            Request::TimelineMapSourceTime {
+                path: "/p".to_owned(),
+                media_id: "m1".to_owned(),
+                source_times: vec![17.0, 30.5],
+                timeline_id: Some("tl2".to_owned()),
+            }
+        );
+        let bare = Call::parse(
+            r#"{"method":"timeline.mapSourceTime","path":"/p","mediaId":"m1","sourceTimes":[1]}"#,
+        )
+        .expect("a call");
+        assert!(matches!(
+            bare.request,
+            Request::TimelineMapSourceTime {
+                timeline_id: None,
+                ..
+            }
+        ));
+
+        let reply = Message::Reply {
+            id: Some(json!(2)),
+            response: Response::Result(Reply::SourceTimes(SourceTimes {
+                times: vec![
+                    SourceTime {
+                        source_time: 17.0,
+                        hits: vec![SourceHit {
+                            clip_id: "c1".to_owned(),
+                            track_id: "T1".to_owned(),
+                            timeline_time: 7.0,
+                            clip_start: 0.0,
+                            clip_end: 10.0,
+                            hidden: false,
+                        }],
+                    },
+                    SourceTime {
+                        source_time: 30.5,
+                        hits: Vec::new(),
+                    },
+                ],
+            })),
+        };
+        assert_eq!(
+            reply.to_value(),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": { "times": [
+                    { "sourceTime": 17.0, "hits": [{
+                        "clipId": "c1", "trackId": "T1", "timelineTime": 7.0,
+                        "clipStart": 0.0, "clipEnd": 10.0, "hidden": false
+                    }] },
+                    { "sourceTime": 30.5, "hits": [] }
+                ] }
             })
         );
     }

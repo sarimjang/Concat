@@ -59,6 +59,7 @@ pub use message::{
     JobState, JobStatus, PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started,
     VersionInfo, Written,
 };
+pub use message::{MAX_SOURCE_TIMES, SourceHit, SourceTime, SourceTimes};
 
 /// The export sheet's middle quality, and what an export gets when the
 /// caller says nothing.
@@ -529,6 +530,17 @@ impl Api {
                     None => Ok(Reply::Picture(self.picture(&path, time, size)?)),
                 }
             }
+            Request::TimelineMapSourceTime {
+                path,
+                media_id,
+                source_times,
+                timeline_id,
+            } => Ok(Reply::SourceTimes(self.map_source_times(
+                &path,
+                &media_id,
+                &source_times,
+                timeline_id.as_deref(),
+            )?)),
         }
     }
 
@@ -1064,6 +1076,77 @@ impl Api {
         self.sessions
             .get_mut(&key_of(path))
             .ok_or_else(|| not_open(path))
+    }
+
+    /// [`Request::TimelineMapSourceTime`]: asks the project layer, which
+    /// asks the engine, and touches nothing.
+    fn map_source_times(
+        &self,
+        path: &str,
+        media_id: &str,
+        source_times: &[f64],
+        timeline_id: Option<&str>,
+    ) -> Result<SourceTimes, ApiError> {
+        let project = self.session(path)?.project();
+        if !project.media.iter().any(|media| media.id == media_id) {
+            return Err(ApiError::new(
+                ErrorCode::NotFound,
+                format!("no media {media_id:?} in this project's bin"),
+            ));
+        }
+        let timeline = match timeline_id {
+            Some(id) => project
+                .timelines
+                .iter()
+                .find(|timeline| timeline.id == id)
+                .ok_or_else(|| {
+                    ApiError::new(
+                        ErrorCode::NotFound,
+                        format!("no timeline {id:?} in this project"),
+                    )
+                })?,
+            None => project.active(),
+        };
+        if source_times.is_empty() {
+            return Err(ApiError::invalid(
+                "sourceTimes is empty: name one source time or more",
+            ));
+        }
+        if source_times.len() > MAX_SOURCE_TIMES {
+            return Err(ApiError::invalid(format!(
+                "sourceTimes holds {} values, over the {MAX_SOURCE_TIMES} one call takes: ask in parts",
+                source_times.len()
+            )));
+        }
+        if let Some(index) = source_times
+            .iter()
+            .position(|time| !time.is_finite() || *time < 0.0)
+        {
+            return Err(ApiError::invalid(format!(
+                "sourceTimes[{index}] is {}: a source time is a number of seconds, 0 or more",
+                source_times[index]
+            )));
+        }
+        let found = concat_project::source_map::map_source_times(timeline, media_id, source_times);
+        let times = source_times
+            .iter()
+            .zip(found)
+            .map(|(&source_time, hits)| SourceTime {
+                source_time,
+                hits: hits
+                    .into_iter()
+                    .map(|hit| SourceHit {
+                        clip_id: hit.clip_id,
+                        track_id: hit.track_id,
+                        timeline_time: hit.timeline_time,
+                        clip_start: hit.clip_start,
+                        clip_end: hit.clip_end,
+                        hidden: hit.hidden,
+                    })
+                    .collect(),
+            })
+            .collect();
+        Ok(SourceTimes { times })
     }
 }
 
@@ -2862,5 +2945,271 @@ mod tests {
         assert_eq!(claimed, Ok(()), "a read-only folder still opens");
         assert_eq!(open.holder(&path), Some(Holder::Api));
         assert!(!lock_written, "and holds no lock file");
+    }
+
+    /// Thirty seconds of video in the bin, described rather than probed:
+    /// the source map reads ids and clips, never the file.
+    fn footage(path: &str) -> NewMedia {
+        NewMedia {
+            path: path.to_owned(),
+            name: "footage.mp4".to_owned(),
+            duration: Some(30.0),
+            kind: MediaKind::Video,
+            width: Some(640),
+            height: Some(360),
+            frame_rate: Some(30.0),
+            frame_rate_fraction: Some("30/1".to_owned()),
+            video_codec: Some("h264".to_owned()),
+            audio_codec: None,
+            has_audio: false,
+            audio_tracks: Vec::new(),
+            origin: None,
+            color_space: Default::default(),
+        }
+    }
+
+    fn edit(api: &mut Api, path: &str, command: Command) -> EditorView {
+        view(ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(command),
+        })))
+    }
+
+    /// A cut of `media` on `track` from `start`, its head trimmed by `head`
+    /// seconds (the start kept) and its tail by `tail`.
+    fn cut(
+        api: &mut Api,
+        path: &str,
+        media: &str,
+        track: &str,
+        start: f64,
+        head: f64,
+        tail: f64,
+    ) -> String {
+        let clip = edit(
+            api,
+            path,
+            Command::AddClip {
+                media_id: media.to_owned(),
+                track_id: track.to_owned(),
+                start,
+                ripple: false,
+            },
+        )
+        .created_id
+        .expect("placed");
+        for (edge, delta, ripple) in [
+            (concat_project::commands::TrimEdge::Start, head, true),
+            (concat_project::commands::TrimEdge::End, -tail, false),
+        ] {
+            edit(
+                api,
+                path,
+                Command::TrimClip {
+                    clip_id: clip.clone(),
+                    edge,
+                    delta,
+                    ripple,
+                },
+            );
+        }
+        clip
+    }
+
+    /// The source map's example timeline: media M plays source 10..20 in
+    /// clip A at 0 on the bottom lane, and 15..25 in B at 30 on the lane
+    /// above. The project, M, A and B.
+    fn footage_twice(
+        api: &mut Api,
+        scratch: &tempfile::TempDir,
+    ) -> (String, String, String, String) {
+        let path = project(api, scratch, "Twice");
+        let media = edit(
+            api,
+            &path,
+            Command::AddMedia {
+                item: footage("/nowhere/m.mp4"),
+            },
+        )
+        .created_id
+        .expect("minted");
+        let tracks: Vec<String> =
+            view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+                .project
+                .active()
+                .tracks
+                .iter()
+                .map(|track| track.id.clone())
+                .collect();
+        let a = cut(api, &path, &media, &tracks[0], 0.0, 10.0, 10.0);
+        let b = cut(api, &path, &media, &tracks[1], 30.0, 15.0, 5.0);
+        let placed = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        let timing = |id: &str| {
+            let clip = placed.project.active().clip(id).expect("placed");
+            (clip.start, clip.source_start, clip.duration)
+        };
+        assert_eq!(
+            (timing(&a), timing(&b)),
+            ((0.0, 10.0, 10.0), (30.0, 15.0, 10.0))
+        );
+        (path, media, a, b)
+    }
+
+    fn map(path: &str, media: &str, source_times: Vec<f64>, timeline_id: Option<&str>) -> Request {
+        Request::TimelineMapSourceTime {
+            path: path.to_owned(),
+            media_id: media.to_owned(),
+            source_times,
+            timeline_id: timeline_id.map(str::to_owned),
+        }
+    }
+
+    fn mapped(response: Response) -> SourceTimes {
+        match ok(response) {
+            Reply::SourceTimes(times) => times,
+            _ => panic!("not source times"),
+        }
+    }
+
+    fn places(time: &SourceTime) -> Vec<(&str, f64)> {
+        time.hits
+            .iter()
+            .map(|hit| (hit.clip_id.as_str(), hit.timeline_time))
+            .collect()
+    }
+
+    #[test]
+    fn source_times_map_to_every_clip_that_plays_them() {
+        let (mut api, scratch, _) = api();
+        let (path, media, a, b) = footage_twice(&mut api, &scratch);
+        // Not on the microsecond grid: mapped as 17 s, echoed as asked.
+        let asked = 17.000_000_4;
+        let found = mapped(api.dispatch(map(&path, &media, vec![asked, 30.0], None)));
+        assert_eq!(found.times.len(), 2);
+        assert_eq!(found.times[0].source_time, asked);
+        assert_eq!(
+            places(&found.times[0]),
+            [(a.as_str(), 7.0), (b.as_str(), 32.0)]
+        );
+        let hit = &found.times[0].hits[1];
+        assert_eq!(
+            (hit.clip_start, hit.clip_end, hit.hidden),
+            (30.0, 40.0, false)
+        );
+        assert_eq!(found.times[1].source_time, 30.0);
+        assert!(found.times[1].hits.is_empty(), "cut out");
+
+        // A hidden lane still answers, and says so.
+        let lane = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active()
+            .tracks[1]
+            .id
+            .clone();
+        edit(
+            &mut api,
+            &path,
+            Command::SetTrackFlag {
+                track_id: lane,
+                flag: concat_project::commands::TrackFlag::Visible,
+                value: false,
+            },
+        );
+        let found = mapped(api.dispatch(map(&path, &media, vec![22.0], None)));
+        assert_eq!(places(&found.times[0]), [(b.as_str(), 37.0)]);
+        assert!(found.times[0].hits[0].hidden);
+    }
+
+    #[test]
+    fn source_times_map_on_the_timeline_named() {
+        let (mut api, scratch, _) = api();
+        let (path, media, a, _) = footage_twice(&mut api, &scratch);
+        let first = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        let second = edit(&mut api, &path, Command::AddTimeline).project;
+        let lane = second.active().tracks[0].id.clone();
+        let second = second.active_timeline_id;
+        let other = cut(&mut api, &path, &media, &lane, 5.0, 0.0, 0.0);
+        edit(
+            &mut api,
+            &path,
+            Command::SelectTimeline {
+                timeline_id: first.clone(),
+            },
+        );
+        let named = mapped(api.dispatch(map(&path, &media, vec![17.0], Some(&second))));
+        assert_eq!(places(&named.times[0]), [(other.as_str(), 22.0)]);
+        let active = mapped(api.dispatch(map(&path, &media, vec![17.0], None)));
+        assert_eq!(places(&active.times[0])[0], (a.as_str(), 7.0));
+        let after = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        assert_eq!(after.project.active_timeline_id, first, "still active");
+    }
+
+    #[test]
+    fn mapping_source_times_refuses_what_it_cannot_find_or_read() {
+        let (mut api, scratch, _) = api();
+        let (path, media, _, _) = footage_twice(&mut api, &scratch);
+        let refused = err(api.dispatch(map(&path, "m404", vec![1.0], None)));
+        assert_eq!(refused.code, ErrorCode::NotFound);
+        assert!(refused.message.contains("m404"), "{}", refused.message);
+        let refused = err(api.dispatch(map(&path, &media, vec![1.0], Some("tl404"))));
+        assert_eq!(refused.code, ErrorCode::NotFound);
+        assert!(refused.message.contains("tl404"), "{}", refused.message);
+
+        let refused = err(api.dispatch(map(&path, &media, Vec::new(), None)));
+        assert_eq!(refused.code, ErrorCode::Invalid);
+        let most = mapped(api.dispatch(map(&path, &media, vec![12.0; MAX_SOURCE_TIMES], None)));
+        assert_eq!(most.times.len(), MAX_SOURCE_TIMES);
+        let refused = err(api.dispatch(map(&path, &media, vec![12.0; MAX_SOURCE_TIMES + 1], None)));
+        assert_eq!(refused.code, ErrorCode::Invalid);
+        assert!(refused.message.contains("10001"), "{}", refused.message);
+        for (times, index) in [
+            (vec![1.0, -0.5], 1),
+            (vec![f64::NAN], 0),
+            (vec![2.0, 3.0, f64::INFINITY], 2),
+        ] {
+            let refused = err(api.dispatch(map(&path, &media, times, None)));
+            assert_eq!(refused.code, ErrorCode::Invalid);
+            assert!(
+                refused.message.contains(&format!("sourceTimes[{index}]")),
+                "{}",
+                refused.message
+            );
+        }
+
+        // Past every clip's reach is nowhere, not an error.
+        let far = mapped(api.dispatch(map(&path, &media, vec![7_000_000.0], None)));
+        assert!(far.times[0].hits.is_empty());
+
+        let closed = scratch.path().join("Closed").to_string_lossy().into_owned();
+        let refused = err(api.dispatch(map(&closed, &media, vec![1.0], None)));
+        assert_eq!(refused.code, ErrorCode::NotOpen);
+    }
+
+    #[test]
+    fn mapping_source_times_reads_and_changes_nothing() {
+        let (mut api, scratch, _) = api();
+        let (path, media, _, _) = footage_twice(&mut api, &scratch);
+        ok(api.dispatch(Request::ProjectSave {
+            path: path.clone(),
+            name: None,
+        }));
+        let document =
+            |api: &mut Api| ok(api.dispatch(Request::ProjectDocument { path: path.clone() }));
+        let before = serde_json::to_value(document(&mut api)).expect("JSON");
+        let undo_before =
+            view(ok(api.dispatch(Request::ProjectGet { path: path.clone() }))).can_undo;
+        assert!(!api.session(&path).expect("open").unsaved());
+
+        mapped(api.dispatch(map(&path, &media, vec![17.0, 30.0], None)));
+
+        assert_eq!(
+            serde_json::to_value(document(&mut api)).expect("JSON"),
+            before
+        );
+        let after = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        assert_eq!(after.can_undo, undo_before);
+        assert!(!api.session(&path).expect("open").unsaved());
     }
 }

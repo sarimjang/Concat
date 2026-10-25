@@ -59,7 +59,7 @@
 
 ## 3. RPC
 
-- [ ] 3.1 [after: 2.1] timeline.mapSourceTime request and reply，依「RPC 一次換算多個時間」。
+- [x] 3.1 [after: 2.1] timeline.mapSourceTime request and reply，依「RPC 一次換算多個時間」。
   - 實作：`concat-api` 新增 `Request::TimelineMapSourceTime { path, media_id, source_times, timeline_id }` 與 `Reply::SourceTimes`。
     - 新增 variant，符合 BOUNDARIES e5。
     - 回覆形狀與錯誤依 design 的 Implementation Contract；回覆的 `sourceTime` 是呼叫端送來的原值。

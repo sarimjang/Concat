@@ -40,6 +40,11 @@ use serde_json::Value;
 /// method or an optional field does not bump it.
 pub const API_VERSION: &str = "0.2";
 
+/// The most source times one [`Request::TimelineMapSourceTime`] takes:
+/// several hours of captions' starts and ends in one call. More is refused
+/// as invalid; a caller with more asks in parts.
+pub const MAX_SOURCE_TIMES: usize = 10_000;
+
 /// What a caller asks for. One variant per method, named `area.verb`.
 ///
 /// Every method that touches a project names it by its folder, the same
@@ -268,6 +273,26 @@ pub enum Request {
         #[serde(default)]
         height: Option<u32>,
     },
+
+    /// Where a media item's source times play on one timeline of an open
+    /// project, `timelineId`'s or else the active one: every clip that plays
+    /// each, found through the engine's source-to-timeline map - the same
+    /// arithmetic the exported frames come from. Reads only; the project,
+    /// its undo history and its unsaved state are left as they were.
+    #[serde(rename = "timeline.mapSourceTime")]
+    TimelineMapSourceTime {
+        /// The project folder.
+        path: String,
+        /// The bin item the source times are in.
+        media_id: String,
+        /// Seconds into the media, none negative, at most
+        /// [`MAX_SOURCE_TIMES`] of them. One past every clip's reach plays
+        /// nowhere.
+        source_times: Vec<f64>,
+        /// The timeline to look on; the active one when absent.
+        #[serde(default)]
+        timeline_id: Option<String>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -379,6 +404,8 @@ pub enum Reply {
     Picture(Picture),
     /// Methods with nothing to say beyond having worked.
     Done(Done),
+    /// [`Request::TimelineMapSourceTime`].
+    SourceTimes(SourceTimes),
 }
 
 /// The build and the contract it speaks.
@@ -643,6 +670,46 @@ pub struct ParamInfo {
     pub values: Vec<f64>,
     /// For "enum": what each value is called, in `values` order.
     pub labels: Vec<String>,
+}
+
+/// Where source times play: [`Request::TimelineMapSourceTime`]'s reply.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceTimes {
+    /// One per source time asked, in the order asked.
+    pub times: Vec<SourceTime>,
+}
+
+/// One source time asked, and every place it plays.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceTime {
+    /// The value as asked.
+    pub source_time: f64,
+    /// The clips that play it, by timeline time and then from the top lane
+    /// down. Empty when none does: it was cut out, or the media is not on
+    /// the timeline.
+    pub hits: Vec<SourceHit>,
+}
+
+/// One clip that plays a source time.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceHit {
+    /// The clip.
+    pub clip_id: String,
+    /// Its lane.
+    pub track_id: String,
+    /// The timeline second at which the clip shows the source time.
+    pub timeline_time: f64,
+    /// The clip's start on the timeline, in seconds, as the map placed it:
+    /// `timelineTime` lies in `clipStart..clipEnd`.
+    pub clip_start: f64,
+    /// The clip's end on the timeline, in seconds.
+    pub clip_end: f64,
+    /// The clip's lane is hidden: its picture is left out of the frame,
+    /// though its sound still plays.
+    pub hidden: bool,
 }
 
 /// Why a request has no reply, as a program reads it. The JSON-RPC number
