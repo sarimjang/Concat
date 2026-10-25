@@ -61,11 +61,13 @@ $H run .claude/skills/verify-concat/features/journeys/mask-pixelate.json
 $H run .claude/skills/verify-concat/features/journeys/speed-ripple.json
 $H run .claude/skills/verify-concat/features/journeys/export-mp4.json
 $H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
+$H run .claude/skills/verify-concat/features/journeys/export-release.json
+$H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
 ```
 
 A journey is `{"name", "steps": [...]}`. Step kinds:
 
-- `{"tool": "<mcp tool>", "args": {...}, "as": "<name>", "expect": [...], "timeout": s, "progress": true, "allowError": true}` — one MCP `tools/call`. Real tool names: `concat_version`, `project_create`, `project_open`, `project_save`, `project_close`, `project_get`, `timeline_read`, `media_import`, `media_probe`, `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_remove`, `clip_update`, `clip_mask`, `clip_speed`, `clip_transform`, `clip_frame`, `title_add`, `captions_add`, `keyframe_set`, `effect_layer_add`, `track_add`, `effects_list`, `edit_apply` (`command` = any `op`, or `{"op":"batch","commands":[...]}`), `edit_undo`, `edit_redo`, `preview_frame`, `export_start`, `export_wait`, `export_status`, `export_cancel`. Schemas: `src/crates/concat-mcp/src/tools.rs` (`catalogue()`).
+- `{"tool": "<mcp tool>", "args": {...}, "as": "<name>", "expect": [...], "timeout": s, "progress": true, "allowError": true}` — one MCP `tools/call`. Real tool names: `concat_version`, `project_create`, `project_open`, `project_save`, `project_close`, `project_get`, `timeline_read`, `media_import`, `media_probe`, `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_remove`, `clip_update`, `clip_mask`, `clip_speed`, `clip_transform`, `clip_frame`, `title_add`, `captions_add`, `keyframe_set`, `effect_layer_add`, `track_add`, `effects_list`, `edit_apply` (`command` = any `op`, or `{"op":"batch","commands":[...]}`), `edit_undo`, `edit_redo`, `preview_frame`, `export_start`, `export_queue`, `export_wait`, `export_status`, `export_list`, `export_cancel`. `export_start` and `export_queue` release the project by default (`release: false` keeps it open for steps after the export, as `export-mp4.json` does); a list reply (`export_list`) has no `structuredContent`, so check `content.0.text`. Schemas: `src/crates/concat-mcp/src/tools.rs` (`catalogue()`).
 - `{"copy": "<file>", "to": "<name in evidence>"}` — keep a side effect (`concat.json`, the `.mp4`); `.json` files are parsed into `json`.
 - `{"ffprobe": "<mp4>"}` → `{duration, size, width, height, codec, streams}`.
 - `{"extract": "<mp4>", "time": s, "to": "<png>"}` — one decoded frame of an export.

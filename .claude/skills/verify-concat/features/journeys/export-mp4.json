@@ -8,7 +8,7 @@
     {"tool": "title_add", "as": "title",
      "args": {"path": "${WORK}/Export", "start": 0.0, "duration": 4.0, "above": true, "style": {"content": "VERIFY EXPORT", "background": "#202020ff"}}},
     {"tool": "project_save", "args": {"path": "${WORK}/Export"}},
-    {"tool": "export_start", "as": "job", "args": {"path": "${WORK}/Export", "output": "${WORK}/export.mp4", "preset": "ultrafast"}},
+    {"tool": "export_start", "as": "job", "args": {"path": "${WORK}/Export", "output": "${WORK}/export.mp4", "preset": "ultrafast", "release": false}},
     {"tool": "export_wait", "as": "done", "timeout": 660, "progress": true,
      "args": {"job": "${steps.job.job}", "timeoutSeconds": 600}, "expect": [{"path": "state", "eq": "done"}]},
     {"copy": "${WORK}/export.mp4", "to": "export.mp4"},

@@ -162,7 +162,7 @@
 
 ## 7. 驗收與 spec 同步
 
-- [ ] 7.1 [after: 5.1] verify-concat 新 journey（基於 spike-2.3）：
+- [x] 7.1 [after: 5.1] verify-concat 新 journey（基於 spike-2.3）：
   - headless 以預設參數 `export_start`，回覆 `released: true` → 第二個 session `project_open` 同一專案成功 → `export_wait` 到 done → `ffprobe` 確認長度與音軌完整；
   - 另一個 journey 用 `export_queue` 一次送出兩條時間軸，兩者依序 done，`export_list` 的狀態變化符合 spec。
 
