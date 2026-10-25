@@ -73,7 +73,7 @@
   `concat-server` 測試：視窗持有者占槽時，停止伺服器不會卡住。
 
   `concat` 測試：輸出面板的取消只升起自己 job 的旗標，不影響槽上的其他持有者。
-- [ ] 3.3 [after: 3.1] 完成大小由檔案系統讀取，並處理 export_wait、export.list 與排隊中的回報的 API 端（export.status reply、Listing the jobs）：
+- [x] 3.3 [after: 3.1] 完成大小由檔案系統讀取，並處理 export_wait、export.list 與排隊中的回報的 API 端（export.status reply、Listing the jobs）：
   - export.status reply 對排隊中的 job 回 `stage: "queued"`；
   - `JobStatus` 與 `export.done` 新增 `bytes`，讀取失敗時缺省；
   - 新增 RPC `export.list`；

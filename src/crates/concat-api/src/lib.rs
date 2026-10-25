@@ -353,6 +353,12 @@ impl Api {
         })
     }
 
+    /// [`Request::ExportList`].
+    pub fn job_list(&mut self) -> Vec<JobStatus> {
+        self.jobs.reap(&self.book);
+        self.book.list()
+    }
+
     /// The export slot, for an embedder that shares it with a window.
     pub fn exporter(&self) -> Exporter {
         self.exporter.clone()
@@ -493,6 +499,7 @@ impl Api {
                 Ok(Reply::Done(Done {}))
             }
             Request::ExportStatus { job } => Ok(Reply::Job(self.job_status(&job)?)),
+            Request::ExportList => Ok(Reply::Jobs(self.job_list())),
             Request::PreviewFrame {
                 path,
                 time,
@@ -1088,6 +1095,9 @@ impl ExportJob {
             Ok(output) => Event::ExportDone {
                 job: self.name.clone(),
                 path: self.path.clone(),
+                // Read once it is in place: a size the file system will
+                // not tell is left out rather than failing a written file.
+                bytes: std::fs::metadata(&output).ok().map(|meta| meta.len()),
                 output,
                 width: built.request.width,
                 height: built.request.height,
@@ -2120,6 +2130,57 @@ mod tests {
         assert_eq!(state(&mut api, "j1"), JobState::Cancelled);
         assert_eq!(state(&mut api, "j2"), JobState::Cancelled);
         assert!(!holder.cancelled());
+    }
+
+    #[test]
+    fn a_done_export_says_how_big_its_file_is() {
+        let (mut api, scratch, events) = api();
+        let (path, _) = titled(&mut api, &scratch, "Size");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        api.finish();
+        let written = std::fs::metadata(scratch.path().join("1.mp4"))
+            .expect("written")
+            .len();
+        let status = match ok(api.dispatch(Request::ExportStatus {
+            job: "j1".to_owned(),
+        })) {
+            Reply::Job(status) => status,
+            _ => panic!("not a job's status"),
+        };
+        assert_eq!(status.bytes, Some(written));
+        match events.lock().expect("events").last() {
+            Some(Event::ExportDone { bytes, .. }) => assert_eq!(*bytes, Some(written)),
+            other => panic!("ended with {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_list_shows_live_jobs_in_order_then_finished_ones() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "List");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        api.finish();
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "2.mp4")));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "3.mp4")));
+        let listed = match ok(api.dispatch(Request::ExportList)) {
+            Reply::Jobs(jobs) => jobs,
+            _ => panic!("not a list"),
+        };
+        let seen: Vec<_> = listed
+            .iter()
+            .map(|status| (status.job.as_str(), status.state))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("j2", JobState::Queued),
+                ("j3", JobState::Queued),
+                ("j1", JobState::Done)
+            ]
+        );
+        drop(holder);
+        api.finish();
     }
 
     #[test]

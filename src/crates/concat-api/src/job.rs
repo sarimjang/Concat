@@ -132,12 +132,14 @@ impl Book {
                 output,
                 width,
                 height,
+                bytes,
                 ..
             } => {
                 status.state = JobState::Done;
                 status.output = output.clone();
                 status.width = Some(*width);
                 status.height = Some(*height);
+                status.bytes = *bytes;
                 status.fraction = 1.0;
             }
             Event::ExportFailed { error, .. } => {
@@ -249,6 +251,7 @@ mod tests {
             output: "/o.mp4".to_owned(),
             width: 16,
             height: 9,
+            bytes: Some(1_234_567),
         }
     }
 

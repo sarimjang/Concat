@@ -194,13 +194,15 @@ pub enum Request {
         name: String,
     },
 
-    /// Renders an open project's active timeline to a file, exactly as
-    /// the window's Export does: cutouts analysed, stabilized clips'
-    /// camera shake measured, titles painted, then the
-    /// frame loop and the mix. Returns at once with the job's name; the
-    /// render runs on its own thread and reports through [`Event`]s, ending
-    /// in [`Event::ExportDone`] or [`Event::ExportFailed`]. One export runs
-    /// at a time; a second is refused as [`ErrorCode::Busy`].
+    /// Renders one timeline of an open project - `timelineId`'s, else the
+    /// active one - to a file, exactly as the window's Export does:
+    /// cutouts analysed, stabilized clips' camera shake measured, titles
+    /// painted, then the frame loop and the mix. Returns at once with the
+    /// job's name; the render runs on its own thread and reports through
+    /// [`Event`]s, ending in [`Event::ExportDone`] or
+    /// [`Event::ExportFailed`]. One export runs at a time: with `queue`
+    /// the job waits its turn behind the others, without it a busy slot -
+    /// or anyone waiting for it - is refused as [`ErrorCode::Busy`].
     #[serde(rename = "export.run")]
     ExportRun {
         /// The project folder.
@@ -209,14 +211,15 @@ pub enum Request {
         #[serde(flatten)]
         spec: ExportSpec,
     },
-    /// Stops a running export at its next frame. The job then ends with
-    /// [`Event::ExportFailed`] carrying [`ErrorCode::Cancelled`].
+    /// Stops the named export and no other: a queued one at once, without
+    /// it ever running, a running one at its next frame. The job then
+    /// ends with [`Event::ExportFailed`] carrying [`ErrorCode::Cancelled`].
     #[serde(rename = "export.cancel")]
     ExportCancel {
         /// The job [`Started`] named.
         job: String,
     },
-    /// How a job stands: running and how far along, or how it ended. The
+    /// How a job stands: queued, running and how far along, or how it ended. The
     /// same news the events carry, for a caller that was not listening
     /// when it came; the last few finished jobs are remembered.
     #[serde(rename = "export.status")]
@@ -224,6 +227,10 @@ pub enum Request {
         /// The job [`Started`] named.
         job: String,
     },
+    /// Every job this API knows of: the queued and running ones in the
+    /// order they were sent, then the last few finished, newest first.
+    #[serde(rename = "export.list")]
+    ExportList,
 
     /// Composites the true frame at one instant. Written as a PNG to
     /// `output` when there is one, and handed back inline as a
@@ -339,6 +346,8 @@ pub enum Reply {
     Started(Started),
     /// [`Request::ExportStatus`].
     Job(JobStatus),
+    /// [`Request::ExportList`].
+    Jobs(Vec<JobStatus>),
     /// [`Request::PreviewFrame`] with an output: the file written.
     Written(Written),
     /// [`Request::PreviewFrame`] without one: the picture itself.
@@ -473,6 +482,10 @@ pub struct JobStatus {
     /// Why it failed, or that it was cancelled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ApiError>,
+    /// The written file's size in bytes, once done; absent when it could
+    /// not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
 }
 
 impl JobStatus {
@@ -490,6 +503,7 @@ impl JobStatus {
             width: None,
             height: None,
             error: None,
+            bytes: None,
         }
     }
 
@@ -717,7 +731,8 @@ pub enum Event {
         frame: i64,
         /// Frames in total.
         total: i64,
-        /// "video", "audio" or "mux".
+        /// "rendering", "rendering in software", "mixing audio" or
+        /// "muxing".
         stage: String,
     },
     /// The export wrote its file. The job is over.
@@ -733,6 +748,10 @@ pub enum Event {
         width: u32,
         /// Its picture size.
         height: u32,
+        /// The written file's size in bytes; absent when it could not be
+        /// read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bytes: Option<u64>,
     },
     /// The export did not write its file. The job is over.
     #[serde(rename = "export.failed")]
