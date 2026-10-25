@@ -213,7 +213,7 @@
     - 文件中的參數名稱與 `tools.rs` 的 schema 一致。
     - `cargo test -p concat-mcp` 通過。
 
-- [ ] 6.2 [after: 4.3, 5.1, 5.2] verify-concat 新 journey `source-time-captions.json`。
+- [x] 6.2 [after: 4.3, 5.1, 5.2] verify-concat 新 journey `source-time-captions.json`。
   - journey 的步驟：
     1. 剪接一段素材，並加上曲線變速。
     2. 用 `timeline_map_source` 查同一段素材兩次出現的位置。
@@ -222,6 +222,10 @@
   - 對照組：用改動前的建置跑同一個 journey，預期失敗。
   - golden：與 1.1 擷取的 v0 比對 7/7 逐位元相同（輸出算法不變）。逐位元相同的判定是每個情境的 `identicalFrames` 等於總格數，而且音訊 md5 相同。
   - 驗證：journey PASS 的證據目錄、對照組 FAIL、golden 報告。
+  - 結果（cf3b4ae2 的 quick 建置；證據在 session scratchpad，不進 repo）：
+    - journey PASS（`verify-evidence/stm-journey-head`）：14 步全過。素材 1 s 命中兩處（1.0 s、7.0 s）；2.75 s 在曲線上命中 2.5 s（平均速度算法是 2.375 s）與 8.75 s；5 s 沒有命中。字幕「up to the cut」落在 1.5 s、長 0.5 s，終點停在剪點 2.0 s；「on the ramp」落在 2.2 s、長 0.3 s。兩張 `preview_frame` 都畫出了字幕。
+    - 對照組 FAIL（`verify-evidence/stm-journey-v0`，改動前的 `concat-v0`）：第 1 步沒有 `source-time`、第 8 步 `Unknown tool: timeline_map_source`、第 9 步 `unknown field mediaId`、第 10 與 14 步沒有字幕。第 2–7 步兩版都通過，所以差異只來自本功能。
+    - golden（`golden/compare-stm-head-cf3b4ae2/report.json`，對 `golden/stm-v0`）：7/7 逐位元相同，每個情境 `identicalFrames` 等於 `compared`（S1 900 格，其餘各 180 格），`maxDiff` 0，音訊 md5 相同。
 
 - [ ] 6.3 [after: 5.3, 6.1, 6.2] spec 同步收尾。
   - 為 delta requirement 補上實作後位置的 Evidence 行。

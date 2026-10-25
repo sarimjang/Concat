@@ -37,3 +37,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Clip speed with and without ripple](./speed-ripple.md) — retime a clip, magnetic vs gap behavior, undo. Journey `journeys/speed-ripple.json`.
 - [Export to MP4](./export-mp4.md) — render, wait, inspect the file. Journey `journeys/export-mp4.json`.
 - [Full-resolution preview frame](./preview-full-res.md) — fitted vs exact-size composited frames. Journey `journeys/preview-full-res.json`.
+- [Captions by the footage's own seconds](./source-time-captions.md) — find source seconds on a cut, reused and ramped timeline, and caption them there. Journey `journeys/source-time-captions.json`.

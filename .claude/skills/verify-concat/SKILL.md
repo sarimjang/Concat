@@ -63,6 +63,7 @@ $H run .claude/skills/verify-concat/features/journeys/export-mp4.json
 $H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
 $H run .claude/skills/verify-concat/features/journeys/export-release.json
 $H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
+$H run .claude/skills/verify-concat/features/journeys/source-time-captions.json
 ```
 
 A journey is `{"name", "steps": [...]}`. Step kinds:
@@ -76,7 +77,7 @@ A journey is `{"name", "steps": [...]}`. Step kinds:
 
 Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes, and `clips[id=c3]` selectors. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
 
-Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes, top to bottom); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
+Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes in stored order, the bottom lane first; the last is drawn on top); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
 
 Ad-hoc checks without a journey:
 
