@@ -266,7 +266,15 @@ mod tests {
         };
         let value: Value = serde_json::from_str(&text).expect("JSON");
         assert_eq!(value["apiVersion"], concat_api::API_VERSION);
-        assert_eq!(value["capabilities"], json!(["events", "grpc"]));
+        // Only what the server adds is checked: the API's own list grows
+        // with each capability and is pinned by concat-api's tests.
+        let served = value["capabilities"].as_array().expect("a list");
+        assert!(served.iter().any(|name| name.as_str() == Some("events")));
+        assert_eq!(
+            served.iter().filter(|name| name.as_str() == Some("grpc")).count(),
+            1,
+            "the transport listening is named, once: {served:?}"
+        );
 
         let refused = client
             .call(with_bearer(

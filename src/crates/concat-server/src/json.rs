@@ -689,10 +689,14 @@ mod tests {
         let reply = client.ask(r#"{"jsonrpc":"2.0","id":41,"method":"version"}"#);
         assert_eq!(reply["id"], 41);
         assert_eq!(reply["result"]["apiVersion"], concat_api::API_VERSION);
+        // Only what the server adds is checked: the API's own list grows
+        // with each capability and is pinned by concat-api's tests.
+        let served = reply["result"]["capabilities"].as_array().expect("a list");
+        assert!(served.iter().any(|name| name.as_str() == Some("events")));
         assert_eq!(
-            reply["result"]["capabilities"],
-            serde_json::json!(["events", "json-rpc"]),
-            "the transport listening is named"
+            served.iter().filter(|name| name.as_str() == Some("json-rpc")).count(),
+            1,
+            "the transport listening is named, once: {served:?}"
         );
         let refused = client
             .ask(r#"{"jsonrpc":"2.0","id":42,"method":"project.get","params":{"path":"/none"}}"#);
