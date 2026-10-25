@@ -10,7 +10,7 @@ As-is baseline of how Concat treats the soundtrack with sound layers: clips of `
 
 The system SHALL represent a sound layer as a clip of kind `SoundLayer` (serialised as `"soundLayer"`) with no media behind it, whose audio chain lives in `filters`, whose wet/dry strength is the clip's `opacity`, and whose ramps are the clip's `fade_in` / `fade_out`. On load, a `SoundLayer` clip SHALL keep no `media_id` (it is cleared) and is dropped only when its lane is gone. The document round-trips the kind unchanged.
 
-Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1790-1792, concat-project/src/model.rs:1809, concat-project/src/model.rs:1856-1860, concat-project/src/doc.rs:253-268, concat-project/src/lib.rs:4014-4098
+Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1911-1913, concat-project/src/model.rs:1930, concat-project/src/model.rs:1977-1981, concat-project/src/doc.rs:253-268, concat-project/src/lib.rs:4175-4259
 
 #### Scenario: Sound layer carries chain, strength and ramps
 
@@ -58,7 +58,7 @@ Evidence: concat-export/src/flatten.rs:79-94, concat-export/src/chains.rs:19-21,
 
 The system SHALL keep a flattened `SoundLayer` out of the composited picture and out of the set of clips summed into the mix: the picture set takes only visual kinds and `Layer`, and the sound set takes only `Audio` and `Video` clips. In playback, `audible` likewise takes only `Audio` and `Video` clips as sound sources.
 
-Evidence: concat-export/src/lib.rs:1217-1233, concat-host/src/playback.rs:205-214
+Evidence: concat-export/src/lib.rs:1221-1237, concat-host/src/playback.rs:205-214
 
 #### Scenario: Sound layer contributes no sound of its own
 
@@ -69,7 +69,7 @@ Evidence: concat-export/src/lib.rs:1217-1233, concat-host/src/playback.rs:205-21
 
 The system SHALL turn flattened sound layers into `AudioBus` values through `audio_buses`, keeping only clips of kind `SoundLayer` that are not muted, ordered by lane index from the bottom up and then by start, with `start`, `duration`, `filter_chain`, `strength = opacity` clamped to 0..1, and the fades; a bus SHALL be dropped unless it is audible (non-empty chain, strength > 0, duration > 0). Export and playback both read buses from this function. The lane a sound layer sits on affects only this order: every bus treats the whole mix regardless of lane position.
 
-Evidence: concat-export/src/lib.rs:1395-1418, concat-media/src/audio.rs:106-117, concat-export/src/lib.rs:1298, concat-host/src/playback.rs:241
+Evidence: concat-export/src/lib.rs:1399-1422, concat-media/src/audio.rs:106-117, concat-export/src/lib.rs:1302, concat-host/src/playback.rs:241
 
 #### Scenario: Two overlapping sound layers
 
@@ -85,7 +85,7 @@ Evidence: concat-export/src/lib.rs:1395-1418, concat-media/src/audio.rs:106-117,
 
 The system SHALL apply each audible bus, in the given order, as one stage over the summed mix: the mix is split three ways and re-summed as (mix) + (mix through the bus ramp at `-strength`) + (mix gated to the span by ~2 ms edges, run through the chain, then through the same ramp at `+strength`). The ramp fades in over `fade_in` from the span start and out over `fade_out` into the span end, each clamped to at least the edge length and at most the duration. Outside the span the mix passes unchanged; the chain hears only what plays inside the span and its tail past the span end is cut. Every bus chain SHALL be validated (no `;`, `[`, `]`, newline) before any file is opened.
 
-Evidence: concat-media/src/audio.rs:79-104, concat-media/src/audio.rs:303-345, concat-media/src/audio.rs:486-497, concat-media/src/audio.rs:187-196, concat-media/src/audio.rs:552-566
+Evidence: concat-media/src/audio.rs:79-104, concat-media/src/audio.rs:303-345, concat-media/src/audio.rs:486-497, concat-media/src/audio.rs:187-196, concat-media/src/audio.rs:553-578
 
 #### Scenario: Full-strength layer
 
@@ -101,7 +101,7 @@ Evidence: concat-media/src/audio.rs:79-104, concat-media/src/audio.rs:303-345, c
 
 The system SHALL, when an export has at least one audible clip, mix the clips' audio pieces with `mix_to_file_with(&mix, &audio_buses(resolved), timeline_end, …)` and mux the result with the rendered picture; when no clip is audible it SHALL write the picture alone and no bus is applied.
 
-Evidence: concat-export/src/lib.rs:1290-1306
+Evidence: concat-export/src/lib.rs:1294-1310
 
 #### Scenario: Sound layer over an audible clip
 
@@ -112,7 +112,7 @@ Evidence: concat-export/src/lib.rs:1290-1306
 
 The system SHALL, in playback, group audible buses by start into runs that touch or overlap and add one mixed span per run: a `ClipSpec` with a `bus` carrying every audible clip spec that overlaps the run (whole) and the run's layers in the order `audio_buses` gave them. The span is decoded once through `mix_pcm`, the exporter's own mix graph, into the cache. Until the span is decoded the clips beneath play untreated; once it is cached, the clips are silenced inside the span's range and the span plays in their place.
 
-Evidence: concat-host/src/playback.rs:18-22, concat-host/src/playback.rs:204-241, concat-host/src/playback.rs:252-327, concat-host/src/playback.rs:801-835, concat-host/src/playback.rs:449-456, concat-host/src/playback.rs:1139-1175, concat-media/src/audio.rs:660-690
+Evidence: concat-host/src/playback.rs:18-22, concat-host/src/playback.rs:204-241, concat-host/src/playback.rs:252-327, concat-host/src/playback.rs:801-835, concat-host/src/playback.rs:449-456, concat-host/src/playback.rs:1139-1175, concat-media/src/audio.rs:680-710
 
 #### Scenario: Overlapping layers form one span
 
@@ -128,7 +128,7 @@ Evidence: concat-host/src/playback.rs:18-22, concat-host/src/playback.rs:204-241
 
 The system SHALL silence a sound layer's treatment (drop its bus) when its lane is muted or its clip `muted` is `Some(true)` (set by `updateClip` `patch.muted`); muting a sound layer does not mute the clips beneath it. Lane visibility SHALL have no effect on a sound layer. This differs from a picture `Layer`, which flattens as always muted and is switched off by lane visibility.
 
-Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:82-85, concat-project/src/commands/properties.rs:42-46, concat-project/src/model.rs:230-233, concat-export/src/lib.rs:1403
+Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:82-85, concat-project/src/commands/properties.rs:42-46, concat-project/src/model.rs:230-233, concat-export/src/lib.rs:1407
 
 #### Scenario: Muting the sound layer's lane
 
@@ -164,10 +164,10 @@ Evidence: concat-project/src/commands/properties.rs:65-66, concat-export/src/fla
 
 ## Known Gaps
 
-- A sound layer counts toward the export's length: `timeline_extent` takes the end of every resolved clip, including hidden and muted `SoundLayer` clips, so a sound layer past the last picture or sound extends the file with black and silence (concat-export/src/lib.rs:1328-1335).
+- A sound layer counts toward the export's length: `timeline_extent` takes the end of every resolved clip, including hidden and muted `SoundLayer` clips, so a sound layer past the last picture or sound extends the file with black and silence (concat-export/src/lib.rs:1332-1339).
 - `AddLayerClip` does not check that `effect_id` exists or that it is an audio package when `sound = true`; a picture package composes to an empty chain, so the layer is a silent no-op with no error (concat-project/src/commands/clips.rs:202-249, concat-effects/src/catalogue.rs:1239-1247). Already listed in BOUNDARIES.
 - Sound-layer chain parameters cannot be keyframed: the audio chain is composed from each entry's static `params`, and `setEffectKey` addresses `video_effects` only (concat-effects/src/catalogue.rs:1248, concat-project/src/commands/mod.rs:501).
 - Ripple is per-lane, so a sound layer above the picture drifts out of sync with the material it treats when a lower lane is rippled (relevant to timeline-wide-ripple, D-3).
 - A head trim cannot lengthen a sound layer (or any media-less clip) because the clamp `-source_start / speed` is 0 for it (concat-project/src/commands/clips.rs:324-326).
 - A `mask` can be written on a sound layer and is silently ignored (concat-project/src/commands/properties.rs:65-66).
-- Clip `muted` on a sound layer reuses the field documented as "a video clip's embedded audio is detached" (concat-project/src/model.rs:1871-1873); the meaning differs per kind.
+- Clip `muted` on a sound layer reuses the field documented as "a video clip's embedded audio is detached" (concat-project/src/model.rs:1992-1994); the meaning differs per kind.

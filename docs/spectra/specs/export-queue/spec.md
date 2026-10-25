@@ -10,7 +10,7 @@ Lets a caller submit several exports at once and have them run one after another
 
 The system SHALL run the jobs queued on one `Exporter` slot one at a time, in the order they were accepted, each claiming the slot when every job accepted before it has claimed it and ended. A job with `queue: true` accepted while the slot is free and nothing is queued holds the slot before its call replies. While any job is queued, a claim that does not wait (the window's export, a consolidation, `export.run` without `queue`) is refused, so no job runs ahead of a queued one.
 
-Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:894-954
+Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:895-955
 
 #### Scenario: Three episodes queued
 
@@ -36,7 +36,7 @@ Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, conca
 
 The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a list of `ExportSpec`s (their own `queue` and `release` are ignored), by validating every spec as `export.run` would, and only if all pass, accepting them all as queued jobs in list order and replying `Enqueued{jobs, released, reason}` with one `{job, output}` per spec; whether the project was released is the one batch-level `released`. An empty `jobs` list, or two specs with the same `output`, fails with `Invalid`. If a spec fails validation, the call fails with that spec's error, its message naming the spec as `jobs[i]`, and no job is created, queued or released. If creating the jobs fails after every spec passed validation (for example a job thread cannot be started), the jobs of the batch already created are cancelled, the call fails with `Failed` naming `jobs[i]`, and nothing is released. The release decision is taken once, after all the jobs are accepted. The MCP tool `export_queue` wraps it, with `release` true when left out.
 
-Evidence: concat-api/src/lib.rs:741-809, concat-api/src/message.rs:242-250, concat-api/src/message.rs:462-488
+Evidence: concat-api/src/lib.rs:742-810, concat-api/src/message.rs:242-250, concat-api/src/message.rs:462-488
 
 #### Scenario: Three timelines in one call
 
@@ -58,7 +58,7 @@ Evidence: concat-api/src/lib.rs:741-809, concat-api/src/message.rs:242-250, conc
 
 The system SHALL start the next queued job whether the job before it ended done, failed or cancelled. A job's failure or cancellation changes no other job's state.
 
-Evidence: concat-api/src/lib.rs:1203-1300, concat-host/src/jobs.rs:236-245
+Evidence: concat-api/src/lib.rs:1205-1302, concat-host/src/jobs.rs:236-245
 
 #### Scenario: Failure in the middle
 
@@ -70,7 +70,7 @@ Evidence: concat-api/src/lib.rs:1203-1300, concat-host/src/jobs.rs:236-245
 
 The system SHALL answer `export.list` with this API's job statuses (the same `JobStatus` shape as `export.status`): queued and running jobs in job-number order first, then finished jobs newest first, at most the 32 finished ones the Book keeps. The MCP tool `export_list` returns the same list.
 
-Evidence: concat-api/src/lib.rs:364-375, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:504
+Evidence: concat-api/src/lib.rs:364-375, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:516
 
 #### Scenario: Mixed states
 
@@ -111,7 +111,7 @@ Evidence: concat-api/src/lib.rs:262-290, concat-api/src/job.rs:224-235, concat-s
 
 The system SHALL, when the person closes the window by one of the window's own ways out (the title bar's close, the system's close request, the close-window menu item, the version switch), first check the window's shared `Exporter` slot: if a job (an export or a consolidation, started by the window or by an API) holds it or jobs are queued on it, the window shows a confirmation that names how many would stop, keeps the window shown, and does nothing else until it is answered. Cancelling the confirmation leaves the window, the project and every job as they were. Confirming finishes the way out that was interrupted as it runs without jobs: the project is saved and released (a save that fails still leads to the existing quit-without-saving confirmation), the window is hidden, the app quits, and for a version switch whose new build is in place Concat is started again. Cancelling a version switch keeps the app running and shows a notice that the update finishes when Concat is restarted (new build in place) or quit (installer waiting). With nothing holding the slot and nothing queued, closing behaves as before with no extra confirmation. Quitting through the system's terminate (on a Mac, ⌘Q and the Dock's Quit) and the operating system ending the app show no confirmation.
 
-Evidence: concat/src/studio.rs:2185-2215, concat/src/studio.rs:2613-2635, concat/src/lib.rs:198-210, concat/src/panes/settings.rs:944-960, concat/locales/en.json
+Evidence: concat/src/studio.rs:2202-2232, concat/src/studio.rs:2631-2653, concat/src/lib.rs:198-210, concat/src/panes/settings.rs:944-960, concat/locales/en.json
 
 #### Scenario: AI export running
 

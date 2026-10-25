@@ -53,7 +53,7 @@ Evidence: concat-vision/src/store.rs:26-29, concat-vision/src/store.rs:153-171
 
 The system SHALL resolve the mask to cut with at a source time as: none when no mask is within reach; none when the cutout is not corrected (not `Custom` with strokes) and the model's mask is blank; otherwise the model's mask with the cutout's strokes painted on in order (custom mode), softened by box blurs of radius `feather × mask width`. A resolved `None` SHALL leave the frame whole (shown as shot), in export and preview alike.
 
-Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1899-1907, concat-export/src/lib.rs:2453-2462
+Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1903-1911, concat-export/src/lib.rs:2464-2473
 
 #### Scenario: Model found nothing
 
@@ -69,7 +69,7 @@ Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74
 
 The system SHALL apply a mask by multiplying each pixel's straight alpha by the mask sampled at that pixel's source fraction, mapping frame fractions back through flips then crop (`Mapping::source_of`); colour is left unchanged. Work SHALL be split across up to 8 threads for frames of at least 400,000 pixels. A cutout job SHALL exist only for a clip with a cutout and a non-empty mask directory, and its mapping SHALL include the clip's crop and flips only when the decoder already applied them. In export and preview the cut SHALL be applied to the decoded frame, keyed by the layer's source time, before the layer is planned and before its effects run.
 
-Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:387-389, concat-export/src/lib.rs:1834-1846
+Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:388-390, concat-export/src/lib.rs:1838-1850
 
 #### Scenario: Flipped clip
 
@@ -151,7 +151,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:720-731, concat-api/src/lib.rs:929-940, concat-api/src/lib.rs:961-985, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:721-732, concat-api/src/lib.rs:930-941, concat-api/src/lib.rs:962-986, concat-api/src/job.rs:63-72
 
 #### Scenario: Export with an un-analysed cutout
 
@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:720-731, concat-api/src/lib.rs:929-940, concat-a
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:535-552, concat-project/src/commands/properties.rs:125-151
+Evidence: concat-project/src/commands/mod.rs:535-552, concat-project/src/commands/properties.rs:173-199
 
 #### Scenario: Stabilize on an image
 

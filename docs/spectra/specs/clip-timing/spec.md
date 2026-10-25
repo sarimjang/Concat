@@ -10,7 +10,7 @@ As-is baseline of how a clip's place and length on the timeline are defined and 
 
 The system SHALL describe a project clip's timing with `start` (timeline seconds from the start of the timeline), `duration` (timeline seconds the clip occupies, equal to source seconds divided by `speed`), `source_start` (in-point, seconds into the media), `speed` (playback rate, 1 is normal) and an optional `speed_curve` of points `(at, speed[, slope])` where `at` is a fraction 0..=1 of the clip's timeline length; when a curve is set, `speed` holds the curve's mean. The system SHALL keep `duration` at or above `MIN_CLIP_DURATION` (1/60 s) and `speed` within `MIN_SPEED` 0.0625 to `MAX_SPEED` 16.
 
-Evidence: concat-project/src/model.rs:1763, concat-project/src/model.rs:1781, concat-project/src/model.rs:1784, concat-project/src/model.rs:1786, concat-project/src/model.rs:1812, concat-project/src/model.rs:1817, concat-project/src/model.rs:1294, concat-project/src/model.rs:1727, concat-project/src/model.rs:1734
+Evidence: concat-project/src/model.rs:1884, concat-project/src/model.rs:1902, concat-project/src/model.rs:1905, concat-project/src/model.rs:1907, concat-project/src/model.rs:1933, concat-project/src/model.rs:1938, concat-project/src/model.rs:1294, concat-project/src/model.rs:1848, concat-project/src/model.rs:1855
 
 #### Scenario: Wire spelling of timing fields
 
@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:1763, concat-project/src/model.rs:1781, co
 
 The system SHALL apply `SetClipSpeed { clip_id, speed, ripple }` by clamping `speed` into 0.0625..=16, keeping the amount of source covered (`duration * speed` before the change) constant so that the new `duration = source_covered / speed` floored at `MIN_CLIP_DURATION`, clearing any `speed_curve`, leaving `start` and `source_start` unchanged, and then calling the shared lane-follow step (`make_room`) with the clip's old end. An unknown `clip_id` SHALL be a no-op. Because of the duration floor, the source covered is not preserved when `source_covered / speed` would fall below 1/60 s.
 
-Evidence: concat-project/src/commands/properties.rs:96, concat-project/src/commands/properties.rs:107, concat-project/src/commands/properties.rs:108, concat-project/src/commands/properties.rs:115, concat-project/src/commands/properties.rs:117, concat-project/src/commands/properties.rs:118, concat-project/src/commands/mod.rs:694
+Evidence: concat-project/src/commands/properties.rs:144, concat-project/src/commands/properties.rs:155, concat-project/src/commands/properties.rs:156, concat-project/src/commands/properties.rs:163, concat-project/src/commands/properties.rs:165, concat-project/src/commands/properties.rs:166, concat-project/src/commands/mod.rs:726
 
 #### Scenario: Doubling the speed halves the timeline length
 
@@ -37,7 +37,7 @@ Evidence: concat-project/src/commands/properties.rs:96, concat-project/src/comma
 
 The system SHALL apply `SetClipSpeedCurve { clip_id, curve, ripple }` by discarding a curve that does not form a valid engine curve (treated as none), setting `speed_curve` to the curve, setting `speed` to the curve's mean (or the current speed when the curve is none) clamped to 0.0625..=16, setting `duration = source_covered / mean` floored at `MIN_CLIP_DURATION`, and then calling the same lane-follow step (`make_room`) as a constant speed change.
 
-Evidence: concat-project/src/commands/properties.rs:300, concat-project/src/commands/properties.rs:309, concat-project/src/commands/properties.rs:312, concat-project/src/commands/properties.rs:318, concat-project/src/commands/properties.rs:323, concat-project/src/speed.rs:16, concat-project/src/speed.rs:32
+Evidence: concat-project/src/commands/properties.rs:348, concat-project/src/commands/properties.rs:357, concat-project/src/commands/properties.rs:360, concat-project/src/commands/properties.rs:366, concat-project/src/commands/properties.rs:371, concat-project/src/speed.rs:16, concat-project/src/speed.rs:32
 
 #### Scenario: Removing a curve
 
@@ -48,7 +48,7 @@ Evidence: concat-project/src/commands/properties.rs:300, concat-project/src/comm
 
 After a speed or speed-curve change the system SHALL compute `moved = new_end - old_end` for the retimed clip and SHALL shift every other clip on the same `track_id` whose `start >= old_end - TOUCH` (TOUCH = 1e-6) by `moved`, flooring each new start at 0, when either (a) `ripple` is true and `moved != 0` (both directions: shrinking pulls later clips left, growing pushes them right), or (b) the clip grew (`moved > 0`) and now covers another clip on its lane (`pushed`), regardless of `ripple`. Clips on other lanes SHALL NOT move. When neither condition holds (ripple false and the clip shrank, or grew into free space), later clips SHALL stay put and a gap may remain.
 
-Evidence: concat-project/src/commands/properties.rs:444, concat-project/src/commands/properties.rs:449, concat-project/src/commands/properties.rs:450, concat-project/src/commands/properties.rs:451, concat-project/src/commands/properties.rs:454, concat-project/src/commands/properties.rs:457, concat-project/src/placement.rs:19
+Evidence: concat-project/src/commands/properties.rs:492, concat-project/src/commands/properties.rs:497, concat-project/src/commands/properties.rs:498, concat-project/src/commands/properties.rs:499, concat-project/src/commands/properties.rs:502, concat-project/src/commands/properties.rs:505, concat-project/src/placement.rs:19
 
 #### Scenario: Magnetic speed-up closes the gap on the lane
 
@@ -74,7 +74,7 @@ Evidence: concat-project/src/commands/properties.rs:444, concat-project/src/comm
 
 The system SHALL carry ripple behaviour only as a `ripple: bool` field on each command that supports it (`SetClipSpeed`, `SetClipSpeedCurve`, `TrimClip`, `RemoveClips`, and the clip-adding `AddClip`/sequence commands), defaulting to false when absent on the wire. The GUI SHALL derive that flag from its local preference: speed edits pass the raw `prefs.magnetic` field, and deletes use `closes_gap`, which returns true when `prefs.magnetic` is set and otherwise, when `prefs.magnetic()` (which also defaults to on for a phone that never chose) is true, only for deletions that all lie on the background lane.
 
-Evidence: concat-project/src/commands/mod.rs:705, concat-project/src/commands/mod.rs:439, concat-project/src/commands/mod.rs:589, concat-project/src/commands/mod.rs:681, concat-project/src/commands/clips.rs:22, concat/src/studio.rs:5826, concat/src/studio.rs:1638, concat/src/studio.rs:8014, concat/src/prefs.rs:94, concat/src/prefs.rs:282
+Evidence: concat-project/src/commands/mod.rs:737, concat-project/src/commands/mod.rs:439, concat-project/src/commands/mod.rs:589, concat-project/src/commands/mod.rs:681, concat-project/src/commands/clips.rs:22, concat/src/studio.rs:5878, concat/src/studio.rs:1655, concat/src/studio.rs:8171, concat/src/prefs.rs:94, concat/src/prefs.rs:282
 
 #### Scenario: API caller omits ripple
 
@@ -134,7 +134,7 @@ Evidence: concat-project/src/commands/clips.rs:729, concat-project/src/commands/
 
 The system SHALL apply `Batch { commands }` to a staged copy of the project and commit it only when every command succeeds, recording the batch as one undo step; each command in the batch sees the state left by the previous ones.
 
-Evidence: concat-project/src/commands/mod.rs:1203
+Evidence: concat-project/src/commands/mod.rs:1235
 
 #### Scenario: Several magnetic speed changes in one batch
 
@@ -154,4 +154,4 @@ Evidence: concat-mcp/src/tools.rs:355, concat-mcp/src/tools.rs:357, concat-mcp/s
 
 ## Known Gaps
 
-- concat-egy.3.2 — Ripple only moves clips on the same `track_id`; there is no timeline-wide / linked-lane ripple (detached audio via `detached_from`, title/caption lanes, BGM lanes stay put) (concat-project/src/commands/properties.rs:452).
+- concat-egy.3.2 — Ripple only moves clips on the same `track_id`; there is no timeline-wide / linked-lane ripple (detached audio via `detached_from`, title/caption lanes, BGM lanes stay put) (concat-project/src/commands/properties.rs:500).

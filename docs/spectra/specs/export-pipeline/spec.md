@@ -27,7 +27,7 @@ Evidence: concat-api/src/message.rs:289-372, concat-api/src/message.rs:233-250, 
 
 The system SHALL validate an `export.run` in this order and fill defaults as follows: the `output` path must pass `writable` (when write roots are configured) else `Refused`; the project must be open else `NotOpen`; the exported timeline is the one named by `timelineId`, or the active timeline when `timelineId` is absent, and a `timelineId` naming no timeline of the project fails with `NotFound` naming the id (no fallback to another timeline); the exported timeline must have at least one clip else `Refused` "There is nothing on the timeline to export"; width/height default to the exported timeline's and pass `checked_size`; `crf` above 63 is `invalid`; rate defaults to the exported timeline's and passes `checked_rate`; `hdr` is true only when the exported timeline's colour space is HDR and `spec.hdr` is not false; codec defaults to H.264, or HEVC when `hdr`; H.264 with `hdr` is `invalid`; colour range defaults to limited; `crf` defaults to 20 and `preset` to "medium"; rate mode is always VBR with bitrate 0. All of this is checked when the call is accepted, before it replies. A request that fails validation, or that fails with `Busy`, creates no job, queues nothing and releases nothing.
 
-Evidence: concat-api/src/lib.rs:704-723, concat-api/src/lib.rs:814-890, concat-mcp/src/tools.rs:69-98
+Evidence: concat-api/src/lib.rs:705-724, concat-api/src/lib.rs:815-891, concat-mcp/src/tools.rs:69-98
 
 #### Scenario: Empty exported timeline
 
@@ -66,7 +66,7 @@ Evidence: concat-export/src/flatten.rs:25-60, concat-export/src/flatten.rs:96, c
 
 The system SHALL, when `export.run` (or `export.enqueue`) is accepted, take a copy of the session's project whose active timeline is the exported timeline, together with the spec and the project folder, and hand only that to the job; the job holds no reference to the `Session` or `Api`. The render input - the `ExportRequest` with the spec's width/height/rate written over the timeline's, the painted title and shape stills, and the outstanding cutout analyses and stabilize measurements - is built from that copy when the job takes the export slot. Editing, saving, closing or releasing the project after the call returned does not change what the job renders; media files are read when they are rendered.
 
-Evidence: concat-api/src/lib.rs:1132-1187, concat-api/src/lib.rs:1203-1232, concat-host/src/export.rs:75-88
+Evidence: concat-api/src/lib.rs:1134-1189, concat-api/src/lib.rs:1205-1234, concat-host/src/export.rs:75-88
 
 #### Scenario: Edit after start
 
@@ -83,7 +83,7 @@ Evidence: concat-api/src/lib.rs:1132-1187, concat-api/src/lib.rs:1203-1232, conc
 
 The system SHALL run at most one job per `Exporter` slot, where a job is an export or a media consolidation. A claim that does not wait - `Exporter::begin`, used by the window's export, by consolidation and by `export.run` without `queue` - is refused while a job holds the slot or any queued job is waiting for it, with "a export is already running - wait for it or cancel it first", which `export.run` without `queue` returns as `ErrorCode::Busy` with no job id minted. An `export.run` with `queue: true` never fails for a busy slot: when the slot is free and nothing is queued it holds the slot before replying, and otherwise its job is queued and claims the slot when it is its turn (see export-queue). The slot is freed when the job holding it ends, and waiting jobs are woken. In a window process the API's slot is replaced by the window's own via `share_exporter`, so window exports, consolidations and API exports exclude each other.
 
-Evidence: concat-host/src/jobs.rs:26-160, concat-host/src/jobs.rs:165-245, concat-host/src/export.rs:160-200, concat/src/studio/consolidate.rs:40-44
+Evidence: concat-host/src/jobs.rs:26-160, concat-host/src/jobs.rs:165-245, concat-host/src/export.rs:161-201, concat/src/studio/consolidate.rs:40-44
 
 #### Scenario: Second export while one runs
 
@@ -105,7 +105,7 @@ Evidence: concat-host/src/jobs.rs:26-160, concat-host/src/jobs.rs:165-245, conca
 
 The system SHALL name each accepted job `j1`, `j2`, … from a counter owned by one `Api` instance and return `Started{job, path, output, released, reason}` (`released` and `reason` per project-ownership's release requirement; `reason` absent when `released` is true or release was not asked). Each `Api` owns one `Book` that records each queued and running job's stop flag, project path, whether its timeline needs cutout or stabilize analysis, and status, ordered by the job's number (so `j10` follows `j9`), and keeps the last 32 finished job statuses; a job moves from queued to running when its thread takes the slot, and to finished only on a done, failed or cancelled outcome. The Book is fed by wrapping the event sink at construction, so it updates even when the caller's sink discards events. A job thread that ends without a terminal event is recorded as failed ("the job ended without a result") on the next reap. `export.list` returns this Book's statuses: queued and running jobs in job-number order, then finished ones, newest first.
 
-Evidence: concat-api/src/job.rs:39-235, concat-api/src/lib.rs:894-954
+Evidence: concat-api/src/job.rs:39-235, concat-api/src/lib.rs:895-955
 
 #### Scenario: Finished job falls out of the registry
 
@@ -127,7 +127,7 @@ Evidence: concat-api/src/job.rs:39-235, concat-api/src/lib.rs:894-954
 
 The system SHALL answer `export.status{job}` by reaping ended threads and returning the Book's `JobStatus` (`job`, `path`, `output`, `state` queued|running|done|cancelled|failed, optional `stage` - "queued" while queued, `frame`, `total`, `fraction` 0..1, `width`/`height` and `bytes` (the written file's size, absent when it could not be read) once done, `error` once failed or cancelled), or `ErrorCode::NotFound` when the Book has no such job.
 
-Evidence: concat-api/src/message.rs:490-580, concat-api/src/lib.rs:1248
+Evidence: concat-api/src/message.rs:490-580, concat-api/src/lib.rs:1250
 
 #### Scenario: Unknown job
 
@@ -149,7 +149,7 @@ Evidence: concat-api/src/message.rs:490-580, concat-api/src/lib.rs:1248
 
 The system SHALL render `total_frames = rate.frames_in(end)`, where `end` is the maximum over all flattened clips (audio and hidden ones included) of the clip's frame-grid-quantised start plus its quantised duration, not the f64 seconds' sum rounded. An export whose count is not positive fails with "the timeline is empty". The audio mix uses the same `end`, so the video and audio tracks have equal length.
 
-Evidence: concat-export/src/lib.rs:1205-1208, concat-export/src/lib.rs:1253, concat-export/src/lib.rs:1281-1288; test `the_exported_frame_count_is_the_timelines_own`
+Evidence: concat-export/src/lib.rs:1209-1212, concat-export/src/lib.rs:1257, concat-export/src/lib.rs:1285-1292; test `the_exported_frame_count_is_the_timelines_own`
 
 #### Scenario: Last frame drawn
 
@@ -161,7 +161,7 @@ Evidence: concat-export/src/lib.rs:1205-1208, concat-export/src/lib.rs:1253, con
 
 The system SHALL run a job's phases in order on its own thread, starting once the job holds the export slot and checking the job's own cancel flag before each phase: outstanding cutout analyses (events `cutout.progress`, Book stage "cutout"), outstanding stabilize measurements (`stabilize.progress`, stage "stabilize"), then the render, which reports `export.progress` with stage "rendering" at frame index multiples of 15 or after at least 1 s since the last report. If the hardware encoder stops taking frames (an `Error::Stalled` with `hardware: true`, no frame accepted for 10 s) during the render or at its finish, the render starts again once from frame 0 with `EncodeOptions.software_only = true`, first emitting progress `(0, total)` with stage "rendering in software" and then reporting under that stage; any other encode failure, or a second stall, ends the job. Then "mixing audio" and "muxing" when the timeline has sound. The job ends with exactly one `export.done{job,path,output,width,height,bytes}` or `export.failed{job,path,error}` event, the error being `ErrorCode::Cancelled` when the job's own cancel flag was raised. A queued job that is cancelled before it holds the slot ends with `export.failed` carrying `ErrorCode::Cancelled` and runs no phase.
 
-Evidence: concat-api/src/lib.rs:1233-1300, concat-api/src/message.rs:803-812
+Evidence: concat-api/src/lib.rs:1235-1302, concat-api/src/message.rs:803-812
 
 #### Scenario: Progress cadence on a slow render
 
@@ -200,7 +200,7 @@ Evidence: concat-api/src/message.rs:645-715, concat-api/src/rpc.rs:121-130, conc
 
 The system SHALL expose `export_start` (wrapping `export.run`), `export_queue` (wrapping `export.enqueue`), `export_status` (wrapping `export.status`), `export_list` (wrapping `export.list`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_start` is described as rendering the timeline named by `timelineId` or else the active one, and as queueing behind a running export and releasing the project by default, after which exporting the same project again needs `project_open` first and several timelines are better sent together with `export_queue`. `export_start` and `export_queue` fill `queue` and `release` with true when the caller leaves them out and pass an explicit false on, and their schema descriptions say so. `export_status` and `export_cancel` are described as covering queued jobs. In window mode the MCP server reads the window's `version` capabilities when it connects and again after each reconnect. When they lack `export-queue`: a call that sets `timelineId`, `queue` or `release` explicitly, and any `export_queue` or `export_list`, fails with `Invalid` saying the Concat window is too old, and nothing is sent; an `export_start` whose `queue` and `release` were only filled in by the MCP defaults is sent without them as a plain `export.run`, and its reply carries a note that the window neither queues nor releases. The MCP server never re-sends `export.run` or `export.enqueue` after reconnecting; it returns the error instead. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), treats `queued` as not finished and reports it as stage "queued" with no progress, emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing - also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once neither queued nor running, returns the current status with a `note` when the time is up ("still queued: …" or "still running: call export_wait again, or export_status"), and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
 
-Evidence: concat-mcp/src/tools.rs:69-98, concat-mcp/src/tools.rs:484-504, concat-mcp/src/tools.rs:684-700, concat-mcp/src/tools.rs:783, concat-mcp/src/tools.rs:958, concat-mcp/src/backend.rs:51-70, concat-mcp/src/backend.rs:199
+Evidence: concat-mcp/src/tools.rs:69-98, concat-mcp/src/tools.rs:496-516, concat-mcp/src/tools.rs:696-712, concat-mcp/src/tools.rs:795, concat-mcp/src/tools.rs:970, concat-mcp/src/backend.rs:51-70, concat-mcp/src/backend.rs:199
 
 #### Scenario: Wait timeout
 
@@ -227,7 +227,7 @@ Evidence: concat-mcp/src/tools.rs:69-98, concat-mcp/src/tools.rs:484-504, concat
 
 The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones. On the one software retry after a hardware stall, `software_only` is set, which keeps only CPU encoders.
 
-Evidence: concat-export/src/lib.rs:1731-1742, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:727-736, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs:648-662, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
+Evidence: concat-export/src/lib.rs:1735-1746, concat-media/src/encode.rs:284-288, concat-media/src/encode.rs:727-736, concat-media/src/encode.rs:104-141, concat-media/src/encode.rs:648-662, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 
@@ -273,7 +273,7 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 
 The system SHALL derive every timeline-dependent part of an export from the exported timeline (named by `timelineId`, else the active one) by working on a copy of the project whose active timeline is the exported one: the empty-timeline check, frame size and rate defaults, colour space and HDR decision, the flattened clip list and its background, the painted titles and shapes, the cutout requests and the stabilize requests. The session's own project, and its `active_timeline_id`, are not changed. With no `timelineId`, the exported timeline is the one whose id equals `active_timeline_id`, falling back to the first timeline when none matches.
 
-Evidence: concat-api/src/lib.rs:1076-1122, concat-api/src/lib.rs:814-890
+Evidence: concat-api/src/lib.rs:1078-1124, concat-api/src/lib.rs:815-891
 
 #### Scenario: Multi-timeline project
 
@@ -297,7 +297,7 @@ Evidence: concat-api/src/lib.rs:1076-1122, concat-api/src/lib.rs:814-890
 
 The system SHALL accept `export.cancel{job}` only for a job this API still tracks as queued or running (else `NotFound` "no job … is queued or running"). Cancelling raises that job's own flag and wakes the jobs waiting for the slot. A queued job then leaves the queue at once: it never claims the slot and ends as `cancelled`. A running job ends at its next check; its cutout analysis and stabilize measurement watch the job's own flag as well as their own, so an analysis that starts in the instant the flag is raised stops at once. The window's own Cancel button raises only the window's own export's flag, never an API job's. It SHALL NOT raise the flag of another job holding the shared slot, such as an export or consolidation the window started. `Stopper::cancel_all`, used at server shutdown, raises the flags of all this API's queued and running jobs and wakes the waiting ones.
 
-Evidence: concat-api/src/lib.rs:960-987, concat-host/src/jobs.rs:135-150, concat/src/panes/export.rs:97-110
+Evidence: concat-api/src/lib.rs:961-988, concat-host/src/jobs.rs:135-150, concat/src/panes/export.rs:97-110
 
 #### Scenario: Cancel by job id
 

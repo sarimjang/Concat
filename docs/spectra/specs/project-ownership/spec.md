@@ -22,7 +22,7 @@ Evidence: concat-api/src/lib.rs:96-144
 
 The system SHALL key every claim by the canonicalized folder path, falling back to the path as given when it cannot be canonicalized. `OpenProjects` is a cheaply cloned `Arc<Mutex<BTreeMap<..>>>`; every clone is the same register.
 
-Evidence: concat-api/src/lib.rs:161-163, concat-api/src/lib.rs:1129-1133
+Evidence: concat-api/src/lib.rs:161-163, concat-api/src/lib.rs:1131-1135
 
 #### Scenario: Same folder through a symlink
 
@@ -114,7 +114,7 @@ Evidence: concat-api/src/lib.rs:534-576
 
 The system SHALL, on `project.close{path, save}`, save first when `save` is true (a failed save aborts the close and keeps the claim), then drop the session and release the claim; a folder not open in this API fails with `ErrorCode::NotOpen` "<path> is not open - open it first". `save` defaults to false, dropping unsaved edits. The close does not consult running export jobs.
 
-Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-592, concat-api/src/lib.rs:1135-1140
+Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-593, concat-api/src/lib.rs:1137-1142
 
 #### Scenario: Close without saving
 
@@ -131,7 +131,7 @@ Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-592, concat
 
 The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
 
-Evidence: concat/src/studio.rs:8491-8533, concat/src/studio.rs:8744-8762, concat/src/studio.rs:9209-9213, concat/src/panes/start.rs:316-319, concat/src/lib.rs:2431-2442, concat/locales/en.json:744-745
+Evidence: concat/src/studio.rs:8648-8690, concat/src/studio.rs:8901-8919, concat/src/studio.rs:9366-9370, concat/src/panes/start.rs:323-326, concat/src/lib.rs:2454-2465, concat/locales/en.json:744-745
 
 #### Scenario: Recent project held by the embedded API
 
@@ -143,7 +143,7 @@ Evidence: concat/src/studio.rs:8491-8533, concat/src/studio.rs:8744-8762, concat
 
 The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
 
-Evidence: concat/src/studio.rs:8772-8800
+Evidence: concat/src/studio.rs:8929-8957
 
 #### Scenario: Switching projects
 
@@ -187,7 +187,7 @@ Whether a session has unsaved edits is decided by an edit revision kept per API 
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
-Evidence: concat-api/src/lib.rs:725-736, concat-api/src/job.rs:216-222, concat-host/src/session.rs:307-321, concat-api/src/lib.rs:207
+Evidence: concat-api/src/lib.rs:726-737, concat-api/src/job.rs:216-222, concat-host/src/session.rs:309-323, concat-api/src/lib.rs:207
 
 #### Scenario: Released after submit
 

@@ -21,7 +21,7 @@ Evidence: concat-host/src/templates.rs:4-19, concat-host/src/templates.rs:28-30,
 
 The system SHALL pack an open project into a new bundle named after the requested name, SHALL refuse a name whose bundle already exists, SHALL blank the path of every placeholder media, SHALL copy every other media file and every font into `assets/` with a bundle-relative path, SHALL refuse a non-placeholder media item with an empty path, and SHALL write a poster on a best-effort basis. This SHALL be reachable through RPC `template.save`.
 
-Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-162, concat-api/src/message.rs:188-195, concat-api/src/lib.rs:473-475, concat-api/src/lib.rs:642-657
+Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-162, concat-api/src/message.rs:188-195, concat-api/src/lib.rs:473-475, concat-api/src/lib.rs:643-658
 
 #### Scenario: Duplicate name
 
@@ -53,7 +53,7 @@ Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-1
 
 The system SHALL instantiate a template into a new project folder only when every slot has a fill, SHALL probe every fill file before creating anything (RPC/MCP path), SHALL copy the bundle's assets into the project and rewrite `assets/` paths to project-local absolute paths, SHALL upgrade retired effect links and mask effects, SHALL apply all fills as one `Command::Batch` of `Command::FillSlot`, SHALL save the document, and SHALL then open the project and return its summary. Fills SHALL take only `{mediaId, file}` pairs.
 
-Evidence: concat-host/src/templates.rs:272-361, concat-api/src/message.rs:174-187, concat-api/src/message.rs:250-260, concat-api/src/lib.rs:615-639, concat-mcp/src/tools.rs:422-428
+Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:174-187, concat-api/src/message.rs:250-260, concat-api/src/lib.rs:616-640, concat-mcp/src/tools.rs:422-428
 
 #### Scenario: Missing fill
 
@@ -69,7 +69,7 @@ Evidence: concat-host/src/templates.rs:272-361, concat-api/src/message.rs:174-18
 
 The system SHALL, for `Command::FillSlot`, fail with `SlotGone` when the media id is unknown and `NotASlot` when the media is not a placeholder; otherwise it SHALL replace the media's identity (path, name, duration, kind, dimensions, rates, codecs, audio, color space) under the same id, clear `placeholder`, and on every timeline that uses the id reset each clip's `source_start` to 0, set its kind and name from the new file, and clear its `audio_stream`, while keeping each clip's timeline `start`, `duration` and speed.
 
-Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/commands/mod.rs:892-897, concat-project/src/commands/media.rs:86-146
+Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/commands/mod.rs:924-929, concat-project/src/commands/media.rs:86-146
 
 #### Scenario: Filling a slot keeps template timing
 
@@ -101,7 +101,7 @@ Evidence: concat-mcp/src/tools.rs:360-365, concat-project/src/commands/mod.rs:35
 
 The system SHALL represent a timeline with `id`, `name`, `video`, `background`, `tracks`, `clips` and a flattened `extra` map of unknown fields only; it SHALL have no marker, chapter or bookmark field, and no RPC request or MCP tool for markers.
 
-Evidence: concat-project/src/model.rs:2404-2440
+Evidence: concat-project/src/model.rs:2525-2561
 
 #### Scenario: Unknown timeline field round-trips
 
