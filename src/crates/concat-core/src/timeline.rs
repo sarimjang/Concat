@@ -324,6 +324,55 @@ impl Clip {
         Some(self.source_start + forward)
     }
 
+    /// Converts a timestamp within the source media into the timeline
+    /// timestamp at which this clip shows it: the inverse of
+    /// [`Clip::source_time_at`], over the same half-open span. `None` when
+    /// the clip does not show it - outside `[source_start, source_start +
+    /// source_duration)` - and for a held clip, every instant of which shows
+    /// the same frame.
+    ///
+    /// At a constant rate the answer is exact, `start + (source -
+    /// source_start) / speed`, and `source_time_at` maps it straight back;
+    /// only one too fine for an `i64` fraction (past about 160 hours, at a
+    /// speed like 15.999999) is rounded to the microsecond instead. Under a
+    /// curve the offset into the clip is the fraction whose consumed source
+    /// is the one asked ([`SpeedCurve::fraction_at_consumed`]), rounded to
+    /// the microsecond as the forward map rounds the source. Either way the
+    /// answer stays inside the clip.
+    pub fn timeline_time_of(&self, source: Rational) -> Option<Rational> {
+        if self.hold
+            || source < self.source_start
+            || source >= self.source_start + self.source_duration()
+        {
+            return None;
+        }
+        let offset = source - self.source_start;
+        let along = match &self.retime {
+            Some(curve) => {
+                let x = curve.fraction_at_consumed(offset.as_f64() / self.duration.as_f64());
+                self.offset_within(x * self.duration.as_f64())
+            }
+            None => match affine_inverse(self.start, offset, self.speed) {
+                Some(time) => return Some(time),
+                None => self.offset_within(offset.as_f64() / self.speed.as_f64()),
+            },
+        };
+        Some(self.start + along)
+    }
+
+    /// `offset` seconds into the clip, rounded to whole microseconds and
+    /// kept inside it: a rounding that reaches the clip's end, which need
+    /// not fall on a whole microsecond, steps back to the last whole
+    /// microsecond before it.
+    fn offset_within(&self, offset: f64) -> Rational {
+        let rounded = Rational::approximate(offset.max(0.0)).unwrap_or(Rational::ZERO);
+        if rounded < self.duration {
+            return rounded;
+        }
+        let end = (self.duration * Rational::from_int(1_000_000)).ceil();
+        Rational::new(end - 1, 1_000_000)
+    }
+
     /// How much of the source this clip consumes: `duration * speed`, or the
     /// area under the curve when there is one.
     pub fn source_duration(&self) -> Rational {
@@ -340,6 +389,24 @@ impl Clip {
     pub fn is_paced(&self) -> bool {
         self.retime.is_none() && !self.hold
     }
+}
+
+/// `start + offset / speed` exactly, or `None` when that fraction does not
+/// fit an `i64` - where `+` and `/` would panic. A speed's microsecond
+/// numerator can make the denominator that large.
+fn affine_inverse(start: Rational, offset: Rational, speed: Rational) -> Option<Rational> {
+    let wide = |value: Rational| {
+        (
+            i128::from(value.numerator()),
+            i128::from(value.denominator()),
+        )
+    };
+    let ((start_num, start_den), (offset_num, offset_den)) = (wide(start), wide(offset));
+    let (speed_num, speed_den) = wide(speed);
+    let along = Rational::checked_new(offset_num * speed_den, offset_den * speed_num)?;
+    let (along_num, along_den) = wide(along);
+    let num = (start_num * along_den).checked_add(along_num * start_den)?;
+    Rational::checked_new(num, start_den * along_den)
 }
 
 /// A horizontal lane of clips.
@@ -631,6 +698,177 @@ mod tests {
         assert_eq!(clip.source_time_at(seconds(4)), Some(seconds(10)), "held");
         assert_eq!(clip.source_time_at(seconds(5)), None, "still ends");
         assert!(!clip.is_paced(), "sought, never paced");
+    }
+
+    fn micros(value: i64) -> Rational {
+        Rational::new(value, 1_000_000)
+    }
+
+    /// The clip of the inverse map's examples: start 2, in-point 10, speed
+    /// 2, duration 3.
+    fn at_double_speed() -> Clip {
+        let mut clip = Clip::new(MediaRef::new("a.mp4"), seconds(2), seconds(3));
+        clip.source_start = seconds(10);
+        clip.speed = seconds(2);
+        clip
+    }
+
+    /// A clip from `start` with in-point `source_start`, `duration` long,
+    /// its speed a straight line from `from` to `to`.
+    fn ramped(
+        start: Rational,
+        source_start: Rational,
+        duration: Rational,
+        from: f64,
+        to: f64,
+    ) -> Clip {
+        let mut clip = Clip::new(MediaRef::new("a.mp4"), start, duration);
+        clip.source_start = source_start;
+        clip.retime = SpeedCurve::new(&[(0.0, from), (1.0, to)]);
+        clip
+    }
+
+    #[test]
+    fn a_constant_rate_maps_source_time_back_exactly() {
+        let clip = at_double_speed();
+        assert_eq!(clip.timeline_time_of(seconds(10)), Some(seconds(2)));
+        assert_eq!(clip.timeline_time_of(seconds(14)), Some(seconds(4)));
+        assert_eq!(
+            clip.timeline_time_of(Rational::new(159, 10)),
+            Some(Rational::new(99, 20))
+        );
+        assert_eq!(
+            clip.timeline_time_of(seconds(16)),
+            None,
+            "the end of the source span is exclusive"
+        );
+        assert_eq!(clip.timeline_time_of(Rational::new(99, 10)), None);
+        // And every instant comes straight back.
+        for tenth in 100..160 {
+            let source = Rational::new(tenth, 10);
+            let time = clip.timeline_time_of(source).expect("inside the span");
+            assert_eq!(clip.source_time_at(time), Some(source));
+        }
+    }
+
+    #[test]
+    fn a_curve_maps_source_time_back_to_the_microsecond() {
+        // Speed 1 to 3 over 2 s: the source span is consumed(1) * 2 = 4 s.
+        let clip = ramped(seconds(0), seconds(0), seconds(2), 1.0, 3.0);
+        assert_eq!(clip.timeline_time_of(Rational::new(3, 2)), Some(seconds(1)));
+        assert_eq!(
+            clip.timeline_time_of(Rational::new(1, 2)),
+            Some(micros(414_214))
+        );
+        // The exact answer is 1.9999997 s; rounding would reach the end.
+        assert_eq!(
+            clip.timeline_time_of(micros(3_999_999)),
+            Some(micros(1_999_999))
+        );
+        assert_eq!(clip.timeline_time_of(seconds(4)), None);
+    }
+
+    #[test]
+    fn a_curve_keeps_the_answer_inside_a_clip_off_the_microsecond_grid() {
+        // 62/30 s long, speed 1 to 16: 17.566666 s of source is 2.066666625 s
+        // in, which rounds past the end at 2.0666667.
+        let length = Rational::new(62, 30);
+        let clip = ramped(seconds(0), seconds(0), length, 1.0, 16.0);
+        assert_eq!(
+            clip.timeline_time_of(micros(17_566_666)),
+            Some(micros(2_066_666))
+        );
+        let end = clip.source_start + clip.source_duration();
+        for back in 1..=50 {
+            let source = end - micros(back);
+            let time = clip.timeline_time_of(source).expect("inside the span");
+            assert!(time < clip.start + clip.duration, "{source} -> {time}");
+        }
+    }
+
+    #[test]
+    fn a_curve_round_trips_within_its_fastest_speed() {
+        let length = Rational::new(62, 30);
+        let mut smooth = ramped(seconds(3), seconds(7), length, 1.0, 1.0);
+        smooth.retime = SpeedCurve::with_slopes(
+            &[(0.0, 0.5), (0.4, 6.0), (1.0, 2.0)],
+            Some(&[0.0, 4.0, -3.0]),
+        );
+        let mut stepped = ramped(seconds(3), seconds(7), seconds(2), 1.0, 1.0);
+        stepped.retime = SpeedCurve::new(&[(0.0, 1.0), (0.3, 16.0), (0.6, 0.0625), (1.0, 2.0)]);
+        let clips = [
+            ramped(seconds(0), seconds(0), seconds(2), 1.0, 3.0),
+            ramped(seconds(3), seconds(7), seconds(1), 1.0, 16.0),
+            ramped(seconds(3), seconds(7), length, 0.0625, 16.0),
+            smooth,
+            stepped,
+        ];
+        for clip in &clips {
+            let fastest = clip
+                .retime
+                .as_ref()
+                .expect("a curve")
+                .points()
+                .iter()
+                .map(|&(_, speed)| speed)
+                .fold(0.0, f64::max);
+            let tolerance = (fastest + 0.5) * 1e-6 + 1e-12;
+            let span = clip.source_duration();
+            let micros_in_span = (span * seconds(1_000_000)).ceil();
+            let samples = (0..2000)
+                .map(|step| micros(micros_in_span * step / 2000))
+                .chain((1..=50).map(|back| span - micros(back)));
+            for offset in samples {
+                let source = clip.source_start + offset;
+                let time = clip.timeline_time_of(source).expect("inside the span");
+                assert!(time >= clip.start && time < clip.start + clip.duration);
+                let back = clip.source_time_at(time).expect("inside the clip");
+                assert!(
+                    (back - source).as_f64().abs() <= tolerance,
+                    "{source} -> {time} -> {back}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_held_clip_has_no_inverse() {
+        let mut clip = Clip::new(MediaRef::new("a.mp4"), seconds(4), seconds(1));
+        clip.source_start = seconds(10);
+        clip.hold = true;
+        assert_eq!(clip.source_time_at(Rational::new(9, 2)), Some(seconds(10)));
+        assert_eq!(clip.timeline_time_of(seconds(10)), None);
+    }
+
+    #[test]
+    fn a_clip_that_consumes_no_source_has_no_inverse() {
+        let clip = Clip::new(MediaRef::new("a.mp4"), seconds(4), Rational::ZERO);
+        assert_eq!(clip.timeline_time_of(Rational::ZERO), None);
+        let mut curved = ramped(seconds(4), seconds(0), Rational::ZERO, 1.0, 3.0);
+        assert_eq!(curved.timeline_time_of(Rational::ZERO), None);
+        curved.duration = seconds(1);
+        assert_eq!(curved.timeline_time_of(Rational::ZERO), Some(seconds(4)));
+    }
+
+    #[test]
+    fn an_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing() {
+        // 300000.000001 s plus a source offset over 15.999999: exactly, the
+        // answer's numerator passes i64::MAX.
+        let mut clip = Clip::new(
+            MediaRef::new("a.mp4"),
+            micros(300_000_000_001),
+            seconds(356_000),
+        );
+        clip.speed = micros(15_999_999);
+        let source = micros(5_695_999_000_001);
+        assert!(affine_inverse(clip.start, source, clip.speed).is_none());
+        let time = clip.timeline_time_of(source).expect("inside the span");
+        let expected = clip.start.as_f64() + source.as_f64() / clip.speed.as_f64();
+        assert!(
+            (time.as_f64() - expected).abs() <= 1e-6,
+            "{time} vs {expected}"
+        );
+        assert!(time < clip.start + clip.duration);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 ## 1. 引擎的反向映射
 
-- [ ] 1.1 曲線用二分搜尋反解。
+- [x] 1.1 曲線用二分搜尋反解。
   - 開始前：
     - 依 BOUNDARIES e4 執行 `spectra drift source-time-mapping`。如果結果指向本 change 不擁有的 capability，或指向其他 change 改過的熱點檔案，先 rebase 並更新 design。
     - 用改動前的 build（目前的 main）執行 verify-concat 的 golden capture，存成 v0，給 6.2 比對。
@@ -16,7 +16,7 @@
       - 至少 1000 條隨機平滑曲線，slope 在 ±200 之間，端點速度含 0.0625 與 16。
       - 每段內取樣的 `speed_at` ≥ `MIN_SPEED` − 1e-12，`consumed` 嚴格遞增。
 
-- [ ] 1.2 [after: 1.1] Source-to-timeline map is defined once in the engine。
+- [x] 1.2 [after: 1.1] Source-to-timeline map is defined once in the engine。
   - 實作：`concat_core::Clip::timeline_time_of(source) -> Option<Rational>`，放在 `source_time_at` 旁邊，依「半開區間與定格（hold）」。
     - 素材區間是 `[source_start, source_start + source_duration)`。
     - `hold` 回 none。
@@ -29,6 +29,7 @@
     - 常速 clip 的往返精確相等：`source_time_at(timeline_time_of(s)) == s`。
     - 曲線 clip（1→3 範例、1→16 直線、平滑、多段）：在素材區間內取多個點，結果都落在 `[start, start + duration)`，往返誤差 ≤ `(v + 0.5)` µs。
     - `source_time_at` 的既有測試不變，而且通過。
+  - 備註（實作時補）：常速的精確解在 i64 分數放不下時（clip 起點約 60 小時以後、時長很長，速度又像 15.999999 這樣分子很大），一般的 Rational 運算會 panic。這時改為取整到微秒並留在 clip 內，往返誤差 ≤ 0.5 µs × speed，由測試 `an_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing` 鎖住。6.3 同步 spec 時，在「Source-to-timeline map is defined once in the engine」補一句。
 
 ## 2. 專案層的映射
 
