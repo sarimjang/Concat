@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how an open project is rendered to a file through the API (`export.run` / `export.status` / `export.cancel`) and its MCP wrappers (`export_start` / `export_status` / `export_wait` / `export_cancel`): request parameters, which timeline is flattened, the one-at-a-time export slot, the per-API job registry, progress reporting, and the encoder/decoder threading and hardware switches the render inherits. Describes current code, not intended behaviour.
+As-is baseline of how an open project is rendered to a file through the API (`export.run` / `export.enqueue` / `export.status` / `export.list` / `export.cancel`) and its MCP wrappers (`export_start` / `export_queue` / `export_status` / `export_list` / `export_wait` / `export_cancel`): request parameters, which timeline is flattened, the one-at-a-time export slot, the per-API job registry, progress reporting, and the encoder/decoder threading and hardware switches the render inherits. Describes current code, not intended behaviour.
 
 ## Requirements
 
@@ -229,6 +229,4 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 
 ## Known Gaps
 
-- No way to export a non-active timeline: `ExportSpec` has no `timelineId`, `Session::flattened_clips` hard-codes `None`, and six other paths read `active()`; switching via `selectTimeline` changes the saved `activeTimelineId` (concat-project/src/doc.rs:359) — concat-egy.2.1.
-- No export queue (second export is `Busy`), `export.cancel` cancels the shared slot rather than the named job, and MCP receives no completion push (Client drops events; only `export_wait` polling, max 600 s) — concat-egy.2.2.
 - An export keeps running after `project.close{save:false}` and the folder can be reopened meanwhile (verified headless, one `Api`: docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json); the window-plus-API case is not run, and closing during the export's cutout/stabilize pre-analysis lets the window's own analysis write the same caches at once, with frames silently exported uncut or unsteadied (read from code: docs/research/2026-10-24-ai-ops/spike-2.3/cache-concurrency.md) — concat-egy.2.3.

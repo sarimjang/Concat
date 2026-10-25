@@ -12,6 +12,8 @@ Whether a session has unsaved edits is decided by an edit revision kept per API 
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
+Evidence: concat-api/src/lib.rs:725-736, concat-api/src/job.rs:216-222, concat-host/src/session.rs:307-321, concat-api/src/lib.rs:207
+
 #### Scenario: Released after submit
 
 - **WHEN** an agent sends `export_start` for a saved project with no cutout or stabilization, and the job starts

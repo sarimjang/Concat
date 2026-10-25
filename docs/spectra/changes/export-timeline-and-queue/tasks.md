@@ -156,7 +156,7 @@
 
   驗證：`concat` 單元測試：判斷邏輯在「無」「僅執行中」「執行中＋排隊」三種情況下的數量與是否詢問；`Close`、`Switch{relaunch:true}`、`Switch{relaunch:false}` 確認後各自排入正確的動作；取消切換時顯示對應提示。
 - [x] 6.2 [after: 6.1] 退出確認的 i18n：沿用單複數分開的 key 慣例（如 `timeline.deleteTrackOneClip`／`deleteTrackClips`），把 6.1 新增的 key（標題、單數訊息、複數訊息、確認按鈕、兩句取消切換提示）補齊到 26 個語系，用詞參考各語系既有的 `close.*`。驗證：`every_shipped_locale_parses_names_itself_and_keys_off_the_inventory` 通過。
-- [ ] 6.3 [after: 6.2, 4.1] checkpoint human-verify：人工 GUI 驗證退出確認。
+- [x] 6.3 [after: 6.2, 4.1] checkpoint human-verify：人工 GUI 驗證退出確認。
   - 操作：透過 API 啟動一個輸出 → 按視窗的關閉 → 出現確認並寫明 1 個 → 取消後視窗與輸出都繼續 → 再按關閉並確認後 App 結束。
   - 驗證：由 user 操作（或在 user 同意下由 agent 以 GUI 自動化操作），在 bd notes 記錄步驟、結果與截圖路徑。
 
