@@ -2186,6 +2186,12 @@ pub fn quit_confirmation(load: usize, exit: PendingExit) -> Option<Confirm> {
     (load > 0).then_some(Confirm::QuitWhileExporting { count: load, exit })
 }
 
+/// Whether confirming a quit by `exit` starts Concat again once the
+/// project has closed: only a switch whose new build is already on disk.
+fn starts_again(exit: PendingExit) -> bool {
+    matches!(exit, PendingExit::Switch { relaunch: true })
+}
+
 /// What the quit confirmation says about `count` jobs.
 fn exporting_message(count: usize) -> String {
     match count {
@@ -2572,7 +2578,9 @@ impl Studio {
     }
 
     /// The confirmation sheet's answer: go ahead with what it asked about.
-    pub fn confirm_accepted(&mut self) {
+    /// Whether the app is now leaving: the caller hides the window, as
+    /// every other way out does before the jobs are stopped.
+    pub fn confirm_accepted(&mut self) -> bool {
         match self.confirm.take() {
             Some(Confirm::RemoveTrack { track_id }) => {
                 self.apply(Command::RemoveTrack { track_id });
@@ -2586,6 +2594,7 @@ impl Studio {
                 log::warn!("close: quitting without saving, as asked");
                 self.release_project();
                 slint::quit_event_loop().ok();
+                return true;
             }
             Some(Confirm::QuitWhileExporting { count, exit }) => {
                 // The way out that was interrupted, finished here rather
@@ -2595,18 +2604,20 @@ impl Studio {
                 log::warn!("close: leaving though {count} export job(s) run or wait, as asked");
                 match self.close_project() {
                     Ok(()) => {
-                        if exit == (PendingExit::Switch { relaunch: true })
+                        if starts_again(exit)
                             && let Err(error) = concat_host::updates::relaunch()
                         {
                             log::warn!("update: could not arrange the start: {error}");
                         }
                         slint::quit_event_loop().ok();
+                        return true;
                     }
                     Err(error) => self.offer_quit_without_saving(error),
                 }
             }
             None => {}
         }
+        false
     }
 
     /// The confirmation sheet's dismissal: nothing it asked about is done.
@@ -12754,6 +12765,23 @@ mod tests {
                 exit: switch
             }),
             "one running, two waiting, for a switch"
+        );
+    }
+
+    #[test]
+    fn a_confirmed_quit_starts_again_only_for_a_build_in_place() {
+        use super::{PendingExit, starts_again};
+        assert!(
+            !starts_again(PendingExit::Close),
+            "a closed window just quits"
+        );
+        assert!(
+            starts_again(PendingExit::Switch { relaunch: true }),
+            "new build on disk"
+        );
+        assert!(
+            !starts_again(PendingExit::Switch { relaunch: false }),
+            "the installer finishes once Concat is gone"
         );
     }
 

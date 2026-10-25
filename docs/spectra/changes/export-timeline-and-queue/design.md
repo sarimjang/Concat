@@ -135,7 +135,7 @@ BOUNDARIES e5 的解讀：`message.rs` 與 `tools.rs` 只新增 variant、欄位
 ### 版本辨識與不重送
 
 - `version` 的 `capabilities` 加入 `export-queue`。
-- MCP 視窗模式下，視窗伺服器的能力清單在連線時取一次，存在 `Window` 結構上；重新連線時一併重取，因為版本切換會換掉視窗。
+- MCP 視窗模式下，視窗伺服器的能力清單在第一次需要時取一次，存在 `Window` 結構上；重新連線時清掉，下次需要時重取，因為版本切換會換掉視窗。
 - 視窗缺少 `export-queue` 時：
   - 呼叫端**明確給了** `timelineId`、`queue` 或 `release`，或使用 `export_queue`、`export_list` → 回 `Invalid`，說明「Concat 視窗版本較舊，不支援…，請更新」，不送出任何請求；
   - 只是 MCP 自己**預設填入**的 `queue`／`release` → 拿掉這兩個欄位，照舊送出 `export.run`，並在回覆加上 note「這個 Concat 視窗版本較舊：沒有排隊，也不會釋放專案」。這樣舊版視窗上，最普通的輸出仍能照常運作。
@@ -193,11 +193,7 @@ job 寫完、改名到輸出路徑後，讀 `fs::metadata(output).len()` 填入 
   - `count` = 槽被占用時的 1 加上號碼牌數。占槽的可能是輸出，也可能是合併；文案說「輸出或合併」。
   - `exit` 是一個只含資料的列舉 `PendingExit`：`Close`（一般關閉），或 `Switch { relaunch: bool }`（版本切換）。`quit_for_switch` 有兩個呼叫者：安裝程式已在執行時什麼都不做；檔案已替換時呼叫不帶參數的 `updates::relaunch()`。所以要記的只是「之後要不要重啟」，不是目標版本。`Confirm` 仍然可以 `Clone`／`PartialEq`。
 - **攔截點**：`close_window` 的 4 個生產呼叫點，在呼叫前先查共用 `Exporter`，數量大於 0 就顯示確認並返回。系統關閉請求同步回 `KeepWindowShown`。
-- **確認之後**：不重走原本的關閉路徑。原因是確認的回應在 `on_window!` 裡執行，studio 已經被借用，重走會因 `borrow_mut` 而 panic；系統關閉那條路徑也要靠回傳 `HideWindow` 才會隱藏視窗，已經回了 `KeepWindowShown` 就沒有人會再隱藏它（第二輪審查第 5 點）。改為透過 `host::on_ui`（可取得 `&App`）排入一個新的動作：
-  1. `close_project`（存檔並釋放；存檔失敗仍走既有的 `QuitWithoutSaving`）；
-  2. 隱藏視窗；
-  3. `quit_event_loop`；
-  4. `Switch { relaunch: true }` 時再 `relaunch`。
+- **確認之後**：不重走原本的關閉路徑。原因是確認的回應在 `on_window!` 裡執行，studio 已經被借用，重走會因 `borrow_mut` 而 panic；系統關閉那條路徑也要靠回傳 `HideWindow` 才會隱藏視窗，已經回了 `KeepWindowShown` 就沒有人會再隱藏它（第二輪審查第 5 點）。改為由確認框自己的回應完成這次離開：`Studio::confirm_accepted` 依序 `close_project`（存檔並釋放；存檔失敗仍走既有的 `QuitWithoutSaving`）、`Switch { relaunch: true }` 時 `relaunch`、`quit_event_loop`，並回傳「正在離開」；`on_confirm_accepted` 的回呼拿得到 `&App`，收到後隱藏視窗（不用 `on_window!` 巨集，巨集的本體拿不到 `App`）。隱藏發生在事件迴圈結束、`stop_exports` 開始等待之前，跟其他離開路徑一樣。`QuitWithoutSaving` 確認後也走同一個隱藏。
 - **取消版本切換時**：安裝程式可能已經在執行，或新版本已經放到磁碟上。App 繼續執行，並顯示提示：
   - 已替換：「更新已安裝，輸出結束後請重新啟動 Concat」；
   - 安裝程式執行中：「安裝程式正在等待，輸出結束後請結束 Concat」。

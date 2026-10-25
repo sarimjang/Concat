@@ -486,7 +486,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "export_queue",
             title: "Queue several exports",
-            description: "Queues several exports of one open project at once - a series, one timeline an episode - to run one after another: `jobs` is a list of exports, each with its `output` and, usually, its `timelineId`, plus any option `export_start` takes. All are checked first; one that fails refuses the lot, its error naming it as jobs[i], and nothing starts. Returns each job's id with its output, and (`release` true by default) whether the project was released once they were queued, as `export_start` does. Follow the jobs with `export_wait` or `export_list`.",
+            description: "Queues several exports of one open project at once - a series, one timeline an episode - to run one after another: `jobs` is a list of exports, each with its `output` and, usually, its `timelineId`, plus any option `export_start` takes except `queue` and `release`: every job queues, and `release` is the call's alone. All are checked first; one that fails refuses the lot, its error naming it as jobs[i], and nothing starts. Returns each job's id with its output, and (`release` true by default) whether the project was released once they were queued, as `export_start` does. Follow the jobs with `export_wait` or `export_list`.",
             read_only: false,
             destructive: false,
             idempotent: false,
@@ -693,6 +693,14 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             let mut schema = schemas.method("export.enqueue")?;
             schema["properties"]["release"]["default"] = json!(true);
             schema["properties"]["release"]["description"] = json!(DEFAULTED[1].1);
+            // A job's own `queue` and `release` are not read (the batch
+            // always queues, and releases once), so they are not offered.
+            let mut job = schemas.def("ExportSpec")?;
+            if let Some(properties) = job["properties"].as_object_mut() {
+                properties.remove("queue");
+                properties.remove("release");
+            }
+            schema["properties"]["jobs"]["items"] = job;
             Some(schema)
         }
         Action::Mask => {
@@ -1194,6 +1202,24 @@ mod tests {
                 json!({ "path": "/tmp/Cut", "time": 1.5, "width": 320, "height": 180 }),
             ),
         ]
+    }
+
+    #[test]
+    fn a_queued_job_offers_no_queue_or_release_of_its_own() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "export_queue")
+            .expect("export_queue");
+        let schema = &tool["inputSchema"];
+        let job = &schema["properties"]["jobs"]["items"]["properties"];
+        assert!(job.get("output").is_some(), "{job}");
+        assert!(job.get("timelineId").is_some(), "{job}");
+        assert!(
+            job.get("queue").is_none() && job.get("release").is_none(),
+            "{job}"
+        );
+        assert_eq!(schema["properties"]["release"]["default"], json!(true));
     }
 
     #[test]

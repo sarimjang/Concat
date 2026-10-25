@@ -1809,9 +1809,23 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         state.handle(Msg::Project(ProjectMsg::Apply));
     }));
 
-    app.on_confirm_accepted(on_window!(|state| {
-        state.confirm_accepted();
-    }));
+    // Not `on_window!`: a quit confirmed here hides the window, which the
+    // macro's body cannot reach.
+    app.on_confirm_accepted(|| {
+        Shell::with(|shell, app| {
+            let leaving = shell.studio.borrow_mut().confirm_accepted();
+            if leaving {
+                // Hidden before the loop ends, as on every other way out:
+                // stopping the jobs can take seconds, and a window left up
+                // meanwhile would not answer.
+                log::info!("close: confirmed, hiding window");
+                app.window().hide().ok();
+                return;
+            }
+            shell.studio.borrow_mut().refresh_art();
+            shell.studio.borrow().publish(&app, &shell.models);
+        });
+    });
     app.on_confirm_dismissed(on_window!(|state| {
         state.confirm_dismissed();
     }));

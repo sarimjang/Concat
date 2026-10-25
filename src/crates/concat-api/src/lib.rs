@@ -2240,6 +2240,38 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_the_running_export_by_id_stops_it_and_the_next_runs() {
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Long");
+        let timeline = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        // Long enough to still be rendering when the cancel lands.
+        shape_timeline(&mut api, &path, &timeline, (64, 36), 600.0);
+        ok(api.dispatch(Request::ProjectSave {
+            path: path.clone(),
+            name: None,
+        }));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "2.mp4")));
+        assert!(settles(&mut api, "j1", JobState::Running), "j1 renders");
+        ok(api.dispatch(Request::ExportCancel {
+            job: "j1".to_owned(),
+        }));
+        assert!(
+            settles(&mut api, "j1", JobState::Cancelled),
+            "the running job ends as cancelled"
+        );
+        // Only j1 was asked to stop: j2 takes the slot and renders.
+        assert!(settles(&mut api, "j2", JobState::Running), "j2 runs next");
+        ok(api.dispatch(Request::ExportCancel {
+            job: "j2".to_owned(),
+        }));
+        api.finish();
+        assert_eq!(state(&mut api, "j2"), JobState::Cancelled);
+    }
+
+    #[test]
     fn a_failed_export_does_not_stop_the_ones_after_it() {
         let (mut api, scratch, _) = api();
         let (path, _) = titled(&mut api, &scratch, "Fails");
