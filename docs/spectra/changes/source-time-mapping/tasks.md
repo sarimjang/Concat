@@ -187,7 +187,7 @@
     - 清單之外的新瞬間換算：無。
     - 附註：GUI 改經引擎後，`source_at_playhead` 與 `caption_span` 也會碰到引擎正向映射在極端值的溢位（concat-jy3，P4）。預覽與輸出原本就經過同一個映射，本 change 不修。
 
-- [ ] 5.3 [after: 5.1, 5.2] checkpoint human-verify：GUI 在曲線變速 clip 上的行為改變。
+- [x] 5.3 [after: 5.1, 5.2] checkpoint human-verify：GUI 在曲線變速 clip 上的行為改變。
   - 準備：
     - 以 `HOME=<scratch>` 啟動 GUI。
     - 在一個直線曲線 1→3、對齊幀格的 clip（start 0、duration 2）上，把 playhead 停在 clip 內 1 s。
@@ -196,6 +196,12 @@
     - 凍結畫格：專案快取裡新增的檔名應為 `freeze-<clip id>-1500.jpg`，舊版是 `-2000`。
     - 凍結畫格與 Enhance 的「預覽這一格」：畫面和 headless 匯出在 t = 1 的畫格相同。Enhance 需要模型；沒有模型時記為 CANNOT-VERIFY。
   - 驗證：每一項的截圖或檔案證據存在證據目錄，並由 user 確認。
+  - 結果（cf3b4ae2 的 quick 建置，`HOME=<scratch>`，user 操作；證據在 session scratchpad 的 `verify-evidence/gui-53/evidence`，不進 repo）：
+    - 筆刷：playhead 在 1.000 s（user 截圖的時間碼 `00:00:01:00`，預覽顯示素材 `01.500`），存檔中兩筆的 `at` 都是 1.5（舊版 2.0）。通過。
+    - 凍結畫格：按 `F` 時 playhead 在 0.7333 s（第 22 格），不在 1 s。這個位置由凍結指令自己的切點獨立記錄：存檔中前半段在 0.7333 s 結束。快取檔是 `freeze-c2-1002.jpg`，與凍結指令依曲線切出的後半段素材起點 1.00222 s 一致；舊版會是 0.7333 × 2 = 1.4667 s，也就是 `freeze-c2-1467.jpg`。通過。
+    - 凍結畫面：JPEG 的素材時間碼是 `00:00:01.000／30`，和 headless 匯出第 22 格（`export-frame22.png`）相同；舊版會取到 `00:00:01.467／44`（`old-code-would-freeze.png`）。通過。
+    - Enhance 的「預覽這一格」：隔離環境沒有模型，CANNOT-VERIFY。它和凍結畫格讀的是同一個 `source_at_playhead`。
+    - 過程中發現：輸入框有焦點時，單鍵快捷鍵會被 `typing()` 擋掉。第一次按 `F` 就是因此沒有生效，屬於既有設計，不是本 change 的問題。
 
 ## 6. 文件、驗證與收尾
 
