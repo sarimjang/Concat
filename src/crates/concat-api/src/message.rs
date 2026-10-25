@@ -301,6 +301,11 @@ pub struct ExportSpec {
     /// SDR timeline.
     #[serde(default)]
     pub hdr: Option<bool>,
+    /// The id of the timeline to render; the active one when absent. The
+    /// project's active timeline is left as it is. An id naming no
+    /// timeline of the project is refused as not found.
+    #[serde(default)]
+    pub timeline_id: Option<String>,
 }
 
 /// What a request hands back. Serialised as the payload alone: the variant
@@ -414,6 +419,18 @@ pub enum JobState {
     Cancelled,
     /// Ended without its file; `error` says why.
     Failed,
+    /// Waiting for the export slot behind another job; it has not begun.
+    Queued,
+}
+
+impl JobState {
+    /// Done, failed or cancelled: the job will not change again.
+    pub fn ended(self) -> bool {
+        matches!(
+            self,
+            JobState::Done | JobState::Cancelled | JobState::Failed
+        )
+    }
 }
 
 /// How one job stands: [`Request::ExportStatus`]'s reply.
@@ -426,9 +443,10 @@ pub struct JobStatus {
     pub path: String,
     /// The file it writes.
     pub output: String,
-    /// Running, or how it ended.
+    /// Queued, running, or how it ended.
     pub state: JobState,
-    /// What it is doing: "cutout" while masks are found, "stabilize" while
+    /// What it is doing: "queued" while it waits for the slot, "cutout"
+    /// while masks are found, "stabilize" while
     /// shake is measured, then "rendering", "mixing audio" and "muxing";
     /// "rendering in software" when the hardware encoder stopped part way
     /// and the video is rendered again from its first frame on the CPU.
@@ -467,6 +485,15 @@ impl JobStatus {
             width: None,
             height: None,
             error: None,
+        }
+    }
+
+    /// A job waiting for the export slot.
+    pub fn queued(job: &str, path: &str, output: &str) -> JobStatus {
+        JobStatus {
+            state: JobState::Queued,
+            stage: Some("queued".to_owned()),
+            ..JobStatus::running(job, path, output)
         }
     }
 }

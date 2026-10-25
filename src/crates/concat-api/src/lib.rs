@@ -49,8 +49,8 @@ use concat_host::session::EditorView;
 use concat_host::stabilize::{StabilizeRequest, Stabilizers};
 use concat_host::templates::{self, SlotFill};
 use concat_host::{ProjectInfo, Session, Titles, lock, media, projects};
-use concat_project::Command;
 use concat_project::model::VideoSettings;
+use concat_project::{Command, Project};
 
 pub use message::{
     API_VERSION, ApiError, Dirs, Done, ErrorCode, Event, ExportSpec, Fill, JobState, JobStatus,
@@ -673,13 +673,15 @@ impl Api {
     pub fn export(&mut self, path: &str, spec: &ExportSpec) -> Result<Started, ApiError> {
         self.writable(&spec.output)?;
         let session = self.session(path)?;
-        if session.project().active().clips.is_empty() {
+        let project = exported(session.project(), spec.timeline_id.as_deref())?;
+        let timeline = project.active();
+        if timeline.clips.is_empty() {
             return Err(ApiError::new(
                 ErrorCode::Refused,
                 "There is nothing on the timeline to export",
             ));
         }
-        let settings = session.settings();
+        let settings = timeline.video;
         let (width, height) = checked_size(
             spec.width.unwrap_or(settings.width),
             spec.height.unwrap_or(settings.height),
@@ -692,7 +694,7 @@ impl Api {
         let rate_num = spec.rate_num.unwrap_or(settings.rate_num);
         let rate_den = spec.rate_den.unwrap_or(settings.rate_den);
         checked_rate(rate_num, rate_den)?;
-        let hdr = session.video().color_space.is_hdr() && spec.hdr.unwrap_or(true);
+        let hdr = settings.color_space.is_hdr() && spec.hdr.unwrap_or(true);
         let codec = match spec.codec.as_deref() {
             None if hdr => export::VideoCodec::Hevc,
             None => export::VideoCodec::H264,
@@ -728,18 +730,22 @@ impl Api {
 
         let project_path = session.path().to_owned();
         let project_dir = PathBuf::from(&project_path);
-        let masks: Vec<(String, AnalyseRequest)> =
-            Cutouts::requests(session.project(), &project_dir)
-                .into_iter()
-                .filter(|(_, request)| Cutouts::outstanding(request) != 0)
-                .collect();
+        let masks: Vec<(String, AnalyseRequest)> = Cutouts::requests(&project, &project_dir)
+            .into_iter()
+            .filter(|(_, request)| Cutouts::outstanding(request) != 0)
+            .collect();
         let steadies: Vec<(String, StabilizeRequest)> =
-            Stabilizers::requests(session.project(), &project_dir)
+            Stabilizers::requests(&project, &project_dir)
                 .into_iter()
                 .filter(|(_, request)| !Stabilizers::outstanding(request).is_empty())
                 .collect();
-        let titles = self.title_clips(session, width, height);
-        let mut request = export::request(session, &host_spec, titles);
+        let titles = self
+            .titles
+            .clips(&project, width, height)
+            .into_iter()
+            .map(|title| title.clip)
+            .collect();
+        let mut request = export::request_of(&project, &project_dir, &host_spec, titles);
         request.width = width;
         request.height = height;
         request.rate_num = rate_num;
@@ -757,6 +763,7 @@ impl Api {
         self.book.start(
             JobStatus::running(&started.job, &started.path, &started.output),
             slot.cancel_handle(),
+            !masks.is_empty() || !steadies.is_empty(),
         );
         let job = ExportJob {
             name: started.job.clone(),
@@ -887,6 +894,26 @@ impl Api {
             .get_mut(&key_of(path))
             .ok_or_else(|| not_open(path))
     }
+}
+
+/// A copy of `project` whose active timeline is the one an export renders:
+/// `timeline_id`'s, or the active one when there is none. Everything that
+/// reads the active timeline - the flattening, the titles, the cutout and
+/// stabilize requests, the frame and rate - then reads the exported one,
+/// and the session's own project keeps its active timeline. The copy is
+/// cheap: the timelines are shared, not cloned.
+fn exported(project: &Project, timeline_id: Option<&str>) -> Result<Project, ApiError> {
+    let mut copy = project.clone();
+    if let Some(id) = timeline_id {
+        if !project.timelines.iter().any(|timeline| timeline.id == id) {
+            return Err(ApiError::new(
+                ErrorCode::NotFound,
+                format!("no timeline {id:?} in this project"),
+            ));
+        }
+        copy.active_timeline_id = id.to_owned();
+    }
+    Ok(copy)
 }
 
 /// The jobs the API has begun, by name, with the thread each runs on.
@@ -1617,6 +1644,120 @@ mod tests {
         }));
         assert_eq!(unknown.code, ErrorCode::NotFound);
         assert_eq!(api.stopper().cancel_all(), 0, "nothing left to stop");
+    }
+
+    /// Sets `timeline`'s frame to `width` × `height`, then puts a text
+    /// title of `seconds` on it.
+    fn shape_timeline(api: &mut Api, path: &str, timeline: &str, size: (u32, u32), seconds: f64) {
+        let got = view(ok(api.dispatch(Request::ProjectGet {
+            path: path.to_owned(),
+        })));
+        let mut video = got.project.active().video;
+        (video.width, video.height) = size;
+        ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::SetTimelineVideo {
+                timeline_id: timeline.to_owned(),
+                video,
+            }),
+        }));
+        ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::AddTextClip {
+                above: false,
+                track_id: None,
+                start: 0.0,
+                style: None,
+                duration: Some(seconds),
+                offset_y: None,
+            }),
+        }));
+    }
+
+    #[test]
+    fn an_export_renders_the_named_timeline_and_leaves_the_active_one() {
+        let (mut api, scratch, events) = api();
+        let path = project(&mut api, &scratch, "Pick");
+        let first = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        shape_timeline(&mut api, &path, &first, (64, 36), 1.0);
+        let second = view(ok(api.dispatch(Request::EditApply {
+            path: path.clone(),
+            command: Box::new(Command::AddTimeline),
+        })))
+        .project
+        .active_timeline_id;
+        assert_ne!(first, second);
+        shape_timeline(&mut api, &path, &second, (48, 64), 2.0);
+        ok(api.dispatch(Request::EditApply {
+            path: path.clone(),
+            command: Box::new(Command::SelectTimeline {
+                timeline_id: first.clone(),
+            }),
+        }));
+
+        let output = scratch.path().join("second.mp4");
+        ok(api.dispatch(Request::ExportRun {
+            path: path.clone(),
+            spec: ExportSpec {
+                output: output.to_string_lossy().into_owned(),
+                timeline_id: Some(second.clone()),
+                ..ExportSpec::default()
+            },
+        }));
+        api.finish();
+        match events.lock().expect("events").last() {
+            Some(Event::ExportDone { width, height, .. }) => {
+                assert_eq!((*width, *height), (48, 64), "the named timeline's frame");
+            }
+            other => panic!("ended with {other:?}"),
+        }
+        let written = media::probe(&output.to_string_lossy())
+            .expect("probes")
+            .to_new_media();
+        let seconds = written.duration.expect("a length");
+        assert!(
+            (seconds - 2.0).abs() < 0.2,
+            "the named timeline's length: {seconds}"
+        );
+
+        let after = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        assert_eq!(after.project.active_timeline_id, first, "still active");
+        ok(api.dispatch(Request::ProjectSave {
+            path: path.clone(),
+            name: None,
+        }));
+        let saved = projects::read_document(&path)
+            .expect("saved")
+            .expect("a document");
+        assert_eq!(saved["activeTimelineId"], json!(first));
+    }
+
+    #[test]
+    fn an_unknown_timeline_is_not_found_and_starts_nothing() {
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Unknown");
+        let first = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        shape_timeline(&mut api, &path, &first, (64, 36), 1.0);
+        let refused = err(api.dispatch(Request::ExportRun {
+            path,
+            spec: ExportSpec {
+                output: scratch
+                    .path()
+                    .join("out.mp4")
+                    .to_string_lossy()
+                    .into_owned(),
+                timeline_id: Some("nope".to_owned()),
+                ..ExportSpec::default()
+            },
+        }));
+        assert_eq!(refused.code, ErrorCode::NotFound);
+        assert!(refused.message.contains("nope"), "{}", refused.message);
+        assert_eq!(api.running(), 0, "no job");
+        assert!(api.stopper().cancel_all() == 0);
     }
 
     #[test]

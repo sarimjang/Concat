@@ -1,6 +1,6 @@
 ## 1. 輸出槽與登記
 
-- [ ] 1.1 佇列放在共用輸出槽上，以號碼牌排隊（One export slot at a time 的 host 端）：`concat-host` 的 `SingleFlight`／`Exporter` 新增：
+- [x] 1.1 佇列放在共用輸出槽上，以號碼牌排隊（One export slot at a time 的 host 端）：`concat-host` 的 `SingleFlight`／`Exporter` 新增：
   - `Ticket` guard：在呼叫端執行緒領取；丟棄時撤回號碼並 `notify_all`；
   - 「槽空且無人排隊就立即占槽」；
   - `Ticket::wait(flag)`：輪到最小號碼且槽空才占槽，以 job 旗標當槽旗標；旗標升起就放棄；Condvar 等候加 `wait_timeout` 保險；
@@ -11,7 +11,7 @@
   - 鎖的順序：槽的 mutex 不與 `Book` 的 mutex 同時持有（寫在 `SingleFlight` 的文件註解）。
 
   驗證：`concat-host` 單元測試：三張號碼牌依序占槽；回覆前直接占槽；有號碼牌時 `begin()` 回忙碌；取消排隊者後在明顯短於逾時的時間內被喚醒並返回已取消；`Ticket` 丟棄後排隊數遞減、下一位被喚醒；持有者判定正確。`cargo test -p concat-host` 全綠。
-- [ ] 1.2 Book 支援排隊（Job identity and registry (Book)）：`concat-api` 的 `Book`：
+- [x] 1.2 Book 支援排隊（Job identity and registry (Book)）：`concat-api` 的 `Book`：
   - 以 job 序號為 key；
   - 新增 `began(job)`，queued → running；
   - 只有 done／failed／cancelled 才歸檔；
@@ -21,7 +21,7 @@
 
 ## 2. 指定時間軸與快照
 
-- [ ] 2.1 時間軸以專案複本貫穿，並做到「未知 timelineId 在 API 層拒絕」（Export binds to the requested timeline、export.run request parameters、export.run defaults and validation order）：
+- [x] 2.1 時間軸以專案複本貫穿，並做到「未知 timelineId 在 API 層拒絕」（Export binds to the requested timeline、export.run request parameters、export.run defaults and validation order）：
   - `ExportSpec` 新增 `timelineId`（只新增，BOUNDARIES e5）；
   - `Api::export` 複製專案，並把複本的 active 設為目標時間軸，所有驗證都在複本上進行；未知 id 回 `NotFound` 並帶上該 id；
   - `concat-host` 新增以 `Project`（而非 `Session`）為輸入的 `export::request` 版本，原函式改為呼叫它；
