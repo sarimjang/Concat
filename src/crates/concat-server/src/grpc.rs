@@ -271,7 +271,10 @@ mod tests {
         let served = value["capabilities"].as_array().expect("a list");
         assert!(served.iter().any(|name| name.as_str() == Some("events")));
         assert_eq!(
-            served.iter().filter(|name| name.as_str() == Some("grpc")).count(),
+            served
+                .iter()
+                .filter(|name| name.as_str() == Some("grpc"))
+                .count(),
             1,
             "the transport listening is named, once: {served:?}"
         );
