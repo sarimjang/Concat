@@ -4,7 +4,7 @@
 
 The engine and the renderer SHALL convert a timeline instant to a source instant through the engine's `Clip::source_time_at(time)`, which returns none when `time` is outside the clip's half-open span `[start, start + duration)`; for a held clip returns `source_start`; for a clip with a speed curve returns `source_start + consumed((time - start) / duration) * duration`, where `consumed` is the area under the curve up to that fraction and the curve's share is rounded to whole microseconds; and otherwise returns the affine `source_start + (time - start) * speed`. The renderer's frame plan SHALL use this map to pick source frames, and the GUI SHALL use it wherever it reads the source instant of a clip at the playhead (see "GUI reads the source time under the playhead through the engine map").
 
-Evidence: concat-core/src/timeline.rs:306-325, concat-core/src/time.rs:456, concat-core/src/retime.rs:200, concat-render/src/plan.rs:805, concat/src/studio.rs:11161-11166, concat/src/studio.rs:12741-12750
+Evidence: concat-core/src/timeline.rs:306-325, concat-core/src/time.rs:456, concat-core/src/retime.rs:200, concat-render/src/plan.rs:805, concat/src/studio.rs:11156-11161, concat/src/studio.rs:12736-12745
 
 #### Scenario: Constant-rate clip
 
@@ -22,7 +22,7 @@ Evidence: concat-core/src/timeline.rs:306-325, concat-core/src/time.rs:456, conc
 
 **Reason**: The helper ignored speed curves, so on a curved clip the `cutout-matte` brush corrections, the empty-matte hint, the stabilization correction under a brushed point and the Enhance frame preview read a different source instant than the export. Replaced by "GUI reads the source time under the playhead through the engine map", which also covers the still that Freeze frame takes.
 
-**Migration**: None for users; on curved clips these reads now match the export. Code that needs the source instant under the playhead calls the engine map.
+**Migration**: None for users; on curved clips these reads now follow the speed curve, as the export does. Code that needs the source instant under the playhead calls the engine map.
 
 ### Requirement: GUI transcription places captions with the clip's constant speed
 
@@ -226,7 +226,7 @@ Evidence: concat/src/panes/captions.rs:208-219, concat/src/panes/captions.rs:493
 
 The GUI SHALL take the source instant of a clip at the playhead from the engine's `Clip::source_time_at`, with the project clip converted as in "Mapping a media item's source time onto a timeline": for the instant a `cutout-matte` brush correction is recorded at, the `cutout-matte` frame the empty-matte hint checks, the stabilization correction that maps a brushed point, the frame the Enhance preview shows and the frame Freeze frame holds. The playhead is held to the clip: before the clip's start it reads `source_start`, and at or after its end it reads `source_start + source_duration`.
 
-Evidence: concat/src/studio.rs:11161-11166, concat/src/studio.rs:12741-12750, concat/src/studio.rs:6198, concat/src/studio.rs:7320, concat/src/studio.rs:7789, concat/src/studio.rs:8201, concat/src/studio.rs:11191
+Evidence: concat/src/studio.rs:11156-11161, concat/src/studio.rs:12736-12745, concat/src/studio.rs:12750-12758, concat/src/studio.rs:6198, concat/src/studio.rs:7320, concat/src/studio.rs:7789, concat/src/studio.rs:8201, concat/src/studio.rs:11186
 
 #### Scenario: Curved clip under the playhead
 

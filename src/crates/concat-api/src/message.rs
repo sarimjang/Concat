@@ -276,9 +276,9 @@ pub enum Request {
 
     /// Where a media item's source times play on one timeline of an open
     /// project, `timelineId`'s or else the active one: every clip that plays
-    /// each, found through the engine's source-to-timeline map - the same
-    /// arithmetic the exported frames come from. Reads only; the project,
-    /// its undo history and its unsaved state are left as they were.
+    /// each, through the engine's source-to-timeline map and the export's
+    /// speed curve, on the clip's timing to the microsecond. Reads only; the
+    /// project, its undo history and its unsaved state are left as they were.
     #[serde(rename = "timeline.mapSourceTime")]
     TimelineMapSourceTime {
         /// The project folder.

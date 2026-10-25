@@ -3215,5 +3215,13 @@ mod tests {
         let after = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
         assert_eq!(after.can_undo, undo_before);
         assert!(!api.session(&path).expect("open").unsaved());
+
+        // Had the map left a step in the history, undo would take that one
+        // and leave the document as it was; it takes the last edit instead.
+        ok(api.dispatch(Request::EditUndo { path: path.clone() }));
+        assert_ne!(
+            serde_json::to_value(document(&mut api)).expect("JSON"),
+            before
+        );
     }
 }

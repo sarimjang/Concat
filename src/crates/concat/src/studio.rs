@@ -8198,7 +8198,7 @@ impl Studio {
                 return;
             };
             let project_path = session.path().to_owned();
-            let source_time = self.source_at_playhead(&clip);
+            let (source_time, key) = freeze_still(&clip, at);
             let frame = match media::still_at(&media.path, source_time, 1280) {
                 Ok(frame) => frame,
                 Err(error) => {
@@ -8213,11 +8213,6 @@ impl Studio {
                     return;
                 }
             };
-            let key = format!(
-                "freeze-{}-{}.jpg",
-                clip.id,
-                (source_time * 1000.0).round() as i64
-            );
             if let Err(error) = media::write_artwork(&project_path, &key, &bytes) {
                 self.notify(&error, true);
                 return;
@@ -12736,8 +12731,8 @@ pub(crate) fn audio_specs(clips: &[concat_export::ExportClip]) -> Vec<ClipSpec> 
 /// The source instant `clip` shows at timeline time `at`, held to the
 /// clip: its in-point before the clip starts, the end of its source span
 /// at or after the clip ends, and between the two the engine's own map -
-/// a speed curve included - so a frame read here is the frame an export
-/// reads at that instant.
+/// a speed curve included - on the clip's timing to the microsecond, which
+/// the export puts on the frame grid first.
 fn source_held_to(clip: &concat_core::Clip, at: f64) -> f64 {
     let source = match concat_core::Rational::approximate(at) {
         Some(at) if at >= clip.start => clip
@@ -12747,6 +12742,19 @@ fn source_held_to(clip: &concat_core::Clip, at: f64) -> f64 {
         _ => clip.source_start,
     };
     source.as_f64()
+}
+
+/// The still Freeze frame holds for `clip` with the playhead at `at`: the
+/// source instant under it, as [`source_held_to`] reads it, and the name it
+/// is cached under in the project, `freeze-<clip>-<milliseconds>.jpg`.
+fn freeze_still(clip: &Clip, at: f64) -> (f64, String) {
+    let source = source_held_to(&concat_project::source_map::engine_clip(clip), at);
+    let key = format!(
+        "freeze-{}-{}.jpg",
+        clip.id,
+        (source * 1000.0).round() as i64
+    );
+    (source, key)
 }
 
 #[cfg(test)]
@@ -13413,5 +13421,39 @@ mod tests {
         let steady = engine_clip(&steady);
         assert_eq!(super::source_held_to(&steady, 12.0), 7.0);
         assert_eq!(super::source_held_to(&steady, 16.0), 13.0);
+    }
+
+    /// Freeze frame holds the frame the engine maps the playhead to, and
+    /// caches it under that source time: 1 s into the ramp is source 1.5 s,
+    /// where the constant-rate arithmetic took 2.0 s. Frame 22 at 30 fps,
+    /// with the playhead an `f32` as the window keeps it, is source
+    /// t + t²/2 = 1.002 s: the still the window was seen to write there.
+    #[test]
+    fn freezing_holds_the_frame_the_engine_maps_the_playhead_to() {
+        use concat_project::model::{ClipKind, SpeedPoint};
+        let ramp = |id: &str, start: f64| {
+            let mut clip = super::Clip::blank(id, "t", ClipKind::Video, id, start, 2.0);
+            clip.speed = 2.0;
+            clip.speed_curve = Some(vec![
+                SpeedPoint {
+                    at: 0.0,
+                    speed: 1.0,
+                    slope: None,
+                },
+                SpeedPoint {
+                    at: 1.0,
+                    speed: 3.0,
+                    slope: None,
+                },
+            ]);
+            clip
+        };
+        assert_eq!(
+            super::freeze_still(&ramp("r", 10.0), 11.0),
+            (1.5, "freeze-r-1500.jpg".to_owned())
+        );
+        let (source, key) = super::freeze_still(&ramp("c2", 0.0), f64::from(22.0_f32 / 30.0));
+        assert!((source - 1.002_222).abs() < 1e-5, "{source}");
+        assert_eq!(key, "freeze-c2-1002.jpg");
     }
 }

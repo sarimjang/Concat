@@ -255,3 +255,23 @@
     - BOUNDARIES：user 核准草稿後，寫入 a2.1 兩點、DD-4 與變更紀錄。b 表、c 表等 archive 時再改。
     - `spectra validate source-time-mapping` valid；`spectra validate --specs` 12/12 valid；`spectra analyze` 五個面向都是 0 筆。
     - `spectra archive --preview`（只預覽）：time-mapping 新增 7、修改 1、移除 3，沒有衝突與警告。
+  - 驗收後補：fresh-context verifier 8 條中 7 條 PASS。
+    - 唯一 FAIL 是情境「Freezing a curved clip」沒有自動測試，`freeze_at_playhead` 只靠共用 helper 的測試與 5.3 的人工檢查。
+      - 修法：把「凍結取素材哪一秒、快取檔叫什麼」抽成純函式 `freeze_still`（`concat/src/studio.rs`）。
+      - 新測試 `freezing_holds_the_frame_the_engine_maps_the_playhead_to` 斷言兩件事：
+        - 1 s → 素材 1.5 s、`freeze-r-1500.jpg`；
+        - 5.3 實際看到的第 22 格 → `freeze-c2-1002.jpg`。
+    - 文件說得太滿：`docs/MCP.md` 與 `Request::TimelineMapSourceTime` 的註解寫「與輸出畫格同一套算術」。
+      - 實際上，輸出會把 clip 的起點、長度、入點各自取整到幀格（`concat-export/src/resolve.rs:290-316`），映射則用微秒時間；曲線依長度攤開，長度一取整整條曲線都會位移。所以不在幀格上的 clip，兩邊會不同。
+      - 已改措辭：上述兩處，以及 `source_held_to`、`engine_clip` 的註解和 delta spec 的 Migration。
+      - 建立 concat-egy.3.15（決策），列入主 spec 的 Known Gaps。行為不變。
+    - `docs/MCP.md`：「`mediaId` 不在素材庫」和「`sourceStart` 沒有播出」分開寫，前者的錯誤只指名 id。
+    - 「Read only」測試原本只比 `can_undo`，改後多一步：映射後 undo 一次，文件必須改變。若映射多留了一筆 undo 紀錄，undo 會撤掉那筆，文件就不會變。
+    - `studio.rs` 少了 5 行：R1、R7 的 Evidence 行號已更新，R7 加上 `freeze_still`。
+    - 驗證：
+      - `cargo test -p concat --lib`：173 passed。
+      - `-p concat-api -p concat-project -p concat-mcp`：56、172、37 與 e2e 5 全過。
+      - `cargo clippy -p concat -p concat-api -p concat-project -p concat-mcp --all-targets`：本分支改過的檔案 0 warning；另外 18 筆都在沒動過的檔案。
+      - 三個 crate 的 `cargo fmt --check` 乾淨。
+      - `spectra validate`（change 與 12 個 spec）valid；`spectra analyze` 0 筆。
+    - `concat-server` 的 fmt 差異來自 main 上的 `f8ac8662`，不屬於本 change，另外提交。

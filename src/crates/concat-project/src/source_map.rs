@@ -25,9 +25,9 @@ pub const SOURCE_REACH: f64 = MAX_TIME + MAX_TIME * MAX_SPEED;
 /// timing to the microsecond and the export's speed curve. It names no
 /// file - neither direction of the map decodes anything.
 ///
-/// The export also puts a clip's start and in-point on the frame grid, so
-/// where a clip is not aligned to frames the two can differ by up to half
-/// a frame of source plus half a frame of timeline times the speed.
+/// The export also puts a clip's start, length and in-point on the frame
+/// grid, each on its own, so for a clip off the grid the two can differ;
+/// a speed curve spans the clip's length, so a rounded length moves it all.
 pub fn engine_clip(clip: &Clip) -> concat_core::Clip {
     // The document reader has already held these to their ranges.
     let exact = |value: f64| Rational::approximate(value).unwrap_or(Rational::ZERO);
