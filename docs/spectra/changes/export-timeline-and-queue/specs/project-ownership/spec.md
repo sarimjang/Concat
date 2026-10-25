@@ -8,7 +8,7 @@ The system SHALL, when `export.run` or `export.enqueue` is accepted with `releas
 2. Otherwise, when the session has unsaved edits, the project is not released: `released: false`, `reason: "unsaved"`. Nothing is saved on the caller's behalf.
 3. Otherwise the session is dropped and the claim is removed through `OpenProjects::release`, exactly as `project.close{save:false}` does, and the reply has `released: true`. The jobs keep running from their snapshots; another holder (the window, or another API session) can claim the folder while they run, and the caller has to `project.open` again to edit or to export that project again.
 
-Whether a session has unsaved edits is decided by an edit revision kept per API session: it advances on each step that changed the edit history - an applied edit, an undo or a redo that did something - and the session records the revision at which it was last opened or saved; it has unsaved edits exactly when the two differ, so undoing back to the saved state still counts as unsaved, while a refused edit or an undo with nothing to undo does not count.
+Whether a session has unsaved edits is decided by an edit revision kept per API session: it advances on every applied command - including view-state commands kept out of the undo history, such as selecting or moving a timeline tab, since they change the saved document - and on every undo or redo that did something; the session records the revision at which it was last opened or saved, and it has unsaved edits exactly when the two differ. Undoing back to the saved state still counts as unsaved, while a refused command or an undo with nothing to undo does not count.
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
@@ -36,6 +36,11 @@ A project that is not released stays open and claimed as before the call. Withou
 
 - **WHEN** a session applies an edit, `project.save` succeeds, and the agent sends `export_start`
 - **THEN** the reply has `released: true`
+
+#### Scenario: A moved timeline tab counts as unsaved
+
+- **WHEN** a session is saved, then a timeline tab is moved, and the agent sends `export_start`
+- **THEN** the reply has `released: false` and `reason: "unsaved"`
 
 #### Scenario: Undo after save still counts as unsaved
 

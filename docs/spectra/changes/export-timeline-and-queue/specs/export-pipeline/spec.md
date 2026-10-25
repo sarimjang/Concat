@@ -135,7 +135,7 @@ The system SHALL run a job's phases in order on its own thread, starting once th
 
 ### Requirement: MCP export tools
 
-The system SHALL expose `export_start` (wrapping `export.run`), `export_queue` (wrapping `export.enqueue`), `export_status` (wrapping `export.status`), `export_list` (wrapping `export.list`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_start` is described as rendering the timeline named by `timelineId` or else the active one, and as queueing behind a running export and releasing the project by default, after which exporting the same project again needs `project_open` first and several timelines are better sent together with `export_queue`. `export_start` and `export_queue` fill `queue` and `release` with true when the caller leaves them out and pass an explicit false on, and their schema descriptions say so. `export_status` and `export_cancel` are described as covering queued jobs. In window mode, before sending `export.run` with `timelineId`, `queue` or `release`, or any `export.enqueue` or `export.list`, the MCP server checks that the window's `version` lists `export-queue` and otherwise fails with `Invalid` saying the Concat window is too old; it never re-sends `export.run` or `export.enqueue` after reconnecting. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), treats `queued` as not finished and reports it as stage "queued" with no progress, emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing - also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once neither queued nor running, returns the current status with a `note` when the time is up ("still queued: …" or "still running: call export_wait again, or export_status"), and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
+The system SHALL expose `export_start` (wrapping `export.run`), `export_queue` (wrapping `export.enqueue`), `export_status` (wrapping `export.status`), `export_list` (wrapping `export.list`), `export_cancel` (wrapping `export.cancel`) and `export_wait`. `export_start` is described as rendering the timeline named by `timelineId` or else the active one, and as queueing behind a running export and releasing the project by default, after which exporting the same project again needs `project_open` first and several timelines are better sent together with `export_queue`. `export_start` and `export_queue` fill `queue` and `release` with true when the caller leaves them out and pass an explicit false on, and their schema descriptions say so. `export_status` and `export_cancel` are described as covering queued jobs. In window mode the MCP server reads the window's `version` capabilities when it connects and again after each reconnect. When they lack `export-queue`: a call that sets `timelineId`, `queue` or `release` explicitly, and any `export_queue` or `export_list`, fails with `Invalid` saying the Concat window is too old, and nothing is sent; an `export_start` whose `queue` and `release` were only filled in by the MCP defaults is sent without them as a plain `export.run`, and its reply carries a note that the window neither queues nor releases. The MCP server never re-sends `export.run` or `export.enqueue` after reconnecting; it returns the error instead. `export_wait` polls `export.status` every 250 ms for up to `timeoutSeconds` (default 60, capped at 600, must be a finite non-negative number), treats `queued` as not finished and reports it as stage "queued" with no progress, emits monotonically rising MCP progress over five weighted stages (cutout, stabilize, rendering, mixing audio, muxing - also accepting video/audio/mux, and counting "rendering in software" as rendering), returns the status once neither queued nor running, returns the current status with a `note` when the time is up ("still queued: …" or "still running: call export_wait again, or export_status"), and returns `Cancelled` "stopped waiting; the export goes on" when the MCP call is cancelled.
 
 #### Scenario: Wait timeout
 
@@ -151,6 +151,11 @@ The system SHALL expose `export_start` (wrapping `export.run`), `export_queue` (
 
 - **WHEN** the MCP server runs in window mode against a window whose `version` lacks `export-queue` and an agent calls `export_queue`
 - **THEN** the call fails with `Invalid` naming the window as too old, and nothing is sent to the window
+
+#### Scenario: Plain export on an older window
+
+- **WHEN** the same older window is in use and an agent calls `export_start` with `path` and `output` only
+- **THEN** a plain `export.run` without `queue` or `release` is sent, the export runs as it does today, and the reply carries a note that nothing was queued or released
 
 ## REMOVED Requirements
 
@@ -191,7 +196,7 @@ The system SHALL derive every timeline-dependent part of an export from the expo
 
 ### Requirement: export.cancel cancels the named job
 
-The system SHALL accept `export.cancel{job}` only for a job this API still tracks as queued or running (else `NotFound` "no job … is queued or running"). Cancelling raises that job's own flag and wakes the jobs waiting for the slot. A queued job then leaves the queue at once: it never claims the slot and ends as `cancelled`. A running job ends at its next check; when it holds the slot and is in its cutout analysis or stabilize measurement, that analysis is cancelled too. It SHALL NOT raise the flag of another job holding the shared slot, such as an export or consolidation the window started. `Stopper::cancel_all`, used at server shutdown, raises the flags of all this API's queued and running jobs and wakes the waiting ones.
+The system SHALL accept `export.cancel{job}` only for a job this API still tracks as queued or running (else `NotFound` "no job … is queued or running"). Cancelling raises that job's own flag and wakes the jobs waiting for the slot. A queued job then leaves the queue at once: it never claims the slot and ends as `cancelled`. A running job ends at its next check; its cutout analysis and stabilize measurement watch the job's own flag as well as their own, so an analysis that starts in the instant the flag is raised stops at once. The window's own Cancel button raises only the window's own export's flag, never an API job's. It SHALL NOT raise the flag of another job holding the shared slot, such as an export or consolidation the window started. `Stopper::cancel_all`, used at server shutdown, raises the flags of all this API's queued and running jobs and wakes the waiting ones.
 
 #### Scenario: Cancel by job id
 
@@ -207,3 +212,8 @@ The system SHALL accept `export.cancel{job}` only for a job this API still track
 
 - **WHEN** the window's own export holds the shared slot and the API cancels its queued job j3
 - **THEN** the window's export keeps running and j3 ends as cancelled
+
+#### Scenario: The window's Cancel button
+
+- **WHEN** an API job holds the slot and the person clicks Cancel in the window's export pane
+- **THEN** the API job keeps running

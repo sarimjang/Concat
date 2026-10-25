@@ -29,7 +29,7 @@ The system SHALL run the jobs queued on one `Exporter` slot one at a time, in th
 
 ### Requirement: Submitting several exports at once
 
-The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a non-empty list of `ExportSpec`s (their own `queue` and `release` are ignored), by validating every spec as `export.run` would, and only if all pass, accepting them all as queued jobs in list order and replying `Enqueued{jobs, released, reason}` with one `Started` per spec. If any spec fails, the call fails with that spec's error and its index, and no job is created, queued or released. The release decision is taken once, after all the jobs are accepted. The MCP tool `export_queue` wraps it, with `release` true when left out.
+The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a list of `ExportSpec`s (their own `queue` and `release` are ignored), by validating every spec as `export.run` would, and only if all pass, accepting them all as queued jobs in list order and replying `Enqueued{jobs, released, reason}` with one `{job, output}` per spec; whether the project was released is the one batch-level `released`. An empty `jobs` list, or two specs with the same `output`, fails with `Invalid`. If a spec fails validation, the call fails with that spec's error, its message naming the spec as `jobs[i]`, and no job is created, queued or released. If creating the jobs fails after every spec passed validation (for example a job thread cannot be started), the jobs of the batch already created are cancelled, the call fails with `Failed` naming `jobs[i]`, and nothing is released. The release decision is taken once, after all the jobs are accepted. The MCP tool `export_queue` wraps it, with `release` true when left out.
 
 #### Scenario: Three timelines in one call
 
@@ -39,7 +39,12 @@ The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a
 #### Scenario: One bad spec
 
 - **WHEN** the second of three specs names a timeline that does not exist
-- **THEN** the call fails with `NotFound` naming that timeline and index 1, no job exists afterwards, and the project is still claimed
+- **THEN** the call fails with `NotFound` whose message names that timeline and `jobs[1]`, no job exists afterwards, and the project is still claimed
+
+#### Scenario: Same output twice
+
+- **WHEN** two specs of one batch name the same `output` file
+- **THEN** the call fails with `Invalid` and no job is created
 
 ### Requirement: Queued jobs are independent
 
@@ -84,7 +89,7 @@ The system SHALL, when an API's jobs are stopped as a whole (`Stopper::cancel_al
 
 ### Requirement: Window asks before quitting while exports run
 
-The system SHALL, when the person closes the window by one of the window's own ways out (the title bar's close, the system's close request, the close-window menu item, the version switch), first check the window's shared `Exporter` slot: if a job (an export or a consolidation, started by the window or by an API) holds it or jobs are queued on it, the window shows a confirmation that names how many would stop, keeps the window shown, and does nothing else until it is answered. Cancelling the confirmation leaves the window, the project and every job as they were. Confirming resumes the same way out that was interrupted - a plain close, or the version switch with its relaunch - exactly as it runs without jobs (save, release, quit), skipping this check once; a save that fails still leads to the existing quit-without-saving confirmation. With nothing holding the slot and nothing queued, closing behaves as before with no extra confirmation. Quitting through the system's terminate (on a Mac, ⌘Q and the Dock's Quit) and the operating system ending the app show no confirmation.
+The system SHALL, when the person closes the window by one of the window's own ways out (the title bar's close, the system's close request, the close-window menu item, the version switch), first check the window's shared `Exporter` slot: if a job (an export or a consolidation, started by the window or by an API) holds it or jobs are queued on it, the window shows a confirmation that names how many would stop, keeps the window shown, and does nothing else until it is answered. Cancelling the confirmation leaves the window, the project and every job as they were. Confirming finishes the way out that was interrupted as it runs without jobs: the project is saved and released (a save that fails still leads to the existing quit-without-saving confirmation), the window is hidden, the app quits, and for a version switch whose new build is in place Concat is started again. Cancelling a version switch keeps the app running and shows a notice that the update finishes when Concat is restarted (new build in place) or quit (installer waiting). With nothing holding the slot and nothing queued, closing behaves as before with no extra confirmation. Quitting through the system's terminate (on a Mac, ⌘Q and the Dock's Quit) and the operating system ending the app show no confirmation.
 
 #### Scenario: AI export running
 
@@ -103,8 +108,13 @@ The system SHALL, when the person closes the window by one of the window's own w
 
 #### Scenario: Version switch resumes after confirming
 
-- **WHEN** the person switches Concat version from Settings while an export runs, and confirms the export confirmation
-- **THEN** the switch goes on and relaunches as it does without exports
+- **WHEN** an update has replaced the app on disk while an export runs, the switch asks to quit, and the person confirms the export confirmation
+- **THEN** the app quits and Concat is started again, as without exports
+
+#### Scenario: Version switch cancelled
+
+- **WHEN** the same switch asks to quit and the person cancels the export confirmation
+- **THEN** the app keeps running with the export, and a notice says the update finishes when Concat is restarted
 
 #### Scenario: Nothing exporting
 

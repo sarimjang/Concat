@@ -88,9 +88,11 @@ AI 透過 MCP／RPC 操作 Concat 輸出長片（on-and-above 三集，共約 4 
   - `src/crates/concat/src/studio.rs`、`src/crates/concat/src/lib.rs`、`src/crates/concat/src/panes/settings.rs`（退出確認與所有 `close_window` 呼叫點）
   - `src/crates/concat/src/studio/consolidate.rs`（排隊時回 Busy 的訊息）
   - `src/crates/concat/locales/*.json`（26 個語系的新字串）
-- API：RPC 與 MCP 都只做新增。行為改變有兩個：
-  - `export.cancel` 不再取消別人的輸出；
-  - 有 API job 在排隊時，視窗的輸出與合併會回「已有工作進行中」。
+- API：RPC 與 MCP 都只做新增。行為改變有四個：
+  - `export.cancel` 不再取消別人的輸出；視窗輸出面板的取消也只取消視窗自己的輸出；
+  - 有 API job 在排隊時，視窗的輸出與合併會回「已有工作進行中」；
+  - MCP `export_start` 預設釋放專案，送出後要繼續編輯需重新 `project_open`；
+  - session 的「未存」判定包含切換、移動時間軸分頁這類檢視狀態。
 - 測試：
   - `concat-api` 的 job 與 export 測試；
   - `concat-host` 的 SingleFlight 測試；
