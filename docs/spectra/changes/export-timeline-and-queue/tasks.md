@@ -110,7 +110,7 @@
 
 ## 5. MCP 工具、版本辨識與文件
 
-- [ ] 5.1 [after: 3.2, 3.3, 4.2] MCP export tools，並落實「RPC 維持相容預設，MCP 採新預設」的 MCP 端：
+- [x] 5.1 [after: 3.2, 3.3, 4.2] MCP export tools，並落實「RPC 維持相容預設，MCP 採新預設」的 MCP 端：
   - `export_start` 改為新的 action 種類，`queue`／`release` 缺值時填 true，明確給 false 時照傳；
   - 新增 `export_queue`（包 `export.enqueue`，`release` 預設 true）與 `export_list`；
   - 覆寫 schema 裡「缺值為 false」的說明；

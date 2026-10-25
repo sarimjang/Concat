@@ -51,6 +51,42 @@ fn stage_place(stage: &str) -> usize {
     }
 }
 
+/// The `export.run` fields this server sets to true when an agent leaves
+/// them out, where the API itself reads an absent one as false, and what
+/// the agent is told of each.
+const DEFAULTED: [(&str, &str); 2] = [
+    (
+        "queue",
+        "Waits behind a running or queued export instead of being refused as busy. True by default here.",
+    ),
+    (
+        "release",
+        "Releases the project once the export is accepted, so the person can open it in the Concat window while it renders; refused, with `reason`, while it has unsaved edits or a cutout or stabilized clip. True by default here.",
+    ),
+];
+
+/// `arguments` with each of `keys` that the agent left out set to true.
+fn defaulted(mut arguments: Value, keys: &[&str]) -> Value {
+    if let Some(fields) = arguments.as_object_mut() {
+        for key in keys {
+            if fields.get(*key).is_none_or(Value::is_null) {
+                fields.insert((*key).to_owned(), json!(true));
+            }
+        }
+    }
+    arguments
+}
+
+/// `export_start`'s request.
+fn export_start(arguments: Value) -> Result<Request, ApiError> {
+    request("export.run", defaulted(arguments, &["queue", "release"]))
+}
+
+/// `export_queue`'s request.
+fn export_queue(arguments: Value) -> Result<Request, ApiError> {
+    request("export.enqueue", defaulted(arguments, &["release"]))
+}
+
 /// What a tool does with its arguments.
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
@@ -75,6 +111,10 @@ pub enum Action {
     Captions,
     /// `export.status` until the job ends or the time is up.
     ExportWait,
+    /// `export.run`, queued and releasing unless the agent says otherwise.
+    ExportStart,
+    /// `export.enqueue`, releasing unless the agent says otherwise.
+    ExportQueue,
     /// `updateClip` with only a mask.
     Mask,
     /// `preview.frame`, as an image.
@@ -426,25 +466,44 @@ pub fn catalogue() -> Vec<Tool> {
             "template.instantiate",
             Summary,
         ),
-        method(
-            "export_start",
-            "Start an export",
-            "Starts rendering an open project's active timeline to `output` (an .mp4 path), as the window's Export does. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr. One export runs at a time; another is refused as busy.",
-            "export.run",
-            Raw,
-        ),
+        Tool {
+            name: "export_start",
+            title: "Start an export",
+            description: "Starts rendering one timeline of an open project to `output` (an .mp4 path), as the window's Export does: the timeline `timelineId` names, else the active one, which stays active. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. By default (`queue` true) a busy exporter queues the job behind the others rather than refusing it, and (`release` true) the project is released once the job is accepted, so the person can open it in the Concat window while it renders; the reply's `released` says whether it was, and `reason` why not (\"unsaved\": save first; \"analysis-cache\": a cutout or stabilized clip). Once released, `project_open` it again before editing or exporting it again; to export several timelines of one project, send them together with `export_queue`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::ExportStart,
+        },
+        Tool {
+            name: "export_queue",
+            title: "Queue several exports",
+            description: "Queues several exports of one open project at once - a series, one timeline an episode - to run one after another: `jobs` is a list of exports, each with its `output` and, usually, its `timelineId`, plus any option `export_start` takes. All are checked first; one that fails refuses the lot, its error naming it as jobs[i], and nothing starts. Returns each job's id with its output, and (`release` true by default) whether the project was released once they were queued, as `export_start` does. Follow the jobs with `export_wait` or `export_list`.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::ExportQueue,
+        },
         method(
             "export_status",
             "Export status",
-            "How an export job stands, at once: `state` (\"running\", \"done\", \"cancelled\" or \"failed\"), `stage` (\"cutout\", \"stabilize\", \"rendering\", \"mixing audio\" or \"muxing\"), frames done of total, `fraction` of the stage (0-1), and once done the file and its size, or the error.",
+            "How an export job stands, at once: `state` (\"queued\" while it waits for the jobs before it, \"running\", \"done\", \"cancelled\" or \"failed\"), `stage` (\"queued\", \"cutout\", \"stabilize\", \"rendering\", \"mixing audio\" or \"muxing\"), frames done of total, `fraction` of the stage (0-1), and once done the file, its picture size and its size in `bytes`, or the error.",
             "export.status",
+            Raw,
+        )
+        .reading(),
+        method(
+            "export_list",
+            "List exports",
+            "Every export job this server knows of: the queued and running ones in the order they were sent, then the last few finished, newest first - each as `export_status` reports it.",
+            "export.list",
             Raw,
         )
         .reading(),
         Tool {
             name: "export_wait",
             title: "Wait for an export",
-            description: "Waits for an export job to end, up to `timeoutSeconds` (60 by default, 600 at most), reporting progress as it goes, and returns its status as `export_status` does. If it is still running when the time is up, call it again.",
+            description: "Waits for an export job to end, up to `timeoutSeconds` (60 by default, 600 at most), reporting progress as it goes, and returns its status as `export_status` does. A queued job has not begun: it counts as not ended, with no progress. If it is still queued or running when the time is up, call it again.",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -453,7 +512,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "export_cancel",
             "Cancel an export",
-            "Stops a running export job at its next frame; it then ends as \"cancelled\".",
+            "Stops one export job: a queued one at once, without it ever running, a running one at its next frame. It then ends as \"cancelled\"; the other jobs, and an export the Concat window started, go on.",
             "export.cancel",
             Raw,
         )
@@ -614,6 +673,20 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             Some(schema)
         }
         Action::PreviewFrame => schemas.method("preview.frame"),
+        Action::ExportStart => {
+            let mut schema = schemas.method("export.run")?;
+            for (key, says) in DEFAULTED {
+                schema["properties"][key]["default"] = json!(true);
+                schema["properties"][key]["description"] = json!(says);
+            }
+            Some(schema)
+        }
+        Action::ExportQueue => {
+            let mut schema = schemas.method("export.enqueue")?;
+            schema["properties"]["release"]["default"] = json!(true);
+            schema["properties"]["release"]["description"] = json!(DEFAULTED[1].1);
+            Some(schema)
+        }
         Action::Mask => {
             let update = schemas.command("updateClip")?;
             let mut mask = schemas.def("ClipMask")?;
@@ -722,6 +795,8 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
+        Action::ExportStart => Ok(Outcome::json(backend.call(export_start(arguments)?)?)),
+        Action::ExportQueue => Ok(Outcome::json(backend.call(export_queue(arguments)?)?)),
         Action::PreviewFrame => preview(arguments, backend),
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
@@ -846,12 +921,15 @@ fn export_wait(
     let mut reported = -1.0_f64;
     loop {
         let mut current = backend.call(status.clone())?;
-        let running = current["state"] == "running";
+        let queued = current["state"] == "queued";
+        let running = queued || current["state"] == "running";
         if let Some(progress) = progress {
             let stage = current["stage"].as_str().unwrap_or_default();
             let place = stage_place(stage) as f64;
             let fraction = current["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-            let overall = if running {
+            let overall = if queued {
+                0.0
+            } else if running {
                 ((place + fraction) / STAGES as f64 * 100.0).min(99.9)
             } else {
                 100.0
@@ -882,7 +960,11 @@ fn export_wait(
             ));
         }
         if Instant::now() >= until {
-            current["note"] = json!("still running: call export_wait again, or export_status");
+            current["note"] = json!(if queued {
+                "still queued behind other exports: call export_wait again, or export_status"
+            } else {
+                "still running: call export_wait again, or export_status"
+            });
             return Ok(Outcome::json(current));
         }
         std::thread::sleep(POLL);
@@ -1060,9 +1142,17 @@ mod tests {
             ),
             (
                 "export_start",
-                json!({ "path": "/tmp/Cut", "output": "/tmp/cut.mp4", "crf": 23, "codec": "h264" }),
+                json!({ "path": "/tmp/Cut", "output": "/tmp/cut.mp4", "crf": 23, "codec": "h264", "timelineId": "tl2" }),
+            ),
+            (
+                "export_queue",
+                json!({ "path": "/tmp/Cut", "jobs": [
+                    { "output": "/tmp/ep1.mp4", "timelineId": "tl1" },
+                    { "output": "/tmp/ep2.mp4", "timelineId": "tl2", "preset": "fast" },
+                ] }),
             ),
             ("export_status", json!({ "job": "j1" })),
+            ("export_list", json!({})),
             ("export_wait", json!({ "job": "j1", "timeoutSeconds": 5 })),
             ("export_cancel", json!({ "job": "j1" })),
             (
@@ -1124,6 +1214,8 @@ mod tests {
                 }
                 Action::PreviewFrame => request("preview.frame", sample.clone()),
                 Action::Mask => mask(sample.clone()),
+                Action::ExportStart => export_start(sample.clone()),
+                Action::ExportQueue => export_queue(sample.clone()),
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's
@@ -1187,6 +1279,75 @@ mod tests {
             *seen.borrow(),
             vec![(50.0, 100.0), (60.0, 100.0), (99.9, 100.0), (100.0, 100.0)]
         );
+    }
+
+    /// `export_start` queues and releases unless told not to; `export_queue`
+    /// releases unless told not to; an explicit false is kept.
+    #[test]
+    fn the_export_tools_queue_and_release_unless_told_not_to() {
+        let wire = |request: Request| serde_json::to_value(request).expect("writes");
+        let started =
+            wire(export_start(json!({ "path": "/p", "output": "/o.mp4" })).expect("reads"));
+        assert_eq!(
+            (&started["queue"], &started["release"]),
+            (&json!(true), &json!(true))
+        );
+        let kept = wire(
+            export_start(
+                json!({ "path": "/p", "output": "/o.mp4", "queue": false, "release": false }),
+            )
+            .expect("reads"),
+        );
+        assert_eq!(
+            (&kept["queue"], &kept["release"]),
+            (&json!(false), &json!(false))
+        );
+        let queued = wire(
+            export_queue(json!({ "path": "/p", "jobs": [{ "output": "/o.mp4" }] })).expect("reads"),
+        );
+        assert_eq!(queued["release"], true);
+        let kept = wire(
+            export_queue(
+                json!({ "path": "/p", "release": false, "jobs": [{ "output": "/o.mp4" }] }),
+            )
+            .expect("reads"),
+        );
+        assert_eq!(kept["release"], false);
+        let toolbox = Toolbox::new();
+        let (_, schema) = toolbox.find("export_start").expect("a tool");
+        for key in ["queue", "release", "timelineId"] {
+            assert!(schema["properties"].get(key).is_some(), "{key}: {schema}");
+        }
+        assert_eq!(schema["properties"]["queue"]["default"], true);
+        assert!(
+            schema["properties"]["release"]["description"]
+                .as_str()
+                .is_some_and(|says| says.contains("True by default here")),
+            "{schema}"
+        );
+    }
+
+    /// A queued job is not over, and has made no progress.
+    #[test]
+    fn export_wait_holds_on_through_a_queued_job() {
+        let queued = json!({ "state": "queued", "stage": "queued", "frame": 0, "total": 0, "fraction": 0.0 });
+        let mut backend = Statuses([queued].into());
+        let seen = std::cell::RefCell::new(Vec::new());
+        let report = |progress: f64, _: f64, _: String| seen.borrow_mut().push(progress);
+        let cancelled = AtomicBool::new(false);
+        let outcome = export_wait(
+            json!({ "job": "j2", "timeoutSeconds": 0.3 }),
+            &mut backend,
+            &cancelled,
+            Some(&report),
+        )
+        .expect("waits");
+        let text = outcome.content[0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(text.contains("still queued"), "{text}");
+        assert!(seen.borrow().iter().all(|progress| *progress == 0.0));
     }
 
     /// An agent finds `ripple` on `clip_speed` from the tool list, as it does
