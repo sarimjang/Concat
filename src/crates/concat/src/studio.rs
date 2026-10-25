@@ -8198,7 +8198,7 @@ impl Studio {
                 return;
             };
             let project_path = session.path().to_owned();
-            let source_time = clip.source_start + (at - clip.start) * clip.speed;
+            let source_time = self.source_at_playhead(&clip);
             let frame = match media::still_at(&media.path, source_time, 1280) {
                 Ok(frame) => frame,
                 Err(error) => {
@@ -11156,10 +11156,13 @@ impl Studio {
         readout
     }
 
-    /// The source instant of `clip` under the playhead, held to the clip.
+    /// The source instant of `clip` under the playhead, held to the clip,
+    /// as the engine maps it ([`source_held_to`]).
     fn source_at_playhead(&self, clip: &Clip) -> f64 {
-        let along = (f64::from(self.playhead) - clip.start).clamp(0.0, clip.duration);
-        clip.source_start + along * clip.speed
+        source_held_to(
+            &concat_project::source_map::engine_clip(clip),
+            f64::from(self.playhead),
+        )
     }
 
     /// Whether the cutout model found nothing at the playhead's frame of
@@ -12730,6 +12733,22 @@ pub(crate) fn audio_specs(clips: &[concat_export::ExportClip]) -> Vec<ClipSpec> 
     concat_host::playback::audible(clips)
 }
 
+/// The source instant `clip` shows at timeline time `at`, held to the
+/// clip: its in-point before the clip starts, the end of its source span
+/// at or after the clip ends, and between the two the engine's own map -
+/// a speed curve included - so a frame read here is the frame an export
+/// reads at that instant.
+fn source_held_to(clip: &concat_core::Clip, at: f64) -> f64 {
+    let source = match concat_core::Rational::approximate(at) {
+        Some(at) if at >= clip.start => clip
+            .source_time_at(at)
+            .unwrap_or(clip.source_start + clip.source_duration()),
+        // Before the clip, or no instant at all.
+        _ => clip.source_start,
+    };
+    source.as_f64()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -13356,5 +13375,43 @@ mod tests {
                 "one undo puts {id} back"
             );
         }
+    }
+
+    /// The source under the playhead is the engine's: on a ramp from speed
+    /// 1 to 3, 1 s into a 2 s clip plays source 1.5 s, where the
+    /// constant-rate arithmetic read 2.0 s. Before the clip it reads the
+    /// in-point; at or after its end, the end of its source.
+    #[test]
+    fn the_source_under_the_playhead_is_the_engines() {
+        use concat_project::model::{ClipKind, SpeedPoint};
+        use concat_project::source_map::engine_clip;
+        let mut ramp = super::Clip::blank("r", "t", ClipKind::Video, "r", 10.0, 2.0);
+        ramp.speed = 2.0;
+        ramp.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ]);
+        let ramp = engine_clip(&ramp);
+        assert_eq!(super::source_held_to(&ramp, 11.0), 1.5);
+        assert_eq!(super::source_held_to(&ramp, 12.0), 4.0, "at the end");
+        assert_eq!(super::source_held_to(&ramp, 30.0), 4.0, "past it");
+        assert_eq!(super::source_held_to(&ramp, 9.0), 0.0, "before it");
+        assert_eq!(super::source_held_to(&ramp, 10.0), 0.0);
+
+        // A constant rate reads as it always did.
+        let mut steady = super::Clip::blank("s", "t", ClipKind::Video, "s", 10.0, 5.0);
+        steady.source_start = 3.0;
+        steady.speed = 2.0;
+        let steady = engine_clip(&steady);
+        assert_eq!(super::source_held_to(&steady, 12.0), 7.0);
+        assert_eq!(super::source_held_to(&steady, 16.0), 13.0);
     }
 }

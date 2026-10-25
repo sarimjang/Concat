@@ -144,7 +144,7 @@
 
 ## 5. GUI
 
-- [ ] 5.1 [after: 2.1] GUI transcription places captions through the source-to-timeline map，依「GUI 轉錄記住整個 clip」。
+- [x] 5.1 [after: 2.1] GUI transcription places captions through the source-to-timeline map，依「GUI 轉錄記住整個 clip」。
   - 實作：
     - `CaptionsPane` 的 `Subject` 改記引擎 `Clip`。
     - 片段位置由 `captions.rs` 裡的純函式 `caption_span(clip, a, b)` 算出。
@@ -157,7 +157,7 @@
     - 片段起點在區間外時，略過這一段。
     - 時長下限 0.2 s。
 
-- [ ] 5.2 [after: 2.1] GUI reads the source time under the playhead through the engine map，依「source_at_playhead 經由引擎」，並落實 Timeline-to-source map is defined once in the engine 的 GUI 部分。
+- [x] 5.2 [after: 2.1] GUI reads the source time under the playhead through the engine map，依「source_at_playhead 經由引擎」，並落實 Timeline-to-source map is defined once in the engine 的 GUI 部分。
   - 實作：
     - `Studio::source_at_playhead` 改用 `engine_clip` 加 `source_time_at`。
     - 夾限規則抽成 `studio.rs` 裡的純函式。
@@ -172,6 +172,20 @@
       - 範圍：`concat`、`concat-api`、`concat-mcp`、`concat-host`、`concat-project`、`concat-export`、`concat-media`、`concat-vision`。
       - 每個結果依 design Context 分類：本 change 收編的、不在範圍內的瞬間換算、素材長度。結果記在任務備註。
       - 只有清單之外的新**瞬間**換算，才停下來回報。
+  - 備註（實作時補，掃描結果）：
+    - 指令：`rg -n -e 'source_start\s*\+' -e '(\*|/)\s*[\w.]*\bspeed\b'`，範圍為上述 8 個 crate 的 `src/`，共 58 筆。
+    - 本 change 收編的三處（`CaptionsPane` 的 `segment.start / subject.speed`、`source_at_playhead`、`freeze_at_playhead`）已不在結果中。
+    - 本 change 的新程式碼，經引擎映射（6 筆）：`concat/src/panes/captions.rs` 的 `caption_span` 與其文件註解；`concat/src/studio.rs` 的 `source_held_to`。
+    - 不在範圍內的瞬間換算，design Context 已列（18 筆）：
+      - 拖曳 head trim 的即時回饋（concat-egy.3.12）：`concat/src/studio.rs` 的 head trim 拖曳（`start - source_start / speed`、`source_start + delta * speed`）。
+      - 波形與濾鏡條（concat-egy.3.13）：`studio.rs` 的 `wave`（`source_start + from`）、`concat/src/format.rs` 的 `wave_path` 欄位窗口。
+      - 轉場 handle 與定格（concat-egy.3.14）：`concat-export/src/lib.rs` 的 `head_handle`、tail handle、handle 延伸與 `last_frame_held`，共 5 筆。
+      - clip-timing 的編輯規則：`concat-project/src/commands/clips.rs` 的 head trim 與 split（經 `consumed`）、`split_source`、MergeClips 的接續檢查，共 6 筆。
+      - 輸出的聲音分段：`concat-export/src/lib.rs` 每段的素材起點（由 `consumed` 求出）；`concat-media/src/audio.rs` 混音以常速處理每一段。
+    - 素材長度，不是瞬間換算（15 筆）：`studio.rs` 8 筆（貼上、媒體覆蓋比例、曲線編輯、改速、穩定化與遮罩分析範圍、Enhance 範圍）；`concat-host` 的 `stabilize.rs`、`media.rs`、`cutout.rs`；`concat-project/src/commands/properties.rs` 2 筆；`concat-export/src/resolve.rs`；`concat-media/src/audio.rs` 的樣本數。
+    - 不是素材時間換算（19 筆）：註解 6 筆；速度、幀率或範圍檢查本身的運算 5 筆（`speed_ramp.rs`、`concat-host/src/stabilize.rs` 的平滑寬度、`concat-vision` 的 sigma、輸出的 layer 幀率、`SetClipSpeed` 的範圍檢查）；`concat-project` 的測試碼 8 筆。
+    - 清單之外的新瞬間換算：無。
+    - 附註：GUI 改經引擎後，`source_at_playhead` 與 `caption_span` 也會碰到引擎正向映射在極端值的溢位（concat-jy3，P4）。預覽與輸出原本就經過同一個映射，本 change 不修。
 
 - [ ] 5.3 [after: 5.1, 5.2] checkpoint human-verify：GUI 在曲線變速 clip 上的行為改變。
   - 準備：
