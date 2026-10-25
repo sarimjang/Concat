@@ -19,8 +19,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use concat_core::Rational;
 use concat_project::Command;
 use concat_project::model::{ClipKind, TextStyle};
+use concat_project::source_map::engine_clip;
 use concat_project::srt;
 use concat_speech::JobStage;
 use concat_speech::transcribe::Segment;
@@ -77,11 +79,13 @@ pub enum CaptionsMsg {
 }
 
 /// The clip a transcription is running over, as the finished segments
-/// need it: where it starts on the timeline and how fast it plays.
+/// need it.
 #[derive(Clone, Debug)]
 struct Subject {
-    start: f64,
-    speed: f64,
+    /// The clip as the engine plays it when the run began - speed curve
+    /// and all - which places each segment back on the timeline
+    /// ([`caption_span`]).
+    clip: concat_core::Clip,
     /// The look chosen when the run began.
     look: (f64, f64),
     /// The transcriber model, and the thirty-second windows whisper reads
@@ -205,15 +209,12 @@ impl CaptionsPane {
                             .into_iter()
                             .filter_map(|segment| {
                                 let text = segment.text.trim().to_owned();
-                                (!text.is_empty()).then(|| {
-                                    caption_clip(
-                                        text,
-                                        subject.start + segment.start / subject.speed,
-                                        ((segment.end - segment.start) / subject.speed).max(0.2),
-                                        look,
-                                        base.as_ref(),
-                                    )
-                                })
+                                if text.is_empty() {
+                                    return None;
+                                }
+                                let (start, duration) =
+                                    caption_span(&subject.clip, segment.start, segment.end)?;
+                                Some(caption_clip(text, start, duration, look, base.as_ref()))
                             })
                             .collect();
                         let count = commands.len();
@@ -489,11 +490,14 @@ impl CaptionsPane {
             self.message = t("captions.downloadTranscriberModelFirst");
             return;
         };
+        // The window is the source the clip plays, as the engine counts it:
+        // the same clip then places the segments back on the timeline.
+        let engine = engine_clip(&clip);
         let request = concat_speech::transcribe::TranscribeRequest {
             path: media.path.clone(),
             audio_stream: clip.audio_stream,
             source_start: clip.source_start,
-            window: clip.duration * clip.speed,
+            window: engine.source_duration().as_f64(),
             model_id: model.clone(),
         };
         let dirs = studio.host.dirs.clone();
@@ -519,8 +523,7 @@ impl CaptionsPane {
             (Stage::Working, windows * per_window),
         ]);
         self.subject = Some(Subject {
-            start: clip.start,
-            speed: clip.speed,
+            clip: engine,
             look: self.look(),
             model,
             windows,
@@ -733,6 +736,28 @@ fn source_label(name: &str, start: f64) -> String {
     } else {
         format!("{name} · {minutes}:{seconds:02}")
     }
+}
+
+/// The shortest a transcribed caption stays up, in seconds: one that
+/// starts in a clip's last instant is still seen.
+const SHORTEST_CAPTION: f64 = 0.2;
+
+/// Where a segment heard from `a` to `b` seconds into `clip`'s source
+/// window lands on the timeline, as its start and how long it stays up.
+/// It starts where the engine plays `source_start + a` and ends where it
+/// plays `source_start + b` - or at the clip's end, when that instant is
+/// at or past the end of the clip's source span - and lasts at least
+/// [`SHORTEST_CAPTION`]. None when it starts outside the span: the clip
+/// never plays it.
+fn caption_span(clip: &concat_core::Clip, a: f64, b: f64) -> Option<(f64, f64)> {
+    let start = clip.timeline_time_of(clip.source_start + Rational::approximate(a)?)?;
+    let span_end = clip.source_start + clip.source_duration();
+    let end = match Rational::approximate(b).map(|b| clip.source_start + b) {
+        Some(source) if source < span_end => clip.timeline_time_of(source).unwrap_or(start),
+        _ => clip.start + clip.duration,
+    };
+    let start = start.as_f64();
+    Some((start, (end.as_f64() - start).max(SHORTEST_CAPTION)))
 }
 
 /// One caption as a title clip: its words, when and for how long, and
@@ -975,5 +1000,71 @@ mod tests {
         assert!(lines[2].1 > lines[0].1);
         assert!(script_captions("  \n ").is_empty());
         assert_eq!(script_captions("你好。再见！").len(), 2);
+    }
+
+    /// A clip as the engine plays it: at `start` for `duration` seconds
+    /// from source 0, at `speed`, or on a straight ramp between two speeds
+    /// (`speed` then being its mean, as the editor keeps it).
+    fn played(
+        start: f64,
+        duration: f64,
+        speed: f64,
+        ramp: Option<(f64, f64)>,
+    ) -> concat_core::Clip {
+        use concat_project::model::{Clip, ClipKind, SpeedPoint};
+        let mut clip = Clip::blank("c", "t", ClipKind::Video, "c", start, duration);
+        clip.speed = speed;
+        clip.speed_curve = ramp.map(|(from, to)| {
+            vec![
+                SpeedPoint {
+                    at: 0.0,
+                    speed: from,
+                    slope: None,
+                },
+                SpeedPoint {
+                    at: 1.0,
+                    speed: to,
+                    slope: None,
+                },
+            ]
+        });
+        concat_project::source_map::engine_clip(&clip)
+    }
+
+    /// At speed 2, a segment 4 s to 6 s into the window plays 2 s to 3 s
+    /// into the clip.
+    #[test]
+    fn a_segment_on_a_speed_two_clip_lands_where_it_plays() {
+        let clip = played(10.0, 5.0, 2.0, None);
+        assert_eq!(super::caption_span(&clip, 4.0, 6.0), Some((12.0, 1.0)));
+    }
+
+    /// On a ramp from speed 1 to 3 the source 1.5 s in plays halfway
+    /// through the 2 s clip, at 11 s. Dividing by the mean speed, as the
+    /// pane did, put it at 10.75 s, a quarter second early (concat-egy.3.6).
+    #[test]
+    fn a_segment_on_a_curved_clip_lands_where_it_plays() {
+        let clip = played(10.0, 2.0, 2.0, Some((1.0, 3.0)));
+        let (start, _) = super::caption_span(&clip, 1.5, 2.0).expect("placed");
+        let frame = 1.0 / 30.0;
+        assert!((start - 11.0).abs() < frame, "{start}");
+        assert!((start - 10.75).abs() > frame, "{start}: not the mean's");
+    }
+
+    /// A segment ends with its clip when it runs to or past the end of the
+    /// clip's source; one that starts outside that span is skipped; and a
+    /// caption stays up at least 0.2 s.
+    #[test]
+    fn a_segment_is_held_to_its_clip() {
+        // Source 0..10 at speed 2, on the timeline from 10 to 15.
+        let clip = played(10.0, 5.0, 2.0, None);
+        assert_eq!(super::caption_span(&clip, 8.0, 12.0), Some((14.0, 1.0)));
+        assert_eq!(super::caption_span(&clip, 8.0, 10.0), Some((14.0, 1.0)));
+        assert_eq!(super::caption_span(&clip, 10.0, 11.0), None);
+        assert_eq!(super::caption_span(&clip, -0.5, 1.0), None);
+        assert_eq!(super::caption_span(&clip, 4.0, 4.1), Some((12.0, 0.2)));
+        let last = super::caption_span(&clip, 9.999_999, 10.0).expect("placed");
+        assert_eq!(last.1, 0.2, "a start in the clip's last microsecond");
+        assert!(last.0 < 15.0);
     }
 }

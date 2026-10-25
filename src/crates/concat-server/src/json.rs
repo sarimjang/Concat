@@ -694,7 +694,10 @@ mod tests {
         let served = reply["result"]["capabilities"].as_array().expect("a list");
         assert!(served.iter().any(|name| name.as_str() == Some("events")));
         assert_eq!(
-            served.iter().filter(|name| name.as_str() == Some("json-rpc")).count(),
+            served
+                .iter()
+                .filter(|name| name.as_str() == Some("json-rpc"))
+                .count(),
             1,
             "the transport listening is named, once: {served:?}"
         );

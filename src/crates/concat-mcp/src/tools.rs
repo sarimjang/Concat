@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use concat_api::{ApiError, ErrorCode, Request};
 use serde_json::{Map, Value, json};
 
+use crate::backend::SOURCE_TIME;
 use crate::backend::{Backend, EXPORT_QUEUE};
 use crate::schema::Schemas;
 use crate::summary;
@@ -93,6 +94,20 @@ fn export_start(arguments: Value) -> Result<Request, ApiError> {
 /// `export_queue`'s request.
 fn export_queue(arguments: Value) -> Result<Request, ApiError> {
     request("export.enqueue", defaulted(arguments, &["release"]))
+}
+
+/// What an agent is told when the tool `tool` needs source times mapped
+/// and the window behind this server is a build that cannot map them.
+/// Kept apart from [`too_old`], which names the export queue.
+fn no_source_time(tool: &str) -> ApiError {
+    let instead = if tool == "captions_add" {
+        ", or give each caption `start` and `end` in timeline seconds instead"
+    } else {
+        ""
+    };
+    ApiError::invalid(format!(
+        "the Concat window this server goes through is an older build that cannot map source times to the timeline (its version lacks \"{SOURCE_TIME}\"): update Concat{instead}"
+    ))
 }
 
 /// What a tool does with its arguments.
@@ -280,6 +295,14 @@ pub fn catalogue() -> Vec<Tool> {
         )
         .reading(),
         method(
+            "timeline_map_source",
+            "Find source times on the timeline",
+            "Where moments of a media item's own time - seconds into the file, as a transcript or an SRT gives them - play on a timeline, after cutting and speed changes: for each of `sourceTimes` (seconds into media `mediaId`, from the bin), every clip that plays it, as `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`, earliest first and, at the same time, the lane drawn on top first. `timelineTime`, `clipStart` and `clipEnd` are seconds on the timeline; `hidden` means that lane's picture is switched off (its sound still plays). No hits means that moment was cut out. The timeline is `timelineId`'s, else the active one. Up to 10000 times a call, none negative; changes nothing.",
+            "timeline.mapSourceTime",
+            Raw,
+        )
+        .reading(),
+        method(
             "project_set_video",
             "Set frame size and rate",
             "Sets the active timeline's frame (width, height in pixels) and rate (rateNum/rateDen frames a second, e.g. 30000/1001 for 29.97) as one undoable edit.",
@@ -414,7 +437,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "captions_add",
             title: "Add captions",
-            description: "Places a run of captions in one undoable step: one title per entry, from `start` to `end` seconds, each on a lane above the picture. `style` applies to all of them (its `content` is ignored); without one they look like the window's captions - Hanken Grotesk, weight 600, 0.04 of the frame high. `offsetY` is where they sit, as a fraction of frame height from the centre: 0.35 (the default) is near the bottom, 0 the middle, -0.35 the top.",
+            description: "Places a run of captions in one undoable step: one title per entry, each on a lane above the picture. Time each entry either with `start` and `end` in seconds on the timeline, or with `sourceStart` and `sourceEnd` in seconds of the media item `mediaId` - a transcript's or an SRT's own times - which land where the active timeline plays that footage, after cuts and speed changes: the caption starts where its start plays first on a lane that is not hidden, ends where its end plays in that same clip (at the clip's end, when the clip is cut sooner) and lasts at least 0.2 s. If any entry's source start plays nowhere - cut out - nothing is added, and the error names the entry. `style` applies to all of them (its `content` is ignored); without one they look like the window's captions - Hanken Grotesk, weight 600, 0.04 of the frame high. `offsetY` is where they sit, as a fraction of frame height from the centre: 0.35 (the default) is near the bottom, 0 the middle, -0.35 the top.",
             read_only: false,
             destructive: false,
             idempotent: false,
@@ -734,16 +757,23 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
                     "captions": {
                         "type": "array",
                         "minItems": 1,
-                        "description": "The captions, each shown from start to end.",
+                        "description": "The captions, each shown from start to end in timeline seconds, or from sourceStart to sourceEnd in seconds of the media item `mediaId`: one pair or the other.",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "start": { "type": "number", "minimum": 0, "description": "When it appears, in seconds on the timeline." },
+                                "start": { "type": "number", "minimum": 0, "description": "When it appears, in seconds on the timeline. With end, and not with sourceStart." },
                                 "end": { "type": "number", "minimum": 0, "description": "When it goes, in seconds on the timeline; after start." },
+                                "sourceStart": { "type": "number", "minimum": 0, "description": "When it appears, in seconds into the media item `mediaId` - a transcript's or an SRT's own time. With sourceEnd, and not with start." },
+                                "sourceEnd": { "type": "number", "minimum": 0, "description": "When it goes, in seconds into the media item; after sourceStart." },
                                 "text": { "type": "string", "description": "The words. A newline breaks the line." },
                             },
-                            "required": ["start", "end", "text"],
+                            "required": ["text"],
+                            "additionalProperties": false,
                         },
+                    },
+                    "mediaId": {
+                        "type": "string",
+                        "description": "The media item (its id in the bin) whose seconds sourceStart and sourceEnd count. Needed when a caption uses them, and only then.",
                     },
                     "style": style,
                     "offsetY": {
@@ -790,6 +820,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             if method == "export.list" && !backend.serves(EXPORT_QUEUE)? {
                 return Err(too_old("export_list"));
             }
+            if method == "timeline.mapSourceTime" && !backend.serves(SOURCE_TIME)? {
+                return Err(no_source_time(tool.name));
+            }
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
                 Reply::Raw => result,
@@ -810,7 +843,8 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::Captions => {
-            let result = backend.call(captions(arguments)?)?;
+            let batch = captions(arguments, backend)?;
+            let result = backend.call(batch)?;
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
@@ -871,70 +905,29 @@ fn mask(mut arguments: Value) -> Result<Request, ApiError> {
     )
 }
 
-/// `captions_add`: one batch of titles.
-fn captions(mut arguments: Value) -> Result<Request, ApiError> {
-    let invalid = |why: &str| ApiError::invalid(format!("invalid arguments: {why}"));
-    let fields = arguments
-        .as_object_mut()
-        .ok_or_else(|| invalid("the arguments are an object"))?;
-    let path = fields
-        .remove("path")
-        .ok_or_else(|| invalid("missing field `path`"))?;
-    let captions = match fields.remove("captions") {
-        Some(Value::Array(captions)) if !captions.is_empty() => captions,
-        _ => return Err(invalid("`captions` is a list of {start, end, text}")),
-    };
-    let offset = match fields.remove("offsetY") {
-        None | Some(Value::Null) => 0.35,
-        Some(value) => value
-            .as_f64()
-            .ok_or_else(|| invalid("`offsetY` is a number"))?,
-    };
-    let style = match fields.remove("style") {
-        None | Some(Value::Null) => json!({
-            "fontFamily": "Hanken Grotesk",
-            "fontSize": 0.04,
-            "fontWeight": 600,
-        }),
-        Some(Value::Object(style)) => Value::Object(style),
-        Some(_) => return Err(invalid("`style` is an object")),
-    };
-    if let Some(unknown) = fields.keys().next() {
-        return Err(invalid(&format!("unknown field `{unknown}`")));
-    }
-    let mut commands = Vec::with_capacity(captions.len());
-    for (index, caption) in captions.iter().enumerate() {
-        let number = |key: &str| caption.get(key).and_then(Value::as_f64);
-        let (Some(start), Some(end), Some(text)) = (
-            number("start"),
-            number("end"),
-            caption.get("text").and_then(Value::as_str),
-        ) else {
-            return Err(invalid(&format!(
-                "caption {index} needs a start, an end and a text"
-            )));
-        };
-        if !(start >= 0.0 && end > start) {
-            return Err(invalid(&format!(
-                "caption {index} ends at {end} s, not after its start at {start} s"
-            )));
+/// `captions_add`: one batch of titles. Captions timed in source seconds
+/// are first placed where the active timeline plays them, asked of
+/// `backend` in parts of at most [`concat_api::MAX_SOURCE_TIMES`]; one
+/// that plays nowhere refuses the lot before anything is applied. A call
+/// in timeline seconds only asks the backend nothing here.
+fn captions(arguments: Value, backend: &mut dyn Backend) -> Result<Request, ApiError> {
+    let asked = crate::captions::read(arguments)?;
+    let sources = asked.source_times();
+    let mut hits = Vec::with_capacity(sources.len());
+    if !sources.is_empty() {
+        if !backend.serves(SOURCE_TIME)? {
+            return Err(no_source_time("captions_add"));
         }
-        let mut style = style.clone();
-        style["content"] = json!(text);
-        commands.push(json!({
-            "op": "addTextClip",
-            "trackId": null,
-            "above": true,
-            "start": start,
-            "duration": end - start,
-            "style": style,
-            "offsetY": offset,
-        }));
+        for part in sources.chunks(concat_api::MAX_SOURCE_TIMES) {
+            let map = request(
+                "timeline.mapSourceTime",
+                json!({ "path": asked.path, "mediaId": asked.media_id, "sourceTimes": part }),
+            )?;
+            hits.extend(crate::captions::hits_of(backend.call(map)?)?);
+        }
     }
-    request(
-        "edit.apply",
-        json!({ "path": path, "command": { "op": "batch", "commands": commands } }),
-    )
+    let spans = asked.place(&hits)?;
+    request("edit.apply", asked.batch(&spans))
 }
 
 /// `export_wait`: the job's status once it has ended, or when the time is
@@ -1084,6 +1077,10 @@ mod tests {
             ("project_close", json!({ "path": "/tmp/Cut", "save": true })),
             ("timeline_read", json!({ "path": "/tmp/Cut" })),
             ("project_get", json!({ "path": "/tmp/Cut" })),
+            (
+                "timeline_map_source",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "sourceTimes": [12.5, 30.0], "timelineId": "tl1" }),
+            ),
             (
                 "project_set_video",
                 json!({ "path": "/tmp/Cut", "video": { "width": 1920, "height": 1080, "rateNum": 30000, "rateDen": 1001 } }),
@@ -1264,7 +1261,7 @@ mod tests {
                 Action::Command { op } => edit(op, sample.clone()),
                 Action::Version => request("version", sample.clone()),
                 Action::TimelineRead => request("project.get", sample.clone()),
-                Action::Captions => captions(sample.clone()),
+                Action::Captions => captions(sample.clone(), &mut Untouched),
                 Action::ExportWait => {
                     let mut sample = sample.clone();
                     sample
@@ -1537,8 +1534,319 @@ mod tests {
         let missing = request("project.open", json!({}));
         assert!(missing.expect_err("refused").message.contains("path"));
         assert!(
-            captions(json!({ "path": "/p", "captions": [{ "start": 2, "end": 1, "text": "x" }] }))
-                .is_err()
+            captions(
+                json!({ "path": "/p", "captions": [{ "start": 2, "end": 1, "text": "x" }] }),
+                &mut Untouched
+            )
+            .is_err()
         );
+    }
+
+    /// One tool call on any backend.
+    fn call_tool(backend: &mut dyn Backend, name: &str, arguments: Value) -> Outcome {
+        let cancelled = AtomicBool::new(false);
+        Toolbox::new()
+            .call(
+                name,
+                arguments,
+                Context {
+                    backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("a tool")
+    }
+
+    /// The refusal's code and message, from an outcome that is one.
+    fn refusal(outcome: &Outcome) -> (String, String) {
+        assert!(outcome.is_error);
+        let error = &outcome.structured.as_ref().expect("structured")["error"];
+        let text = |key: &str| error[key].as_str().unwrap_or_default().to_owned();
+        (text("code"), text("message"))
+    }
+
+    /// A window too old to map source times is told so in its own words -
+    /// not the export queue's - and is never asked.
+    #[test]
+    fn an_older_window_is_not_asked_to_map_source_times() {
+        let mut window = OldWindow::default();
+        let outcome = call_tool(
+            &mut window,
+            "timeline_map_source",
+            json!({ "path": "/p", "mediaId": "m1", "sourceTimes": [1.0] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("\"source-time\""), "{message}");
+        assert!(message.contains("update Concat"), "{message}");
+        assert!(!message.contains("export-queue"), "{message}");
+        assert!(!message.contains("timeline seconds"), "{message}");
+        assert!(window.sent.is_empty(), "nothing reached the window");
+
+        let (_, captions) = refusal(&Outcome::error(&no_source_time("captions_add")));
+        assert!(captions.contains("timeline seconds"), "{captions}");
+    }
+
+    /// Headless, the tool answers from this process's own API: a clip of
+    /// media at 5 s plays source 3 s at 8 s, and source 40 s nowhere.
+    #[test]
+    fn source_times_are_mapped_headless() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        api.restrict_writes_to(vec![scratch.path().to_path_buf()]);
+        let mut backend = crate::backend::Headless::with_api(api);
+        let mut call = |name: &str, arguments: Value| {
+            let outcome = call_tool(&mut backend, name, arguments);
+            assert!(!outcome.is_error, "{name}: {:?}", outcome.content);
+            outcome.structured.expect("structured")
+        };
+
+        let location = scratch.path().to_string_lossy().into_owned();
+        call(
+            "project_create",
+            json!({ "location": location, "name": "Cut" }),
+        );
+        let path = scratch.path().join("Cut").to_string_lossy().into_owned();
+        let media = call(
+            "edit_apply",
+            json!({ "path": path, "command": { "op": "addMedia", "item": {
+                "path": "/nowhere/m.mp4", "name": "m.mp4", "duration": 30.0, "kind": "video",
+                "width": 640, "height": 360, "frameRate": 30.0, "frameRateFraction": "30/1",
+                "videoCodec": "h264", "audioCodec": null, "hasAudio": false
+            } } }),
+        )["createdId"]
+            .clone();
+        let read = call("timeline_read", json!({ "path": path }));
+        let lane = read["timeline"]["tracks"][0]["id"].clone();
+        let clip = call(
+            "clip_add",
+            json!({ "path": path, "mediaId": media, "trackId": lane, "start": 5.0 }),
+        )["createdId"]
+            .clone();
+
+        let mapped = call(
+            "timeline_map_source",
+            json!({ "path": path, "mediaId": media, "sourceTimes": [3.0, 40.0] }),
+        );
+        assert_eq!(
+            mapped,
+            json!({ "times": [
+                { "sourceTime": 3.0, "hits": [{
+                    "clipId": clip, "trackId": lane, "timelineTime": 8.0,
+                    "clipStart": 5.0, "clipEnd": 35.0, "hidden": false
+                }] },
+                { "sourceTime": 40.0, "hits": [] }
+            ] })
+        );
+    }
+
+    /// A backend a call must not reach: one in timeline seconds asks it
+    /// nothing before its batch is built.
+    struct Untouched;
+
+    impl Backend for Untouched {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            panic!("asked {request:?}")
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "test" })
+        }
+
+        fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+            panic!("asked whether it serves {capability}")
+        }
+    }
+
+    /// A window whose timeline plays media M's source second `s` at `s + 1`
+    /// in clip A, up to `gone` and nowhere after; it knows no other media.
+    /// Remembers what it was sent.
+    struct Footage {
+        sent: Vec<Value>,
+        gone: f64,
+    }
+
+    impl Footage {
+        fn new(gone: f64) -> Footage {
+            Footage {
+                sent: Vec::new(),
+                gone,
+            }
+        }
+
+        fn methods(&self) -> Vec<&str> {
+            self.sent
+                .iter()
+                .map(|sent| sent["method"].as_str().unwrap_or_default())
+                .collect()
+        }
+    }
+
+    impl Backend for Footage {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            let sent = serde_json::to_value(&request).expect("writes");
+            self.sent.push(sent.clone());
+            if sent["method"] != "timeline.mapSourceTime" {
+                return Ok(json!({}));
+            }
+            if sent["mediaId"] != "M" {
+                return Err(ApiError::new(
+                    ErrorCode::NotFound,
+                    format!("no media {} in this project's bin", sent["mediaId"]),
+                ));
+            }
+            let times: Vec<Value> = sent["sourceTimes"]
+                .as_array()
+                .expect("source times")
+                .iter()
+                .map(|time| {
+                    let source = time.as_f64().expect("seconds");
+                    let hits = if source < self.gone {
+                        json!([{ "clipId": "A", "trackId": "t1", "timelineTime": source + 1.0,
+                                 "clipStart": 1.0, "clipEnd": self.gone + 1.0, "hidden": false }])
+                    } else {
+                        json!([])
+                    };
+                    json!({ "sourceTime": source, "hits": hits })
+                })
+                .collect();
+            Ok(json!({ "times": times }))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "test" })
+        }
+    }
+
+    /// More source times than one request takes are asked in parts of at
+    /// most 10000, and the captions then go in as one batch: 5001
+    /// captions, two source times each.
+    #[test]
+    fn many_source_times_are_asked_in_parts() {
+        let mut window = Footage::new(1e6);
+        let entries: Vec<Value> = (0..5001)
+            .map(|second| json!({ "sourceStart": second, "sourceEnd": f64::from(second) + 0.5, "text": "x" }))
+            .collect();
+        let outcome = call_tool(
+            &mut window,
+            "captions_add",
+            json!({ "path": "/p", "mediaId": "M", "captions": entries }),
+        );
+        assert!(!outcome.is_error, "{:?}", outcome.content);
+        assert_eq!(
+            window.methods(),
+            [
+                "timeline.mapSourceTime",
+                "timeline.mapSourceTime",
+                "edit.apply"
+            ]
+        );
+        let asked: Vec<usize> = window.sent[..2]
+            .iter()
+            .map(|sent| sent["sourceTimes"].as_array().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(asked, [10_000, 2]);
+        let commands = window.sent[2]["command"]["commands"]
+            .as_array()
+            .expect("one batch");
+        assert_eq!(commands.len(), 5001);
+        assert_eq!(
+            (&commands[5000]["start"], &commands[5000]["duration"]),
+            (&json!(5001.0), &json!(0.5))
+        );
+    }
+
+    /// One caption that plays nowhere refuses the lot, as does a media id
+    /// the bin lacks: the map is asked, the edit never sent.
+    #[test]
+    fn a_caption_that_plays_nowhere_sends_no_edit() {
+        let mut window = Footage::new(40.0);
+        let outcome = call_tool(
+            &mut window,
+            "captions_add",
+            json!({ "path": "/p", "mediaId": "M", "captions": [
+                { "sourceStart": 1, "sourceEnd": 2, "text": "kept" },
+                { "sourceStart": 50, "sourceEnd": 51, "text": "cut" },
+            ] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "notFound");
+        assert!(
+            message.contains("caption 1") && message.contains("50 s"),
+            "{message}"
+        );
+        assert_eq!(window.methods(), ["timeline.mapSourceTime"], "no edit");
+
+        let mut window = Footage::new(40.0);
+        let outcome = call_tool(
+            &mut window,
+            "captions_add",
+            json!({ "path": "/p", "mediaId": "m404", "captions": [
+                { "sourceStart": 1, "sourceEnd": 2, "text": "x" },
+            ] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "notFound");
+        assert!(message.contains("m404"), "{message}");
+        assert_eq!(window.methods(), ["timeline.mapSourceTime"], "no edit");
+    }
+
+    /// An older window turns away captions in source seconds before
+    /// anything is sent, and still takes captions in timeline seconds.
+    #[test]
+    fn an_older_window_refuses_captions_only_in_source_seconds() {
+        let mut window = OldWindow::default();
+        let outcome = call_tool(
+            &mut window,
+            "captions_add",
+            json!({ "path": "/p", "mediaId": "M", "captions": [
+                { "start": 0, "end": 1, "text": "fine" },
+                { "sourceStart": 1, "sourceEnd": 2, "text": "x" },
+            ] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(
+            message.contains("\"source-time\"") && message.contains("timeline seconds"),
+            "{message}"
+        );
+        assert!(!message.contains("export-queue"), "{message}");
+        assert!(window.sent.is_empty(), "nothing reached the window");
+
+        let outcome = call_tool(
+            &mut window,
+            "captions_add",
+            json!({ "path": "/p", "captions": [{ "start": 0, "end": 1, "text": "fine" }] }),
+        );
+        assert!(!outcome.is_error, "{:?}", outcome.content);
+        assert_eq!(window.sent.len(), 1);
+        assert_eq!(window.sent[0]["method"], "edit.apply");
+    }
+
+    /// The schema takes captions in source seconds, and turns away a key
+    /// no caption has.
+    #[test]
+    fn the_captions_schema_takes_source_seconds() {
+        let toolbox = Toolbox::new();
+        let (_, schema) = toolbox.find("captions_add").expect("a tool");
+        let sourced = json!({ "path": "/p", "mediaId": "m1", "captions": [
+            { "sourceStart": 12.5, "sourceEnd": 14.0, "text": "Hi" },
+            { "start": 20, "end": 21, "text": "there" },
+        ] });
+        check(schema, &sourced, schema, "captions_add").unwrap_or_else(|why| panic!("{why}"));
+        let typo = json!({ "path": "/p", "captions": [
+            { "start": 1, "end": 2, "sourceTime": 5, "text": "Hi" },
+        ] });
+        assert!(check(schema, &typo, schema, "captions_add").is_err());
+        let item = &schema["properties"]["captions"]["items"];
+        assert_eq!(item["required"], json!(["text"]));
+        assert_eq!(item["additionalProperties"], false);
     }
 }

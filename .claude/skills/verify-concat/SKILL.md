@@ -63,6 +63,7 @@ $H run .claude/skills/verify-concat/features/journeys/export-mp4.json
 $H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
 $H run .claude/skills/verify-concat/features/journeys/export-release.json
 $H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
+$H run .claude/skills/verify-concat/features/journeys/source-time-captions.json
 ```
 
 A journey is `{"name", "steps": [...]}`. Step kinds:
@@ -76,7 +77,7 @@ A journey is `{"name", "steps": [...]}`. Step kinds:
 
 Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes, and `clips[id=c3]` selectors. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
 
-Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes, top to bottom); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
+Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes in stored order, the bottom lane first; the last is drawn on top); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
 
 Ad-hoc checks without a journey:
 
@@ -86,7 +87,7 @@ $H diff <root>/<run>/evidence/before.png <root>/<run>/evidence/after.png --box 0
 
 Secondary surface — JSON-RPC over TCP, same `Api`, same method names as the MCP tools' backing methods (`project.create`, `project.open`, `media.import`, `edit.apply` with `{"command":{"op":"setClipSpeed",...}}`, `preview.frame`, `export.run`, `export.status`). Build `concat-cli` (`nice -n 19 cargo build --profile quick -j 4 -p concat-cli`) and start it with `HOME=<run>/home nice -n 19 src/target/quick/concat-cli serve --json 127.0.0.1:0 --root <run>/work`; it prints the bound address and a minted token. Each connection sends `{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"<printed token>"}}` first, then newline-delimited requests. Kill only the PID you started. This surface is documented, not exercised by the helper.
 
-GUI (last resort): `HOME=<run>/home src/target/quick/concat` opens a window on scratch settings; only a human or a computer-use tool can drive it. Never launch it without the HOME override.
+GUI (last resort): `HOME=<run>/home src/target/quick/concat` opens a window on scratch settings; only a human or a computer-use tool can drive it. Never launch it without the HOME override. Add `--project <dir>` to open a project straight away (a bare path is refused with the usage line). Single-key shortcuts (`F`, `Q`, `W`, …) are dropped while a text field has focus (`typing()` in `concat/src/lib.rs`), so after touching the inspector the next `F` does nothing: check the window's log for `shortcut: <action>`. Read the time code before a playhead-dependent action; the playhead does not always stay where `Home`/`Shift+→` put it. An edit the GUI makes splits or records at the playhead (`FreezeFrame`'s cut point), so the saved project tells where it was.
 
 ## Evidence
 

@@ -217,6 +217,42 @@ impl SpeedCurve {
         total
     }
 
+    /// Where in the clip, as a fraction of its length, `consumed` of the
+    /// source has been used up: the inverse of [`SpeedCurve::consumed`],
+    /// held to `0..=1` past either end, and 0 for NaN.
+    ///
+    /// The answer is unique because `consumed` strictly rises: every point's
+    /// speed is at least [`SpeedCurve::MIN_SPEED`], a straight stretch runs
+    /// between the speeds it joins, and a smooth one is held to them
+    /// (`monotone`). It is found by bisection, which stops once the bracket
+    /// is under 1e-15 wide or stops shrinking - well under a microsecond on
+    /// the longest clip - and calls `consumed` at most 64 times.
+    pub fn fraction_at_consumed(&self, consumed: f64) -> f64 {
+        if consumed.is_nan() || consumed <= 0.0 {
+            return 0.0;
+        }
+        if consumed >= self.consumed(1.0) {
+            return 1.0;
+        }
+        let (mut low, mut high) = (0.0_f64, 1.0_f64);
+        // One call above; at most 63 here.
+        for _ in 0..63 {
+            let middle = 0.5 * (low + high);
+            if middle <= low || middle >= high {
+                break;
+            }
+            if self.consumed(middle) < consumed {
+                low = middle;
+            } else {
+                high = middle;
+            }
+            if high - low < 1e-15 {
+                break;
+            }
+        }
+        0.5 * (low + high)
+    }
+
     /// The average speed: source seconds consumed per timeline second over
     /// the whole clip.
     pub fn mean(&self) -> f64 {
@@ -374,5 +410,109 @@ mod tests {
         let curve = SpeedCurve::with_slopes(&[(0.0, 1.0), (1.0, 3.0)], Some(&[0.0])).unwrap();
         assert!(curve.slopes().is_none());
         assert!((curve.speed_at(0.25) - 1.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_inverse_of_consumed_finds_the_fraction() {
+        // Speed 1 to 3 in a straight line: consumed(x) = x + x².
+        let curve = SpeedCurve::new(&[(0.0, 1.0), (1.0, 3.0)]).unwrap();
+        assert!((curve.fraction_at_consumed(0.75) - 0.5).abs() < 1e-12);
+        // The ends are exact, and past them the answer holds at them.
+        assert_eq!(curve.fraction_at_consumed(0.0), 0.0);
+        assert_eq!(curve.fraction_at_consumed(curve.consumed(1.0)), 1.0);
+        assert_eq!(curve.fraction_at_consumed(-1.0), 0.0);
+        assert_eq!(curve.fraction_at_consumed(f64::NAN), 0.0);
+        assert_eq!(curve.fraction_at_consumed(5.0), 1.0);
+    }
+
+    #[test]
+    fn the_inverse_undoes_consumed_on_smooth_and_stepped_curves() {
+        let curves = [
+            SpeedCurve::with_slopes(
+                &[(0.0, 0.5), (0.4, 4.0), (1.0, 1.0)],
+                Some(&[0.0, 3.0, -2.0]),
+            )
+            .unwrap(),
+            // A step: two points share an `x`.
+            SpeedCurve::new(&[(0.0, 0.5), (0.5, 0.5), (0.5, 2.0), (1.0, 2.0)]).unwrap(),
+            SpeedCurve::new(&[(0.0, 1.0), (0.3, 16.0), (0.6, 0.0625), (1.0, 2.0)]).unwrap(),
+        ];
+        for curve in &curves {
+            let total = curve.consumed(1.0);
+            for step in 0..=1000 {
+                let consumed = total * f64::from(step) / 1000.0;
+                let x = curve.fraction_at_consumed(consumed);
+                assert!((0.0..=1.0).contains(&x), "{consumed} -> {x}");
+                assert!(
+                    (curve.consumed(x) - consumed).abs() < 1e-12,
+                    "{consumed} -> {x} -> {}",
+                    curve.consumed(x)
+                );
+            }
+        }
+    }
+
+    /// A fixed-seed xorshift: random curves, the same ones every run, with
+    /// no dependency for the crate to carry.
+    struct Xorshift(u64);
+
+    impl Xorshift {
+        /// The next number in `0..1`.
+        fn next(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+
+        /// A speed in range, the floor and the ceiling each a quarter of
+        /// the time.
+        fn speed(&mut self) -> f64 {
+            match (self.next() * 4.0) as u32 {
+                0 => SpeedCurve::MIN_SPEED,
+                1 => SpeedCurve::MAX_SPEED,
+                _ => {
+                    let span = SpeedCurve::MAX_SPEED / SpeedCurve::MIN_SPEED;
+                    SpeedCurve::MIN_SPEED * span.powf(self.next())
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_smooth_curve_stays_above_the_floor_so_consumed_always_rises() {
+        // The inverse is unique only while this holds: every stretch's speed
+        // stays at or above the floor, however steep the slopes it is given.
+        let mut random = Xorshift(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..1000 {
+            let count = 2 + (random.next() * 5.0) as usize;
+            let points: Vec<(f64, f64)> = (0..count)
+                .map(|_| (random.next(), random.speed()))
+                .collect();
+            let slopes: Vec<f64> = (0..count).map(|_| random.next() * 400.0 - 200.0).collect();
+            let curve = SpeedCurve::with_slopes(&points, Some(&slopes)).unwrap();
+            for pair in curve.points().windows(2) {
+                let (x0, x1) = (pair[0].0, pair[1].0);
+                for step in 0..=50 {
+                    let x = x0 + (x1 - x0) * f64::from(step) / 50.0;
+                    let speed = curve.speed_at(x);
+                    assert!(
+                        speed >= SpeedCurve::MIN_SPEED - 1e-12,
+                        "{speed} at {x} on {points:?} with {slopes:?}"
+                    );
+                }
+            }
+            let mut last = curve.consumed(0.0);
+            for step in 1..=2000 {
+                let consumed = curve.consumed(f64::from(step) / 2000.0);
+                assert!(consumed > last, "{points:?} with {slopes:?}");
+                last = consumed;
+            }
+            for step in 0..=20 {
+                let consumed = last * f64::from(step) / 20.0;
+                let x = curve.fraction_at_consumed(consumed);
+                assert!((curve.consumed(x) - consumed).abs() < 1e-12);
+            }
+        }
     }
 }
