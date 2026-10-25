@@ -166,6 +166,14 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
 
     let version = agent.tool("concat_version", json!({}));
     assert_eq!(version["structuredContent"]["mcp"]["mode"], "headless");
+    // Decoding as the window does, with no settings pane to turn it on
+    // (concat-egy.1.3); Linux has no default device.
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert_eq!(
+        capabilities.contains("\"hardware-decode\""),
+        concat_media::HwDevice::platform_default().is_some(),
+        "{capabilities}"
+    );
 
     let created = agent.tool(
         "project_create",
@@ -306,6 +314,104 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
 
     let (_, pong) = agent.ask("ping", json!({}));
     assert_eq!(pong["result"], json!({}));
+    agent.end();
+}
+
+/// Two timelines of one project, an episode each, sent in one call: they
+/// render one after the other while the project is let go at once.
+#[test]
+fn an_agent_queues_a_series_and_lets_go_of_the_project() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let home = scratch.path();
+    let mut agent = Agent::spawn(home, "headless", &[]);
+    agent.ask(
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "e2e", "version": "1" },
+        }),
+    );
+    agent.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    let version = agent.tool("concat_version", json!({}));
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert!(capabilities.contains("\"export-queue\""), "{capabilities}");
+
+    agent.tool(
+        "project_create",
+        json!({
+            "location": home.to_string_lossy(),
+            "name": "Series",
+            "video": { "width": 160, "height": 90, "rateNum": 30, "rateDen": 1 },
+        }),
+    );
+    let path = home.join("Series").to_string_lossy().into_owned();
+    let mut timelines = Vec::new();
+    for (index, words) in ["Episode one", "Episode two"].into_iter().enumerate() {
+        if index > 0 {
+            agent.tool(
+                "edit_apply",
+                json!({ "path": path, "command": { "op": "addTimeline" } }),
+            );
+        }
+        let titled = agent.tool(
+            "title_add",
+            json!({ "path": path, "start": 0.0, "duration": 0.5, "style": { "content": words } }),
+        );
+        let read = agent.tool("project_get", json!({ "path": path }));
+        let active = read["structuredContent"]["project"]["activeTimelineId"]
+            .as_str()
+            .or_else(|| read["structuredContent"]["activeTimelineId"].as_str())
+            .unwrap_or_else(|| panic!("an active timeline: {read} after {titled}"))
+            .to_owned();
+        timelines.push(active);
+    }
+    assert_ne!(timelines[0], timelines[1]);
+    agent.tool("project_save", json!({ "path": path }));
+
+    let outputs: Vec<String> = ["ep1.mp4", "ep2.mp4"]
+        .iter()
+        .map(|file| home.join(file).to_string_lossy().into_owned())
+        .collect();
+    let queued = agent.tool(
+        "export_queue",
+        json!({ "path": path, "jobs": [
+            { "output": outputs[0], "timelineId": timelines[0], "preset": "ultrafast" },
+            { "output": outputs[1], "timelineId": timelines[1], "preset": "ultrafast" },
+        ] }),
+    );
+    let reply = &queued["structuredContent"];
+    assert_eq!(reply["released"], true, "{queued}");
+    assert_eq!(reply["jobs"][0]["job"], "j1");
+    assert_eq!(reply["jobs"][1]["job"], "j2");
+
+    for job in ["j1", "j2"] {
+        let waited = agent.tool("export_wait", json!({ "job": job, "timeoutSeconds": 120 }));
+        assert_eq!(waited["structuredContent"]["state"], "done", "{waited}");
+        assert!(
+            waited["structuredContent"]["bytes"]
+                .as_u64()
+                .is_some_and(|bytes| bytes > 0)
+        );
+    }
+    for output in &outputs {
+        assert!(Path::new(output).exists(), "{output}");
+    }
+    let listed = agent.tool("export_list", json!({}));
+    // A list is not an object, so it comes as the text alone.
+    let text = listed["content"][0]["text"].as_str().expect("text");
+    let listed: Value = serde_json::from_str(text).expect("JSON");
+    let jobs: Vec<_> = listed
+        .as_array()
+        .unwrap_or_else(|| panic!("a list: {listed}"))
+        .iter()
+        .map(|status| (status["job"].clone(), status["state"].clone()))
+        .collect();
+    assert_eq!(
+        jobs,
+        [(json!("j2"), json!("done")), (json!("j1"), json!("done"))],
+        "finished, newest first"
+    );
     agent.end();
 }
 

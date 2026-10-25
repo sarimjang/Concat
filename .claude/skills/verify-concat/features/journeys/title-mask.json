@@ -1,0 +1,29 @@
+{
+  "name": "title-mask: a mask on a title keeps only its part, in the preview and the export (concat-egy.3.10)",
+  "steps": [
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Wipe", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Wipe", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "clip_add", "as": "base",
+     "args": {"path": "${WORK}/Wipe", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0}},
+    {"tool": "title_add", "as": "title",
+     "args": {"path": "${WORK}/Wipe", "start": 0.0, "duration": 3.0, "above": true, "style": {"content": "MASKED TITLE", "fontSize": 0.18, "background": "#202020ff"}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Wipe", "time": 1.0, "width": 320, "height": 180, "output": "${EVIDENCE}/titled.png"}},
+    {"tool": "clip_mask", "as": "masked",
+     "comment": "The title's still is the whole frame: x -0.25 of its width is the left half's centre; 0.889 of the short side (180) is 160 px wide.",
+     "args": {"path": "${WORK}/Wipe", "clipId": "${steps.title.createdId}", "mask": {"shape": "rectangle", "x": -0.25, "y": 0.0, "width": 0.889, "height": 4.0, "feather": 0.0}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Wipe", "time": 1.0, "width": 320, "height": 180, "output": "${EVIDENCE}/masked.png"}},
+    {"diff": ["${EVIDENCE}/titled.png", "${EVIDENCE}/masked.png"], "box": [0.5, 0.0, 0.5, 1.0], "as": "preview",
+     "expect": [{"path": "insideMean", "gt": 3.0}, {"path": "outsideMean", "lt": 0.5}]},
+    {"tool": "project_save", "args": {"path": "${WORK}/Wipe"}},
+    {"tool": "export_start", "as": "job", "args": {"path": "${WORK}/Wipe", "output": "${WORK}/wipe.mp4", "preset": "ultrafast"}},
+    {"tool": "export_wait", "as": "done", "timeout": 660, "progress": true,
+     "args": {"job": "${steps.job.job}", "timeoutSeconds": 600}, "expect": [{"path": "state", "eq": "done"}]},
+    {"copy": "${WORK}/wipe.mp4", "to": "wipe.mp4"},
+    {"extract": "${EVIDENCE}/wipe.mp4", "time": 1.0, "to": "exported.png"},
+    {"diff": ["${EVIDENCE}/titled.png", "${EVIDENCE}/exported.png"], "box": [0.5, 0.0, 0.5, 1.0], "as": "export_vs_titled",
+     "expect": [{"path": "insideMean", "gt": 3.0}]},
+    {"diff": ["${EVIDENCE}/masked.png", "${EVIDENCE}/exported.png"], "box": [0.5, 0.0, 0.5, 1.0], "as": "export_vs_masked",
+     "expect": [{"path": "insideMean", "lt": 3.0}, {"path": "outsideMean", "lt": 3.0}]}
+  ]
+}

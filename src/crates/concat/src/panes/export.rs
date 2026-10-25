@@ -91,6 +91,20 @@ pub struct ExportPane {
     pub written: String,
     /// When the render started, for a real ETA.
     started_at: Option<std::time::Instant>,
+    /// The stop flag of the export this sheet started. Cancel raises it
+    /// and no other: with exports queued through the API, one of theirs
+    /// can hold the shared slot by the time a late Cancel is clicked.
+    own: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl ExportPane {
+    /// Stops the export this sheet started, if it is still going; an
+    /// export someone else holds the slot with is left to run.
+    fn stop_own(&mut self) {
+        if let Some(flag) = self.own.take() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
 }
 
 impl Default for ExportPane {
@@ -119,6 +133,7 @@ impl Default for ExportPane {
             message: String::new(),
             written: String::new(),
             started_at: None,
+            own: None,
         }
     }
 }
@@ -189,12 +204,18 @@ impl ExportPane {
             ExportMsg::Start => self.start(studio),
             ExportMsg::Overwrite => self.begin(studio, true),
             ExportMsg::Cancel => {
-                studio.host.exporter.cancel();
+                self.stop_own();
                 self.phase = ExportPhase::Idle;
                 self.progress = 0.0;
             }
             ExportMsg::Progress { fraction, stage } => {
                 if self.phase == ExportPhase::Running {
+                    // Gone back: the export started again from its first
+                    // frame on the slower encoder, and the time left is
+                    // reckoned from there.
+                    if fraction < self.progress {
+                        self.started_at = Some(std::time::Instant::now());
+                    }
                     self.progress = fraction.clamp(0.0, 1.0);
                     self.stage = stage;
                 }
@@ -430,7 +451,10 @@ impl ExportPane {
             return;
         }
         let job = match studio.host.exporter.begin() {
-            Ok(job) => job,
+            Ok(job) => {
+                self.own = Some(job.cancel_handle());
+                job
+            }
             Err(error) => {
                 self.phase = ExportPhase::Failed;
                 self.message = error;
@@ -471,6 +495,17 @@ impl ExportPane {
         request.rate_den = den;
 
         studio.pause();
+        // The monitor's readers that sit idle are closed now rather than
+        // ten seconds on by the sweep: on a phone up to three of them hold
+        // MediaCodec decoder sessions, which the chip has few of and its
+        // encoder and the export's own decoders need. A reader comes back
+        // on the next frame the monitor asks of it; the cached frames stay.
+        let closed = concat_host::scheduler()
+            .pool()
+            .close_idle(std::time::Duration::ZERO);
+        if closed > 0 {
+            log::info!("export: closed {closed} idle preview decoder(s) before starting");
+        }
         self.phase = ExportPhase::Running;
         self.progress = 0.0;
         self.stage = t("export.renderingVideo");
@@ -498,6 +533,7 @@ impl ExportPane {
                     };
                     let stage = match progress.stage {
                         "rendering" => t("export.renderingVideo"),
+                        concat_export::RENDERING_IN_SOFTWARE => t("export.renderingInSoftware"),
                         "mixing audio" => t("export.mixingAudio"),
                         "muxing" => t("export.finalisingFile"),
                         other => other.to_owned(),
@@ -656,6 +692,27 @@ fn file_name(typed: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sheet's Cancel stops the export the sheet started, not an API
+    /// export that holds the shared slot by the time it is clicked.
+    #[test]
+    fn cancel_stops_only_the_sheets_own_export() {
+        let exporter = concat_host::export::Exporter::new();
+        let mut pane = ExportPane::default();
+        let mine = exporter.begin().expect("free");
+        pane.own = Some(mine.cancel_handle());
+        drop(mine);
+        let theirs = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let Ok(concat_host::jobs::Claim::Now(_held)) = exporter.enqueue(theirs.clone()) else {
+            panic!("free again");
+        };
+        pane.stop_own();
+        assert!(
+            !theirs.load(std::sync::atomic::Ordering::Relaxed),
+            "the API's export runs on"
+        );
+        assert!(pane.own.is_none());
+    }
 
     /// A name is a file's or the export does not start: trimmed, never
     /// empty, never a path, and none of the characters Windows refuses.

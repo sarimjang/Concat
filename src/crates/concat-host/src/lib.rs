@@ -53,7 +53,7 @@ pub use brush::{Brushes, RegionRequest};
 pub use cutout::{AnalyseRequest, Cutouts};
 pub use dirs::AppDirs;
 pub use enhance::{EnhanceRequest, Enhancers};
-pub use jobs::{Job, SingleFlight};
+pub use jobs::{Claim, Job, SingleFlight, Ticket};
 pub use projects::ProjectInfo;
 pub use reverse::{ReverseRequest, Reversers};
 pub use session::{EditorView, Session, SettingsView};

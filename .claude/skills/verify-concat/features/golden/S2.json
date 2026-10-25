@@ -1,0 +1,297 @@
+{
+ "id": "S2",
+ "name": "shapes: rotation, scale, offset, stretch, keyframed position/opacity/scale/rotation",
+ "covers": [
+  "B: a still reused across frames while its transform changes",
+  "C: rotated/scaled block bounds"
+ ],
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "G",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/long1080.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "v",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v.createdId}",
+    "edge": "end",
+    "delta": -54.0
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "sqA",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.5,
+     "duration": 4.0,
+     "name": "sqA",
+     "style": {
+      "kind": "square",
+      "size": 0.2,
+      "fill": "#ff2020"
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.sqA.createdId}",
+    "rotation": 30.0,
+    "scale": 1.3,
+    "offsetX": 0.2,
+    "offsetY": -0.1
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "ring",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 6.0,
+     "name": "ring",
+     "style": {
+      "kind": "circle",
+      "size": 0.25,
+      "fill": "",
+      "stroke": "#00ffcc",
+      "strokeWidth": 0.02
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "offsetX",
+    "at": 0.0,
+    "value": -0.35
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "offsetX",
+    "at": 1.0,
+    "value": 0.35,
+    "ease": [
+     0.42,
+     0.0,
+     0.58,
+     1.0
+    ]
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "offsetY",
+    "at": 0.0,
+    "value": 0.25
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "offsetY",
+    "at": 0.5,
+    "value": -0.25
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "offsetY",
+    "at": 1.0,
+    "value": 0.25
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "opacity",
+    "at": 0.2,
+    "value": 1.0
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "opacity",
+    "at": 0.8,
+    "value": 0.3
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "scale",
+    "at": 0.0,
+    "value": 0.5
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "scale",
+    "at": 1.0,
+    "value": 1.5
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "rotation",
+    "at": 0.0,
+    "value": 0.0
+   }
+  },
+  {
+   "tool": "keyframe_set",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.ring.createdId}",
+    "property": "rotation",
+    "at": 1.0,
+    "value": 180.0
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "arrow",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 1.0,
+     "duration": 4.0,
+     "name": "arrow",
+     "style": {
+      "kind": "arrow",
+      "size": 0.4,
+      "stroke": "#ffff00",
+      "strokeWidth": 0.03
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.arrow.createdId}",
+    "rotation": -15.0,
+    "offsetX": -0.25,
+    "offsetY": 0.3,
+    "stretchX": 2.0
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "tri",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 2.0,
+     "duration": 3.0,
+     "name": "tri",
+     "style": {
+      "kind": "triangle",
+      "size": 0.3,
+      "fill": "#3366ffcc",
+      "stroke": "#ffffff",
+      "strokeWidth": 0.01
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.tri.createdId}",
+    "offsetX": 0.35,
+    "offsetY": 0.3
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.tri.createdId}",
+    "patch": {
+     "fadeIn": 0.5,
+     "fadeOut": 0.5
+    }
+   }
+  }
+ ],
+ "video": {
+  "width": 1920,
+  "height": 1080,
+  "rateNum": 30,
+  "rateDen": 1
+ },
+ "project": "${WORK}/G"
+}

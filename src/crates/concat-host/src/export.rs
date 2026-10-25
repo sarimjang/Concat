@@ -8,14 +8,16 @@
 //! the quality, and the one export that can run at a time reports through a
 //! callback and stops through a flag.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use concat_export::{ExportClip, ExportRequest, Reporter, render_on};
 pub use concat_media::{ColorRange, RateMode, VideoCodec};
+use concat_project::Project;
 pub use concat_render::WgpuCompositor;
 
-use crate::jobs::{Job, SingleFlight};
+use crate::jobs::{Claim, Job, SingleFlight};
 use crate::session::Session;
 
 /// What the window decides about an export: where it goes, how good it is,
@@ -54,21 +56,37 @@ pub struct Progress {
     pub frame: i64,
     /// Frames in total.
     pub total: i64,
-    /// What the exporter is doing: "rendering", "mixing audio", "muxing".
+    /// What the exporter is doing: "rendering", "mixing audio", "muxing";
+    /// "rendering in software" ([`concat_export::RENDERING_IN_SOFTWARE`])
+    /// when the hardware encoder stopped part way and the video is being
+    /// rendered again from its first frame on the CPU, the frame count
+    /// back at nothing.
     pub stage: &'static str,
 }
 
 /// The session flattened into a request the engine can render.
 pub fn request(session: &Session, spec: &ExportSpec, titles: Vec<ExportClip>) -> ExportRequest {
-    let settings = session.settings();
-    let mut clips = session.flattened_clips();
+    request_of(session.project(), Path::new(session.path()), spec, titles)
+}
+
+/// `project`'s active timeline, whose media sit under `folder`, flattened
+/// into a request the engine can render: what [`request`] does for a
+/// session, for a copy of a project an export holds on to by itself.
+pub fn request_of(
+    project: &Project,
+    folder: &Path,
+    spec: &ExportSpec,
+    titles: Vec<ExportClip>,
+) -> ExportRequest {
+    let video = project.active().video;
+    let mut clips = concat_export::flatten::flatten_timeline_in(project, None, Some(folder));
     clips.extend(titles);
     ExportRequest {
         output: spec.output.clone(),
-        width: settings.width,
-        height: settings.height,
-        rate_num: settings.rate_num,
-        rate_den: settings.rate_den,
+        width: video.width,
+        height: video.height,
+        rate_num: video.rate_num,
+        rate_den: video.rate_den,
         crf: spec.crf,
         preset: spec.preset.clone(),
         codec: spec.codec,
@@ -76,7 +94,7 @@ pub fn request(session: &Session, spec: &ExportSpec, titles: Vec<ExportClip>) ->
         rate_mode: spec.rate_mode,
         bitrate_kbps: spec.bitrate_kbps,
         color_range: spec.color_range,
-        color_space: session.video().color_space,
+        color_space: video.color_space,
         hdr: spec.hdr,
         effect_time_offset: 0.0,
         clips,
@@ -141,6 +159,34 @@ impl Exporter {
     /// Claims the slot for a new export, whose cancel flag the render polls.
     pub fn begin(&self) -> Result<Job, String> {
         self.slot.begin("export")
+    }
+
+    /// Joins the line for the slot with the job's own stop flag: holds it at
+    /// once when it is free and nobody waits, else a ticket whose
+    /// [`crate::Ticket::wait`] takes it in turn.
+    pub fn enqueue(&self, cancel: Arc<AtomicBool>) -> Result<Claim, String> {
+        self.slot.enqueue("export", cancel)
+    }
+
+    /// How many exports wait for the slot.
+    pub fn queued(&self) -> usize {
+        self.slot.queued()
+    }
+
+    /// The jobs a quit would stop: the one holding the slot (an export or
+    /// a consolidation) and those waiting for it.
+    pub fn load(&self) -> usize {
+        self.slot.load()
+    }
+
+    /// Whether the job whose stop flag is `cancel` holds the slot now.
+    pub fn holds(&self, cancel: &Arc<AtomicBool>) -> bool {
+        self.slot.holds(cancel)
+    }
+
+    /// Wakes the waiting exports to look at their flags again.
+    pub fn wake(&self) {
+        self.slot.wake();
     }
 
     /// Asks the running export to stop at the next frame. Idle is a no-op.

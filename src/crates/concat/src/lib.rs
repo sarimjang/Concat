@@ -193,6 +193,19 @@ pub(crate) fn close_window(
     result
 }
 
+/// Asks before the window closes while exports run or wait, publishing the
+/// question; whether it asked, in which case this way out stops here.
+fn asked_before_leaving(shell: &Shell, app: &App) -> bool {
+    let asked = shell
+        .studio
+        .borrow_mut()
+        .ask_before_leaving(studio::PendingExit::Close);
+    if asked {
+        shell.studio.borrow().publish(app, &shell.models);
+    }
+    asked
+}
+
 /// [`run_with_project`], or [`smoke`] when `smoke` is set.
 fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::PlatformError> {
     // What Import and a finished export reach on an iPhone. Android's own
@@ -319,12 +332,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     let mut studio = Studio::new(host);
     studio.set_phone(phone);
     if safe {
+        // Each key in a call of its own: scripts/locales.py finds a key by
+        // the literal inside `t(...)`, and one held in a variable is lost.
         let notice = if cfg!(target_os = "android") {
-            "start.safeModePhone"
+            i18n::t("start.safeModePhone")
         } else {
-            "start.safeMode"
+            i18n::t("start.safeMode")
         };
-        studio.notify(&i18n::t(notice), false);
+        studio.notify(&notice, false);
     }
     studio.reload_packages(false);
     studio.watch_packages();
@@ -579,6 +594,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_titlebar_close(|| {
         log::info!("close: titlebar X pressed");
         Shell::with(|shell, app| {
+            if asked_before_leaving(shell, &app) {
+                return;
+            }
             let outcome = close_window(
                 || shell.studio.borrow_mut().close_project(),
                 || {
@@ -605,6 +623,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         log::info!("close: system close request (Alt+F4 / taskbar)");
         let saved = std::cell::Cell::new(true);
         Shell::with(|shell, app| {
+            if asked_before_leaving(shell, &app) {
+                saved.set(false);
+                return;
+            }
             let outcome = close_window(
                 || shell.studio.borrow_mut().close_project(),
                 || {
@@ -1787,11 +1809,25 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         state.handle(Msg::Project(ProjectMsg::Apply));
     }));
 
-    app.on_confirm_accepted(on_window!(|state| {
-        state.confirm_accepted();
-    }));
+    // Not `on_window!`: a quit confirmed here hides the window, which the
+    // macro's body cannot reach.
+    app.on_confirm_accepted(|| {
+        Shell::with(|shell, app| {
+            let leaving = shell.studio.borrow_mut().confirm_accepted();
+            if leaving {
+                // Hidden before the loop ends, as on every other way out:
+                // stopping the jobs can take seconds, and a window left up
+                // meanwhile would not answer.
+                log::info!("close: confirmed, hiding window");
+                app.window().hide().ok();
+                return;
+            }
+            shell.studio.borrow_mut().refresh_art();
+            shell.studio.borrow().publish(&app, &shell.models);
+        });
+    });
     app.on_confirm_dismissed(on_window!(|state| {
-        state.confirm = None;
+        state.confirm_dismissed();
     }));
 
     app.on_relink_all(on_window!(|state| {
@@ -2250,6 +2286,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                 }
                 if action == "close-window" {
                     log::info!("close: File > Close Window");
+                    if asked_before_leaving(shell, &app) {
+                        return;
+                    }
                     let outcome = close_window(
                         || shell.studio.borrow_mut().close_project(),
                         || {
@@ -2379,6 +2418,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                     ClipKind::Text => (theme.get_kind_text(), theme.get_kind_text_well()),
                     ClipKind::Filter => (theme.get_kind_filter(), theme.get_kind_filter_well()),
                     ClipKind::Shape => (theme.get_kind_shape(), theme.get_kind_shape_well()),
+                    ClipKind::SoundLayer => (
+                        theme.get_kind_sound_layer(),
+                        theme.get_kind_sound_layer_well(),
+                    ),
                 };
                 let wave = studio
                     .peaks

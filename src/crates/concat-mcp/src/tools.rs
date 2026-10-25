@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use concat_api::{ApiError, ErrorCode, Request};
 use serde_json::{Map, Value, json};
 
-use crate::backend::Backend;
+use crate::backend::{Backend, EXPORT_QUEUE};
 use crate::schema::Schemas;
 use crate::summary;
 
@@ -36,18 +36,63 @@ const WAIT_LONGEST: f64 = 600.0;
 const STAGES: usize = 5;
 
 /// Where a stage comes in an export, from 0. A job's status names the
-/// stage the exporter reports - "rendering", "mixing audio", "muxing" -
-/// and the API's documentation names them "video", "audio" and "mux"; both
+/// stage the exporter reports - "rendering" (or "rendering in software",
+/// going again after the hardware encoder stopped), "mixing audio",
+/// "muxing" - and the API's documentation names them "video", "audio" and "mux"; both
 /// are known here, and one this does not know counts as the first.
 fn stage_place(stage: &str) -> usize {
     match stage {
         "cutout" => 0,
         "stabilize" => 1,
-        "video" | "rendering" => 2,
+        "video" | "rendering" | "rendering in software" => 2,
         "audio" | "mixing audio" => 3,
         "mux" | "muxing" => 4,
         _ => 0,
     }
+}
+
+/// The `export.run` fields this server sets to true when an agent leaves
+/// them out, where the API itself reads an absent one as false, and what
+/// the agent is told of each.
+const DEFAULTED: [(&str, &str); 2] = [
+    (
+        "queue",
+        "Waits behind a running or queued export instead of being refused as busy. True by default here.",
+    ),
+    (
+        "release",
+        "Releases the project once the export is accepted, so the person can open it in the Concat window while it renders; refused, with `reason`, while it has unsaved edits or a cutout or stabilized clip. True by default here.",
+    ),
+];
+
+/// `arguments` with each of `keys` that the agent left out set to true.
+fn defaulted(mut arguments: Value, keys: &[&str]) -> Value {
+    if let Some(fields) = arguments.as_object_mut() {
+        for key in keys {
+            if fields.get(*key).is_none_or(Value::is_null) {
+                fields.insert((*key).to_owned(), json!(true));
+            }
+        }
+    }
+    arguments
+}
+
+/// What an agent is told when the window behind this server is a build
+/// that does not know `what`.
+fn too_old(what: &str) -> ApiError {
+    ApiError::invalid(format!(
+        "the Concat window this server goes through is an older build that does not know {what} (its version lacks \"{EXPORT_QUEUE}\"): update Concat, or export the active timeline with export_start and no timelineId, queue or release"
+    ))
+}
+
+/// `export_start`'s request.
+fn export_start(arguments: Value) -> Result<Request, ApiError> {
+    request("export.run", defaulted(arguments, &["queue", "release"]))
+}
+
+/// `export_queue`'s request.
+fn export_queue(arguments: Value) -> Result<Request, ApiError> {
+    request("export.enqueue", defaulted(arguments, &["release"]))
 }
 
 /// What a tool does with its arguments.
@@ -74,6 +119,10 @@ pub enum Action {
     Captions,
     /// `export.status` until the job ends or the time is up.
     ExportWait,
+    /// `export.run`, queued and releasing unless the agent says otherwise.
+    ExportStart,
+    /// `export.enqueue`, releasing unless the agent says otherwise.
+    ExportQueue,
     /// `updateClip` with only a mask.
     Mask,
     /// `preview.frame`, as an image.
@@ -353,7 +402,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "clip_speed",
             "Change a clip's speed",
-            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes.",
+            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes. `ripple: true` moves the later clips on that lane by however far its end moved, so a clip sped up leaves no gap; without it the gap stays, and later clips move only out of the way of a clip that grew over them.",
             "setClipSpeed",
         ),
         command(
@@ -387,7 +436,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "effect_layer_add",
             "Add an effect layer",
-            "Places an effect or look as a layer over the timeline: from `start` for `duration` seconds (5 s when absent), it treats everything beneath it. `effectId` is a package id from `effects_list`; the layer's opacity (via `clip_update`) is how strongly it applies. To put an effect on one clip instead, set that clip's `videoEffects` with `clip_update`.",
+            "Places an effect or look as a layer over the timeline: from `start` for `duration` seconds (5 s when absent), it treats everything beneath it. `effectId` is a package id from `effects_list`; the layer's opacity (via `clip_update`) is how strongly it applies. To put an effect on one clip instead, set that clip's `videoEffects` with `clip_update`. With `sound: true` and an \"audio\" package it is a sound layer (kind \"soundLayer\"): its chain, in the clip's `filters`, treats the mix of everything audible for its span, its opacity the wet/dry and its fades the ramps.",
             "addLayerClip",
         ),
         command(
@@ -425,25 +474,44 @@ pub fn catalogue() -> Vec<Tool> {
             "template.instantiate",
             Summary,
         ),
-        method(
-            "export_start",
-            "Start an export",
-            "Starts rendering an open project's active timeline to `output` (an .mp4 path), as the window's Export does. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr. One export runs at a time; another is refused as busy.",
-            "export.run",
-            Raw,
-        ),
+        Tool {
+            name: "export_start",
+            title: "Start an export",
+            description: "Starts rendering one timeline of an open project to `output` (an .mp4 path), as the window's Export does: the timeline `timelineId` names, else the active one, which stays active. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. By default (`queue` true) a busy exporter queues the job behind the others rather than refusing it, and (`release` true) the project is released once the job is accepted, so the person can open it in the Concat window while it renders; the reply's `released` says whether it was, and `reason` why not (\"unsaved\": save first; \"analysis-cache\": a cutout or stabilized clip). Once released, `project_open` it again before editing or exporting it again; to export several timelines of one project, send them together with `export_queue`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::ExportStart,
+        },
+        Tool {
+            name: "export_queue",
+            title: "Queue several exports",
+            description: "Queues several exports of one open project at once - a series, one timeline an episode - to run one after another: `jobs` is a list of exports, each with its `output` and, usually, its `timelineId`, plus any option `export_start` takes except `queue` and `release`: every job queues, and `release` is the call's alone. All are checked first; one that fails refuses the lot, its error naming it as jobs[i], and nothing starts. Returns each job's id with its output, and (`release` true by default) whether the project was released once they were queued, as `export_start` does. Follow the jobs with `export_wait` or `export_list`.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::ExportQueue,
+        },
         method(
             "export_status",
             "Export status",
-            "How an export job stands, at once: `state` (\"running\", \"done\", \"cancelled\" or \"failed\"), `stage` (\"cutout\", \"stabilize\", \"rendering\", \"mixing audio\" or \"muxing\"), frames done of total, `fraction` of the stage (0-1), and once done the file and its size, or the error.",
+            "How an export job stands, at once: `state` (\"queued\" while it waits for the jobs before it, \"running\", \"done\", \"cancelled\" or \"failed\"), `stage` (\"queued\", \"cutout\", \"stabilize\", \"rendering\", \"mixing audio\" or \"muxing\"), frames done of total, `fraction` of the stage (0-1), and once done the file, its picture size and its size in `bytes`, or the error.",
             "export.status",
+            Raw,
+        )
+        .reading(),
+        method(
+            "export_list",
+            "List exports",
+            "Every export job this server knows of: the queued and running ones in the order they were sent, then the last few finished, newest first - each as `export_status` reports it.",
+            "export.list",
             Raw,
         )
         .reading(),
         Tool {
             name: "export_wait",
             title: "Wait for an export",
-            description: "Waits for an export job to end, up to `timeoutSeconds` (60 by default, 600 at most), reporting progress as it goes, and returns its status as `export_status` does. If it is still running when the time is up, call it again.",
+            description: "Waits for an export job to end, up to `timeoutSeconds` (60 by default, 600 at most), reporting progress as it goes, and returns its status as `export_status` does. A queued job has not begun: it counts as not ended, with no progress. If it is still queued or running when the time is up, call it again.",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -452,7 +520,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "export_cancel",
             "Cancel an export",
-            "Stops a running export job at its next frame; it then ends as \"cancelled\".",
+            "Stops one export job: a queued one at once, without it ever running, a running one at its next frame. It then ends as \"cancelled\"; the other jobs, and an export the Concat window started, go on.",
             "export.cancel",
             Raw,
         )
@@ -460,9 +528,12 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "preview_frame",
             title: "Preview a frame",
-            description: "Renders the true composited frame at `time` seconds on an open project's timeline and returns it as an image to look at - titles, effects and transforms included. Without `width` and `height` it fits within 1280 pixels; give both for another size (8192 at most). With `output` (a .png path) it is written there instead.",
-            read_only: true,
-            destructive: false,
+            description: "Renders the true composited frame at `time` seconds on an open project's timeline and returns it as an image to look at - titles, effects and transforms included. Without `width` and `height` it fits within 1280 pixels; give both for another size (8192 at most). With `output` (a .png path) it is written there instead, replacing any file already at that path.",
+            // Not read-only: with `output` it writes a file, over one that
+            // is there. A client that trusts the hint to skip asking would
+            // let an agent overwrite anything under home.
+            read_only: false,
+            destructive: true,
             idempotent: true,
             action: Action::PreviewFrame,
         },
@@ -610,6 +681,28 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             Some(schema)
         }
         Action::PreviewFrame => schemas.method("preview.frame"),
+        Action::ExportStart => {
+            let mut schema = schemas.method("export.run")?;
+            for (key, says) in DEFAULTED {
+                schema["properties"][key]["default"] = json!(true);
+                schema["properties"][key]["description"] = json!(says);
+            }
+            Some(schema)
+        }
+        Action::ExportQueue => {
+            let mut schema = schemas.method("export.enqueue")?;
+            schema["properties"]["release"]["default"] = json!(true);
+            schema["properties"]["release"]["description"] = json!(DEFAULTED[1].1);
+            // A job's own `queue` and `release` are not read (the batch
+            // always queues, and releases once), so they are not offered.
+            let mut job = schemas.def("ExportSpec")?;
+            if let Some(properties) = job["properties"].as_object_mut() {
+                properties.remove("queue");
+                properties.remove("release");
+            }
+            schema["properties"]["jobs"]["items"] = job;
+            Some(schema)
+        }
         Action::Mask => {
             let update = schemas.command("updateClip")?;
             let mut mask = schemas.def("ClipMask")?;
@@ -694,6 +787,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
     let backend = context.backend;
     match tool.action {
         Action::Method { method, reply } => {
+            if method == "export.list" && !backend.serves(EXPORT_QUEUE)? {
+                return Err(too_old("export_list"));
+            }
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
                 Reply::Raw => result,
@@ -718,6 +814,31 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
+        Action::ExportStart => {
+            if backend.serves(EXPORT_QUEUE)? {
+                return Ok(Outcome::json(backend.call(export_start(arguments)?)?));
+            }
+            // An older window: what the agent asked for by name it cannot
+            // do, and is told so; what was only this server's default is
+            // left off, and the export runs as that window runs one.
+            if let Some(field) = ["timelineId", "queue", "release"]
+                .into_iter()
+                .find(|field| arguments.get(*field).is_some_and(|value| !value.is_null()))
+            {
+                return Err(too_old(field));
+            }
+            let mut result = backend.call(request("export.run", arguments)?)?;
+            result["note"] = json!(
+                "this Concat window is an older build: the export was not queued (a busy exporter refuses it) and the project was not released"
+            );
+            Ok(Outcome::json(result))
+        }
+        Action::ExportQueue => {
+            if !backend.serves(EXPORT_QUEUE)? {
+                return Err(too_old("export_queue"));
+            }
+            Ok(Outcome::json(backend.call(export_queue(arguments)?)?))
+        }
         Action::PreviewFrame => preview(arguments, backend),
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
@@ -842,12 +963,15 @@ fn export_wait(
     let mut reported = -1.0_f64;
     loop {
         let mut current = backend.call(status.clone())?;
-        let running = current["state"] == "running";
+        let queued = current["state"] == "queued";
+        let running = queued || current["state"] == "running";
         if let Some(progress) = progress {
             let stage = current["stage"].as_str().unwrap_or_default();
             let place = stage_place(stage) as f64;
             let fraction = current["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-            let overall = if running {
+            let overall = if queued {
+                0.0
+            } else if running {
                 ((place + fraction) / STAGES as f64 * 100.0).min(99.9)
             } else {
                 100.0
@@ -878,7 +1002,11 @@ fn export_wait(
             ));
         }
         if Instant::now() >= until {
-            current["note"] = json!("still running: call export_wait again, or export_status");
+            current["note"] = json!(if queued {
+                "still queued behind other exports: call export_wait again, or export_status"
+            } else {
+                "still running: call export_wait again, or export_status"
+            });
             return Ok(Outcome::json(current));
         }
         std::thread::sleep(POLL);
@@ -1056,9 +1184,17 @@ mod tests {
             ),
             (
                 "export_start",
-                json!({ "path": "/tmp/Cut", "output": "/tmp/cut.mp4", "crf": 23, "codec": "h264" }),
+                json!({ "path": "/tmp/Cut", "output": "/tmp/cut.mp4", "crf": 23, "codec": "h264", "timelineId": "tl2" }),
+            ),
+            (
+                "export_queue",
+                json!({ "path": "/tmp/Cut", "jobs": [
+                    { "output": "/tmp/ep1.mp4", "timelineId": "tl1" },
+                    { "output": "/tmp/ep2.mp4", "timelineId": "tl2", "preset": "fast" },
+                ] }),
             ),
             ("export_status", json!({ "job": "j1" })),
+            ("export_list", json!({})),
             ("export_wait", json!({ "job": "j1", "timeoutSeconds": 5 })),
             ("export_cancel", json!({ "job": "j1" })),
             (
@@ -1066,6 +1202,24 @@ mod tests {
                 json!({ "path": "/tmp/Cut", "time": 1.5, "width": 320, "height": 180 }),
             ),
         ]
+    }
+
+    #[test]
+    fn a_queued_job_offers_no_queue_or_release_of_its_own() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "export_queue")
+            .expect("export_queue");
+        let schema = &tool["inputSchema"];
+        let job = &schema["properties"]["jobs"]["items"]["properties"];
+        assert!(job.get("output").is_some(), "{job}");
+        assert!(job.get("timelineId").is_some(), "{job}");
+        assert!(
+            job.get("queue").is_none() && job.get("release").is_none(),
+            "{job}"
+        );
+        assert_eq!(schema["properties"]["release"]["default"], json!(true));
     }
 
     #[test]
@@ -1120,6 +1274,8 @@ mod tests {
                 }
                 Action::PreviewFrame => request("preview.frame", sample.clone()),
                 Action::Mask => mask(sample.clone()),
+                Action::ExportStart => export_start(sample.clone()),
+                Action::ExportQueue => export_queue(sample.clone()),
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's
@@ -1182,6 +1338,191 @@ mod tests {
         assert_eq!(
             *seen.borrow(),
             vec![(50.0, 100.0), (60.0, 100.0), (99.9, 100.0), (100.0, 100.0)]
+        );
+    }
+
+    /// `export_start` queues and releases unless told not to; `export_queue`
+    /// releases unless told not to; an explicit false is kept.
+    #[test]
+    fn the_export_tools_queue_and_release_unless_told_not_to() {
+        let wire = |request: Request| serde_json::to_value(request).expect("writes");
+        let started =
+            wire(export_start(json!({ "path": "/p", "output": "/o.mp4" })).expect("reads"));
+        assert_eq!(
+            (&started["queue"], &started["release"]),
+            (&json!(true), &json!(true))
+        );
+        let kept = wire(
+            export_start(
+                json!({ "path": "/p", "output": "/o.mp4", "queue": false, "release": false }),
+            )
+            .expect("reads"),
+        );
+        assert_eq!(
+            (&kept["queue"], &kept["release"]),
+            (&json!(false), &json!(false))
+        );
+        let queued = wire(
+            export_queue(json!({ "path": "/p", "jobs": [{ "output": "/o.mp4" }] })).expect("reads"),
+        );
+        assert_eq!(queued["release"], true);
+        let kept = wire(
+            export_queue(
+                json!({ "path": "/p", "release": false, "jobs": [{ "output": "/o.mp4" }] }),
+            )
+            .expect("reads"),
+        );
+        assert_eq!(kept["release"], false);
+        let toolbox = Toolbox::new();
+        let (_, schema) = toolbox.find("export_start").expect("a tool");
+        for key in ["queue", "release", "timelineId"] {
+            assert!(schema["properties"].get(key).is_some(), "{key}: {schema}");
+        }
+        assert_eq!(schema["properties"]["queue"]["default"], true);
+        assert!(
+            schema["properties"]["release"]["description"]
+                .as_str()
+                .is_some_and(|says| says.contains("True by default here")),
+            "{schema}"
+        );
+    }
+
+    /// A queued job is not over, and has made no progress.
+    #[test]
+    fn export_wait_holds_on_through_a_queued_job() {
+        let queued = json!({ "state": "queued", "stage": "queued", "frame": 0, "total": 0, "fraction": 0.0 });
+        let mut backend = Statuses([queued].into());
+        let seen = std::cell::RefCell::new(Vec::new());
+        let report = |progress: f64, _: f64, _: String| seen.borrow_mut().push(progress);
+        let cancelled = AtomicBool::new(false);
+        let outcome = export_wait(
+            json!({ "job": "j2", "timeoutSeconds": 0.3 }),
+            &mut backend,
+            &cancelled,
+            Some(&report),
+        )
+        .expect("waits");
+        let text = outcome.content[0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(text.contains("still queued"), "{text}");
+        assert!(seen.borrow().iter().all(|progress| *progress == 0.0));
+    }
+
+    /// A window of an older build: it answers, but its `version` lacks
+    /// `export-queue`. Remembers what it was sent.
+    #[derive(Default)]
+    struct OldWindow {
+        sent: Vec<Value>,
+    }
+
+    impl Backend for OldWindow {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            self.sent
+                .push(serde_json::to_value(&request).expect("writes"));
+            Ok(json!({ "job": "j1", "path": "/p", "output": "/o.mp4" }))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+
+        fn serves(&mut self, _capability: &str) -> Result<bool, ApiError> {
+            Ok(false)
+        }
+    }
+
+    fn call_on(backend: &mut OldWindow, name: &str, arguments: Value) -> Outcome {
+        let toolbox = Toolbox::new();
+        let cancelled = AtomicBool::new(false);
+        toolbox
+            .call(
+                name,
+                arguments,
+                Context {
+                    backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("a tool")
+    }
+
+    /// What an agent asks for by name an older window cannot do is
+    /// refused before anything is sent; what was only the defaults is
+    /// left off, and a plain export runs as that window runs one.
+    #[test]
+    fn an_older_window_refuses_what_it_cannot_do_and_runs_what_it_can() {
+        let mut window = OldWindow::default();
+        for (name, arguments) in [
+            (
+                "export_start",
+                json!({ "path": "/p", "output": "/o.mp4", "timelineId": "tl2" }),
+            ),
+            (
+                "export_start",
+                json!({ "path": "/p", "output": "/o.mp4", "queue": false }),
+            ),
+            (
+                "export_queue",
+                json!({ "path": "/p", "jobs": [{ "output": "/o.mp4" }] }),
+            ),
+            ("export_list", json!({})),
+        ] {
+            let outcome = call_on(&mut window, name, arguments);
+            assert!(outcome.is_error, "{name}");
+            let text = outcome.content[0]["text"].as_str().unwrap_or_default();
+            assert!(text.contains("older build"), "{name}: {text}");
+        }
+        assert!(window.sent.is_empty(), "nothing reached the window");
+
+        let outcome = call_on(
+            &mut window,
+            "export_start",
+            json!({ "path": "/p", "output": "/o.mp4" }),
+        );
+        assert!(!outcome.is_error);
+        let sent = &window.sent[0];
+        assert_eq!(sent["method"], "export.run");
+        assert!(sent.get("queue").is_none_or(Value::is_null), "{sent}");
+        assert!(sent.get("release").is_none_or(Value::is_null), "{sent}");
+        let text = outcome.content[0]["text"].as_str().unwrap_or_default();
+        assert!(text.contains("older build"), "the agent is told: {text}");
+    }
+
+    /// A dropped connection is retried for any request but one that
+    /// starts an export, which could be queued twice.
+    #[test]
+    fn an_export_is_not_sent_twice_after_a_reconnect() {
+        let run: Request = serde_json::from_value(
+            json!({ "method": "export.run", "path": "/p", "output": "/o.mp4" }),
+        )
+        .expect("reads");
+        let batch: Request =
+            serde_json::from_value(json!({ "method": "export.enqueue", "path": "/p", "jobs": [] }))
+                .expect("reads");
+        assert!(!crate::backend::resendable(&run));
+        assert!(!crate::backend::resendable(&batch));
+        assert!(crate::backend::resendable(&Request::ExportList));
+        assert!(crate::backend::resendable(&Request::Version));
+    }
+
+    /// An agent finds `ripple` on `clip_speed` from the tool list, as it does
+    /// on `clip_trim` and `clips_remove`, rather than moving every later clip
+    /// itself after a speed change (concat-egy.3.1).
+    #[test]
+    fn clip_speed_says_it_can_ripple() {
+        let toolbox = Toolbox::new();
+        let (tool, schema) = toolbox.find("clip_speed").expect("a tool");
+        assert!(
+            tool.description.contains("`ripple: true`"),
+            "{}",
+            tool.description
+        );
+        assert!(
+            schema["properties"].get("ripple").is_some(),
+            "the schema carries the flag: {schema}"
         );
     }
 

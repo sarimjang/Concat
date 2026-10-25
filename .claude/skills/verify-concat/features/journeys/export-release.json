@@ -1,0 +1,152 @@
+{
+ "name": "export-release: export_start lets go of the project at once and the job still writes a whole file",
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "Release",
+    "video": {
+     "width": 320,
+     "height": 180,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "ma",
+   "args": {
+    "path": "${WORK}/Release",
+    "file": "${FIXTURES}/a.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "clip",
+   "args": {
+    "path": "${WORK}/Release",
+    "mediaId": "${steps.ma.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "title_add",
+   "args": {
+    "path": "${WORK}/Release",
+    "start": 0.0,
+    "duration": 2.0,
+    "above": true,
+    "style": {
+     "content": "RELEASED",
+     "background": "#202020ff"
+    }
+   }
+  },
+  {
+   "tool": "project_save",
+   "args": {
+    "path": "${WORK}/Release"
+   }
+  },
+  {
+   "tool": "export_start",
+   "as": "job",
+   "args": {
+    "path": "${WORK}/Release",
+    "output": "${WORK}/release.mp4",
+    "preset": "ultrafast"
+   },
+   "expect": [
+    {
+     "path": "released",
+     "eq": true
+    },
+    {
+     "path": "job",
+     "eq": "j1"
+    }
+   ]
+  },
+  {
+   "tool": "timeline_read",
+   "as": "gone",
+   "allowError": true,
+   "args": {
+    "path": "${WORK}/Release"
+   },
+   "expect": [
+    {
+     "path": "isError",
+     "eq": true
+    },
+    {
+     "path": "result",
+     "contains": "not open"
+    }
+   ]
+  },
+  {
+   "tool": "project_open",
+   "as": "reopened",
+   "args": {
+    "path": "${WORK}/Release"
+   },
+   "expect": [
+    {
+     "path": "timeline.clips.#len",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "tool": "export_wait",
+   "as": "done",
+   "timeout": 660,
+   "progress": true,
+   "args": {
+    "job": "${steps.job.job}",
+    "timeoutSeconds": 600
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "done"
+    },
+    {
+     "path": "bytes",
+     "gt": 0
+    }
+   ]
+  },
+  {
+   "copy": "${WORK}/release.mp4",
+   "to": "release.mp4"
+  },
+  {
+   "ffprobe": "${EVIDENCE}/release.mp4",
+   "as": "probe",
+   "expect": [
+    {
+     "path": "duration",
+     "gt": 1.9
+    },
+    {
+     "path": "width",
+     "eq": 320
+    },
+    {
+     "path": "height",
+     "eq": 180
+    },
+    {
+     "path": "streams",
+     "contains": "audio"
+    }
+   ]
+  }
+ ]
+}

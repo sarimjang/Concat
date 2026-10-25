@@ -214,6 +214,7 @@ mod tests {
             output: "/o.mp4".to_owned(),
             width: 16,
             height: 9,
+            bytes: Some(1_234_567),
         });
         assert_eq!(
             event.to_value(),
@@ -221,7 +222,8 @@ mod tests {
                 "jsonrpc": "2.0",
                 "method": "export.done",
                 "params": {
-                    "job": "j1", "path": "/p", "output": "/o.mp4", "width": 16, "height": 9
+                    "job": "j1", "path": "/p", "output": "/o.mp4", "width": 16, "height": 9,
+                    "bytes": 1_234_567
                 }
             })
         );

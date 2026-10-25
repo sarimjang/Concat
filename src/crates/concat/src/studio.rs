@@ -60,9 +60,10 @@ use crate::format::{
 };
 use crate::grading;
 use crate::host::{
-    CachedStrip, Host, MediaArt, WindowArt, cached_media_art, cached_window_art, image_at,
-    image_of, media_art, on_ui_in_project, spawn, spawn_art, spawn_in_project, spawn_strip,
-    strip_window, window_art, window_span, window_start,
+    CachedStrip, Host, MediaArt, MediaPoster, WindowArt, cached_media_art, cached_window_art,
+    image_at, image_of, media_peaks, media_poster, media_strip, on_ui_in_project, spawn, spawn_art,
+    spawn_in_project, spawn_poster, spawn_strip, spawn_wave, strip_window, window_art, window_span,
+    window_start,
 };
 use crate::i18n::{self, t, tf};
 use crate::keymap;
@@ -359,7 +360,7 @@ fn gcd(a: i64, b: i64) -> i64 {
 /// the model a library renders arrives already narrowed, which is what lets
 /// it be laid out as a grid - a tile's place is its index, and an index only
 /// means a place when every entry in the model is one that shows.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct LibraryView {
     /// The search box's text.
     pub query: String,
@@ -369,6 +370,19 @@ pub struct LibraryView {
     pub favourites: bool,
     /// Active category filter (e.g. "All", "Featured", "Retro & Film", etc.).
     pub category: String,
+}
+
+impl Default for LibraryView {
+    /// Every shelf at once: a library opens on All, not on whichever shelf
+    /// happens to be filed first.
+    fn default() -> Self {
+        LibraryView {
+            query: String::new(),
+            group: -1,
+            favourites: false,
+            category: String::new(),
+        }
+    }
 }
 
 /// Which library a shelf index names. The numbers are the panel's own -
@@ -1105,6 +1119,31 @@ fn art_key(media_id: &str, stream: Option<u32>) -> String {
     }
 }
 
+/// The key a media item's card picture is pending or failed under.
+fn poster_key(media_id: &str) -> String {
+    format!("{media_id}#poster")
+}
+
+/// The key a media item's own filmstrip is pending or failed under.
+fn strip_key(media_id: &str) -> String {
+    format!("{media_id}#strip")
+}
+
+/// What of a media item's own art is still to be decoded; see
+/// `Studio::missing_art`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MissingArt {
+    poster: bool,
+    strip: bool,
+    peaks: bool,
+}
+
+impl MissingArt {
+    fn any(self) -> bool {
+        self.poster || self.strip || self.peaks
+    }
+}
+
 /// One audio track's row in the Audio panel's list: the name the file gave
 /// it or its number, and its channel layout.
 fn audio_track_label(track: &model::AudioTrack, position: usize) -> String {
@@ -1128,6 +1167,7 @@ fn kind_of(clip: &Clip) -> ClipKind {
         model::ClipKind::Image => ClipKind::Image,
         model::ClipKind::Text => ClipKind::Text,
         model::ClipKind::Layer => ClipKind::Filter,
+        model::ClipKind::SoundLayer => ClipKind::SoundLayer,
         model::ClipKind::Shape => ClipKind::Shape,
     }
 }
@@ -2121,6 +2161,60 @@ pub enum Confirm {
     /// this a disk unplugged, full or read-only made a window that would
     /// never close.
     QuitWithoutSaving { error: String },
+    /// Leaving by `exit` though `count` jobs - exports or a media
+    /// consolidation, the window's own or an agent's - hold the export
+    /// slot or wait for it. Quitting stops them all.
+    QuitWhileExporting { count: usize, exit: PendingExit },
+}
+
+/// Which way out a quit confirmation interrupted, to finish it once the
+/// person says yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PendingExit {
+    /// The window closed: its title bar, the system's close request, or
+    /// File > Close Window.
+    Close,
+    /// A version switch: an update installed, then a quit - and a start of
+    /// the new build when it is already on disk (`relaunch`), or nothing
+    /// when its installer is running and finishes once Concat is gone.
+    Switch { relaunch: bool },
+}
+
+/// The confirmation to show before leaving by `exit` while `load` jobs
+/// hold the export slot or wait for it; none when nothing does.
+pub fn quit_confirmation(load: usize, exit: PendingExit) -> Option<Confirm> {
+    (load > 0).then_some(Confirm::QuitWhileExporting { count: load, exit })
+}
+
+/// Whether confirming a quit by `exit` starts Concat again once the
+/// project has closed: only a switch whose new build is already on disk.
+fn starts_again(exit: PendingExit) -> bool {
+    matches!(exit, PendingExit::Switch { relaunch: true })
+}
+
+/// What the quit confirmation says about `count` jobs.
+fn exporting_message(count: usize) -> String {
+    match count {
+        1 => t("close.exportingOne"),
+        many => tf("close.exportingMany", &[&many]),
+    }
+}
+
+/// The notice for a confirmation the person dismissed, if it needs one: a
+/// version switch put off leaves an update that finishes only once
+/// Concat is restarted, or quit for the waiting installer.
+fn dismissed_notice(confirm: &Confirm) -> Option<&'static str> {
+    match confirm {
+        Confirm::QuitWhileExporting {
+            exit: PendingExit::Switch { relaunch: true },
+            ..
+        } => Some("settings.updateWaitsForRestart"),
+        Confirm::QuitWhileExporting {
+            exit: PendingExit::Switch { relaunch: false },
+            ..
+        } => Some("settings.updateWaitsForQuit"),
+        _ => None,
+    }
 }
 
 /// One clip on the clipboard: the clip as it was when copied, the row of
@@ -2484,7 +2578,9 @@ impl Studio {
     }
 
     /// The confirmation sheet's answer: go ahead with what it asked about.
-    pub fn confirm_accepted(&mut self) {
+    /// Whether the app is now leaving: the caller hides the window, as
+    /// every other way out does before the jobs are stopped.
+    pub fn confirm_accepted(&mut self) -> bool {
         match self.confirm.take() {
             Some(Confirm::RemoveTrack { track_id }) => {
                 self.apply(Command::RemoveTrack { track_id });
@@ -2498,8 +2594,51 @@ impl Studio {
                 log::warn!("close: quitting without saving, as asked");
                 self.release_project();
                 slint::quit_event_loop().ok();
+                return true;
+            }
+            Some(Confirm::QuitWhileExporting { count, exit }) => {
+                // The way out that was interrupted, finished here rather
+                // than by calling it again: this runs with the studio
+                // borrowed, which the window's close roads borrow too.
+                // The jobs are stopped as the event loop ends.
+                log::warn!("close: leaving though {count} export job(s) run or wait, as asked");
+                match self.close_project() {
+                    Ok(()) => {
+                        if starts_again(exit)
+                            && let Err(error) = concat_host::updates::relaunch()
+                        {
+                            log::warn!("update: could not arrange the start: {error}");
+                        }
+                        slint::quit_event_loop().ok();
+                        return true;
+                    }
+                    Err(error) => self.offer_quit_without_saving(error),
+                }
             }
             None => {}
+        }
+        false
+    }
+
+    /// The confirmation sheet's dismissal: nothing it asked about is done.
+    pub fn confirm_dismissed(&mut self) {
+        if let Some(key) = self.confirm.take().as_ref().and_then(dismissed_notice) {
+            self.notify(&t(key), false);
+        }
+    }
+
+    /// Asks before leaving by `exit` while exports run or wait - the
+    /// window's or an agent's, through the export slot they share - and
+    /// says whether it did, in which case the way out stops here and the
+    /// confirmation finishes it.
+    pub fn ask_before_leaving(&mut self, exit: PendingExit) -> bool {
+        match quit_confirmation(self.host.exporter.load(), exit) {
+            Some(confirm) => {
+                log::info!("close: export jobs run or wait, asking first");
+                self.confirm = Some(confirm);
+                true
+            }
+            None => false,
         }
     }
 
@@ -2539,6 +2678,12 @@ impl Studio {
                 title: t("close.unsavedTitle").into(),
                 message: tf("close.unsavedMessage", &[error]).into(),
                 action: t("close.quitWithoutSaving").into(),
+            },
+            Confirm::QuitWhileExporting { count, .. } => crate::ui::ConfirmData {
+                open: true,
+                title: t("close.exportingTitle").into(),
+                message: exporting_message(*count).into(),
+                action: t("close.quitAnyway").into(),
             },
         }
     }
@@ -2595,9 +2740,10 @@ impl Studio {
                         // A title is its name strip alone; a layer has no
                         // picture at all; a shape's name says what it is.
                         // None needs a body's height.
-                        model::ClipKind::Text | model::ClipKind::Layer | model::ClipKind::Shape => {
-                            LANE_SMALL
-                        }
+                        model::ClipKind::Text
+                        | model::ClipKind::Layer
+                        | model::ClipKind::SoundLayer
+                        | model::ClipKind::Shape => LANE_SMALL,
                     })
                     .fold(0.0_f32, f32::max);
                 if tallest > 0.0 { tallest } else { LANE_MEDIUM }
@@ -3386,16 +3532,17 @@ impl Studio {
             );
             self.proxied.insert(id);
         }
-        /// One job: the art key it fills, and what to decode.
+        /// A media item whose own art is missing, or another of its audio
+        /// streams whose waveform a clip plays.
         struct Want {
-            key: String,
             id: String,
             path: String,
             kind: model::MediaKind,
             has_audio: bool,
             duration: Option<f64>,
+            /// The stream whose waveform alone is wanted, or `None` for
+            /// the item's own art: its picture, filmstrip and waveform.
             stream: Option<u32>,
-            pictures: bool,
             /// The levels the file is read as, so the filmstrip reads the
             /// proxy written for that reading.
             range: Option<concat_media::ColorRange>,
@@ -3405,31 +3552,19 @@ impl Studio {
             .media
             .iter()
             .filter(|item| !item.placeholder && !item.path.is_empty())
-            .filter(|item| {
-                !self.art_pending.contains(&item.id) && !self.art_failed.contains(&item.id)
-            })
-            .filter(|item| {
-                let needs_thumb = item.kind != model::MediaKind::Audio
-                    && (!self.media.thumbs.contains_key(&item.id)
-                        || !self.strips.contains_key(&item.id));
-                let needs_peaks = (item.kind == model::MediaKind::Audio || item.has_audio)
-                    && !self.peaks.contains_key(&item.id);
-                needs_thumb || needs_peaks
-            })
+            .filter(|item| self.missing_art(&item.id, item.kind, item.has_audio).any())
             .map(|item| Want {
-                key: item.id.clone(),
                 id: item.id.clone(),
                 path: item.path.clone(),
                 kind: item.kind,
                 has_audio: item.has_audio,
                 duration: item.duration,
                 stream: None,
-                pictures: item.kind != model::MediaKind::Audio,
                 range: item.color_range.map(concat_export::engine_range),
             })
             .collect();
         // The other streams clips have chosen, once each.
-        let mut asked: HashSet<String> = wanted.iter().map(|want| want.key.clone()).collect();
+        let mut asked: HashSet<String> = HashSet::new();
         for clip in project
             .timelines
             .iter()
@@ -3451,40 +3586,53 @@ impl Studio {
             if self.peaks.contains_key(&key)
                 || self.art_pending.contains(&key)
                 || self.art_failed.contains(&key)
-                || !asked.insert(key.clone())
+                || !asked.insert(key)
             {
                 continue;
             }
             wanted.push(Want {
-                key,
                 id: item.id.clone(),
                 path: item.path.clone(),
                 kind: item.kind,
                 has_audio: item.has_audio,
                 duration: item.duration,
                 stream: Some(stream),
-                pictures: false,
                 range: item.color_range.map(concat_export::engine_range),
             });
         }
+        // Each piece of art is a job of its own, on the scheduler's lane
+        // for it (see host.rs): the cards' pictures first and on every
+        // worker, then the waveforms, then the filmstrips, a few at a
+        // time. A card shows its picture the moment its one frame is
+        // decoded, never after a filmstrip - its own, or those of every
+        // file imported before it.
         for want in wanted {
             let Want {
-                key,
                 id,
                 path,
                 kind,
                 has_audio,
                 duration,
                 stream,
-                mut pictures,
                 range,
             } = want;
+            let project = project_path.clone();
+
+            if let Some(stream) = stream {
+                self.art_pending.insert(art_key(&id, Some(stream)));
+                spawn_wave(
+                    move || media_peaks(id, path, project, Some(stream)),
+                    Self::peaks_landed,
+                );
+                continue;
+            }
 
             // Restore pictures from the project's JPEG artwork cache before
             // starting a decoder. Peaks already have their own disk cache in
             // concat-media; thumbnails and filmstrips are what used to be
             // recreated on every project open.
-            if stream.is_none() && kind != model::MediaKind::Audio {
+            let mut missing = self.missing_art(&id, kind, has_audio);
+            if missing.poster || missing.strip {
                 let cached = cached_media_art(&project_path, &id, &path, kind);
                 if let Some(image) = cached.thumbnail {
                     self.media.thumbs.insert(id.clone(), image);
@@ -3492,50 +3640,100 @@ impl Studio {
                 if let Some(strip) = cached.strip {
                     self.strips.insert(id.clone(), strip.into());
                 }
-                pictures = !self.media.thumbs.contains_key(&id) || !self.strips.contains_key(&id);
+                missing = self.missing_art(&id, kind, has_audio);
             }
 
-            let needs_peaks =
-                (kind == model::MediaKind::Audio || has_audio) && !self.peaks.contains_key(&key);
-            if !pictures && !needs_peaks {
-                continue;
+            if missing.poster {
+                self.art_pending.insert(poster_key(&id));
+                let (id, path, project) = (id.clone(), path.clone(), project.clone());
+                spawn_poster(
+                    move || media_poster(id, path, kind, duration, project),
+                    |studio, _, _, poster: MediaPoster| {
+                        let key = poster_key(&poster.id);
+                        studio.art_pending.remove(&key);
+                        match poster.thumbnail {
+                            Some(frame) => {
+                                studio
+                                    .media
+                                    .thumbs
+                                    .insert(poster.id.clone(), image_of(&frame));
+                            }
+                            None => {
+                                studio.art_failed.insert(key);
+                            }
+                        }
+                        if let Some((frame, frames)) = poster.strip {
+                            studio.strips.insert(poster.id, Strip::of(&frame, frames));
+                        }
+                    },
+                );
             }
-
-            self.art_pending.insert(key);
-            let project = project_path.clone();
-            // On the artwork lane, a few at a time - see host.rs.
-            spawn_art(
-                move || {
-                    media_art(
-                        id, path, kind, has_audio, duration, project, stream, pictures, range,
-                    )
-                },
-                |studio, _, _, art: MediaArt| {
-                    let key = art_key(&art.id, art.stream);
-                    studio.art_pending.remove(&key);
-                    if art.thumbnail.is_none() && art.strip.is_none() && art.peaks.is_none() {
-                        studio.art_failed.insert(key.clone());
-                    }
-                    if let Some(frame) = art.thumbnail {
-                        studio.media.thumbs.insert(art.id.clone(), image_of(&frame));
-                    }
-                    if let Some((frame, frames)) = art.strip {
-                        studio
-                            .strips
-                            .insert(art.id.clone(), Strip::of(&frame, frames));
-                    }
-                    if let Some(peaks) = art.peaks {
-                        let prefix = format!("{key}|");
-                        studio.peaks.insert(key, peaks);
-                        studio
-                            .waves
-                            .borrow_mut()
-                            .retain(|key, _| !key.starts_with(&prefix));
-                    }
-                },
-            );
+            if missing.peaks {
+                self.art_pending.insert(art_key(&id, None));
+                let (id, path, project) = (id.clone(), path.clone(), project.clone());
+                spawn_wave(
+                    move || media_peaks(id, path, project, None),
+                    Self::peaks_landed,
+                );
+            }
+            if missing.strip {
+                self.art_pending.insert(strip_key(&id));
+                spawn_art(
+                    move || media_strip(id, path, project, range),
+                    |studio, _, _, art: MediaArt| {
+                        let key = strip_key(&art.id);
+                        studio.art_pending.remove(&key);
+                        match art.strip {
+                            Some((frame, frames)) => {
+                                studio.strips.insert(art.id, Strip::of(&frame, frames));
+                            }
+                            None => {
+                                studio.art_failed.insert(key);
+                            }
+                        }
+                    },
+                );
+            }
         }
         self.request_window_art();
+    }
+
+    /// What of media item `id`'s own art is neither held, nor being made,
+    /// nor known not to come: its card's picture (a still's is its
+    /// filmstrip too), its filmstrip, its first stream's waveform.
+    fn missing_art(&self, id: &str, kind: model::MediaKind, has_audio: bool) -> MissingArt {
+        let open = |key: &str| !self.art_pending.contains(key) && !self.art_failed.contains(key);
+        MissingArt {
+            poster: kind != model::MediaKind::Audio
+                && (!self.media.thumbs.contains_key(id)
+                    || (kind == model::MediaKind::Image && !self.strips.contains_key(id)))
+                && open(&poster_key(id)),
+            strip: kind == model::MediaKind::Video
+                && !self.strips.contains_key(id)
+                && open(&strip_key(id)),
+            peaks: (kind == model::MediaKind::Audio || has_audio)
+                && !self.peaks.contains_key(id)
+                && open(&art_key(id, None)),
+        }
+    }
+
+    /// A waveform decoded on a worker, in its place: the drawn envelopes
+    /// made from the one before it, if any, go with it.
+    fn peaks_landed(&mut self, _: &App, _: &Models, art: MediaArt) {
+        let key = art_key(&art.id, art.stream);
+        self.art_pending.remove(&key);
+        match art.peaks {
+            Some(peaks) => {
+                let prefix = format!("{key}|");
+                self.peaks.insert(key, peaks);
+                self.waves
+                    .borrow_mut()
+                    .retain(|key, _| !key.starts_with(&prefix));
+            }
+            None => {
+                self.art_failed.insert(key);
+            }
+        }
     }
 
     /// Decodes a cell strip for every picture clip on the current timeline
@@ -3826,6 +4024,17 @@ impl Studio {
                 duration: LAYER_DURATION,
                 row: 0,
             }),
+            // A sound effect dragged from the Effects page's sound shelf:
+            // a sound layer over a span, treating everything heard there.
+            // The package id rides in `media`, as a filter's does.
+            "audio-filter" => Some(DropPlan {
+                kind: ClipKind::SoundLayer,
+                label: label.to_owned(),
+                media: id.to_owned(),
+                start: 0.0,
+                duration: LAYER_DURATION,
+                row: 0,
+            }),
             _ => None,
         }
     }
@@ -3891,13 +4100,14 @@ impl Studio {
                 &plan.media,
                 &plan.label,
             )
-        } else if plan.kind == ClipKind::Filter {
+        } else if matches!(plan.kind, ClipKind::Filter | ClipKind::SoundLayer) {
             self.apply(Command::AddLayerClip {
                 track_id: Some(track_id),
                 start: f64::from(plan.start),
                 duration: Some(f64::from(plan.duration)),
                 effect_id: plan.media.clone(),
                 name: plan.label.clone(),
+                sound: plan.kind == ClipKind::SoundLayer,
             })
         } else if let Some(media_ids) = self.dragged_selection(&plan.media) {
             // A card dragged out of a selection in the bin brings the whole
@@ -3943,13 +4153,14 @@ impl Studio {
                 &plan.media,
                 &plan.label,
             )
-        } else if plan.kind == ClipKind::Filter {
+        } else if matches!(plan.kind, ClipKind::Filter | ClipKind::SoundLayer) {
             self.apply(Command::AddLayerClip {
                 track_id: None,
                 start,
                 duration: Some(f64::from(plan.duration)),
                 effect_id: plan.media.clone(),
                 name: plan.label.clone(),
+                sound: plan.kind == ClipKind::SoundLayer,
             })
         } else {
             self.apply(Command::AddClipAtFirstFree {
@@ -4072,6 +4283,16 @@ impl Studio {
         }
         self.audition = (!same).then(|| id.to_owned());
         self.request_preview();
+    }
+
+    /// Takes a look's showing off the picture, when one is up: what a
+    /// press on a clip, Esc and the monitor's cross do. A look left showing
+    /// after the hand had moved on read as one laid on the clip, with no
+    /// tab to take it off by.
+    pub fn end_audition(&mut self) {
+        if self.audition.take().is_some() {
+            self.request_preview();
+        }
     }
 
     /// Lays a filter down as a layer at the playhead - what the Filters
@@ -4833,6 +5054,7 @@ impl Studio {
         // now lands before the selection moves: a commit flushed after the
         // change would look for it on the newly selected clip and lose it.
         self.flush_commit();
+        self.end_audition();
         // A press on a transition's seam or handles selects the transition,
         // not the clip it rides into; a drag there still sets its length.
         if edge == 2
@@ -8236,6 +8458,29 @@ impl Studio {
                 duration: Some(source.duration),
                 name: source.name.clone(),
             }),
+            // A layer has no file to lay: it is laid as a layer, and the
+            // match then gives it the source's whole chain. It went down
+            // the file's path and was refused, so a layer could be neither
+            // copied nor duplicated.
+            model::ClipKind::Layer | model::ClipKind::SoundLayer => {
+                let sound = source.kind == model::ClipKind::SoundLayer;
+                let chain = if sound {
+                    &source.filters
+                } else {
+                    &source.video_effects
+                };
+                Some(Command::AddLayerClip {
+                    track_id: Some(track_id.to_owned()),
+                    start,
+                    duration: Some(source.duration),
+                    effect_id: chain
+                        .first()
+                        .map(|link| link.id.clone())
+                        .unwrap_or_default(),
+                    name: source.name.clone(),
+                    sound,
+                })
+            }
             _ => None,
         };
         if let Some(add) = drawn {
@@ -12205,6 +12450,7 @@ impl Studio {
             // way a press on an empty lane leaves it.
             "deselect" => {
                 self.flush_commit();
+                self.end_audition();
                 self.selection.clear();
                 self.transition_selected = None;
             }
@@ -12478,45 +12724,10 @@ fn moved_any<'a>(moves: &[ClipMove], before: impl Fn(&str) -> Option<&'a Clip>) 
     })
 }
 
-/// The clips a flattened edit makes audible, as playback takes them:
-/// through the exporter's own cut into pieces, so a curve or a reverse
-/// sounds in the window as it will in the file.
+/// The clips a flattened edit makes audible, as playback takes them; see
+/// `concat_host::playback::audible`.
 pub(crate) fn audio_specs(clips: &[concat_export::ExportClip]) -> Vec<ClipSpec> {
-    clips
-        .iter()
-        .filter(|clip| {
-            !clip.muted
-                && (clip.kind == concat_export::ClipKind::Audio
-                    || (clip.kind == concat_export::ClipKind::Video
-                        && clip.has_audio.unwrap_or(true)))
-        })
-        // Through the exporter's own cut into pieces, so a curve or a
-        // reverse sounds in the window as it will in the file.
-        .flat_map(concat_export::audio_pieces)
-        .map(|piece| ClipSpec {
-            path: piece.path.to_string_lossy().into_owned(),
-            audio_stream: piece.stream.map(|index| index as u32),
-            start: piece.start,
-            duration: piece.duration,
-            source_start: piece.source_start,
-            volume: piece.volume as f32,
-            volume_curve: piece
-                .volume_curve
-                .keys()
-                .iter()
-                .map(|key| concat_host::playback::GainKey {
-                    at: key.at,
-                    gain: key.value,
-                    ease: [key.ease.x1, key.ease.y1, key.ease.x2, key.ease.y2],
-                })
-                .collect(),
-            fade_in: piece.fade_in,
-            fade_out: piece.fade_out,
-            speed: piece.speed,
-            preserve_pitch: piece.preserve_pitch,
-            chain: piece.filter_chain,
-        })
-        .collect()
+    concat_host::playback::audible(clips)
 }
 
 #[cfg(test)]
@@ -12530,6 +12741,81 @@ mod tests {
     /// Every built-in picture package ships a card, decodable at the size
     /// cards are drawn: one added without running scripts/bundle-cards.sh
     /// would show a sparkle on every machine that cannot draw its own.
+    #[test]
+    fn leaving_asks_only_while_exports_run_or_wait() {
+        use super::{Confirm, PendingExit, quit_confirmation};
+        assert_eq!(
+            quit_confirmation(0, PendingExit::Close),
+            None,
+            "nothing exporting"
+        );
+        assert_eq!(
+            quit_confirmation(1, PendingExit::Close),
+            Some(Confirm::QuitWhileExporting {
+                count: 1,
+                exit: PendingExit::Close
+            }),
+            "one running"
+        );
+        let switch = PendingExit::Switch { relaunch: true };
+        assert_eq!(
+            quit_confirmation(3, switch),
+            Some(Confirm::QuitWhileExporting {
+                count: 3,
+                exit: switch
+            }),
+            "one running, two waiting, for a switch"
+        );
+    }
+
+    #[test]
+    fn a_confirmed_quit_starts_again_only_for_a_build_in_place() {
+        use super::{PendingExit, starts_again};
+        assert!(
+            !starts_again(PendingExit::Close),
+            "a closed window just quits"
+        );
+        assert!(
+            starts_again(PendingExit::Switch { relaunch: true }),
+            "new build on disk"
+        );
+        assert!(
+            !starts_again(PendingExit::Switch { relaunch: false }),
+            "the installer finishes once Concat is gone"
+        );
+    }
+
+    #[test]
+    fn a_switch_put_off_says_how_the_update_finishes() {
+        use super::{Confirm, PendingExit, dismissed_notice};
+        let asked = |exit| Confirm::QuitWhileExporting { count: 1, exit };
+        assert_eq!(
+            dismissed_notice(&asked(PendingExit::Switch { relaunch: true })),
+            Some("settings.updateWaitsForRestart")
+        );
+        assert_eq!(
+            dismissed_notice(&asked(PendingExit::Switch { relaunch: false })),
+            Some("settings.updateWaitsForQuit")
+        );
+        assert_eq!(dismissed_notice(&asked(PendingExit::Close)), None);
+        assert_eq!(
+            dismissed_notice(&Confirm::QuitWithoutSaving {
+                error: "disk".to_owned()
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn the_quit_question_counts_one_or_many() {
+        use super::exporting_message;
+        let one = exporting_message(1);
+        let three = exporting_message(3);
+        assert_ne!(one, three);
+        assert!(three.contains('3'), "{three}");
+        assert!(!one.contains('1'), "one is said in words: {one}");
+    }
+
     #[test]
     fn every_built_in_picture_package_ships_a_card() {
         for package in concat_effects::Catalogue::builtin().packages() {

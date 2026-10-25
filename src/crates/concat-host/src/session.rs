@@ -28,6 +28,13 @@ pub struct Session {
     upgraded: Vec<(String, String)>,
     /// The clips whose retired fields the open took off.
     retired: concat_project::RetiredFields,
+    /// Counts the changes to what a save would write: every applied
+    /// command - a tab selected or moved too, kept out of the undo history
+    /// but saved with the document - and every undo or redo that did
+    /// something.
+    revision: u64,
+    /// `revision` when the session was opened or last saved.
+    saved: u64,
 }
 
 /// What every mutating call returns: the authoritative state plus history
@@ -131,6 +138,8 @@ impl Session {
             editor,
             upgraded,
             retired,
+            revision: 0,
+            saved: 0,
         })
     }
 
@@ -253,6 +262,7 @@ impl Session {
             .editor
             .apply_within(gesture, command)
             .map_err(|error| error.to_string())?;
+        self.revision += 1;
         Ok(self.view_with(outcome.created_id))
     }
 
@@ -264,13 +274,17 @@ impl Session {
 
     /// Steps the history back one edit.
     pub fn undo(&mut self) -> EditorView {
-        self.editor.undo();
+        if self.editor.undo() {
+            self.revision += 1;
+        }
         self.view()
     }
 
     /// Steps the history forward one edit.
     pub fn redo(&mut self) -> EditorView {
-        self.editor.redo();
+        if self.editor.redo() {
+            self.revision += 1;
+        }
         self.view()
     }
 
@@ -291,8 +305,19 @@ impl Session {
 
     /// Writes the session's document to its project folder.
     pub fn save(&mut self, name: Option<&str>) -> Result<(), String> {
+        let revision = self.revision;
         let (path, document) = self.prepare_save(name);
-        projects::save(&path, &document)
+        projects::save(&path, &document)?;
+        self.saved = revision;
+        Ok(())
+    }
+
+    /// Whether something changed since the session was opened or last
+    /// saved through [`Session::save`]. An undo back to the saved state
+    /// still counts: the history moved, and asking the document whether
+    /// it is the same again is not worth what it would cost to be sure.
+    pub fn unsaved(&self) -> bool {
+        self.revision != self.saved
     }
 
     /// The document as it would be saved.
@@ -315,6 +340,62 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A saved project in a scratch folder.
+    fn saved_session() -> (Session, tempfile::TempDir) {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let path = scratch.path().join("Revision");
+        std::fs::create_dir_all(&path).expect("folder");
+        let session = Session::open(&path.to_string_lossy(), settings()).expect("opens");
+        (session, scratch)
+    }
+
+    fn title() -> Command {
+        Command::AddTextClip {
+            above: false,
+            track_id: None,
+            start: 0.0,
+            style: None,
+            duration: Some(1.0),
+            offset_y: None,
+        }
+    }
+
+    #[test]
+    fn unsaved_follows_what_a_save_would_write() {
+        let (mut session, _scratch) = saved_session();
+        assert!(!session.unsaved(), "just opened");
+        session.undo();
+        assert!(!session.unsaved(), "an undo with nothing to undo");
+        let refused = session.apply(Command::AddClipAtFirstFree {
+            media_id: "m999".to_owned(),
+            start: 0.0,
+        });
+        assert!(refused.is_err(), "no such media");
+        assert!(!session.unsaved(), "a refused command changes nothing");
+        let (mut session, _scratch) = saved_session();
+        session.apply(title()).expect("applies");
+        assert!(session.unsaved(), "an edit");
+        session.save(None).expect("saves");
+        assert!(!session.unsaved(), "saved");
+        session.apply(title()).expect("applies");
+        session.undo();
+        assert!(
+            session.unsaved(),
+            "undone back to the saved state still counts"
+        );
+        session.save(None).expect("saves");
+        let first = session.project().active_timeline_id.clone();
+        session.apply(Command::AddTimeline).expect("applies");
+        session.save(None).expect("saves");
+        session
+            .apply(Command::MoveTimeline {
+                timeline_id: first,
+                index: 1,
+            })
+            .expect("applies");
+        assert!(session.unsaved(), "a moved tab is saved with the document");
+    }
 
     fn settings() -> DocumentSettings {
         DocumentSettings {

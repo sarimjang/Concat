@@ -1,0 +1,248 @@
+{
+ "id": "S7",
+ "name": "overlays appearing/disappearing exactly on clip boundaries, off-grid and 1-frame overlays",
+ "covers": [
+  "B: cache invalidation at a still's first/last frame",
+  "frame rounding at boundaries"
+ ],
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "created",
+   "args": {
+    "location": "${WORK}",
+    "name": "G",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/long1080.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "v",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v.createdId}",
+    "edge": "end",
+    "delta": -57.0
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "ma",
+   "args": {
+    "path": "${WORK}/G",
+    "file": "${FIXTURES}/a.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "v2",
+   "args": {
+    "path": "${WORK}/G",
+    "mediaId": "${steps.ma.createdId}",
+    "trackId": "${steps.created.timeline.tracks.0.id}",
+    "start": 3.0
+   }
+  },
+  {
+   "tool": "clip_trim",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v2.createdId}",
+    "edge": "end",
+    "delta": -1.0
+   }
+  },
+  {
+   "tool": "clip_frame",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.v2.createdId}",
+    "framing": "fill"
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "toCut",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 3.0,
+     "name": "toCut",
+     "style": {
+      "kind": "square",
+      "size": 0.15,
+      "fill": "#ff0000"
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.toCut.createdId}",
+    "offsetX": -0.35,
+    "offsetY": -0.3
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "fromCut",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 3.0,
+    "duration": 3.0,
+    "above": true,
+    "style": {
+     "content": "FROM CUT TO END",
+     "fontSize": 0.06
+    },
+    "offsetY": 0.3
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "offGrid",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 2.016,
+     "duration": 1.0,
+     "name": "offGrid",
+     "style": {
+      "kind": "circle",
+      "size": 0.15,
+      "fill": "#00ff00"
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.offGrid.createdId}",
+    "offsetX": 0.35,
+    "offsetY": -0.3
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "oneFrame",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 1.0,
+     "duration": 0.03333333333333333,
+     "name": "oneFrame",
+     "style": {
+      "kind": "square",
+      "size": 0.2,
+      "fill": "#0000ff"
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "title_add",
+   "as": "edges",
+   "args": {
+    "path": "${WORK}/G",
+    "start": 0.0,
+    "duration": 6.0,
+    "above": true,
+    "style": {
+     "content": "EDGE FADES",
+     "fontSize": 0.05
+    },
+    "offsetY": -0.1
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.edges.createdId}",
+    "patch": {
+     "fadeIn": 0.5,
+     "fadeOut": 0.5
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "blink",
+   "args": {
+    "path": "${WORK}/G",
+    "command": {
+     "op": "addShapeClip",
+     "start": 1.5,
+     "duration": 0.5,
+     "name": "blink",
+     "style": {
+      "kind": "triangle",
+      "size": 0.15,
+      "fill": "#ffffff"
+     },
+     "above": true
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.blink.createdId}",
+    "offsetX": 0.0,
+    "offsetY": -0.35
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/G",
+    "clipId": "${steps.blink.createdId}",
+    "patch": {
+     "fadeIn": 0.25,
+     "fadeOut": 0.25
+    }
+   }
+  }
+ ],
+ "video": {
+  "width": 1920,
+  "height": 1080,
+  "rateNum": 30,
+  "rateDen": 1
+ },
+ "project": "${WORK}/G"
+}

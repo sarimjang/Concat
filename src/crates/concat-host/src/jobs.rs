@@ -12,13 +12,32 @@
 //! only ever stop the job that is actually running and a new job can never be
 //! un-cancelled by a stale start or stopped by a stale cancel.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
-/// The slot: at most one running job, identified by its own cancel flag.
+/// The slot: at most one running job, identified by its own cancel flag,
+/// and the tickets of the jobs waiting for it, in the order they came.
+///
+/// Lock order: the slot's mutex is never held while another lock is taken,
+/// and no caller takes it while holding one of its own (an export's job
+/// registry included): every method here takes and drops it on its own.
 pub struct SingleFlight {
-    slot: Mutex<Option<Arc<AtomicBool>>>,
+    state: Mutex<State>,
+    turn: Condvar,
 }
+
+#[derive(Default)]
+struct State {
+    holder: Option<Arc<AtomicBool>>,
+    next_ticket: u64,
+    waiting: BTreeSet<u64>,
+}
+
+/// How long a waiting ticket sleeps before it looks again, though every
+/// road that can change its turn wakes it: a belt for the braces.
+const RECHECK: Duration = Duration::from_millis(500);
 
 impl Default for SingleFlight {
     fn default() -> Self {
@@ -26,52 +45,171 @@ impl Default for SingleFlight {
     }
 }
 
+/// What [`SingleFlight::enqueue`] gives back: the slot itself, when it was
+/// free and nobody was waiting, or a place in the line.
+pub enum Claim {
+    /// The slot was free and nobody waited: the job holds it already.
+    Now(Job),
+    /// The job waits its turn: [`Ticket::wait`] blocks until it comes.
+    Queued(Ticket),
+}
+
 impl SingleFlight {
     /// An empty slot.
     pub fn new() -> Self {
         Self {
-            slot: Mutex::new(None),
+            state: Mutex::new(State::default()),
+            turn: Condvar::new(),
         }
     }
 
+    fn lock(&self) -> Option<MutexGuard<'_, State>> {
+        self.state.lock().ok()
+    }
+
     /// Claims the slot for a new job, or reports the one already running.
+    /// A job waiting in line counts as running: a claim that does not wait
+    /// never goes ahead of one that does.
     ///
     /// `what` is the user-facing job name ("export", "transcription", ...).
     pub fn begin(self: &Arc<Self>, what: &str) -> Result<Job, String> {
-        let mut slot = self
-            .slot
+        let mut state = self
             .lock()
-            .map_err(|_| format!("{what} state poisoned"))?;
-        if slot.is_some() {
+            .ok_or_else(|| format!("{what} state poisoned"))?;
+        if state.holder.is_some() || !state.waiting.is_empty() {
             return Err(format!(
                 "a {what} is already running - wait for it or cancel it first"
             ));
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        *slot = Some(Arc::clone(&cancel));
+        state.holder = Some(Arc::clone(&cancel));
         Ok(Job {
             owner: Arc::clone(self),
             cancel,
         })
     }
 
+    /// Joins the line for the slot with the job's own stop flag. With the
+    /// slot free and nobody waiting the job holds it at once; otherwise it
+    /// gets a ticket whose turn comes after every ticket handed out before.
+    pub fn enqueue(self: &Arc<Self>, what: &str, cancel: Arc<AtomicBool>) -> Result<Claim, String> {
+        let mut state = self
+            .lock()
+            .ok_or_else(|| format!("{what} state poisoned"))?;
+        if state.holder.is_none() && state.waiting.is_empty() {
+            state.holder = Some(Arc::clone(&cancel));
+            return Ok(Claim::Now(Job {
+                owner: Arc::clone(self),
+                cancel,
+            }));
+        }
+        let number = state.next_ticket;
+        state.next_ticket += 1;
+        state.waiting.insert(number);
+        Ok(Claim::Queued(Ticket {
+            owner: Arc::clone(self),
+            number,
+            cancel,
+        }))
+    }
+
     /// Whether a job currently holds the slot.
     pub fn is_busy(&self) -> bool {
-        self.slot.lock().map(|slot| slot.is_some()).unwrap_or(false)
+        self.lock().is_some_and(|state| state.holder.is_some())
+    }
+
+    /// How many jobs wait for the slot.
+    pub fn queued(&self) -> usize {
+        self.lock().map_or(0, |state| state.waiting.len())
+    }
+
+    /// The jobs a quit would stop: the one holding the slot and those
+    /// waiting for it.
+    pub fn load(&self) -> usize {
+        self.lock().map_or(0, |state| {
+            usize::from(state.holder.is_some()) + state.waiting.len()
+        })
+    }
+
+    /// Whether the job whose stop flag is `cancel` holds the slot now.
+    pub fn holds(&self, cancel: &Arc<AtomicBool>) -> bool {
+        self.lock().is_some_and(|state| {
+            state
+                .holder
+                .as_ref()
+                .is_some_and(|flag| Arc::ptr_eq(flag, cancel))
+        })
+    }
+
+    /// Wakes every waiting ticket to look at its flag and its turn again,
+    /// for a cancel that raised a waiting job's flag.
+    pub fn wake(&self) {
+        // Taking the lock orders the wake after the flag the caller raised.
+        drop(self.lock());
+        self.turn.notify_all();
     }
 
     /// Cancels the running job. Idle is a harmless no-op.
     pub fn cancel(&self) {
-        if let Ok(slot) = self.slot.lock()
-            && let Some(cancel) = slot.as_ref()
+        if let Some(state) = self.lock()
+            && let Some(cancel) = state.holder.as_ref()
         {
             cancel.store(true, Ordering::Relaxed);
         }
     }
 }
 
+/// A place in the line for the slot, made by [`SingleFlight::enqueue`].
+/// Dropped without having taken the slot - the job cancelled, its thread
+/// never started - it leaves the line and the next ticket's turn comes.
+pub struct Ticket {
+    owner: Arc<SingleFlight>,
+    number: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Ticket {
+    /// The job's stop flag, which the slot will carry once it holds it.
+    pub fn cancel_handle(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
+    }
+
+    /// Blocks until it is this ticket's turn and the slot is free, then
+    /// holds the slot; `None` when the job's flag was raised first.
+    pub fn wait(self) -> Option<Job> {
+        let owner = Arc::clone(&self.owner);
+        let mut state = owner.lock()?;
+        loop {
+            if self.cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            if state.holder.is_none() && state.waiting.first() == Some(&self.number) {
+                state.waiting.remove(&self.number);
+                state.holder = Some(Arc::clone(&self.cancel));
+                return Some(Job {
+                    owner: Arc::clone(&self.owner),
+                    cancel: Arc::clone(&self.cancel),
+                });
+            }
+            state = owner.turn.wait_timeout(state, RECHECK).ok()?.0;
+        }
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        if let Some(mut state) = self.owner.lock()
+            && state.waiting.remove(&self.number)
+        {
+            drop(state);
+            self.owner.turn.notify_all();
+        }
+    }
+}
+
 /// A claim on the slot, released on drop - however the job ended, panic
-/// included, the slot frees and the next `begin` succeeds.
+/// included, the slot frees, the next waiting ticket is woken, and the
+/// next `begin` succeeds.
 pub struct Job {
     owner: Arc<SingleFlight>,
     cancel: Arc<AtomicBool>,
@@ -97,16 +235,18 @@ impl Job {
 
 impl Drop for Job {
     fn drop(&mut self) {
-        if let Ok(mut slot) = self.owner.slot.lock() {
+        if let Some(mut state) = self.owner.lock() {
             // Release only our own claim. Guards are one-per-begin so the
             // check is belt and braces, but it makes a stale drop harmless.
-            if slot
+            if state
+                .holder
                 .as_ref()
                 .is_some_and(|flag| Arc::ptr_eq(flag, &self.cancel))
             {
-                *slot = None;
+                state.holder = None;
             }
         }
+        self.owner.turn.notify_all();
     }
 }
 
@@ -270,6 +410,136 @@ mod tests {
         // cannot leak forward, and starting fresh cannot un-cancel anyone.
         let second = flight.begin("export").expect("begin again");
         assert!(!second.cancelled());
+    }
+
+    fn flag() -> Arc<AtomicBool> {
+        Arc::new(AtomicBool::new(false))
+    }
+
+    fn queued(claim: Claim) -> Ticket {
+        match claim {
+            Claim::Queued(ticket) => ticket,
+            Claim::Now(_) => panic!("expected a place in line"),
+        }
+    }
+
+    #[test]
+    fn a_free_slot_is_held_before_enqueue_returns() {
+        let flight = Arc::new(SingleFlight::new());
+        let mine = flag();
+        let Ok(Claim::Now(job)) = flight.enqueue("export", Arc::clone(&mine)) else {
+            panic!("a free slot is taken at once");
+        };
+        assert!(flight.holds(&mine));
+        assert_eq!(flight.load(), 1);
+        drop(job);
+        assert!(!flight.is_busy());
+    }
+
+    #[test]
+    fn tickets_take_the_slot_in_the_order_they_were_handed_out() {
+        let flight = Arc::new(SingleFlight::new());
+        let first = flight.begin("export").expect("begin");
+        let flags: Vec<_> = (0..3).map(|_| flag()).collect();
+        let tickets: Vec<_> = flags
+            .iter()
+            .map(|f| queued(flight.enqueue("export", Arc::clone(f)).expect("enqueue")))
+            .collect();
+        assert_eq!(flight.queued(), 3);
+        assert_eq!(flight.load(), 4);
+
+        let order = Arc::new(Mutex::new(Vec::new()));
+        // Started last-to-first, so only the tickets' numbers can order them.
+        let threads: Vec<_> = tickets
+            .into_iter()
+            .enumerate()
+            .rev()
+            .map(|(i, ticket)| {
+                let order = Arc::clone(&order);
+                std::thread::spawn(move || {
+                    let job = ticket.wait().expect("its turn comes");
+                    order.lock().unwrap().push(i);
+                    std::thread::sleep(Duration::from_millis(20));
+                    drop(job);
+                })
+            })
+            .collect();
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(order.lock().unwrap().is_empty(), "nobody passes the holder");
+        drop(first);
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), vec![0, 1, 2]);
+        assert_eq!(flight.load(), 0);
+    }
+
+    #[test]
+    fn begin_does_not_go_ahead_of_a_waiting_ticket() {
+        let flight = Arc::new(SingleFlight::new());
+        let first = flight.begin("export").expect("begin");
+        let ticket = queued(flight.enqueue("export", flag()).expect("enqueue"));
+        drop(first);
+        match flight.begin("export") {
+            Err(error) => assert!(error.contains("already running")),
+            Ok(_) => panic!("a ticket is waiting"),
+        }
+        assert!(ticket.wait().is_some(), "the waiting ticket goes next");
+    }
+
+    #[test]
+    fn a_cancelled_ticket_wakes_at_once_and_gives_up_its_turn() {
+        let flight = Arc::new(SingleFlight::new());
+        let _holder = flight.begin("export").expect("begin");
+        let mine = flag();
+        let ticket = queued(
+            flight
+                .enqueue("export", Arc::clone(&mine))
+                .expect("enqueue"),
+        );
+        let waiter = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            (ticket.wait().is_none(), started.elapsed())
+        });
+        std::thread::sleep(Duration::from_millis(30));
+        mine.store(true, Ordering::Relaxed);
+        flight.wake();
+        let (gave_up, took) = waiter.join().unwrap();
+        assert!(gave_up, "a raised flag ends the wait");
+        assert!(
+            took < RECHECK,
+            "woken by the cancel, not by the recheck ({took:?})"
+        );
+        assert_eq!(flight.queued(), 0, "it left the line");
+    }
+
+    #[test]
+    fn a_dropped_ticket_leaves_the_line_and_the_next_one_goes() {
+        let flight = Arc::new(SingleFlight::new());
+        let holder = flight.begin("export").expect("begin");
+        let dropped = queued(flight.enqueue("export", flag()).expect("enqueue"));
+        let next = queued(flight.enqueue("export", flag()).expect("enqueue"));
+        drop(dropped);
+        assert_eq!(flight.queued(), 1);
+        drop(holder);
+        assert!(next.wait().is_some());
+    }
+
+    #[test]
+    fn holds_names_only_the_holder() {
+        let flight = Arc::new(SingleFlight::new());
+        let first = flag();
+        let Ok(Claim::Now(_job)) = flight.enqueue("export", Arc::clone(&first)) else {
+            panic!("free");
+        };
+        let second = flag();
+        let _ticket = queued(
+            flight
+                .enqueue("export", Arc::clone(&second))
+                .expect("enqueue"),
+        );
+        assert!(flight.holds(&first));
+        assert!(!flight.holds(&second), "waiting is not holding");
     }
 
     #[test]

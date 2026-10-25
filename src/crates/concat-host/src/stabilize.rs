@@ -23,6 +23,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use concat_core::time::Rational;
 use concat_media::{DecodeOptions, Decoder, FrameSource};
@@ -146,7 +147,32 @@ impl Stabilizers {
         request: &StabilizeRequest,
         progress: &mut dyn FnMut(f32),
     ) -> Result<usize, String> {
+        self.analyse_until(request, &AtomicBool::new(false), progress)
+    }
+
+    /// [`Stabilizers::analyse`] that also stops when `stop` is raised: an
+    /// export's own flag, which a cancel can raise in the instant before
+    /// this measurement has begun, when [`Stabilizers::cancel`] finds
+    /// nothing to stop. Looked at before anything is done and at every
+    /// frame the measurement reports, the frame its own cancel is looked at.
+    pub fn analyse_until(
+        &self,
+        request: &StabilizeRequest,
+        stop: &AtomicBool,
+        progress: &mut dyn FnMut(f32),
+    ) -> Result<usize, String> {
         let job = self.gate.begin("stabilization analysis")?;
+        if stop.load(Ordering::Relaxed) {
+            return Err("stabilization analysis cancelled".to_owned());
+        }
+        let raise = job.cancel_handle();
+        let reported = progress;
+        let progress: &mut dyn FnMut(f32) = &mut |fraction| {
+            if stop.load(Ordering::Relaxed) {
+                raise.store(true, Ordering::Relaxed);
+            }
+            reported(fraction);
+        };
         let dir = Self::dir(request);
         let wanted = Self::outstanding(request);
         let total: f64 = wanted.iter().map(|(a, b)| b - a).sum();
@@ -257,6 +283,29 @@ fn analysis_size(request: &StabilizeRequest) -> Result<(u32, u32), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_measurement_whose_export_was_cancelled_does_not_begin() {
+        let dir = std::env::temp_dir().join(format!("concat-steady-stop-{}", std::process::id()));
+        let request = StabilizeRequest {
+            project: dir.clone(),
+            media_path: "/nowhere/shaky.mov".to_owned(),
+            media_size: Some((64, 36)),
+            ranges: vec![(0.0, 1.0)],
+        };
+        let stabilizers = Stabilizers::new();
+        let stop = AtomicBool::new(true);
+        let mut reported = 0;
+        let outcome = stabilizers.analyse_until(&request, &stop, &mut |_| reported += 1);
+        assert_eq!(
+            outcome,
+            Err("stabilization analysis cancelled".to_owned()),
+            "stopped before the file was even opened"
+        );
+        assert_eq!(reported, 0);
+        assert!(!stabilizers.is_busy(), "the slot is free again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_analysis_size_keeps_the_aspect_and_stays_even() {

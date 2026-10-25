@@ -477,7 +477,7 @@ impl SettingsPane {
                     Ok(Installed::InstallerRunning) => {
                         log::info!("update: the installer for {version} is running; closing");
                         studio.notify(&tf("settings.installerOpened", &[&version]), false);
-                        quit_for_switch(|| {});
+                        quit_for_switch(false);
                     }
                     Ok(Installed::Replaced) => {
                         // The bundle on disk is already the new build; what
@@ -485,11 +485,7 @@ impl SettingsPane {
                         // project being saved.
                         log::info!("update: {version} is in place; starting it");
                         studio.notify(&tf("settings.versionInstalled", &[&version]), false);
-                        quit_for_switch(|| {
-                            if let Err(error) = updates::relaunch() {
-                                log::warn!("update: could not arrange the start: {error}");
-                            }
-                        });
+                        quit_for_switch(true);
                     }
                     Ok(Installed::Opened) => {
                         studio.notify(&tf("settings.packageOpened", &[&version]), false);
@@ -942,13 +938,22 @@ fn fixed_note(why: Fixed) -> String {
 /// session. Now a failed save starts nothing and quits nothing: the window
 /// stays up with `close_project`'s reason, and the bundle already on disk
 /// can be started by hand.
-fn quit_for_switch(after: impl FnOnce() + Send + 'static) {
+///
+/// While exports run or wait it asks first, and the confirmation finishes
+/// the switch (`relaunch` the new build when it is already on disk).
+fn quit_for_switch(relaunch: bool) {
     on_ui(move |studio, app, models| {
         log::info!("close: quitting for a version switch");
+        if studio.ask_before_leaving(crate::studio::PendingExit::Switch { relaunch }) {
+            studio.publish(app, models);
+            return;
+        }
         let outcome = close_window(
             || studio.close_project(),
             || {
-                after();
+                if relaunch && let Err(error) = updates::relaunch() {
+                    log::warn!("update: could not arrange the start: {error}");
+                }
                 slint::ComponentHandle::window(app).hide().ok();
                 slint::quit_event_loop().ok();
             },

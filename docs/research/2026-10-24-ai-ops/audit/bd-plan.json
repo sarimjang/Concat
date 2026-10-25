@@ -1,0 +1,520 @@
+{
+  "boundaries": "/Users/slc_javi/My Projects/app_develop/repo-study/Concat/docs/spectra/BOUNDARIES.md",
+  "updates": [
+    {
+      "id": "concat-egy.1.1",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §d W0：measurement-only，不改 spec。",
+      "new_deps": [],
+      "reason": "W0 quick-fix 車道標記"
+    },
+    {
+      "id": "concat-egy.1.2",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0",
+        "spec-sync:export-pipeline"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §e3：修正會改變 baseline requirement『Encoder threading』（docs/spectra/specs/export-pipeline/spec.md:171-181）；同一 commit 必須更新該 requirement/scenario、移除 Known Gaps 第 1 條、跑 spectra validate --specs。必須在 export-timeline-and-queue propose 前完成。",
+      "new_deps": [],
+      "reason": "quick-fix 改到 baseline spec，需同步以免 W1 change 基於過時 baseline"
+    },
+    {
+      "id": "concat-egy.1.3",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0",
+        "spec-sync:export-pipeline"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §e3：改變 requirement『Hardware decode is a process-wide switch set only by the window』（export-pipeline/spec.md:193-208）；同 commit 更新 spec + 移除 Known Gaps 第 2 條。須在 export-timeline-and-queue propose 前完成。",
+      "new_deps": [],
+      "reason": "同上"
+    },
+    {
+      "id": "concat-egy.1.4",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §d W0：verification-only。",
+      "new_deps": [],
+      "reason": "W0 標記"
+    },
+    {
+      "id": "concat-egy.2.1",
+      "new_change_name": "export-timeline-and-queue",
+      "wave": 1,
+      "add_labels": [
+        "change:export-timeline-and-queue",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §b/§c：change owns export-pipeline + export-queue(新)。Non-goals：釋放專案占用、章節文字輸出、硬解/執行緒（W0）。Design 決策 DD-1：未知 timelineId 建議 API 層拒絕（flatten.rs:200-208 會靜默 fallback）。前置：W0 的 1.2、1.3 已同步 spec。",
+      "new_deps": [
+        {
+          "on": "concat-egy.1.2",
+          "type": "related"
+        },
+        {
+          "on": "concat-egy.1.3",
+          "type": "related"
+        }
+      ],
+      "reason": "W1 地基；與 quick-fix 共用 export-pipeline spec，需序列化"
+    },
+    {
+      "id": "concat-egy.2.2",
+      "new_change_name": "export-timeline-and-queue",
+      "wave": 1,
+      "add_labels": [
+        "change:export-timeline-and-queue",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：新 capability export-queue 由本 change 擁有。修正事實：RPC 完成通知方法名是 'export.done'/'export.failed'（concat-api/src/message.rs:686-711），不是 exportDone；MCP window Client 會丟棄事件（concat-server/src/client.rs:1-10）。可順手修 Event::ExportProgress 文件中的 stage 名稱不一致（message.rs:682-683）。",
+      "new_deps": [],
+      "reason": "同一 change；補正報告事實"
+    },
+    {
+      "id": "concat-egy.2.3",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：spike 結果是 D-6（占用處理方式）的輸入；實跑後更新 export-pipeline 與 project-ownership 的 Known Gaps 文字（e3）。",
+      "new_deps": [],
+      "reason": "W0；產出餵給 D-6 決策"
+    },
+    {
+      "id": "concat-egy.2.4",
+      "new_change_name": "project-ownership-handoff",
+      "wave": 2,
+      "add_labels": [
+        "change:project-ownership-handoff",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：owns project-ownership；references export-pipeline。Non-goal：改 export.run 語意（若 D-6 選 b，export 端改動歸當時的 export-pipeline owner）。前置：2.3、D-6、export-timeline-and-queue archive。另記：Studio::open_project 在新專案 claim 被拒時會留下『無專案』狀態（concat/src/studio.rs:8360-8376），一併納入 design 考量。",
+      "new_deps": [
+        {
+          "on": "concat-egy.2.1",
+          "type": "blocks"
+        }
+      ],
+      "reason": "引用 W1 正在修改的 export-pipeline，須等其 archive"
+    },
+    {
+      "id": "concat-egy.3.1",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0",
+        "spec-sync:clip-timing"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §e3：改變 clip-timing requirement『MCP clip_speed forwards to setClipSpeed』的 Scenario『Reading the tool list』（clip-timing/spec.md:144-154）；同 commit 更新並移除 Known Gaps concat-egy.3.1 條目。須在 timeline-wide-ripple propose 前完成。",
+      "new_deps": [],
+      "reason": "quick-fix 需同步 baseline"
+    },
+    {
+      "id": "concat-egy.3.2",
+      "new_change_name": "timeline-wide-ripple",
+      "wave": 1,
+      "add_labels": [
+        "change:timeline-wide-ripple",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：owns clip-timing。標準名稱 rippleScope∈{lane,timeline}、change point、touchEpsilon。跨越變更點 clip 的處理待 D-3（建議：範圍內比例重映射 + 跨越的 text/layer/image 伸縮 end + 跨越的 video/audio 拒絕整批）。Non-goal：marker 位移（由 timeline-markers 定義）、GUI magnetic 預設。",
+      "new_deps": [],
+      "reason": "W1 地基；被 D-3 決策 gate（見 new_tasks）"
+    },
+    {
+      "id": "concat-egy.3.3",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0",
+        "spec-sync:time-mapping",
+        "spec-sync:clip-mask",
+        "spec-sync:clip-timing",
+        "spec-sync:keyframes"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §e3：改變 time-mapping requirement『MCP timeline summary exposes constant timing only』（time-mapping/spec.md:115-125），並需移除 clip-mask / clip-timing / time-mapping / keyframes Known Gaps 中屬 3.3 的條目（keyframes Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目只刪除 mask 子句；key 位置/值不在本 task 範圍，保留該部分）。須在 source-time-mapping 與 mask-pixel-rect propose 前完成。",
+      "new_deps": [],
+      "reason": "一次改到多個 capability 的 baseline，只能在 W1 前做"
+    },
+    {
+      "id": "concat-egy.3.4",
+      "new_change_name": "mask-pixel-rect",
+      "wave": 1,
+      "add_labels": [
+        "change:mask-pixel-rect",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §a1：空間名稱改用 output-frame / clip-picture / media-source（原稿 'frame'|'source'），unit 用 px/fraction/mask-units。不得使用報告 C §3.2 的 maskY 公式（y 是除以畫面『高』，見 concat-core/src/mask.rs:214、model.rs:889-890）；描述中 w=(x1-x0)/1080 只在 Geometry.fitted=1920x1080 時成立，換算一律以 Geometry.fitted 為準（concat-render/src/plan.rs:342-352）。Design 決策 DD-2（placement 有 key 時的換算）、DD-3（MCP clip_mask 預設 circle）。Non-goal：Layer 遮罩（→effect-layer-mask）。",
+      "new_deps": [],
+      "reason": "修正描述中的錯誤公式並標準化詞彙"
+    },
+    {
+      "id": "concat-egy.3.5",
+      "new_change_name": "source-time-mapping",
+      "wave": 1,
+      "add_labels": [
+        "change:source-time-mapping",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §a2.1：唯一 sourceTime→timelineTime 定義，標準名稱 mapSourceTime(mediaId, sourceTime)→[timelineTime…]；本 change 同時吸收 3.6（GUI 轉錄）。DD-4：多處命中回傳全部，captions_add{sourceTime} 預設取第一個命中、沒有命中就拒絕。Non-goal：轉錄/SRT 進 API、字幕綁定素材。",
+      "new_deps": [],
+      "reason": "W1 地基"
+    },
+    {
+      "id": "concat-egy.3.6",
+      "new_change_name": "source-time-mapping",
+      "wave": 1,
+      "add_labels": [
+        "change:source-time-mapping",
+        "wave:1",
+        "spectra-change-required"
+      ],
+      "remove_labels": [
+        "quick-fix"
+      ],
+      "append_notes": "BOUNDARIES §c：由 quick-fix 改為併入 source-time-mapping 的 tasks。原因：它修改 time-mapping requirement『GUI transcription places captions with the clip's constant speed』，並呼叫 3.5 新建的函式。分開做會讓同一個 capability 被修改兩次。GUI source_at_playhead（concat/src/studio.rs:10915）的同類問題一併處理。",
+      "new_deps": [],
+      "reason": "避免同一 capability 兩條修改路徑"
+    },
+    {
+      "id": "concat-egy.4.1",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [
+        "lane:quick-fix-w0",
+        "spec-sync:preview-rendering"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES D-1：建議 (b)：維持 Half，由 4.2 提供 Auto 並在完成後讓 Auto 成為預設；若要先止血可暫時採 (a)。若選 (a)，同 commit 更新 preview-rendering/spec.md:9-19 的 Scenario『Unchosen timeline previews at Half』（e3）。",
+      "new_deps": [],
+      "reason": "user 決策；若選 a 會改 baseline"
+    },
+    {
+      "id": "concat-egy.4.2",
+      "new_change_name": "preview-auto-quality",
+      "wave": 2,
+      "add_labels": [
+        "change:preview-auto-quality",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：owns preview-rendering。沒有前置 change，只等 D-1；放 W2 是為了控制同時進行數。Non-goal：改 headless preview.frame/MCP preview_frame 尺寸規則（注意：MCP preview_frame 預設長邊 1280，並非全解析，concat-mcp/src/tools.rs:897-918）。",
+      "new_deps": [],
+      "reason": "波次指派"
+    },
+    {
+      "id": "concat-egy.5.1",
+      "new_change_name": null,
+      "wave": null,
+      "add_labels": [],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES D-2：建議 (a)：timelineTime 絕對時間，只在 rippleScope=timeline 時跟著位移；lane ripple 不移動 marker。若選 (b)/(c)，5.2 對 3.2 的 blocks 可降為 related。",
+      "new_deps": [],
+      "reason": "提供決策建議"
+    },
+    {
+      "id": "concat-egy.5.2",
+      "new_change_name": "timeline-markers-chapters",
+      "wave": 2,
+      "add_labels": [
+        "change:timeline-markers-chapters",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：owns 新 capability timeline-markers，並為 templates 序列 owner，只限 REMOVE/MODIFY『Timeline data model carries no markers』（templates/spec.md:100-110）。範圍變更：章節文字改為唯讀 RPC/MCP（timeline→'H:MM:SS label' 文字），不掛進 export.run；export-pipeline 只 reference。marker 隨 ripple 位移的規則寫在 timeline-markers spec，不改 clip-timing。",
+      "new_deps": [
+        {
+          "on": "concat-egy.3.2",
+          "type": "blocks"
+        }
+      ],
+      "reason": "依 D-2 建議 (a)，依賴 timeline-wide-ripple；把章節輸出移出 export-pipeline 以消除耦合"
+    },
+    {
+      "id": "concat-egy.5.3",
+      "new_change_name": "timeline-markers-chapters",
+      "wave": 2,
+      "add_labels": [
+        "change:timeline-markers-chapters",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：同一個 change 的第二階段 tasks。",
+      "new_deps": [],
+      "reason": "標籤"
+    },
+    {
+      "id": "concat-egy.5.4",
+      "new_change_name": "chapter-overlay-generator",
+      "wave": 3,
+      "add_labels": [
+        "change:chapter-overlay-generator",
+        "wave:3"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：owns 新 capability chapter-overlays；只 reference templates（title_add/FillSlot）、keyframes、clip-mask、timeline-markers。Non-goal：擴充範本引擎做參數化、新增 KeyProperty。",
+      "new_deps": [],
+      "reason": "波次與範圍"
+    },
+    {
+      "id": "concat-egy.6.1",
+      "new_change_name": "media-frames-api",
+      "wave": 1,
+      "add_labels": [
+        "change:media-frames-api",
+        "wave:1"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §d：既有『6.1 depends on 3.4 (blocks)』應降為 related（見本 plan 的 remove_deps：先移除 6.1→3.4 blocks，再加 related）。6.1 只需輸出 media-source px 與 sourceTime 這兩個詞彙一致，不需 3.4 的程式碼。範圍變更：v1 用同步呼叫、單次上限、分頁，不併入 Book job registry（export-pipeline 由 W1 的 export change 擁有）；驗收中的『背景 job』延到 export-timeline-and-queue archive 後另議。Non-goal：寫回遮罩（『含 T11 整合』移除）。",
+      "new_deps": [
+        {
+          "on": "concat-egy.3.4",
+          "type": "related"
+        }
+      ],
+      "reason": "解除不必要的 blocks，使 OCR 的 P0 入口可進 W1"
+    },
+    {
+      "id": "concat-egy.6.2",
+      "new_change_name": "effect-layer-mask",
+      "wave": 2,
+      "add_labels": [
+        "change:effect-layer-mask",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：由 region-redaction 拆出並更名為 effect-layer-mask。只 owns effect-layers；clip-mask 只 reference（ClipMask 型別、mask-units、mask-pixel-rect 的像素矩形 API），不寫 clip-mask delta。Layer 的遮罩空間（DD-5，建議等於 output-frame）與 layer-mask 行為以 effect-layers 的 ADDED/MODIFIED requirement 寫入（現況 effect-layers/spec.md:36-45：Layer flatten 時 mask 取空預設；clip-mask/spec.md:133-148 只涵蓋 Video/Image）。空 layer-mask = 不作用；沒有 mask = 全畫面，兩者須可區分。修正驗收：CPU compositor 只在 cfg(test) 中使用（concat-render/src/lib.rs:25-28），驗收以 GPU/軟體 adapter 為準，不要求 CPU 路徑。",
+      "new_deps": [
+        {
+          "on": "concat-egy.3.4",
+          "type": "blocks"
+        }
+      ],
+      "reason": "layer-mask 引用 mask-pixel-rect 定義的空間詞彙與像素矩形 API，必須等其 archive"
+    },
+    {
+      "id": "concat-egy.6.3",
+      "new_change_name": "keyframe-time-precision",
+      "wave": 2,
+      "add_labels": [
+        "change:keyframe-time-precision",
+        "wave:2"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §a5 / D-4：at（clipFraction）由 ClipKey、ParamKey、SpeedPoint 三方共用，不得單方面改儲存單位。建議 (a)：維持比例儲存，keyEpsilon 以秒或幀（半幀）表示，再換算回比例，不需遷移。hold/step 插值拆成另一個 bd，不在本 change 範圍。",
+      "new_deps": [],
+      "reason": "被 D-4 卡住（見 new_tasks）"
+    },
+    {
+      "id": "concat-egy.6.4",
+      "new_change_name": "region-matte",
+      "wave": 3,
+      "add_labels": [
+        "change:region-matte",
+        "wave:3",
+        "conditional"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：由 region-redaction 拆出並更名為 region-matte，條件式：只在 D-5 選 B（raster region-matte）時才 propose；若選 A，本 task 改為 deferred，在 mask-tracking 之後重新評估。owns vision-analysis；wave 3（前置 effect-layer-mask 在 W2，同波不得互為前置）；region-matte 必須用不同的 subject key 與型別，不得重用 cutout 的空遮罩路徑。",
+      "new_deps": [
+        {
+          "on": "concat-egy.6.2",
+          "type": "blocks"
+        }
+      ],
+      "reason": "必要性取決於 D-5；Treatment 需先具備遮罩通道"
+    },
+    {
+      "id": "concat-egy.6.5",
+      "new_change_name": "ocr-redaction",
+      "wave": 3,
+      "add_labels": [
+        "change:ocr-redaction",
+        "wave:3"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES：由 ocr-region-redaction 更名為 ocr-redaction，只擁有新 capability ocr-redaction。依 D-5 建議 (A)：產出 shape-mask 矩形的 layer-mask 時段（不寫 Region raster），因此對 6.4 的依賴在選 A 時降為 related（見本 plan 的 remove_deps，條件 D-5=A）；若選 B，6.4 為 blocks 且本 change 順延至 wave 4（region-matte 在 W3）。OCR 時段是 sourceTime，必須經 mapSourceTime 轉成 timelineTime。修正事實：Windows 執行時只用 CPU，沒有 DirectML（concat-vision/src/runtime.rs:183-189）。",
+      "new_deps": [
+        {
+          "on": "concat-egy.3.5",
+          "type": "blocks"
+        },
+        {
+          "on": "concat-egy.3.4",
+          "type": "blocks"
+        }
+      ],
+      "reason": "補上真正的前置（時間映射、座標）；修正錯誤事實"
+    },
+    {
+      "id": "concat-egy.6.6",
+      "new_change_name": "mask-tracking",
+      "wave": 3,
+      "add_labels": [
+        "change:mask-tracking",
+        "wave:3"
+      ],
+      "remove_labels": [],
+      "append_notes": "BOUNDARIES §d：既有『6.6 depends on 6.5 (blocks)』應降為 related（見本 plan 的 remove_deps：先移除 6.6→6.5 blocks，再加 related）。seed 框可由任何呼叫者以 media-source/output-frame 矩形提供。真正的前置是 6.3、3.4、6.2。stabilize-space 只限內部使用，對外以 clip-picture mask key 輸出。",
+      "new_deps": [
+        {
+          "on": "concat-egy.3.4",
+          "type": "blocks"
+        },
+        {
+          "on": "concat-egy.6.2",
+          "type": "blocks"
+        },
+        {
+          "on": "concat-egy.6.5",
+          "type": "related"
+        }
+      ],
+      "reason": "放寬不必要的串行，與 ocr-redaction 可並行"
+    }
+  ],
+  "remove_deps": [
+    {
+      "id": "concat-egy.6.1",
+      "on": "concat-egy.3.4",
+      "type": "blocks",
+      "condition": null,
+      "order": "在套用 updates[concat-egy.6.1].new_deps 之前執行（related 由該 update 的 new_deps 加入）",
+      "reason": "BOUNDARIES §d：media-frames-api 只需詞彙一致，不需 3.4 的程式碼"
+    },
+    {
+      "id": "concat-egy.6.6",
+      "on": "concat-egy.6.5",
+      "type": "blocks",
+      "condition": null,
+      "order": "在套用 updates[concat-egy.6.6].new_deps 之前執行（related 由該 update 的 new_deps 加入）",
+      "reason": "BOUNDARIES §d W3：seed 框可由任何呼叫者提供，mask-tracking 與 ocr-redaction 可並行"
+    },
+    {
+      "id": "concat-egy.6.5",
+      "on": "concat-egy.6.4",
+      "type": "blocks",
+      "condition": "D-5 = A",
+      "then_add": {
+        "on": "concat-egy.6.4",
+        "type": "related"
+      },
+      "order": "D-5 決策結果寫入後執行；D-5 = B 時保留 blocks 並將 6.5 改為 wave 4",
+      "reason": "BOUNDARIES §c #12：#11 只在 D-5 = B 時是前置"
+    }
+  ],
+  "new_tasks": [
+    {
+      "title": "決策：ripple 遇到跨越變更點的 clip（D-3）",
+      "type": "decision",
+      "parent": "concat-egy.3",
+      "description": "## 因果鏈\n1. timeline-wide-ripple 要讓其他 lane 跟著位移\n2. 起點 ≥ 變更點的 clip 只需平移，但跨越變更點的 clip 與完全落在被改速 clip 內的 clip 沒有定義\n3. 原始 friction（馬賽克、徽章在改速後錯位）需要的是讓範圍內的疊加 clip 跟著畫面內容走（比例重映射）\n4. 選項：不動／整段平移／伸縮 end／拆開／拒絕整批／比例重映射（BOUNDARIES §a3）\n5. 建議：比例重映射 + 跨越的 text/layer/image 伸縮 end + 跨越的 video/audio 拒絕整批\n6. 解鎖：concat-egy.3.2 的 design.md\n## 證據\n- docs/spectra/specs/clip-timing/spec.md:47-72\n- concat-project/src/commands/properties.rs:449-454\n## 流程：decision-only，結果寫 notes",
+      "deps": [
+        {
+          "on": "concat-egy.3.2",
+          "type": "blocks",
+          "direction": "this_blocks"
+        }
+      ]
+    },
+    {
+      "title": "決策：keyframe 時間精度與遷移策略（D-4）",
+      "type": "decision",
+      "parent": "concat-egy.6",
+      "description": "## 因果鏈\n1. KEY_EPSILON=0.002 是 clip 長度比例，長片上兩個 key 至少要相距約 20 s\n2. at（clipFraction）由 ClipKey、ParamKey、SpeedPoint 三方共用，改儲存單位會牽動三個 capability 並需要遷移\n3. 選項：(a) 維持比例儲存，epsilon 以秒或幀表示；(b) at 改存秒並遷移；(c) (a) + hold/step 插值\n4. 建議：(a)，epsilon 取半幀；hold/step 另開 bd\n5. 解鎖：concat-egy.6.3\n## 證據\n- docs/spectra/specs/keyframes/spec.md:20-52\n- concat-project/src/model.rs:1270-1276\n## 流程：decision-only",
+      "deps": [
+        {
+          "on": "concat-egy.6.3",
+          "type": "blocks",
+          "direction": "this_blocks"
+        }
+      ]
+    },
+    {
+      "title": "決策：OCR 打碼表示方式（shape-mask Layer vs raster region-matte）與 6.4 是否保留（D-5）",
+      "type": "decision",
+      "parent": "concat-egy.6",
+      "description": "## 因果鏈\n1. 現有兩種遮罩機制：shape-mask（clip-picture，在效果之後套用）與 cutout-matte（media-source raster，在效果之前套用，空遮罩 = 整張保留）\n2. OCR 輸出可以寫成 (A) 每個時段一個 Layer clip 加 shape-mask 矩形，或 (B) raster region-matte\n3. (B) 需要 6.4 的反向空遮罩語意，還要讓 compositor 能用 raster 限制 Treatment 的範圍，多一條管線\n4. 建議 (A)：重用 mask-pixel-rect 與 effect-layer-mask，可審計、可手改；6.4 延後\n5. 解鎖：concat-egy.6.4 是否 propose、concat-egy.6.5 的前置\n## 證據\n- docs/spectra/specs/vision-analysis/spec.md:52-67\n- docs/spectra/specs/effect-layers/spec.md:123-138\n## 流程：decision-only",
+      "deps": [
+        {
+          "on": "concat-egy.6.4",
+          "type": "blocks",
+          "direction": "this_blocks"
+        },
+        {
+          "on": "concat-egy.6.5",
+          "type": "blocks",
+          "direction": "this_blocks"
+        }
+      ]
+    },
+    {
+      "title": "決策：專案占用的處理方式（接手／快照釋放／唯讀）（D-6）",
+      "type": "decision",
+      "parent": "concat-egy.2",
+      "description": "## 因果鏈\n1. concat-egy.2.4 列了三個方案 (a) 接手 (b) export 快照後釋放 (c) 唯讀開啟\n2. 要靠 concat-egy.2.3 的實跑事實決定\n3. (b) 會改到 export-pipeline，必須排在 export owner 序列之後\n4. 初步建議 (a)，最終依 2.3 的結果決定\n5. 解鎖：concat-egy.2.4\n## 證據\n- docs/spectra/specs/project-ownership/spec.md:101-116, 161-164\n## 流程：decision-only",
+      "deps": [
+        {
+          "on": "concat-egy.2.3",
+          "type": "blocks",
+          "direction": "depends_on"
+        },
+        {
+          "on": "concat-egy.2.4",
+          "type": "blocks",
+          "direction": "this_blocks"
+        }
+      ]
+    },
+    {
+      "title": "確認：改速用 prefs.magnetic 欄位，刪除用 magnetic() 方法，兩者不一致",
+      "type": "task",
+      "parent": "concat-egy.3",
+      "description": "## 因果鏈\n1. GUI 改速時傳的是 prefs.magnetic 欄位（concat/src/studio.rs:5709）\n2. 刪除時用的是會把手機預設算進去的 prefs.magnetic() 方法（concat/src/prefs.rs:282）\n3. 結果：手機上從未設定過的使用者，刪除會 ripple，變速卻不會\n4. 先確認是否刻意；若不是，修正為一致（bug fix <50 行，屬 quick-fix W0）\n## 流程：quick-fix（Spectra 豁免：bug fix <50 行）；若改到 clip-timing 的行為，依 BOUNDARIES §e3 同步 spec",
+      "deps": [
+        {
+          "on": "concat-egy.3.2",
+          "type": "related"
+        }
+      ]
+    },
+    {
+      "title": "docs drift：修正程式碼中與實際行為不符的註解",
+      "type": "task",
+      "parent": "concat-egy",
+      "description": "## 因果鏈\n1. 盤點發現多處註解與程式碼不符，會誤導後續 change\n2. Event::ExportProgress 的 stage 名稱寫 video/audio/mux，實際是 rendering/mixing audio/muxing（concat-api/src/message.rs:682-683）\n3. model.rs:1251-1255 說 export_keys 會轉成相對值，實際由 export_base 處理（concat-export/src/flatten.rs:212-233）\n4. concat-render/src/plan.rs:276-279 與 reference.rs:11-13 提到不存在的 kernels 模組\n## 流程：quick-fix（Spectra 豁免：docs-only），W0",
+      "deps": []
+    },
+    {
+      "title": "把 BOUNDARIES 的 proposal 規則寫進 docs/spectra/config.yaml",
+      "type": "task",
+      "parent": "concat-egy",
+      "description": "## 因果鏈\n1. BOUNDARIES §e 要求 proposal 宣告 Owns/References/Non-goals，並使用標準詞彙\n2. 只寫在文件裡要靠人記得；寫進 config.yaml 的 rules.proposal 與 context，Spectra 產生 artifact 時就會注入\n3. 修法：config.yaml 加 context（指向 BOUNDARIES.md）與 rules.proposal（Owns/References/Non-goals 必填、使用 §a 標準名稱）\n4. 須在 W1 第一個 propose 前完成\n## 流程：quick-fix（Spectra 豁免：config 調整）",
+      "deps": []
+    }
+  ]
+}

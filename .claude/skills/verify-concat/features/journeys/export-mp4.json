@@ -1,0 +1,21 @@
+{
+  "name": "export-mp4: render a titled cut to an .mp4 and inspect the file",
+  "steps": [
+    {"tool": "project_create", "as": "created",
+     "args": {"location": "${WORK}", "name": "Export", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Export", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Export", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0}},
+    {"tool": "title_add", "as": "title",
+     "args": {"path": "${WORK}/Export", "start": 0.0, "duration": 4.0, "above": true, "style": {"content": "VERIFY EXPORT", "background": "#202020ff"}}},
+    {"tool": "project_save", "args": {"path": "${WORK}/Export"}},
+    {"tool": "export_start", "as": "job", "args": {"path": "${WORK}/Export", "output": "${WORK}/export.mp4", "preset": "ultrafast", "release": false}},
+    {"tool": "export_wait", "as": "done", "timeout": 660, "progress": true,
+     "args": {"job": "${steps.job.job}", "timeoutSeconds": 600}, "expect": [{"path": "state", "eq": "done"}]},
+    {"copy": "${WORK}/export.mp4", "to": "export.mp4"},
+    {"ffprobe": "${EVIDENCE}/export.mp4", "as": "probe",
+     "expect": [{"path": "duration", "approx": 4.0, "tol": 0.2}, {"path": "width", "eq": 320}, {"path": "height", "eq": 180}, {"path": "streams", "contains": "audio"}]},
+    {"extract": "${EVIDENCE}/export.mp4", "time": 2.0, "to": "export-2s.png"},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/Export", "time": 2.0, "width": 320, "height": 180, "output": "${EVIDENCE}/preview-2s.png"}},
+    {"diff": ["${EVIDENCE}/preview-2s.png", "${EVIDENCE}/export-2s.png"], "as": "match", "expect": [{"path": "outsideMean", "lt": 12.0}]}
+  ]
+}
