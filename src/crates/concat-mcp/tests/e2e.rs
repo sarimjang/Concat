@@ -333,6 +333,9 @@ fn an_agent_queues_a_series_and_lets_go_of_the_project() {
         }),
     );
     agent.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    let version = agent.tool("concat_version", json!({}));
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert!(capabilities.contains("\"export-queue\""), "{capabilities}");
 
     agent.tool(
         "project_create",

@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use concat_api::{ApiError, ErrorCode, Request};
 use serde_json::{Map, Value, json};
 
-use crate::backend::Backend;
+use crate::backend::{Backend, EXPORT_QUEUE};
 use crate::schema::Schemas;
 use crate::summary;
 
@@ -75,6 +75,14 @@ fn defaulted(mut arguments: Value, keys: &[&str]) -> Value {
         }
     }
     arguments
+}
+
+/// What an agent is told when the window behind this server is a build
+/// that does not know `what`.
+fn too_old(what: &str) -> ApiError {
+    ApiError::invalid(format!(
+        "the Concat window this server goes through is an older build that does not know {what} (its version lacks \"{EXPORT_QUEUE}\"): update Concat, or export the active timeline with export_start and no timelineId, queue or release"
+    ))
 }
 
 /// `export_start`'s request.
@@ -771,6 +779,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
     let backend = context.backend;
     match tool.action {
         Action::Method { method, reply } => {
+            if method == "export.list" && !backend.serves(EXPORT_QUEUE)? {
+                return Err(too_old("export_list"));
+            }
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
                 Reply::Raw => result,
@@ -795,8 +806,31 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             Ok(Outcome::json(summary::view(&result)))
         }
         Action::ExportWait => export_wait(arguments, backend, context.cancelled, context.progress),
-        Action::ExportStart => Ok(Outcome::json(backend.call(export_start(arguments)?)?)),
-        Action::ExportQueue => Ok(Outcome::json(backend.call(export_queue(arguments)?)?)),
+        Action::ExportStart => {
+            if backend.serves(EXPORT_QUEUE)? {
+                return Ok(Outcome::json(backend.call(export_start(arguments)?)?));
+            }
+            // An older window: what the agent asked for by name it cannot
+            // do, and is told so; what was only this server's default is
+            // left off, and the export runs as that window runs one.
+            if let Some(field) = ["timelineId", "queue", "release"]
+                .into_iter()
+                .find(|field| arguments.get(*field).is_some_and(|value| !value.is_null()))
+            {
+                return Err(too_old(field));
+            }
+            let mut result = backend.call(request("export.run", arguments)?)?;
+            result["note"] = json!(
+                "this Concat window is an older build: the export was not queued (a busy exporter refuses it) and the project was not released"
+            );
+            Ok(Outcome::json(result))
+        }
+        Action::ExportQueue => {
+            if !backend.serves(EXPORT_QUEUE)? {
+                return Err(too_old("export_queue"));
+            }
+            Ok(Outcome::json(backend.call(export_queue(arguments)?)?))
+        }
         Action::PreviewFrame => preview(arguments, backend),
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
@@ -1348,6 +1382,104 @@ mod tests {
             .to_owned();
         assert!(text.contains("still queued"), "{text}");
         assert!(seen.borrow().iter().all(|progress| *progress == 0.0));
+    }
+
+    /// A window of an older build: it answers, but its `version` lacks
+    /// `export-queue`. Remembers what it was sent.
+    #[derive(Default)]
+    struct OldWindow {
+        sent: Vec<Value>,
+    }
+
+    impl Backend for OldWindow {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            self.sent
+                .push(serde_json::to_value(&request).expect("writes"));
+            Ok(json!({ "job": "j1", "path": "/p", "output": "/o.mp4" }))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+
+        fn serves(&mut self, _capability: &str) -> Result<bool, ApiError> {
+            Ok(false)
+        }
+    }
+
+    fn call_on(backend: &mut OldWindow, name: &str, arguments: Value) -> Outcome {
+        let toolbox = Toolbox::new();
+        let cancelled = AtomicBool::new(false);
+        toolbox
+            .call(
+                name,
+                arguments,
+                Context {
+                    backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("a tool")
+    }
+
+    /// What an agent asks for by name an older window cannot do is
+    /// refused before anything is sent; what was only the defaults is
+    /// left off, and a plain export runs as that window runs one.
+    #[test]
+    fn an_older_window_refuses_what_it_cannot_do_and_runs_what_it_can() {
+        let mut window = OldWindow::default();
+        for (name, arguments) in [
+            (
+                "export_start",
+                json!({ "path": "/p", "output": "/o.mp4", "timelineId": "tl2" }),
+            ),
+            (
+                "export_start",
+                json!({ "path": "/p", "output": "/o.mp4", "queue": false }),
+            ),
+            (
+                "export_queue",
+                json!({ "path": "/p", "jobs": [{ "output": "/o.mp4" }] }),
+            ),
+            ("export_list", json!({})),
+        ] {
+            let outcome = call_on(&mut window, name, arguments);
+            assert!(outcome.is_error, "{name}");
+            let text = outcome.content[0]["text"].as_str().unwrap_or_default();
+            assert!(text.contains("older build"), "{name}: {text}");
+        }
+        assert!(window.sent.is_empty(), "nothing reached the window");
+
+        let outcome = call_on(
+            &mut window,
+            "export_start",
+            json!({ "path": "/p", "output": "/o.mp4" }),
+        );
+        assert!(!outcome.is_error);
+        let sent = &window.sent[0];
+        assert_eq!(sent["method"], "export.run");
+        assert!(sent.get("queue").is_none_or(Value::is_null), "{sent}");
+        assert!(sent.get("release").is_none_or(Value::is_null), "{sent}");
+        let text = outcome.content[0]["text"].as_str().unwrap_or_default();
+        assert!(text.contains("older build"), "the agent is told: {text}");
+    }
+
+    /// A dropped connection is retried for any request but one that
+    /// starts an export, which could be queued twice.
+    #[test]
+    fn an_export_is_not_sent_twice_after_a_reconnect() {
+        let run: Request = serde_json::from_value(
+            json!({ "method": "export.run", "path": "/p", "output": "/o.mp4" }),
+        )
+        .expect("reads");
+        let batch: Request =
+            serde_json::from_value(json!({ "method": "export.enqueue", "path": "/p", "jobs": [] }))
+                .expect("reads");
+        assert!(!crate::backend::resendable(&run));
+        assert!(!crate::backend::resendable(&batch));
+        assert!(crate::backend::resendable(&Request::ExportList));
+        assert!(crate::backend::resendable(&Request::Version));
     }
 
     /// An agent finds `ripple` on `clip_speed` from the tool list, as it does

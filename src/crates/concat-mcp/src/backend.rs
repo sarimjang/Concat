@@ -45,6 +45,28 @@ pub trait Backend: Send {
 
     /// The session is over: stop what is running, and wait for it.
     fn finish(&mut self) {}
+
+    /// Whether the Concat behind this backend lists `capability` in its
+    /// `version`. An API in this process is this build, and serves all.
+    fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+        let _ = capability;
+        Ok(true)
+    }
+}
+
+/// The capability a Concat lists when it takes `timelineId`, `queue` and
+/// `release` on `export.run` and answers `export.enqueue` and
+/// `export.list`. An older one reads past the fields it does not know.
+pub const EXPORT_QUEUE: &str = "export-queue";
+
+/// Whether a request is sent again on a fresh connection when the first
+/// dropped mid-call. Not one that starts an export: it may have been
+/// queued before the connection went, and a second would render twice.
+pub fn resendable(request: &Request) -> bool {
+    !matches!(
+        request,
+        Request::ExportRun { .. } | Request::ExportEnqueue { .. }
+    )
 }
 
 /// Which backend `concat --mcp` uses.
@@ -121,6 +143,9 @@ fn locate() -> Result<(SocketAddr, String), String> {
 /// drops - the window restarted its server, say.
 pub struct Window {
     client: Client,
+    /// What the window's `version` lists, once asked; asked again of a
+    /// new connection, since the window may be another build by then.
+    capabilities: Option<Vec<String>>,
 }
 
 impl Window {
@@ -129,13 +154,17 @@ impl Window {
         let (address, token) = locate()?;
         let client = Client::connect(address, &token, PATIENCE)
             .map_err(|error| format!("{error} (if the window has closed, its listing is stale)"))?;
-        Ok(Window { client })
+        Ok(Window {
+            client,
+            capabilities: None,
+        })
     }
 
     /// Connects to the server at `address` with `token`.
     pub fn connect(address: SocketAddr, token: &str) -> Result<Window, String> {
         Ok(Window {
             client: Client::connect(address, token, PATIENCE)?,
+            capabilities: None,
         })
     }
 }
@@ -155,10 +184,37 @@ impl Backend for Window {
                     ))
                 })?;
                 *self = again;
+                if !resendable(&request) {
+                    return Err(ApiError::failed(format!(
+                        "{} while the export was being sent, so it may or may not have been queued: look with export_list before sending it again",
+                        error.message
+                    )));
+                }
                 self.client.call(&request)
             }
             outcome => outcome,
         }
+    }
+
+    fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+        if self.capabilities.is_none() {
+            let version = self.call(Request::Version)?;
+            let listed = version["capabilities"]
+                .as_array()
+                .map(|names| {
+                    names
+                        .iter()
+                        .filter_map(|name| name.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            // A reconnect inside that call made a new Window; this is it.
+            self.capabilities = Some(listed);
+        }
+        Ok(self
+            .capabilities
+            .as_ref()
+            .is_some_and(|names| names.iter().any(|name| name == capability)))
     }
 
     fn describe(&self) -> Value {

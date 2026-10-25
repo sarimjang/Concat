@@ -122,7 +122,7 @@
   驗證：
   - `concat-mcp` 單元測試：預設填入、明確給 false 時保留、queued 進度不推進、每個工具都有範例的測試通過；
   - `concat-mcp/tests/e2e.rs`：headless 以 `export_queue` 送出兩條時間軸，兩個依序 done，`export_list` 列出兩者，回覆 `released: true`。
-- [ ] 5.2 [after: 5.1] 版本辨識與不重送（Version advertises the queue）：
+- [x] 5.2 [after: 5.1] 版本辨識與不重送（Version advertises the queue）：
   - `version` 的 `capabilities` 加入 `"export-queue"`；
   - MCP 視窗模式在連線時讀取視窗的能力並存在 `Window` 上，重新連線時重讀；
   - 視窗缺少 `export-queue` 時：呼叫端明確給了 `timelineId`／`queue`／`release`，或使用 `export_queue`／`export_list` → `Invalid`，不送出；只有 MCP 預設值 → 拿掉 `queue`／`release` 照舊送出，回覆附 note；
