@@ -29,7 +29,7 @@
     - 常速 clip 的往返精確相等：`source_time_at(timeline_time_of(s)) == s`。
     - 曲線 clip（1→3 範例、1→16 直線、平滑、多段）：在素材區間內取多個點，結果都落在 `[start, start + duration)`，往返誤差 ≤ `(v + 0.5)` µs。
     - `source_time_at` 的既有測試不變，而且通過。
-  - 備註（實作時補）：常速的精確解在 i64 分數放不下時（clip 起點約 60 小時以後、時長很長，速度又像 15.999999 這樣分子很大），一般的 Rational 運算會 panic。這時改為取整到微秒並留在 clip 內，往返誤差 ≤ 0.5 µs × speed，由測試 `an_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing` 鎖住。6.3 同步 spec 時，在「Source-to-timeline map is defined once in the engine」補一句。
+  - 備註（實作時補）：常速的精確解在 i64 分數放不下時（答案落在約 160 小時以後，速度又像 15.999999 這樣分子很大；測試用的是起點 300000 s、答案約 656000 s），一般的 Rational 運算會 panic。這時改為取整到微秒並留在 clip 內，往返誤差 ≤ 0.5 µs × speed，由測試 `an_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing` 鎖住。6.3 同步 spec 時，在「Source-to-timeline map is defined once in the engine」補一句。
 
 ## 2. 專案層的映射
 
@@ -233,7 +233,7 @@
     - 對照組 FAIL（`verify-evidence/stm-journey-v0`，改動前的 `concat-v0`）：第 1 步沒有 `source-time`、第 8 步 `Unknown tool: timeline_map_source`、第 9 步 `unknown field mediaId`、第 10 與 14 步沒有字幕。第 2–7 步兩版都通過，所以差異只來自本功能。
     - golden（`golden/compare-stm-head-cf3b4ae2/report.json`，對 `golden/stm-v0`）：7/7 逐位元相同，每個情境 `identicalFrames` 等於 `compared`（S1 900 格，其餘各 180 格），`maxDiff` 0，音訊 md5 相同。
 
-- [ ] 6.3 [after: 5.3, 6.1, 6.2] spec 同步收尾。
+- [x] 6.3 [after: 5.3, 6.1, 6.2] spec 同步收尾。
   - 為 delta requirement 補上實作後位置的 Evidence 行。
   - archive 前，把 time-mapping 的 Purpose 改為現況描述，包含 `timeline.mapSourceTime` 與 `captions_add` 的素材時間。
   - Known Gaps：
@@ -248,3 +248,10 @@
     - `spectra validate source-time-mapping` 通過；
     - `spectra validate --specs` 通過；
     - `spectra analyze source-time-mapping` 沒有 Critical。
+  - 結果：
+    - delta spec 的八條 requirement 都補上 Evidence 行。MODIFIED 那條也帶上原本 renderer 的引用，archive 整段替換時不會遺失。
+    - 「Source-to-timeline map is defined once in the engine」補上 1.2 備註說的那一句：常速的精確解放不下時，取整到微秒並留在 clip 內。1.2 備註的門檻同時更正為「答案約 160 小時以後」，與程式註解及測試數字一致。
+    - 主 spec：Purpose 改為現況描述；Known Gaps 移除 3.5、3.6，加入 3.11–3.14，各附程式位置。
+    - BOUNDARIES：user 核准草稿後，寫入 a2.1 兩點、DD-4 與變更紀錄。b 表、c 表等 archive 時再改。
+    - `spectra validate source-time-mapping` valid；`spectra validate --specs` 12/12 valid；`spectra analyze` 五個面向都是 0 筆。
+    - `spectra archive --preview`（只預覽）：time-mapping 新增 7、修改 1、移除 3，沒有衝突與警告。

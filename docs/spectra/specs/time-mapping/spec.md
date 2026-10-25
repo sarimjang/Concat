@@ -2,7 +2,7 @@
 
 ## Purpose
 
-As-is baseline of how timeline time relates to source-media time, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map, the caption data model, MCP `captions_add`, GUI transcription placement and SRT import/export. Describes the code at HEAD e47a1051; it is not a design target.
+As-is baseline of how timeline time and source-media time map onto each other, and of how captions (subtitles) are modelled and placed: the engine's timeline-to-source map and its inverse, the source-to-timeline map; `timeline.mapSourceTime` and its MCP tool `timeline_map_source`, which find every place a media item's source instant plays on a timeline; the caption data model; MCP `captions_add` in timeline or source seconds; GUI transcription placement and the GUI's reads of the source under the playhead; and SRT import/export. Describes current code, not intended behaviour.
 
 ## Requirements
 
@@ -130,5 +130,7 @@ Evidence: concat-mcp/src/summary.rs:96, concat-mcp/src/summary.rs:103, concat-mc
 
 ## Known Gaps
 
-- concat-egy.3.5 — No source→timeline function, API method or MCP tool exists anywhere in the repo (only timeline→source, `source_time_at`): no `timeline.mapSourceTime`, and `captions_add` has no source-time mode; agents must hand-compute and cannot handle one source time appearing in zero or several clips (concat-mcp/src/tools.rs:758, concat-core/src/timeline.rs:306).
-- concat-egy.3.6 — GUI transcription maps segments with `clip.speed` (curve mean) instead of the curve, so captions drift on curved clips (concat/src/panes/captions.rs:211). The GUI `source_at_playhead` helper likewise ignores curves (concat/src/studio.rs:11055).
+- concat-egy.3.11 — `captions_add` in source seconds ends a caption at the end of the clip its `sourceStart` is in, even when the next clip on the lane continues the same footage with no visible cut, so a sentence across a plain split stops at the split. Because the project rounds each clip's `start`, `duration` and `source_start` to whole microseconds on their own, a split at an instant off the microsecond grid, at a speed other than 1, can also leave a 1 µs gap between the two source spans (a `sourceStart` there has no hit and the call fails with `NotFound`) or a 1 µs overlap (both clips hit) (concat-mcp/src/captions.rs:276, concat-project/src/source_map.rs:31-40).
+- concat-egy.3.12 — While a head trim is dragged in the GUI, the live echo computes the new source start as `source_start + delta * speed` and the leftward limit as `start - source_start / speed`, with `speed` the curve mean on a curved clip, so the dragged picture differs slightly from the result once released, which the command computes on the curve (concat/src/studio.rs:5230, concat/src/studio.rs:5239).
+- concat-egy.3.13 — The GUI timeline's waveform adds the timeline seconds within the clip straight to `source_start`, without the speed, so it draws the wrong stretch of sound at any speed but 1; the filmstrip picks its frames over a linear `duration * speed` window, the curve mean on a curved clip (concat/src/studio.rs:3824, concat/src/studio.rs:3843, concat/src/studio.rs:3897, concat/src/studio.rs:3939).
+- concat-egy.3.14 — For a transition's held pre-roll, `last_frame_held` rebuilds the clip's curve with `SpeedCurve::new` from its points alone, dropping a smooth curve's slopes, so the held frame can differ from the frame the clip ends on (concat-export/src/lib.rs:1009, concat-export/src/lib.rs:1015).

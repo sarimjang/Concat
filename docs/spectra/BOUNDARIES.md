@@ -62,8 +62,8 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 **a2.1 映射方向（MUST）**：
 
-- `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping:9-14；concat-core/src/timeline.rs:306-326。現況中 engine 與 renderer 都經由它；唯一已知的繞道是 GUI 的 `source_at_playhead`（concat/src/studio.rs:11055-11057，用常速 `source_start + clamp(playhead − start, 0, duration) * speed`，見 spec time-mapping 的「GUI playhead-to-source helper uses the constant rate」），屬於要被 `source-time-mapping`（含 3.6）收編的技術債。新程式碼 MUST NOT 新增繞道。
-- `sourceTime → timelineTime` **現在不存在**（spec time-mapping:126-130）。由 `source-time-mapping` 唯一定義，標準名稱 `mapSourceTime(mediaId, sourceTime) → [timelineTime…]`，可能回傳 0 個或多個結果。其他 change 一律呼叫它，**MUST NOT** 自寫 `start + (src − sourceStart)/speed`。現有 GUI 轉錄的常速近似（concat/src/panes/captions.rs:211-212，`subject.start + segment.start / subject.speed`）屬於要被收編的技術債。
+- `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping 的「Timeline-to-source map is defined once in the engine」；concat-core/src/timeline.rs:306-325。現況中 engine 與 renderer 經由它；GUI 的 playhead 換算也已由 `source-time-mapping` 改為經由它，包括 `Studio::source_at_playhead`（cutout 筆刷記錄的時間、cutout 空白提示、筆刷點的穩定化校正、Enhance 的「預覽這一格」）與 `Studio::freeze_at_playhead`（凍結畫格），見 concat/src/studio.rs 的 `source_held_to` 與 spec time-mapping 的「GUI reads the source time under the playhead through the engine map」。仍未經由它的瞬間換算各有 bd 追蹤：GUI 拖曳 head trim 的即時回饋（concat-egy.3.12）、GUI 時間軸 clip 的波形與濾鏡條（concat-egy.3.13）、輸出轉場的 `last_frame_held` 忽略平滑曲線的 slope（concat-egy.3.14）。clip-timing 的編輯規則（head trim、split、FreezeFrame 指令、MergeClips）與輸出的聲音分段依曲線計算，由各自的 spec 定義；`source_start + duration × speed` 是素材長度（a2.2），不算繞道。新程式碼 MUST NOT 新增繞道。
+- `sourceTime → timelineTime` 只能經由 `Clip::timeline_time_of`：`source_time_at` 的反函式，同樣是半開區間；hold 的 clip 沒有答案；曲線用二分搜尋反解，取整到微秒。見 spec time-mapping 的「Source-to-timeline map is defined once in the engine」；concat-core/src/timeline.rs:342-361。由 `source-time-mapping` 定義：專案層是 `concat_project::source_map::map_source_times`（組出引擎 Clip 再呼叫）；對外是 RPC `timeline.mapSourceTime(mediaId, sourceTimes[], timelineId?)`，每個時間回傳全部命中 `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`，可能 0 個或多個（spec time-mapping 的「Mapping a media item's source time onto a timeline」）；MCP 是 `timeline_map_source`。GUI 轉錄放字幕（concat/src/panes/captions.rs 的 `caption_span`）與 MCP `captions_add` 的素材時間模式都經由它。其他 change 一律呼叫它，**MUST NOT** 自寫 `start + (src − sourceStart)/speed`。
 
 **a2.2** 變速語意（source covered 不變，duration 改變）屬 `clip-timing` 定義，見 spec clip-timing:20-41；properties.rs:108、:115、:312-318。
 
@@ -281,7 +281,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:220-228）？ | 在 API 層拒絕 |
 | DD-2 | mask-pixel-rect | placement 有 key 時，`output-frame` 矩形如何換算 | 預設拒絕，並提供可選的 `atTime` 參數 |
 | DD-3 | mask-pixel-rect | MCP `clip_mask` 只帶 shape 時，一律套用 circle 的預設值 | 記錄成現況；要不要改另議 |
-| DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕 |
+| DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕。**已落實**：每筆字幕寫成 `{sourceStart, sourceEnd}`，加上頂層的 `mediaId`（不是 `{sourceTime}`）；「第一個命中」取第一個不在隱藏 lane 上的命中，全部隱藏時才取第一個；終點留在同一個 clip，至少 0.2 s；任一筆沒有命中就整批拒絕（design「captions_add 的終點留在同一個 clip」） |
 | DD-5 | effect-layer-mask | Layer 的 `clip-picture` 空間 | 等於 `output-frame` |
 | DD-6 | media-frames-api | 輸出格式、單次呼叫上限、時間參數 | `sourceTime` 秒；PNG/JPEG；單次上限加分頁 |
 | DD-7 | export-timeline-and-queue | 2.7 何時釋放專案（2.3 ② 雙份 `Cutouts`/`Stabilizers` 快取同寫未驗證） | MCP `export_start` 的 `release` 預設開；RPC `export.run` 預設 false（既有腳本相容），MCP 預設 true。判定「有分析需求」= 時間軸上任一 clip 啟用 cutout 或 stabilize；有則不釋放，回 `released:false`、`reason:"analysis-cache"`，專案保持開啟；沒有則送出後立即釋放。2.3 ② 實測通過後再放寬 |
@@ -337,3 +337,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-10-24：併入 G7 Jev 整合（a6、b 表 jev-*／asset-search、c 表 #15–18、D-7）與 export-timeline-and-queue 範圍擴充（2.7、2.8；project-ownership owner 序列、DD-7–DD-9）。依第一輪 fresh review 修正後，取代原本的兩段「追加」。
 - 2026-10-25：export-timeline-and-queue 實作完成（17/17），golden 7/7 逐位元相同，GUI 退出確認經隔離環境實測。⌘Q／Dock 結束不在範圍內（→ concat-egy.2.14）。
 - 2026-10-25：export-timeline-and-queue 已 archive（docs/spectra/changes/archive/2026-10-25-export-timeline-and-queue）；project-ownership 的下一個 owner project-ownership-handoff 可以開始。
+- 2026-10-25：source-time-mapping 實作完成（14/14）。golden 7/7 逐位元相同；verify-concat journey `source-time-captions.json` 通過，改動前的建置在新功能處失敗；GUI 在曲線變速 clip 上的行為經隔離環境實測（5.3）：筆刷記錄的時間與凍結畫格都依引擎映射，凍結畫面與 headless 匯出同一格；Enhance 預覽缺模型，記為 CANNOT-VERIFY。
