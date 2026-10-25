@@ -76,3 +76,4 @@ desktop.ini
 .claude/PROJECT_CONTEXT.md
 .claude/.last_context_update
 .deviation/
+docs/spectra/.vector-search.db*
