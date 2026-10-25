@@ -1,6 +1,6 @@
 # Captions by the footage's own seconds
 
-A transcript or an SRT times what was said in seconds of the media file, but the footage on the timeline has been cut, reused and retimed. Concat finds where each of those moments plays now - with the same arithmetic the exported frames come from, speed curves included - and places captions there.
+A transcript or an SRT times what was said in seconds of the media file, but the footage on the timeline has been cut, reused and retimed. Concat finds where each of those moments plays now - through the engine's own time map, speed curves included - and places captions there. The map takes each clip's timing to the microsecond, while the export puts a clip's start, length and in-point on the frame grid, so for a clip off that grid the frame the export shows can differ (concat-egy.3.15).
 
 ## Sub-features
 

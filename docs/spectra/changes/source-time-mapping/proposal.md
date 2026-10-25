@@ -65,7 +65,7 @@ BOUNDARIES a2.1 規定「素材 → 時間軸」只能有一個定義，由本 c
 ### GUI 改用同一個映射
 
 - 轉錄字幕的位置改由反向映射決定，修正 concat-egy.3.6 的漂移。
-- `source_at_playhead` 與凍結畫格改經由引擎的 `source_time_at`。在曲線變速的 clip 上，`cutout-matte` 筆刷修正、空白提示、穩定化、Enhance 預覽與凍結畫格，都會和輸出一致（clip 對齊幀格時取同一格）。
+- `source_at_playhead` 與凍結畫格改經由引擎的 `source_time_at`。在曲線變速的 clip 上，`cutout-matte` 筆刷修正、空白提示、穩定化、Enhance 預覽與凍結畫格，都會和輸出一樣依曲線計算（clip 對齊幀格時取同一格）。
 
 ### 版本辨識
 

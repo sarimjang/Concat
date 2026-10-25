@@ -87,6 +87,7 @@ pub(crate) fn read(mut arguments: Value) -> Result<Captions, ApiError> {
     let fields = arguments
         .as_object_mut()
         .ok_or_else(|| invalid("the arguments are an object"))?;
+    fields.retain(|_, value| !value.is_null());
     let path = fields
         .remove("path")
         .ok_or_else(|| invalid("missing field `path`"))?;
@@ -99,13 +100,13 @@ pub(crate) fn read(mut arguments: Value) -> Result<Captions, ApiError> {
         }
     };
     let offset_y = match fields.remove("offsetY") {
-        None | Some(Value::Null) => OFFSET_Y,
+        None => OFFSET_Y,
         Some(value) => value
             .as_f64()
             .ok_or_else(|| invalid("`offsetY` is a number"))?,
     };
     let style = match fields.remove("style") {
-        None | Some(Value::Null) => json!({
+        None => json!({
             "fontFamily": "Hanken Grotesk",
             "fontSize": 0.04,
             "fontWeight": 600,
@@ -114,7 +115,7 @@ pub(crate) fn read(mut arguments: Value) -> Result<Captions, ApiError> {
         Some(_) => return Err(invalid("`style` is an object")),
     };
     let media_id = match fields.remove("mediaId") {
-        None | Some(Value::Null) => None,
+        None => None,
         Some(Value::String(id)) => Some(id),
         Some(_) => return Err(invalid("`mediaId` is a media item's id, a string")),
     };
@@ -477,6 +478,7 @@ mod tests {
             "mediaId": null,
             "style": null,
             "offsetY": null,
+            "lane": null,
             "captions": [{ "start": 1, "end": 2, "sourceStart": null, "sourceEnd": null, "text": "Hi" }],
         }))
         .expect("reads");
@@ -489,6 +491,11 @@ mod tests {
                 duration: 1.0
             }]
         );
+        let refused = refusal(json!({
+            "path": null,
+            "captions": [{ "start": 1, "end": 2, "text": "Hi" }],
+        }));
+        assert!(refused.contains("missing field `path`"), "{refused}");
     }
 
     /// A call in timeline seconds only makes the batch it always made.
