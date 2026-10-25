@@ -487,6 +487,58 @@ pub(crate) mod tests {
         (server, scratch)
     }
 
+    /// A window's export holds the shared slot and the API has an export
+    /// waiting behind it: the server's stop ends the waiting one without
+    /// waiting for the window's.
+    #[test]
+    fn a_stop_does_not_wait_for_the_windows_export() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dirs = AppDirs {
+            config: scratch.path().join("config"),
+            data: scratch.path().join("data"),
+        };
+        let location = scratch.path().to_string_lossy().into_owned();
+        let config = Config {
+            json: Some("127.0.0.1:0".parse().expect("an address")),
+            roots: vec![scratch.path().to_path_buf()],
+            ..Config::default()
+        };
+        let (held, holder) = std::sync::mpsc::channel();
+        let server = Server::start(config, move |events| {
+            let mut api = Api::with_dirs(dirs, events);
+            // The window's own export, in the slot the window shares.
+            let _ = held.send(api.exporter().begin().expect("free"));
+            let path = format!("{location}/Waits");
+            for request in [
+                serde_json::json!({ "method": "project.create", "location": location,
+                                    "name": "Waits" }),
+                serde_json::json!({ "method": "edit.apply", "path": path,
+                                    "command": { "op": "addTextClip", "start": 0.0,
+                                                 "duration": 0.5 } }),
+                serde_json::json!({ "method": "export.run", "path": path,
+                                    "output": format!("{location}/out.mp4"),
+                                    "queue": true }),
+            ] {
+                let request = serde_json::from_value(request).expect("a request");
+                match api.dispatch(request) {
+                    concat_api::Response::Result(_) => {}
+                    concat_api::Response::Error(error) => panic!("refused: {error}"),
+                }
+            }
+            Ok(api)
+        })
+        .expect("starts");
+        let window_export = holder.recv().expect("the window's export");
+        let started = std::time::Instant::now();
+        server.stop();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "the stop waited {:?}",
+            started.elapsed()
+        );
+        assert!(!window_export.cancelled(), "the window's export runs on");
+    }
+
     #[test]
     fn a_server_keeps_the_token_it_is_given_and_mints_one_otherwise() {
         let (given, _scratch) = server(Some(TOKEN));

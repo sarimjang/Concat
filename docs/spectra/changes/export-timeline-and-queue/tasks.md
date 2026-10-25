@@ -31,7 +31,7 @@
   - 兩條尺寸與標題不同的時間軸，`timelineId` 指向非 active 時，輸出尺寸、長度、標題來自該時間軸，存檔後 `activeTimelineId` 不變；
   - 未知 id 回 `NotFound` 且不建 job；
   - 不帶 `timelineId` 時，既有測試不改斷言照樣通過。
-- [ ] 2.2 [after: 2.1] 快照是專案複本，輪到才建請求（Export request snapshot）：
+- [x] 2.2 [after: 2.1] 快照是專案複本，輪到才建請求（Export request snapshot）：
   - job 的快照改為「專案複本＋spec＋資料夾」；
   - 占槽後，job 執行緒才畫標題、建 `ExportRequest`、算待做分析；
   - 標題繪製器的欄位改為 `Arc<Titles>`，與 job 執行緒共用，不加外層鎖（`Titles` 內部已有自己的 Mutex）。
@@ -42,7 +42,7 @@
 
 ## 3. API 佇列、取消與回報
 
-- [ ] 3.1 [after: 1.1, 1.2, 2.2] Queued exports run in submission order，並讓 Job phases and progress reporting 從占槽開始（含 One export slot at a time 的 API 端）：
+- [x] 3.1 [after: 1.1, 1.2, 2.2] Queued exports run in submission order，並讓 Job phases and progress reporting 從占槽開始（含 One export slot at a time 的 API 端）：
   - `ExportSpec` 新增 `queue`，`JobState` 新增 `Queued`；
   - `queue: true`：在 API 執行緒領號碼牌；槽空且無人排隊就在回覆前占槽（running），否則回覆 queued；
   - job 執行緒等到輪到才占槽並呼叫 `began`，每個階段開始前檢查自己的旗標；
@@ -52,7 +52,7 @@
   - 連送三個 `queue: true`，回覆後的狀態為 running、queued、queued，依序 done，任一時刻最多一個 running；
   - 有人排隊時，`queue:false` 回 `Busy`；
   - 占槽後立刻取消，不跑任何分析。
-- [ ] 3.2 [after: 3.1] 取消改為逐 job（export.cancel cancels the named job、Queued jobs are independent、Stopping the API stops its queue）：
+- [x] 3.2 [after: 3.1] 取消改為逐 job（export.cancel cancels the named job、Queued jobs are independent、Stopping the API stops its queue）：
   - `Api::cancel` 只升起該 job 的旗標並 `wake()`；
   - 在 mutex 內確認持有者就是該 job 時，才取消本 API 的 `Cutouts`／`Stabilizers`；
   - `concat-host` 的 `Cutouts`／`Stabilizers` 新增「多帶一個取消旗標」的分析入口，job 的事前分析改用它，兩個旗標任一升起就停止；既有入口不變（vision-analysis 凍結）；

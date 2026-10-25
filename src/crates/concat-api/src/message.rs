@@ -306,6 +306,11 @@ pub struct ExportSpec {
     /// timeline of the project is refused as not found.
     #[serde(default)]
     pub timeline_id: Option<String>,
+    /// Waits for a busy export slot instead of failing as busy: the job is
+    /// queued and runs when every job accepted before it has run. False
+    /// when absent.
+    #[serde(default)]
+    pub queue: Option<bool>,
 }
 
 /// What a request hands back. Serialised as the payload alone: the variant

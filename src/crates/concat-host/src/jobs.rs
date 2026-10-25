@@ -169,6 +169,11 @@ pub struct Ticket {
 }
 
 impl Ticket {
+    /// The job's stop flag, which the slot will carry once it holds it.
+    pub fn cancel_handle(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
+    }
+
     /// Blocks until it is this ticket's turn and the slot is free, then
     /// holds the slot; `None` when the job's flag was raised first.
     pub fn wait(self) -> Option<Job> {

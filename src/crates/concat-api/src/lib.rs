@@ -34,6 +34,7 @@ pub mod rpc;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -44,6 +45,7 @@ use concat_export::{ExportClip, ExportRequest};
 pub use concat_host::AppDirs;
 use concat_host::cutout::{self, AnalyseRequest, Cutouts};
 use concat_host::export::{self, Exporter};
+use concat_host::jobs::Claim as SlotClaim;
 use concat_host::preview::{FrameSpec, Monitor};
 use concat_host::session::EditorView;
 use concat_host::stabilize::{StabilizeRequest, Stabilizers};
@@ -232,7 +234,9 @@ pub struct Api {
     /// Which project folders are open on this machine, across this API
     /// and a window it is embedded in.
     open: OpenProjects,
-    titles: Titles,
+    /// Shared with the export threads, which paint an export's titles
+    /// when its turn comes. Thread-safe by itself: no lock around it.
+    titles: Arc<Titles>,
     cutouts: Arc<Cutouts>,
     stabilizers: Arc<Stabilizers>,
     monitor: Monitor,
@@ -253,21 +257,24 @@ pub struct Api {
 pub struct Stopper {
     book: Arc<job::Book>,
     cutouts: Arc<Cutouts>,
+    exporter: Exporter,
 }
 
 impl Stopper {
-    /// Asks every job this API started to stop at its next frame - its
-    /// own and no other, even where the export slot is shared with a
-    /// window. Each then ends with [`ErrorCode::Cancelled`]. How many
-    /// were running.
+    /// Asks every job this API started to stop - its own and no other,
+    /// even where the export slot is shared with a window: a running one
+    /// at its next frame, a queued one at once, without waiting for
+    /// whoever holds the slot. Each then ends with
+    /// [`ErrorCode::Cancelled`]. How many were queued or running.
     pub fn cancel_all(&self) -> usize {
-        let running = self.book.cancel_all();
-        if running > 0 {
+        let live = self.book.cancel_all();
+        if live > 0 {
             // A job still finding masks is in the analysis, not the
             // render; the analysis is this API's own.
             self.cutouts.cancel();
+            self.exporter.wake();
         }
-        running
+        live
     }
 }
 
@@ -296,7 +303,7 @@ impl Api {
         };
         Api {
             book,
-            titles: Titles::new(&dirs),
+            titles: Arc::new(Titles::new(&dirs)),
             cutouts: Arc::new(Cutouts::new(&dirs.data)),
             stabilizers: Arc::new(Stabilizers::new()),
             monitor: Monitor::new(),
@@ -331,6 +338,7 @@ impl Api {
         Stopper {
             book: Arc::clone(&self.book),
             cutouts: Arc::clone(&self.cutouts),
+            exporter: self.exporter.clone(),
         }
     }
 
@@ -729,49 +737,52 @@ impl Api {
         };
 
         let project_path = session.path().to_owned();
-        let project_dir = PathBuf::from(&project_path);
-        let masks: Vec<(String, AnalyseRequest)> = Cutouts::requests(&project, &project_dir)
-            .into_iter()
-            .filter(|(_, request)| Cutouts::outstanding(request) != 0)
-            .collect();
-        let steadies: Vec<(String, StabilizeRequest)> =
-            Stabilizers::requests(&project, &project_dir)
-                .into_iter()
-                .filter(|(_, request)| !Stabilizers::outstanding(request).is_empty())
-                .collect();
-        let titles = self
-            .titles
-            .clips(&project, width, height)
-            .into_iter()
-            .map(|title| title.clip)
-            .collect();
-        let mut request = export::request_of(&project, &project_dir, &host_spec, titles);
-        request.width = width;
-        request.height = height;
-        request.rate_num = rate_num;
-        request.rate_den = rate_den;
+        let folder = PathBuf::from(&project_path);
+        // The same lists the job's pre-analysis is drawn from: a timeline
+        // with any cutout or stabilized clip writes those caches.
+        let analysis = !Cutouts::requests(&project, &folder).is_empty()
+            || !Stabilizers::requests(&project, &folder).is_empty();
 
-        let slot = self
-            .exporter
-            .begin()
-            .map_err(|message| ApiError::new(ErrorCode::Busy, message))?;
+        // A job that does not wait is refused while the slot is held or
+        // anyone waits for it; one that waits holds a free slot at once,
+        // so its reply already says running, or takes a ticket in line.
+        let claim = if spec.queue.unwrap_or(false) {
+            self.exporter
+                .enqueue(Arc::new(AtomicBool::new(false)))
+                .map_err(ApiError::failed)?
+        } else {
+            SlotClaim::Now(
+                self.exporter
+                    .begin()
+                    .map_err(|message| ApiError::new(ErrorCode::Busy, message))?,
+            )
+        };
+        let (cancel, status): (_, fn(&str, &str, &str) -> JobStatus) = match &claim {
+            SlotClaim::Now(slot) => (slot.cancel_handle(), JobStatus::running),
+            SlotClaim::Queued(ticket) => (ticket.cancel_handle(), JobStatus::queued),
+        };
         let started = Started {
             job: self.jobs.mint(),
             path: project_path,
             output: spec.output.clone(),
         };
         self.book.start(
-            JobStatus::running(&started.job, &started.path, &started.output),
-            slot.cancel_handle(),
-            !masks.is_empty() || !steadies.is_empty(),
+            status(&started.job, &started.path, &started.output),
+            cancel,
+            analysis,
         );
         let job = ExportJob {
             name: started.job.clone(),
             path: started.path.clone(),
-            request,
-            masks,
+            snapshot: Snapshot {
+                project,
+                folder,
+                spec: host_spec,
+                size: (width, height),
+                rate: (rate_num, rate_den),
+            },
+            titles: Arc::clone(&self.titles),
             cutouts: Arc::clone(&self.cutouts),
-            steadies,
             stabilizers: Arc::clone(&self.stabilizers),
             events: Arc::clone(&self.events),
         };
@@ -779,7 +790,10 @@ impl Api {
         let name = started.job.clone();
         let thread = std::thread::Builder::new()
             .name(format!("export {}", started.job))
-            .spawn(move || job.run(slot))
+            .spawn({
+                let book = Arc::clone(&self.book);
+                move || job.take(claim, &book)
+            })
             .map_err(|error| {
                 book.abandon(&name);
                 ApiError::failed(format!("could not start the export: {error}"))
@@ -788,20 +802,26 @@ impl Api {
         Ok(started)
     }
 
-    /// [`Request::ExportCancel`].
+    /// [`Request::ExportCancel`]: raises the named job's own flag and no
+    /// other - not that of an export the window started in the shared
+    /// slot. A queued job is woken to leave the line at once; a running
+    /// one stops at its next check.
     pub fn cancel(&mut self, job: &str) -> Result<(), ApiError> {
         self.jobs.reap(&self.book);
-        if !self.jobs.threads.iter().any(|(name, _)| name == job) {
-            return Err(ApiError::new(
+        let flag = self.book.flag(job).ok_or_else(|| {
+            ApiError::new(
                 ErrorCode::NotFound,
-                format!("no job {job} is running"),
-            ));
+                format!("no job {job} is queued or running"),
+            )
+        })?;
+        flag.store(true, Ordering::Relaxed);
+        if self.exporter.holds(&flag) {
+            // Holding the slot, it can be in its analysis ahead of the
+            // render, which the analysis's own cancel stops sooner.
+            self.cutouts.cancel();
+            self.stabilizers.cancel();
         }
-        // Whichever phase it is in: the analysis ahead of the render, or
-        // the render itself.
-        self.cutouts.cancel();
-        self.stabilizers.cancel();
-        self.exporter.cancel();
+        self.exporter.wake();
         Ok(())
     }
 
@@ -950,27 +970,117 @@ impl Jobs {
     }
 }
 
+// The title painter is shared with the export threads with no lock of
+// its own around it; it has to be safe to share as it is.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Titles>();
+};
+
+/// What an export renders, as it stood when the export was accepted: a
+/// copy of the project with the exported timeline active, where its media
+/// are, and the settled spec. The render input is built from it only when
+/// the job's turn comes, so titles painted for it cannot have been swept
+/// away while it waited.
+struct Snapshot {
+    project: Project,
+    folder: PathBuf,
+    spec: export::ExportSpec,
+    size: (u32, u32),
+    rate: (i64, i64),
+}
+
+impl Snapshot {
+    /// The render input and the analyses still outstanding for it.
+    fn build(&self, titles: &Titles) -> Built {
+        let (width, height) = self.size;
+        let masks = Cutouts::requests(&self.project, &self.folder)
+            .into_iter()
+            .filter(|(_, request)| Cutouts::outstanding(request) != 0)
+            .collect();
+        let steadies = Stabilizers::requests(&self.project, &self.folder)
+            .into_iter()
+            .filter(|(_, request)| !Stabilizers::outstanding(request).is_empty())
+            .collect();
+        let stills = titles
+            .clips(&self.project, width, height)
+            .into_iter()
+            .map(|title| title.clip)
+            .collect();
+        let mut request = export::request_of(&self.project, &self.folder, &self.spec, stills);
+        request.width = width;
+        request.height = height;
+        (request.rate_num, request.rate_den) = self.rate;
+        Built {
+            request,
+            masks,
+            steadies,
+        }
+    }
+}
+
+/// A snapshot made ready to render.
+struct Built {
+    request: ExportRequest,
+    masks: Vec<(String, AnalyseRequest)>,
+    steadies: Vec<(String, StabilizeRequest)>,
+}
+
 /// An export in flight: everything its thread needs, owned.
 struct ExportJob {
     name: String,
     path: String,
-    request: ExportRequest,
-    masks: Vec<(String, AnalyseRequest)>,
+    snapshot: Snapshot,
+    titles: Arc<Titles>,
     cutouts: Arc<Cutouts>,
-    steadies: Vec<(String, StabilizeRequest)>,
     stabilizers: Arc<Stabilizers>,
     events: EventSink,
 }
 
 impl ExportJob {
+    /// Waits for the job's turn when it is queued, then runs it; a job
+    /// cancelled while it waits ends there, having rendered nothing.
+    fn take(self, claim: SlotClaim, book: &job::Book) {
+        let slot = match claim {
+            SlotClaim::Now(slot) => slot,
+            SlotClaim::Queued(ticket) => match ticket.wait() {
+                Some(slot) => {
+                    book.began(&self.name);
+                    slot
+                }
+                None => {
+                    (self.events)(self.cancelled());
+                    return;
+                }
+            },
+        };
+        self.run(slot);
+    }
+
+    /// How a job that was stopped ends.
+    fn cancelled(&self) -> Event {
+        Event::ExportFailed {
+            job: self.name.clone(),
+            path: self.path.clone(),
+            error: ApiError::new(ErrorCode::Cancelled, "The export was cancelled"),
+        }
+    }
+
     /// The whole job, start to end, on the thread it is called from. The
     /// slot is held until this returns, so the next export waits its turn.
+    /// The job's own flag is looked at before each phase: a cancel that
+    /// came as the slot was taken stops it before any analysis.
     fn run(self, slot: concat_host::jobs::Job) {
+        if slot.cancelled() {
+            (self.events)(self.cancelled());
+            return;
+        }
+        let built = self.snapshot.build(&self.titles);
         let outcome = self
-            .masks(&slot)
-            .and_then(|()| self.steadies(&slot))
+            .masks(&built.masks, &slot)
+            .and_then(|()| self.steadies(&built.steadies, &slot))
             .and_then(|()| {
-                export::run(&self.request, slot.cancel_flag(), |progress| {
+                export::run(&built.request, slot.cancel_flag(), |progress| {
                     (self.events)(Event::progress(&self.name, &self.path, progress));
                 })
             });
@@ -979,8 +1089,8 @@ impl ExportJob {
                 job: self.name.clone(),
                 path: self.path.clone(),
                 output,
-                width: self.request.width,
-                height: self.request.height,
+                width: built.request.width,
+                height: built.request.height,
             },
             Err(message) => Event::ExportFailed {
                 job: self.name.clone(),
@@ -997,26 +1107,31 @@ impl ExportJob {
 
     /// Runs every cutout analysis the timeline still needs, one after the
     /// other, so the render that follows cuts every clip it should.
-    fn masks(&self, slot: &concat_host::jobs::Job) -> Result<(), String> {
-        for (media_id, request) in &self.masks {
+    fn masks(
+        &self,
+        masks: &[(String, AnalyseRequest)],
+        slot: &concat_host::jobs::Job,
+    ) -> Result<(), String> {
+        for (media_id, request) in masks {
             if slot.cancelled() {
                 return Err("cancelled".to_owned());
             }
-            self.cutouts.analyse(request, &mut |progress| {
-                let (fetching, fraction) = match progress {
-                    cutout::Progress::Fetching { received, total } => {
-                        (true, received as f32 / total.max(1) as f32)
-                    }
-                    cutout::Progress::Analysing(fraction) => (false, fraction),
-                };
-                (self.events)(Event::CutoutProgress {
-                    job: self.name.clone(),
-                    path: self.path.clone(),
-                    media_id: media_id.clone(),
-                    fetching,
-                    fraction,
-                });
-            })?;
+            self.cutouts
+                .analyse_until(request, slot.cancel_flag(), &mut |progress| {
+                    let (fetching, fraction) = match progress {
+                        cutout::Progress::Fetching { received, total } => {
+                            (true, received as f32 / total.max(1) as f32)
+                        }
+                        cutout::Progress::Analysing(fraction) => (false, fraction),
+                    };
+                    (self.events)(Event::CutoutProgress {
+                        job: self.name.clone(),
+                        path: self.path.clone(),
+                        media_id: media_id.clone(),
+                        fetching,
+                        fraction,
+                    });
+                })?;
         }
         Ok(())
     }
@@ -1026,19 +1141,24 @@ impl ExportJob {
     /// Measures every stabilized clip's media the timeline still needs,
     /// one after the other, so the render that follows steadies every
     /// clip it should.
-    fn steadies(&self, slot: &concat_host::jobs::Job) -> Result<(), String> {
-        for (media_id, request) in &self.steadies {
+    fn steadies(
+        &self,
+        steadies: &[(String, StabilizeRequest)],
+        slot: &concat_host::jobs::Job,
+    ) -> Result<(), String> {
+        for (media_id, request) in steadies {
             if slot.cancelled() {
                 return Err("cancelled".to_owned());
             }
-            self.stabilizers.analyse(request, &mut |fraction| {
-                (self.events)(Event::StabilizeProgress {
-                    job: self.name.clone(),
-                    path: self.path.clone(),
-                    media_id: media_id.clone(),
-                    fraction,
-                });
-            })?;
+            self.stabilizers
+                .analyse_until(request, slot.cancel_flag(), &mut |fraction| {
+                    (self.events)(Event::StabilizeProgress {
+                        job: self.name.clone(),
+                        path: self.path.clone(),
+                        media_id: media_id.clone(),
+                        fraction,
+                    });
+                })?;
         }
         Ok(())
     }
@@ -1732,6 +1852,274 @@ mod tests {
             .expect("saved")
             .expect("a document");
         assert_eq!(saved["activeTimelineId"], json!(first));
+    }
+
+    #[test]
+    fn an_export_renders_the_project_as_it_was_when_it_was_accepted() {
+        let (mut api, scratch, events) = api();
+        let path = project(&mut api, &scratch, "Kept");
+        let timeline = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        shape_timeline(&mut api, &path, &timeline, (64, 36), 2.0);
+        let output = scratch.path().join("kept.mp4");
+        ok(api.dispatch(Request::ExportRun {
+            path: path.clone(),
+            spec: ExportSpec {
+                output: output.to_string_lossy().into_owned(),
+                ..ExportSpec::default()
+            },
+        }));
+        // Reframed and saved straight away, while the job may not even
+        // have built its render yet.
+        let got = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        let mut video = got.project.active().video;
+        (video.width, video.height) = (32, 32);
+        ok(api.dispatch(Request::EditApply {
+            path: path.clone(),
+            command: Box::new(Command::SetTimelineVideo {
+                timeline_id: timeline,
+                video,
+            }),
+        }));
+        ok(api.dispatch(Request::ProjectSave { path, name: None }));
+        api.finish();
+        match events.lock().expect("events").last() {
+            Some(Event::ExportDone { width, height, .. }) => {
+                assert_eq!((*width, *height), (64, 36), "the frame it was sent with");
+            }
+            other => panic!("ended with {other:?}"),
+        }
+    }
+
+    /// A saved project whose active timeline holds a short title, and
+    /// that timeline's id.
+    fn titled(api: &mut Api, scratch: &tempfile::TempDir, name: &str) -> (String, String) {
+        let path = project(api, scratch, name);
+        let timeline = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id;
+        shape_timeline(api, &path, &timeline, (64, 36), 0.5);
+        ok(api.dispatch(Request::ProjectSave {
+            path: path.clone(),
+            name: None,
+        }));
+        (path, timeline)
+    }
+
+    fn run_export(api: &mut Api, path: &str, spec: ExportSpec) -> Response {
+        api.dispatch(Request::ExportRun {
+            path: path.to_owned(),
+            spec,
+        })
+    }
+
+    fn queued_to(scratch: &tempfile::TempDir, file: &str) -> ExportSpec {
+        ExportSpec {
+            output: scratch.path().join(file).to_string_lossy().into_owned(),
+            queue: Some(true),
+            ..ExportSpec::default()
+        }
+    }
+
+    fn state(api: &mut Api, job: &str) -> JobState {
+        match ok(api.dispatch(Request::ExportStatus {
+            job: job.to_owned(),
+        })) {
+            Reply::Job(status) => status.state,
+            _ => panic!("not a job's status"),
+        }
+    }
+
+    /// Which jobs the events speak of, in the order they first spoke.
+    fn speakers(events: &Mutex<Vec<Event>>) -> Vec<String> {
+        let mut seen: Vec<String> = Vec::new();
+        for event in events.lock().expect("events").iter() {
+            if seen.last().map(String::as_str) != Some(event.job()) {
+                seen.push(event.job().to_owned());
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn queued_exports_run_one_after_another_in_the_order_sent() {
+        let (mut api, scratch, events) = api();
+        let (path, _) = titled(&mut api, &scratch, "Three");
+        // Held by someone else for now, so all three wait their turn.
+        let holder = api.exporter().begin().expect("free");
+        for (index, file) in ["1.mp4", "2.mp4", "3.mp4"].into_iter().enumerate() {
+            match ok(run_export(&mut api, &path, queued_to(&scratch, file))) {
+                Reply::Started(started) => assert_eq!(started.job, format!("j{}", index + 1)),
+                _ => panic!("not a job"),
+            }
+        }
+        for job in ["j1", "j2", "j3"] {
+            assert_eq!(state(&mut api, job), JobState::Queued);
+        }
+        drop(holder);
+        api.finish();
+        for job in ["j1", "j2", "j3"] {
+            assert_eq!(state(&mut api, job), JobState::Done, "{job}");
+        }
+        // One at a time: once a job has spoken, the one before is silent.
+        assert_eq!(speakers(&events), ["j1", "j2", "j3"]);
+    }
+
+    #[test]
+    fn a_queued_export_on_a_free_slot_holds_it_before_the_call_returns() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        // Never queued: running when the reply came, or already done.
+        assert_ne!(state(&mut api, "j1"), JobState::Queued);
+        api.finish();
+        assert_eq!(state(&mut api, "j1"), JobState::Done);
+    }
+
+    #[test]
+    fn an_export_that_does_not_wait_is_busy_while_one_is_queued() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Busy");
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        let busy = err(run_export(
+            &mut api,
+            &path,
+            ExportSpec {
+                queue: None,
+                ..queued_to(&scratch, "2.mp4")
+            },
+        ));
+        assert_eq!(busy.code, ErrorCode::Busy);
+        assert!(busy.message.contains("already running"));
+        let unknown = err(api.dispatch(Request::ExportStatus {
+            job: "j2".to_owned(),
+        }));
+        assert_eq!(
+            unknown.code,
+            ErrorCode::NotFound,
+            "a refused export mints no job"
+        );
+        drop(holder);
+        api.finish();
+    }
+
+    #[test]
+    fn a_queued_export_renders_the_project_as_it_was_when_it_was_sent() {
+        let (mut api, scratch, events) = api();
+        let (path, timeline) = titled(&mut api, &scratch, "Waits");
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        let got = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        let mut video = got.project.active().video;
+        (video.width, video.height) = (32, 32);
+        ok(api.dispatch(Request::EditApply {
+            path: path.clone(),
+            command: Box::new(Command::SetTimelineVideo {
+                timeline_id: timeline,
+                video,
+            }),
+        }));
+        ok(api.dispatch(Request::ProjectSave { path, name: None }));
+        drop(holder);
+        api.finish();
+        match events.lock().expect("events").last() {
+            Some(Event::ExportDone { width, height, .. }) => {
+                assert_eq!((*width, *height), (64, 36));
+            }
+            other => panic!("ended with {other:?}"),
+        }
+    }
+
+    /// Waits up to two seconds for `job` to reach `wanted`.
+    fn settles(api: &mut Api, job: &str, wanted: JobState) -> bool {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < until {
+            if state(api, job) == wanted {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn cancelling_a_queued_export_ends_it_at_once_and_leaves_the_rest() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Cancel");
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "2.mp4")));
+        ok(api.dispatch(Request::ExportCancel {
+            job: "j2".to_owned(),
+        }));
+        assert!(
+            settles(&mut api, "j2", JobState::Cancelled),
+            "j2 ends while the slot is still held"
+        );
+        assert_eq!(state(&mut api, "j1"), JobState::Queued, "j1 keeps its turn");
+        assert!(
+            !holder.cancelled(),
+            "the slot's holder is not the API's to stop"
+        );
+        let again = err(api.dispatch(Request::ExportCancel {
+            job: "j2".to_owned(),
+        }));
+        assert_eq!(again.code, ErrorCode::NotFound);
+        assert!(again.message.contains("queued or running"));
+        drop(holder);
+        api.finish();
+        assert_eq!(state(&mut api, "j1"), JobState::Done);
+    }
+
+    #[test]
+    fn a_failed_export_does_not_stop_the_ones_after_it() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Fails");
+        // A file where j2's folder would be: it cannot be written.
+        std::fs::write(scratch.path().join("a file"), b"").expect("writes");
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        ok(run_export(
+            &mut api,
+            &path,
+            ExportSpec {
+                output: scratch
+                    .path()
+                    .join("a file")
+                    .join("2.mp4")
+                    .to_string_lossy()
+                    .into_owned(),
+                ..queued_to(&scratch, "unused")
+            },
+        ));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "3.mp4")));
+        drop(holder);
+        api.finish();
+        assert_eq!(state(&mut api, "j1"), JobState::Done);
+        assert_eq!(state(&mut api, "j2"), JobState::Failed);
+        assert_eq!(state(&mut api, "j3"), JobState::Done);
+    }
+
+    #[test]
+    fn stopping_the_api_ends_its_queue_without_waiting_for_the_holder() {
+        let (mut api, scratch, _) = api();
+        let (path, _) = titled(&mut api, &scratch, "Stop");
+        let holder = api.exporter().begin().expect("free");
+        ok(run_export(&mut api, &path, queued_to(&scratch, "1.mp4")));
+        ok(run_export(&mut api, &path, queued_to(&scratch, "2.mp4")));
+        assert_eq!(api.stopper().cancel_all(), 2);
+        let started = std::time::Instant::now();
+        api.finish();
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(400),
+            "joined without waiting for the holder ({:?})",
+            started.elapsed()
+        );
+        assert_eq!(state(&mut api, "j1"), JobState::Cancelled);
+        assert_eq!(state(&mut api, "j2"), JobState::Cancelled);
+        assert!(!holder.cancelled());
     }
 
     #[test]

@@ -241,8 +241,32 @@ impl Cutouts {
         request: &AnalyseRequest,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<usize, String> {
+        self.analyse_until(request, &AtomicBool::new(false), progress)
+    }
+
+    /// [`Cutouts::analyse`] that also stops when `stop` is raised: an
+    /// export's own flag, which a cancel can raise in the instant before
+    /// this analysis has begun, when [`Cutouts::cancel`] finds nothing to
+    /// stop. Looked at before anything is done and at every step the
+    /// analysis reports, the step its own cancel is looked at.
+    pub fn analyse_until(
+        &self,
+        request: &AnalyseRequest,
+        stop: &AtomicBool,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<usize, String> {
         let job = self.gate.begin("cutout analysis")?;
         let cancel = job.cancel_handle();
+        if stop.load(Ordering::Relaxed) {
+            return Err("cutout analysis cancelled".to_owned());
+        }
+        let reported = progress;
+        let progress: &mut dyn FnMut(Progress) = &mut |step| {
+            if stop.load(Ordering::Relaxed) {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            reported(step);
+        };
         let mut store = MaskStore::open(&mask_dir(
             &request.project,
             &request.media_path,
@@ -480,6 +504,27 @@ fn runs(instants: &[u64], step: u64) -> Vec<Vec<u64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_analysis_whose_export_was_cancelled_does_not_begin() {
+        let dir = std::env::temp_dir().join(format!("concat-cutout-stop-{}", std::process::id()));
+        let request = AnalyseRequest {
+            project: dir.clone(),
+            media_path: "/nowhere/still.png".to_owned(),
+            media_size: (64, 36),
+            still: true,
+            subject: Subject::Person,
+            ranges: vec![(0.0, 1.0)],
+        };
+        let cutouts = Cutouts::new(&dir);
+        let stop = AtomicBool::new(true);
+        let mut reported = 0;
+        let outcome = cutouts.analyse_until(&request, &stop, &mut |_| reported += 1);
+        assert_eq!(outcome, Err("cutout analysis cancelled".to_owned()));
+        assert_eq!(reported, 0, "no model loaded, no frame read");
+        assert!(!cutouts.is_busy(), "the slot is free again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn instants_group_into_runs_a_step_apart() {
