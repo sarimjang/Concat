@@ -2161,6 +2161,54 @@ pub enum Confirm {
     /// this a disk unplugged, full or read-only made a window that would
     /// never close.
     QuitWithoutSaving { error: String },
+    /// Leaving by `exit` though `count` jobs - exports or a media
+    /// consolidation, the window's own or an agent's - hold the export
+    /// slot or wait for it. Quitting stops them all.
+    QuitWhileExporting { count: usize, exit: PendingExit },
+}
+
+/// Which way out a quit confirmation interrupted, to finish it once the
+/// person says yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PendingExit {
+    /// The window closed: its title bar, the system's close request, or
+    /// File > Close Window.
+    Close,
+    /// A version switch: an update installed, then a quit - and a start of
+    /// the new build when it is already on disk (`relaunch`), or nothing
+    /// when its installer is running and finishes once Concat is gone.
+    Switch { relaunch: bool },
+}
+
+/// The confirmation to show before leaving by `exit` while `load` jobs
+/// hold the export slot or wait for it; none when nothing does.
+pub fn quit_confirmation(load: usize, exit: PendingExit) -> Option<Confirm> {
+    (load > 0).then_some(Confirm::QuitWhileExporting { count: load, exit })
+}
+
+/// What the quit confirmation says about `count` jobs.
+fn exporting_message(count: usize) -> String {
+    match count {
+        1 => t("close.exportingOne"),
+        many => tf("close.exportingMany", &[&many]),
+    }
+}
+
+/// The notice for a confirmation the person dismissed, if it needs one: a
+/// version switch put off leaves an update that finishes only once
+/// Concat is restarted, or quit for the waiting installer.
+fn dismissed_notice(confirm: &Confirm) -> Option<&'static str> {
+    match confirm {
+        Confirm::QuitWhileExporting {
+            exit: PendingExit::Switch { relaunch: true },
+            ..
+        } => Some("settings.updateWaitsForRestart"),
+        Confirm::QuitWhileExporting {
+            exit: PendingExit::Switch { relaunch: false },
+            ..
+        } => Some("settings.updateWaitsForQuit"),
+        _ => None,
+    }
 }
 
 /// One clip on the clipboard: the clip as it was when copied, the row of
@@ -2539,7 +2587,47 @@ impl Studio {
                 self.release_project();
                 slint::quit_event_loop().ok();
             }
+            Some(Confirm::QuitWhileExporting { count, exit }) => {
+                // The way out that was interrupted, finished here rather
+                // than by calling it again: this runs with the studio
+                // borrowed, which the window's close roads borrow too.
+                // The jobs are stopped as the event loop ends.
+                log::warn!("close: leaving though {count} export job(s) run or wait, as asked");
+                match self.close_project() {
+                    Ok(()) => {
+                        if exit == (PendingExit::Switch { relaunch: true })
+                            && let Err(error) = concat_host::updates::relaunch()
+                        {
+                            log::warn!("update: could not arrange the start: {error}");
+                        }
+                        slint::quit_event_loop().ok();
+                    }
+                    Err(error) => self.offer_quit_without_saving(error),
+                }
+            }
             None => {}
+        }
+    }
+
+    /// The confirmation sheet's dismissal: nothing it asked about is done.
+    pub fn confirm_dismissed(&mut self) {
+        if let Some(key) = self.confirm.take().as_ref().and_then(dismissed_notice) {
+            self.notify(&t(key), false);
+        }
+    }
+
+    /// Asks before leaving by `exit` while exports run or wait - the
+    /// window's or an agent's, through the export slot they share - and
+    /// says whether it did, in which case the way out stops here and the
+    /// confirmation finishes it.
+    pub fn ask_before_leaving(&mut self, exit: PendingExit) -> bool {
+        match quit_confirmation(self.host.exporter.load(), exit) {
+            Some(confirm) => {
+                log::info!("close: export jobs run or wait, asking first");
+                self.confirm = Some(confirm);
+                true
+            }
+            None => false,
         }
     }
 
@@ -2579,6 +2667,12 @@ impl Studio {
                 title: t("close.unsavedTitle").into(),
                 message: tf("close.unsavedMessage", &[error]).into(),
                 action: t("close.quitWithoutSaving").into(),
+            },
+            Confirm::QuitWhileExporting { count, .. } => crate::ui::ConfirmData {
+                open: true,
+                title: t("close.exportingTitle").into(),
+                message: exporting_message(*count).into(),
+                action: t("close.quitAnyway").into(),
             },
         }
     }
@@ -12636,6 +12730,64 @@ mod tests {
     /// Every built-in picture package ships a card, decodable at the size
     /// cards are drawn: one added without running scripts/bundle-cards.sh
     /// would show a sparkle on every machine that cannot draw its own.
+    #[test]
+    fn leaving_asks_only_while_exports_run_or_wait() {
+        use super::{Confirm, PendingExit, quit_confirmation};
+        assert_eq!(
+            quit_confirmation(0, PendingExit::Close),
+            None,
+            "nothing exporting"
+        );
+        assert_eq!(
+            quit_confirmation(1, PendingExit::Close),
+            Some(Confirm::QuitWhileExporting {
+                count: 1,
+                exit: PendingExit::Close
+            }),
+            "one running"
+        );
+        let switch = PendingExit::Switch { relaunch: true };
+        assert_eq!(
+            quit_confirmation(3, switch),
+            Some(Confirm::QuitWhileExporting {
+                count: 3,
+                exit: switch
+            }),
+            "one running, two waiting, for a switch"
+        );
+    }
+
+    #[test]
+    fn a_switch_put_off_says_how_the_update_finishes() {
+        use super::{Confirm, PendingExit, dismissed_notice};
+        let asked = |exit| Confirm::QuitWhileExporting { count: 1, exit };
+        assert_eq!(
+            dismissed_notice(&asked(PendingExit::Switch { relaunch: true })),
+            Some("settings.updateWaitsForRestart")
+        );
+        assert_eq!(
+            dismissed_notice(&asked(PendingExit::Switch { relaunch: false })),
+            Some("settings.updateWaitsForQuit")
+        );
+        assert_eq!(dismissed_notice(&asked(PendingExit::Close)), None);
+        assert_eq!(
+            dismissed_notice(&Confirm::QuitWithoutSaving {
+                error: "disk".to_owned()
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn the_quit_question_counts_one_or_many() {
+        use super::exporting_message;
+        let one = exporting_message(1);
+        let three = exporting_message(3);
+        assert_ne!(one, three);
+        assert!(three.contains('3'), "{three}");
+        assert!(!one.contains('1'), "one is said in words: {one}");
+    }
+
     #[test]
     fn every_built_in_picture_package_ships_a_card() {
         for package in concat_effects::Catalogue::builtin().packages() {

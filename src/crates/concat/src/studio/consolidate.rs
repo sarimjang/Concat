@@ -38,7 +38,8 @@ impl Studio {
         if self.merge_job.is_some() {
             return None; // The same action cancels a running merge.
         }
-        if self.host.exporter.is_busy() {
+        // Held, or waited for: an agent's export in line goes first.
+        if self.host.exporter.load() > 0 {
             return Some(t("studio.mergeExportBusy"));
         }
         if self.selection.iter().any(|id| {

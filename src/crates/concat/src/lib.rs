@@ -193,6 +193,19 @@ pub(crate) fn close_window(
     result
 }
 
+/// Asks before the window closes while exports run or wait, publishing the
+/// question; whether it asked, in which case this way out stops here.
+fn asked_before_leaving(shell: &Shell, app: &App) -> bool {
+    let asked = shell
+        .studio
+        .borrow_mut()
+        .ask_before_leaving(studio::PendingExit::Close);
+    if asked {
+        shell.studio.borrow().publish(app, &shell.models);
+    }
+    asked
+}
+
 /// [`run_with_project`], or [`smoke`] when `smoke` is set.
 fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::PlatformError> {
     // What Import and a finished export reach on an iPhone. Android's own
@@ -581,6 +594,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_titlebar_close(|| {
         log::info!("close: titlebar X pressed");
         Shell::with(|shell, app| {
+            if asked_before_leaving(shell, &app) {
+                return;
+            }
             let outcome = close_window(
                 || shell.studio.borrow_mut().close_project(),
                 || {
@@ -607,6 +623,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         log::info!("close: system close request (Alt+F4 / taskbar)");
         let saved = std::cell::Cell::new(true);
         Shell::with(|shell, app| {
+            if asked_before_leaving(shell, &app) {
+                saved.set(false);
+                return;
+            }
             let outcome = close_window(
                 || shell.studio.borrow_mut().close_project(),
                 || {
@@ -1793,7 +1813,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         state.confirm_accepted();
     }));
     app.on_confirm_dismissed(on_window!(|state| {
-        state.confirm = None;
+        state.confirm_dismissed();
     }));
 
     app.on_relink_all(on_window!(|state| {
@@ -2252,6 +2272,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                 }
                 if action == "close-window" {
                     log::info!("close: File > Close Window");
+                    if asked_before_leaving(shell, &app) {
+                        return;
+                    }
                     let outcome = close_window(
                         || shell.studio.borrow_mut().close_project(),
                         || {
