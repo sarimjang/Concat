@@ -98,7 +98,7 @@
       - headless 正常回覆。
     - `every_tool_has_a_schema_and_a_sample_and_names_are_unique` 通過。
 
-- [ ] 4.2 [after: 4.1] MCP captions_add places captions in timeline or source seconds：參數檢查與放置規則，依「captions_add 的終點留在同一個 clip」。
+- [x] 4.2 [after: 4.1] MCP captions_add places captions in timeline or source seconds：參數檢查與放置規則，依「captions_add 的終點留在同一個 clip」。
   - 實作兩個純函式，不需要 backend：
     - 讀參數並分出兩種時間：
       - 值為 `null` 的鍵視同不存在，包括 `mediaId`；
@@ -124,7 +124,7 @@
     - 起點落在 clip 最後 1 µs 時，字幕長度為 0.2 s。
     - 時間軸秒數的既有測試不變。
 
-- [ ] 4.3 [after: 4.2] captions_add 接上 backend，並更新 schema 與描述。
+- [x] 4.3 [after: 4.2] captions_add 接上 backend，並更新 schema 與描述。
   - 實作：
     - `run()` 先送 `timeline.mapSourceTime`；值超過 10000 個時分批送，每批最多 10000 個。全部查完、都有命中，才送出與現在相同的 `addTextClip` 批次。
     - 舊版視窗只在用到素材時間時拒絕（沿用 4.1 的訊息函式）。

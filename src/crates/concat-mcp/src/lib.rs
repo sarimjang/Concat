@@ -18,6 +18,7 @@
 //! when it does not.
 
 pub mod backend;
+mod captions;
 pub mod protocol;
 pub mod schema;
 pub mod summary;

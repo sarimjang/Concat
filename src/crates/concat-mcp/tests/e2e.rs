@@ -523,3 +523,118 @@ fn through_a_running_server_the_agent_shares_its_api() {
     drop(other);
     server.stop();
 }
+
+/// Captions timed by the footage's own seconds, as a transcript gives
+/// them, land where a cut and retimed timeline plays those moments. The
+/// footage is described rather than probed: the map reads only ids and
+/// clips, never the file.
+#[test]
+fn an_agent_captions_footage_by_its_own_seconds_headless() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let home = scratch.path();
+    let mut agent = Agent::spawn(home, "headless", &[]);
+    let version = agent.tool("concat_version", json!({}));
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert!(capabilities.contains("\"source-time\""), "{capabilities}");
+
+    agent.tool(
+        "project_create",
+        json!({ "location": home.to_string_lossy(), "name": "Interview" }),
+    );
+    let path = home.join("Interview").to_string_lossy().into_owned();
+    let added = agent.tool(
+        "edit_apply",
+        json!({ "path": path, "command": { "op": "addMedia", "item": {
+            "path": home.join("interview.mp4").to_string_lossy(), "name": "interview.mp4",
+            "duration": 30.0, "kind": "video", "width": 320, "height": 180,
+            "frameRate": 30.0, "frameRateFraction": "30/1", "videoCodec": "h264",
+            "audioCodec": null, "hasAudio": false,
+        } } }),
+    );
+    let media = added["structuredContent"]["createdId"].clone();
+    let read = agent.tool("timeline_read", json!({ "path": path }));
+    let lane = read["structuredContent"]["timeline"]["tracks"][0]["id"].clone();
+    let placed = agent.tool(
+        "clip_add",
+        json!({ "path": path, "mediaId": media, "trackId": lane, "start": 0.0 }),
+    );
+    let first = placed["structuredContent"]["createdId"].clone();
+
+    // Cut at 10 s. The second part plays source 10..30 on a ramp from
+    // speed 1 to 3, so it lasts 10 s and, x of the way in, has played
+    // 10 (x + x²) s of source.
+    let split = agent.tool(
+        "clips_split",
+        json!({ "path": path, "clipIds": [first], "time": 10.0 }),
+    );
+    let second = split["structuredContent"]["timeline"]["clips"]
+        .as_array()
+        .expect("clips")
+        .iter()
+        .find(|clip| clip["start"] == 10.0)
+        .expect("the second part")["id"]
+        .clone();
+    agent.tool(
+        "edit_apply",
+        json!({ "path": path, "command": { "op": "setClipSpeedCurve", "clipId": second,
+            "curve": [{ "at": 0.0, "speed": 1.0 }, { "at": 1.0, "speed": 3.0 }] } }),
+    );
+
+    // Source 13.125 s is a quarter of the way into the ramp and 17.5 s
+    // halfway; source 5 s to 12 s starts before the cut, so ends at it.
+    let captioned = agent.tool(
+        "captions_add",
+        json!({ "path": path, "mediaId": media, "captions": [
+            { "sourceStart": 13.125, "sourceEnd": 17.5, "text": "on the ramp" },
+            { "sourceStart": 5, "sourceEnd": 12, "text": "up to the cut" },
+        ] }),
+    );
+    assert_eq!(captioned["structuredContent"]["canUndo"], true);
+    let titles = |read: &Value| -> Vec<(Value, Value, Value)> {
+        read["structuredContent"]["timeline"]["clips"]
+            .as_array()
+            .expect("clips")
+            .iter()
+            .filter(|clip| clip.get("text").is_some())
+            .map(|clip| {
+                (
+                    clip["text"].clone(),
+                    clip["start"].clone(),
+                    clip["duration"].clone(),
+                )
+            })
+            .collect()
+    };
+    let read = agent.tool("timeline_read", json!({ "path": path }));
+    assert_eq!(
+        titles(&read),
+        [
+            (json!("up to the cut"), json!(5.0), json!(5.0)),
+            (json!("on the ramp"), json!(12.5), json!(2.5)),
+        ],
+        "{read}"
+    );
+
+    // One undo takes both away.
+    let undone = agent.tool("edit_undo", json!({ "path": path }));
+    assert!(titles(&undone).is_empty(), "{undone}");
+
+    // A media id the bin lacks is refused by name, and nothing is added.
+    let (_, unknown) = agent.ask(
+        "tools/call",
+        json!({ "name": "captions_add", "arguments": { "path": path, "mediaId": "m404",
+            "captions": [{ "sourceStart": 1, "sourceEnd": 2, "text": "x" }] } }),
+    );
+    let refused = &unknown["result"]["structuredContent"]["error"];
+    assert_eq!(unknown["result"]["isError"], true, "{unknown}");
+    assert_eq!(refused["code"], "notFound", "{unknown}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("m404")),
+        "{unknown}"
+    );
+    let read = agent.tool("timeline_read", json!({ "path": path }));
+    assert!(titles(&read).is_empty(), "{read}");
+    agent.end();
+}
