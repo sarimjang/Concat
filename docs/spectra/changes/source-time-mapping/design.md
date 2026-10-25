@@ -48,7 +48,7 @@
   - 本 change 新增的換算：RPC、MCP、GUI 轉錄；
   - GUI 讀 playhead 下的素材時間，含 Freeze frame 的凍結畫格。
 - AI 能用素材時間放字幕，也看得到一段素材在時間軸上的每一次出現。
-- GUI 在曲線變速 clip 上的轉錄字幕，以及 playhead 下的素材時間，都和輸出一致。
+- GUI 在曲線變速 clip 上的轉錄字幕，以及 playhead 下的素材時間，都依曲線計算；clip 對齊幀格時和輸出一致。
 
 **Non-Goals:**
 
@@ -73,7 +73,7 @@
 - `hold` 為 false；
 - media 用 `MediaRef::new("")`，因為映射與 playhead 都不解碼，不需要路徑。
 
-映射與 GUI 的正向查詢都透過它。和輸出建出的引擎 Clip 相比，曲線完全相同，但輸出會把 `start`、`source_start` 各自四捨五入到時間軸的幀格。所以在同一個時間軸時刻，兩者取到的素材時間最多差 `(0.5 + 0.5 × speed)` 幀；clip 對齊幀格時沒有差別。
+映射與 GUI 的正向查詢都透過它。和輸出建出的引擎 Clip 相比，曲線完全相同，但輸出會把 `start`、`duration`、`source_start` 各自四捨五入到時間軸的幀格。常速 clip 在同一個時間軸時刻取到的素材時間，最多差 `(0.5 + 0.5 × speed)` 幀。這個上界沒有計入長度取整：曲線依 clip 長度攤開，長度一取整整條曲線都會伸縮，所以曲線 clip 可能超過它，差多少沒有在輸出上實測。clip 對齊幀格時沒有差別。（驗收後補：原本漏了 `duration`，見 concat-egy.3.15。）
 
 被否決的替代方案：
 
