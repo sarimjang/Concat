@@ -111,7 +111,12 @@ pub(crate) fn read(mut arguments: Value) -> Result<Captions, ApiError> {
             "fontSize": 0.04,
             "fontWeight": 600,
         }),
-        Some(Value::Object(style)) => Value::Object(style),
+        // Some words' looks are about one title's words, not every
+        // caption's, so a style's runs do not carry over.
+        Some(Value::Object(mut style)) => {
+            style.remove("runs");
+            Value::Object(style)
+        }
         Some(_) => return Err(invalid("`style` is an object")),
     };
     let media_id = match fields.remove("mediaId") {
@@ -515,6 +520,35 @@ mod tests {
                 "style": { "fontFamily": "Hanken Grotesk", "fontSize": 0.04, "fontWeight": 600, "content": "Hi" },
             }] } })
         );
+    }
+
+    /// Some words' looks belong to one title's characters, so a style's
+    /// `runs` do not carry over to every caption; the rest of it does.
+    #[test]
+    fn a_styles_runs_do_not_carry_over() {
+        let call = read(json!({
+            "path": "/p",
+            "captions": [
+                { "start": 0, "end": 1, "text": "Hi" },
+                { "start": 1, "end": 2, "text": "there" },
+            ],
+            "style": {
+                "color": "#ffff00",
+                "runs": [{ "start": 0, "end": 2, "color": "#ff0000" }],
+            },
+        }))
+        .expect("reads");
+        let spans = call.place(&[]).expect("placed");
+        let batch = call.batch(&spans);
+        let commands = batch["command"]["commands"].as_array().expect("commands");
+        assert_eq!(commands.len(), 2, "{batch}");
+        for (command, text) in commands.iter().zip(["Hi", "there"]) {
+            assert_eq!(
+                command["style"],
+                json!({ "color": "#ffff00", "content": text }),
+                "{batch}"
+            );
+        }
     }
 
     #[test]
