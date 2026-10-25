@@ -2421,8 +2421,8 @@ pub struct Timeline {
     #[serde(default, skip_serializing_if = "Background::is_none")]
     #[serde(deserialize_with = "wire::background")]
     pub background: Background,
-    /// The lanes, top to bottom. Never empty - `RemoveTrack` keeps a floor
-    /// of one.
+    /// The lanes, bottom to top: the last is the lane drawn on top. Never
+    /// empty - `RemoveTrack` keeps a floor of one.
     #[serde(deserialize_with = "wire::list")]
     pub tracks: Vec<Track>,
     /// Every clip on this timeline, in insertion order, not time order -

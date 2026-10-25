@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+//! Where a media item's source instants play on a timeline.
+//!
+//! The engine owns the map both ways - [`concat_core::Clip::source_time_at`]
+//! and its inverse, [`concat_core::Clip::timeline_time_of`]. This module
+//! only turns a project clip into the engine's clip, with the speed curve
+//! the export builds for it, and asks the engine: it does no time
+//! arithmetic of its own.
+
+use concat_core::Rational;
+use concat_core::timeline::MediaRef;
+
+use crate::model::ranges::{MAX_SPEED, MAX_TIME};
+use crate::model::{Clip, ClipKind, Timeline};
+use crate::speed::curve_of;
+
+/// The farthest source instant any clip reaches: an in-point at the
+/// ceiling plus the longest clip played at the fastest speed. Nothing
+/// plays past it, so an instant there is answered without the arithmetic.
+pub const SOURCE_REACH: f64 = MAX_TIME + MAX_TIME * MAX_SPEED;
+
+/// The engine's clip for a project clip, as far as the time map goes: its
+/// timing to the microsecond and the export's speed curve. It names no
+/// file - neither direction of the map decodes anything.
+///
+/// The export also puts a clip's start and in-point on the frame grid, so
+/// where a clip is not aligned to frames the two can differ by up to half
+/// a frame of source plus half a frame of timeline times the speed.
+pub fn engine_clip(clip: &Clip) -> concat_core::Clip {
+    // The document reader has already held these to their ranges.
+    let exact = |value: f64| Rational::approximate(value).unwrap_or(Rational::ZERO);
+    let mut engine =
+        concat_core::Clip::new(MediaRef::new(""), exact(clip.start), exact(clip.duration));
+    engine.source_start = exact(clip.source_start);
+    engine.speed = Rational::approximate(clip.speed).unwrap_or(Rational::ONE);
+    engine.retime = clip.speed_curve.as_deref().and_then(curve_of);
+    engine
+}
+
+/// One place a source instant plays on a timeline.
+#[derive(Clone, PartialEq, Debug)]
+pub struct SourceHit {
+    /// The clip that plays it.
+    pub clip_id: String,
+    /// The clip's lane.
+    pub track_id: String,
+    /// Timeline seconds at which the clip shows the instant.
+    pub timeline_time: f64,
+    /// The clip's start in timeline seconds, taken from the same engine
+    /// clip as `timeline_time`, which therefore lies in
+    /// `clip_start..clip_end`.
+    pub clip_start: f64,
+    /// The clip's end in timeline seconds.
+    pub clip_end: f64,
+    /// The clip's lane is hidden: its picture is left out of the
+    /// composite. Its sound still plays.
+    pub hidden: bool,
+}
+
+/// Every place each of `sources`, seconds into media item `media_id`,
+/// plays on `timeline`: one list per instant, in the order asked, empty
+/// where the footage was cut out.
+///
+/// A clip plays the item when it is a `Video` or `Audio` clip of it, or of
+/// its enhanced copy (`enhanced.original` is the item), which stands in for
+/// it frame for frame. A clip on the item's reversed copy plays another
+/// file, backwards, and does not. Each instant is rounded to the
+/// microsecond, as everything entering the engine is; one no clip can
+/// reach, or one that is negative or not a number, has no hits. Hits are
+/// ordered by timeline time, then from the top lane down - the last of
+/// `tracks` first, the stack being stored bottom first.
+pub fn map_source_times(
+    timeline: &Timeline,
+    media_id: &str,
+    sources: &[f64],
+) -> Vec<Vec<SourceHit>> {
+    // The clips playing the item, found once for every instant asked.
+    let playing: Vec<Playing> = timeline
+        .clips
+        .iter()
+        .filter(|clip| plays(clip, media_id))
+        .filter_map(|clip| {
+            let lane = timeline
+                .tracks
+                .iter()
+                .position(|track| track.id == clip.track_id)?;
+            Some(Playing {
+                clip,
+                engine: engine_clip(clip),
+                lane,
+                hidden: !timeline.tracks[lane].visible,
+            })
+        })
+        .collect();
+    sources
+        .iter()
+        .map(|&source| hits_at(&playing, source))
+        .collect()
+}
+
+/// A clip that plays the item asked about, ready to be asked.
+struct Playing<'a> {
+    clip: &'a Clip,
+    engine: concat_core::Clip,
+    /// Its lane's place in the stack, the bottom lane 0.
+    lane: usize,
+    hidden: bool,
+}
+
+fn plays(clip: &Clip, media_id: &str) -> bool {
+    matches!(clip.kind, ClipKind::Video | ClipKind::Audio)
+        && (clip.media_id == media_id
+            || clip
+                .enhanced
+                .as_ref()
+                .is_some_and(|link| link.original == media_id))
+}
+
+fn hits_at(playing: &[Playing], source: f64) -> Vec<SourceHit> {
+    if !(0.0..=SOURCE_REACH).contains(&source) {
+        return Vec::new();
+    }
+    let Some(source) = Rational::approximate(source) else {
+        return Vec::new();
+    };
+    let mut hits: Vec<(Rational, usize, SourceHit)> = playing
+        .iter()
+        .filter_map(|playing| {
+            let time = playing.engine.timeline_time_of(source)?;
+            let start = playing.engine.start;
+            let hit = SourceHit {
+                clip_id: playing.clip.id.clone(),
+                track_id: playing.clip.track_id.clone(),
+                timeline_time: time.as_f64(),
+                clip_start: start.as_f64(),
+                clip_end: (start + playing.engine.duration).as_f64(),
+                hidden: playing.hidden,
+            };
+            Some((time, playing.lane, hit))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    hits.into_iter().map(|(_, _, hit)| hit).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::commands::{Command, NewMedia};
+    use crate::editor::Editor;
+    use crate::model::{MediaKind, SpeedPoint, Track};
+
+    fn lane(id: &str, visible: bool) -> Track {
+        Track {
+            id: id.to_owned(),
+            visible,
+            ..Track::default()
+        }
+    }
+
+    /// A clip of `media` on `track`, `duration` long from `start`, from
+    /// `source_start` into the media, at normal speed.
+    fn cut(
+        id: &str,
+        track: &str,
+        media: &str,
+        start: f64,
+        duration: f64,
+        source_start: f64,
+    ) -> Clip {
+        let mut clip = Clip::blank(id, track, ClipKind::Video, id, start, duration);
+        clip.media_id = media.to_owned();
+        clip.source_start = source_start;
+        clip
+    }
+
+    /// The timeline of the spec's examples: M plays source 10..20 in A at 0
+    /// on T1, and source 15..25 in B at 30 on T2, the lane above.
+    fn with_a_and_b() -> Timeline {
+        Timeline {
+            tracks: vec![lane("T1", true), lane("T2", true)],
+            clips: vec![
+                Arc::new(cut("A", "T1", "M", 0.0, 10.0, 10.0)),
+                Arc::new(cut("B", "T2", "M", 30.0, 10.0, 15.0)),
+            ],
+            ..Timeline::default()
+        }
+    }
+
+    fn places(hits: &[SourceHit]) -> Vec<(&str, f64)> {
+        hits.iter()
+            .map(|hit| (hit.clip_id.as_str(), hit.timeline_time))
+            .collect()
+    }
+
+    #[test]
+    fn footage_used_twice_is_found_in_both_clips_and_cut_footage_in_none() {
+        let hits = map_source_times(&with_a_and_b(), "M", &[12.0, 17.0, 22.0, 20.0, 30.0]);
+        assert_eq!(places(&hits[0]), [("A", 2.0)]);
+        assert_eq!(places(&hits[1]), [("A", 7.0), ("B", 32.0)]);
+        assert_eq!(places(&hits[2]), [("B", 37.0)]);
+        assert_eq!(places(&hits[3]), [("B", 35.0)], "A's span ends at 20");
+        assert!(hits[4].is_empty(), "cut out");
+        let a = &hits[0][0];
+        assert_eq!(
+            (a.track_id.as_str(), a.clip_start, a.clip_end, a.hidden),
+            ("T1", 0.0, 10.0, false)
+        );
+    }
+
+    #[test]
+    fn a_hidden_lane_still_answers_and_says_so() {
+        let mut timeline = with_a_and_b();
+        timeline.tracks[1].visible = false;
+        let hits = map_source_times(&timeline, "M", &[22.0, 17.0]);
+        assert_eq!(places(&hits[0]), [("B", 37.0)]);
+        assert!(hits[0][0].hidden);
+        assert!(!hits[1][0].hidden && hits[1][1].hidden);
+    }
+
+    #[test]
+    fn only_video_and_audio_clips_have_source_time() {
+        let mut timeline = with_a_and_b();
+        for (id, kind) in [("still", ClipKind::Image), ("title", ClipKind::Text)] {
+            let mut clip = cut(id, "T1", "M", 50.0, 10.0, 10.0);
+            clip.kind = kind;
+            timeline.clips.push(Arc::new(clip));
+        }
+        let mut sound = cut("sound", "T1", "M", 60.0, 10.0, 10.0);
+        sound.kind = ClipKind::Audio;
+        timeline.clips.push(Arc::new(sound));
+        let hits = map_source_times(&timeline, "M", &[12.0]);
+        assert_eq!(places(&hits[0]), [("A", 2.0), ("sound", 62.0)]);
+    }
+
+    #[test]
+    fn instants_no_clip_can_reach_have_no_hits() {
+        let mut timeline = with_a_and_b();
+        let far = Clip {
+            speed: MAX_SPEED,
+            ..cut("far", "T1", "M", MAX_TIME, MAX_TIME, MAX_TIME)
+        };
+        timeline.clips.push(Arc::new(far));
+        let hits = map_source_times(
+            &timeline,
+            "M",
+            &[6_119_999.0, 6_120_001.0, 1e15, -1.0, f64::NAN],
+        );
+        assert_eq!(places(&hits[0]).len(), 1, "the far clip's last stretch");
+        assert!(hits[1..].iter().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn the_engine_clip_maps_as_the_engine_does() {
+        let mut steady = cut("c", "T1", "M", 2.0, 3.0, 10.0);
+        steady.speed = 2.0;
+        let engine = engine_clip(&steady);
+        assert_eq!(
+            engine.source_time_at(Rational::from_int(4)),
+            Some(Rational::from_int(14))
+        );
+        let mut ramped = cut("r", "T1", "M", 0.0, 2.0, 0.0);
+        ramped.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ]);
+        let engine = engine_clip(&ramped);
+        assert_eq!(
+            engine.source_time_at(Rational::ONE),
+            Some(Rational::new(3, 2))
+        );
+        let hits = map_source_times(
+            &Timeline {
+                tracks: vec![lane("T1", true)],
+                clips: vec![Arc::new(ramped)],
+                ..Timeline::default()
+            },
+            "M",
+            &[1.5, 0.5],
+        );
+        assert_eq!(places(&hits[0]), [("r", 1.0)]);
+        assert_eq!(places(&hits[1]), [("r", 0.414214)]);
+    }
+
+    fn video_file(path: &str) -> NewMedia {
+        NewMedia {
+            path: path.to_owned(),
+            name: path.to_owned(),
+            duration: Some(10.0),
+            kind: MediaKind::Video,
+            width: Some(1920),
+            height: Some(1080),
+            frame_rate: Some(30.0),
+            frame_rate_fraction: Some("30/1".to_owned()),
+            video_codec: Some("h264".to_owned()),
+            audio_codec: Some("aac".to_owned()),
+            has_audio: true,
+            audio_tracks: Vec::new(),
+            origin: None,
+            color_space: Default::default(),
+        }
+    }
+
+    /// An editor with media M placed at 0 on the bottom lane.
+    fn placed() -> (Editor, String, String) {
+        let mut editor = Editor::new();
+        let media = editor
+            .apply(Command::AddMedia {
+                item: video_file("/m.mp4"),
+            })
+            .expect("adds")
+            .created_id
+            .expect("an id");
+        let track_id = editor.project().active().tracks[0].id.clone();
+        let clip = editor
+            .apply(Command::AddClip {
+                media_id: media.clone(),
+                track_id,
+                start: 0.0,
+                ripple: false,
+            })
+            .expect("adds")
+            .created_id
+            .expect("an id");
+        (editor, media, clip)
+    }
+
+    fn hits_of(editor: &Editor, media: &str, source: f64) -> Vec<SourceHit> {
+        map_source_times(editor.project().active(), media, &[source]).remove(0)
+    }
+
+    #[test]
+    fn an_enhanced_clip_plays_its_original_whether_or_not_it_shows_the_copy() {
+        let (mut editor, media, clip) = placed();
+        let copy = editor
+            .apply(Command::ReplaceClipMedia {
+                clip_id: clip.clone(),
+                item: video_file("/m.enhanced.mp4"),
+                source_start: None,
+                enhanced: true,
+            })
+            .expect("re-points")
+            .created_id
+            .expect("the copy");
+        assert_eq!(
+            places(&hits_of(&editor, &media, 2.0)),
+            [(clip.as_str(), 2.0)]
+        );
+        assert_eq!(
+            places(&hits_of(&editor, &copy, 2.0)),
+            [(clip.as_str(), 2.0)]
+        );
+        editor
+            .apply(Command::SetClipEnhanced {
+                clip_id: clip.clone(),
+                on: false,
+            })
+            .expect("switches");
+        assert_eq!(
+            places(&hits_of(&editor, &media, 2.0)),
+            [(clip.as_str(), 2.0)]
+        );
+        assert!(
+            hits_of(&editor, &copy, 2.0).is_empty(),
+            "the copy is not on screen"
+        );
+    }
+
+    #[test]
+    fn a_clip_pointed_at_a_reversed_copy_no_longer_plays_the_original() {
+        let (mut editor, media, clip) = placed();
+        editor
+            .apply(Command::ReplaceClipMedia {
+                clip_id: clip,
+                item: video_file("/m.reversed.mp4"),
+                source_start: Some(0.0),
+                enhanced: false,
+            })
+            .expect("re-points");
+        assert!(hits_of(&editor, &media, 2.0).is_empty());
+    }
+
+    #[test]
+    fn detached_sound_on_the_lane_above_comes_first() {
+        let (mut editor, media, clip) = placed();
+        editor
+            .apply(Command::DetachAudio {
+                clip_id: clip.clone(),
+            })
+            .expect("detaches");
+        let hits = hits_of(&editor, &media, 2.0);
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_ne!(hits[0].clip_id, clip, "the sound, a lane up, first");
+        assert_eq!(hits[1].clip_id, clip);
+        assert!(hits.iter().all(|hit| hit.timeline_time == 2.0));
+    }
+}

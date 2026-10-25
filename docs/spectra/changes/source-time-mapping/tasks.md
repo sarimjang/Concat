@@ -33,7 +33,7 @@
 
 ## 2. 專案層的映射
 
-- [ ] 2.1 [after: 1.2] 反函式放在引擎的 Clip 上，專案層組出引擎 Clip 再呼叫，並做到 Mapping a media item's source time onto a timeline。
+- [x] 2.1 [after: 1.2] 反函式放在引擎的 Clip 上，專案層組出引擎 Clip 再呼叫，並做到 Mapping a media item's source time onto a timeline。
   - 新模組 `concat-project/src/source_map.rs`。
   - 實作 `engine_clip(&model::Clip) -> concat_core::Clip`：
     - 欄位以 `Rational::approximate` 換算；
