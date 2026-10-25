@@ -148,7 +148,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | Capability | 狀態 | Owner 序列（依序） | 只能 reference 的 change（由 §c References 推導） |
 | --- | --- | --- | --- |
 | export-pipeline | baseline | ① quick-fix 車道 W0（1.2/1.3 只改「Encoder threading」「Hardware decode」）→ ② **export-timeline-and-queue** | timeline-markers-chapters、preview-auto-quality、project-ownership-handoff |
-| export-queue | 新 | **export-timeline-and-queue** | — |
+| export-queue | 新（實作與驗證完成，待 archive） | **export-timeline-and-queue** | — |
 | project-ownership | baseline | ① W0（2.5 只改 `OpenProjects::claim` 的鎖競態相關 requirement；2.3 只改 Known Gaps 的 spike 結果）→ ② **export-timeline-and-queue**（只限 ADDED「`export.run` 的 release 經 `OpenProjects::release` 釋放 claim」，與改寫 Known Gap「export keeps the API's claim」）→ ③ **project-ownership-handoff** | — |
 | clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **timeline-wide-ripple** | source-time-mapping、keyframe-time-precision、timeline-markers-chapters |
 | time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」，已改名為「MCP timeline summary exposes clip timing and speed curve」）→ ② **source-time-mapping**（含 3.6） | export-timeline-and-queue、timeline-wide-ripple、media-frames-api、timeline-markers-chapters、ocr-redaction |
@@ -284,7 +284,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕 |
 | DD-5 | effect-layer-mask | Layer 的 `clip-picture` 空間 | 等於 `output-frame` |
 | DD-6 | media-frames-api | 輸出格式、單次呼叫上限、時間參數 | `sourceTime` 秒；PNG/JPEG；單次上限加分頁 |
-| DD-7 | export-timeline-and-queue | 2.7 何時釋放專案（2.3 ② 雙份 `Cutouts`/`Stabilizers` 快取同寫未驗證） | MCP `export_start` 的 `release` 預設開；RPC `export.run` 預設由 proposal 依相容性決定。判定「有分析需求」= 時間軸上任一 clip 啟用 cutout 或 stabilize；有則不釋放，回 `released:false`、`reason:"analysis-cache"`，專案保持開啟；沒有則送出後立即釋放。2.3 ② 實測通過後再放寬 |
+| DD-7 | export-timeline-and-queue | 2.7 何時釋放專案（2.3 ② 雙份 `Cutouts`/`Stabilizers` 快取同寫未驗證） | MCP `export_start` 的 `release` 預設開；RPC `export.run` 預設 false（既有腳本相容），MCP 預設 true。判定「有分析需求」= 時間軸上任一 clip 啟用 cutout 或 stabilize；有則不釋放，回 `released:false`、`reason:"analysis-cache"`，專案保持開啟；沒有則送出後立即釋放。2.3 ② 實測通過後再放寬 |
 | DD-8 | export-timeline-and-queue | 2.7 的「有未存編輯」如何判定 | session 目前只有 `can_undo`（concat-host/src/session.rs:208），沒有未存判定；新增 saved revision（存檔時記錄 undo 位置），不同就不釋放，回 `released:false`、`reason:"unsaved"`。不採「先自動存檔再釋放」 |
 | DD-9 | export-timeline-and-queue | 2.8 退出確認的判斷來源 | 查視窗與 API 共用的 `Exporter` 輸出槽是否被占用（spec export-pipeline:86），而不是 API 的 `Book`（每個 `Api` 各一份，會漏掉視窗自己啟動的輸出） |
 
@@ -335,3 +335,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 ## 變更紀錄
 
 - 2026-10-24：併入 G7 Jev 整合（a6、b 表 jev-*／asset-search、c 表 #15–18、D-7）與 export-timeline-and-queue 範圍擴充（2.7、2.8；project-ownership owner 序列、DD-7–DD-9）。依第一輪 fresh review 修正後，取代原本的兩段「追加」。
+- 2026-10-25：export-timeline-and-queue 實作完成（17/17），golden 7/7 逐位元相同，GUI 退出確認經隔離環境實測。⌘Q／Dock 結束不在範圍內（→ concat-egy.2.14）。

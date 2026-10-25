@@ -167,7 +167,7 @@
   - 另一個 journey 用 `export_queue` 一次送出兩條時間軸，兩者依序 done，`export_list` 的狀態變化符合 spec。
 
   驗證：兩個 journey 都 PASS，證據放在 scratchpad。
-- [ ] 7.2 [after: 7.1, 6.3, 5.3] spec 同步收尾：
+- [x] 7.2 [after: 7.1, 6.3, 5.3] spec 同步收尾：
   - 為本 change 的 delta requirement 補上 Evidence 行，使用實作後的位置；
   - archive 前：
     - 移除 export-pipeline Known Gaps 中屬 concat-egy.2.1、2.2 的條目；
