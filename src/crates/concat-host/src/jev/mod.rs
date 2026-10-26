@@ -15,7 +15,7 @@
 //!
 //! - Without a key nothing is sent and nothing is written.
 //! - Calls go only to TypeSafe, trusting only the root certificates Concat
-//!   ships.
+//!   ships and following no redirect.
 //! - Before a question is sent, this month's spend is checked against a
 //!   budget, from a usage file that records tokens and never what was
 //!   asked.
@@ -63,6 +63,11 @@ const DETAIL_READ: u64 = 64 << 10;
 /// How much of it the detail keeps, in characters.
 const DETAIL_LIMIT: usize = 300;
 
+/// How much of a name the server gives, such as a model's, is kept, in
+/// characters: far more than any model name, and a bound on what one can
+/// add to a line of the usage file.
+const NAME_LIMIT: usize = 100;
+
 /// Concat's client for Jev: one for the app, shared in an `Arc`.
 ///
 /// Its calls block. [`ask`](JevClient::ask) and [`check`](JevClient::check)
@@ -94,11 +99,15 @@ impl JevClient {
     /// call is made.
     ///
     /// Its one agent trusts only the root certificates Concat ships
-    /// (`net::strict_agent`): on a network that inspects HTTPS, Jev is
-    /// unavailable rather than seen by the network.
+    /// (`net::strict_agent_without_redirects`): on a network that inspects
+    /// HTTPS, Jev is unavailable rather than seen by the network. It follows
+    /// no redirect, so a call reaches the endpoint or nothing.
     pub fn new(key: Option<Secret>, config: JevConfig, dirs: &AppDirs) -> JevClient {
         JevClient {
-            agent: crate::net::strict_agent(config.connect_timeout, config.read_timeout),
+            agent: crate::net::strict_agent_without_redirects(
+                config.connect_timeout,
+                config.read_timeout,
+            ),
             ledger: Ledger::new(dirs),
             slots: Slots::new(config.max_in_flight),
             endpoint: ENDPOINT.to_owned(),
@@ -142,12 +151,17 @@ impl JevClient {
         let response = self.call(began, key, "POST", "/v1/systemone", Some(&body))?;
         let bytes = read_body(response)?;
         if let Some((model, tokens)) = wire::billed(&bytes) {
-            let model = model.as_deref().unwrap_or(&self.config.model);
+            let model = scrubbed(
+                model.as_deref().unwrap_or(&self.config.model),
+                key,
+                NAME_LIMIT,
+            );
             // The model as the server named it, escaped: it is not ours.
             log::debug!("jev: {tokens} input tokens, model {model:?}");
-            self.record(model, tokens);
+            self.record(&model, tokens);
         }
         let mut reply = wire::reply(&bytes, request)?;
+        reply.model = scrubbed(&reply.model, key, NAME_LIMIT);
         reply.seconds = began.elapsed().as_secs_f64();
         log::debug!("jev: answered in {} ms", began.elapsed().as_millis());
         Ok(reply)
@@ -163,7 +177,11 @@ impl JevClient {
         let _slot = self.slot()?;
         let response = self.call(began, key, "GET", "/v1/models", None)?;
         let bytes = read_body(response)?;
-        wire::models(&bytes).ok_or(Unavailable::Malformed)
+        let names = wire::models(&bytes).ok_or(Unavailable::Malformed)?;
+        Ok(names
+            .iter()
+            .map(|name| scrubbed(name, key, NAME_LIMIT))
+            .collect())
     }
 
     /// This month's spend as the usage file has it, without a connection;
@@ -263,6 +281,11 @@ impl JevClient {
                         response.status(),
                         tried.elapsed().as_millis()
                     );
+                    // A redirect is not followed, and what it says is not an
+                    // answer: its body is left unread.
+                    if (300..400).contains(&response.status()) {
+                        return Err(Unavailable::Malformed);
+                    }
                     return Ok(response);
                 }
                 Err(ureq::Error::Status(status, response)) => {
@@ -445,9 +468,7 @@ fn refusal(status: u16, response: ureq::Response, key: &Secret) -> Unavailable {
 }
 
 /// The start of a refusal's body, so that a developer can see which field
-/// was wrong: at most [`DETAIL_LIMIT`] characters, with the key replaced by
-/// `***` wherever the server repeated it. Replaced before it is cut, so no
-/// part of a key is left where the cut falls.
+/// was wrong: [`scrubbed`] to at most [`DETAIL_LIMIT`] characters.
 fn detail(response: ureq::Response, key: &Secret) -> String {
     let mut bytes = Vec::new();
     // What arrived before a timeout or a reset is still worth showing.
@@ -455,10 +476,17 @@ fn detail(response: ureq::Response, key: &Secret) -> String {
         .into_reader()
         .take(DETAIL_READ)
         .read_to_end(&mut bytes);
-    String::from_utf8_lossy(&bytes)
-        .replace(key.expose(), "***")
+    scrubbed(&String::from_utf8_lossy(&bytes), key, DETAIL_LIMIT)
+}
+
+/// `text` from the server, fit to leave the client: the key replaced by
+/// `***` wherever the server repeated it, then cut to at most `limit`
+/// characters. Replaced before it is cut, so no part of a key is left where
+/// the cut falls.
+fn scrubbed(text: &str, key: &Secret, limit: usize) -> String {
+    text.replace(key.expose(), "***")
         .chars()
-        .take(DETAIL_LIMIT)
+        .take(limit)
         .collect()
 }
 
@@ -1329,28 +1357,72 @@ mod tests {
         assert!(!port.connected());
     }
 
-    /// A redirect is followed as ureq follows one: without the key, and
-    /// with a question's state left behind, since a POST that is redirected
-    /// becomes a GET with no body.
+    /// A redirect names an address the server chose, so it is not followed:
+    /// the question and the check each end at the endpoint, unanswered.
+    /// Each redirect carries a body that would read as a good answer, so
+    /// that reading it would show.
     #[test]
-    fn a_redirect_carries_neither_the_key_nor_the_state() {
+    fn a_redirect_is_not_followed() {
         let (_folder, dirs) = scratch();
-        let target = Fake::answering(vec![Reply::ok(MODELS)]);
-        let elsewhere = format!("{}/v1/models", target.url);
-        let origin = Fake::answering(vec![Reply::status(302, "").header("Location", &elsewhere)]);
-        let client = client(&origin.url, JevConfig::default(), &dirs);
-        assert_eq!(client.check(), Ok(vec!["jev-latest".to_owned()]));
+        let elsewhere = Untouched::new();
+        let location = format!("{}/v1/models", elsewhere.url);
+        let endpoint = Fake::answering(vec![
+            Reply::status(302, answer("jev-1.14.0", 10)).header("Location", &location),
+            Reply::status(302, MODELS).header("Location", &location),
+        ]);
+        let client = client(&endpoint.url, JevConfig::default(), &dirs);
         assert_eq!(client.ask(&search()), Err(Unavailable::Malformed));
-        let asked = origin.received();
+        assert_eq!(client.check(), Err(Unavailable::Malformed));
+        let asked = endpoint.received();
         assert_eq!(asked.len(), 2);
-        assert_eq!(asked[1].method, "POST");
-        let followed = target.received();
-        assert_eq!(followed.len(), 2);
-        for request in &followed {
-            assert_eq!(request.method, "GET");
-            assert_eq!(request.header("authorization"), None);
-            assert!(request.body.is_empty());
-        }
+        assert_eq!(
+            (asked[0].method.as_str(), asked[1].method.as_str()),
+            ("POST", "GET")
+        );
+        assert!(!elsewhere.connected());
+        // The answer the redirect carried was not read, so not billed.
+        assert!(!dirs.data.join("jev-usage").exists());
+    }
+
+    /// A key the server repeats as a model's name is hidden wherever that
+    /// name goes: the usage file, the reply and the check.
+    #[test]
+    fn a_key_echoed_by_the_server_is_hidden() {
+        let (_folder, dirs) = scratch();
+        let listed = format!(r#"{{"models":[{{"name":"{KEY}"}},{{"name":"v-{KEY}-2"}}]}}"#);
+        let fake = Fake::answering(vec![Reply::ok(answer(KEY, 10)), Reply::ok(listed)]);
+        let client = client(&fake.url, JevConfig::default(), &dirs);
+        assert_eq!(client.ask(&search()).expect("answered").model, "***");
+        assert_eq!(
+            client.check(),
+            Ok(vec!["***".to_owned(), "v-***-2".to_owned()])
+        );
+        let usage = std::fs::read_to_string(Ledger::new(&dirs).file(SystemTime::now()))
+            .expect("the usage file");
+        assert!(usage.ends_with("\t***\t10\n"), "{usage}");
+        assert!(!usage.contains(KEY), "{usage}");
+    }
+
+    /// A name longer than any model's is cut, after the key in it is
+    /// hidden, so that the cut cannot leave a part of the key.
+    #[test]
+    fn a_long_name_from_the_server_is_cut() {
+        let (_folder, dirs) = scratch();
+        let long = "m".repeat(250);
+        let ending_in_the_key = format!("{}{KEY}", "m".repeat(98));
+        let listed =
+            format!(r#"{{"models":[{{"name":"{long}"}},{{"name":"{ending_in_the_key}"}}]}}"#);
+        let fake = Fake::answering(vec![Reply::ok(answer(&long, 10)), Reply::ok(listed)]);
+        let client = client(&fake.url, JevConfig::default(), &dirs);
+        let cut = "m".repeat(100);
+        assert_eq!(client.ask(&search()).expect("answered").model, cut);
+        assert_eq!(
+            client.check(),
+            Ok(vec![cut.clone(), format!("{}**", "m".repeat(98))])
+        );
+        let usage = std::fs::read_to_string(Ledger::new(&dirs).file(SystemTime::now()))
+            .expect("the usage file");
+        assert!(usage.ends_with(&format!("\t{cut}\t10\n")), "{usage}");
     }
 
     /// Thirteen reasons, each a code that does not change, none of them

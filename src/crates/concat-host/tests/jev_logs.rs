@@ -87,17 +87,20 @@ fn request() -> JevRequest {
     }
 }
 
-/// A client with [`KEY`] in a scratch folder, calling a stand-in that is
-/// rate limited once and then answers.
-fn client(dirs: &AppDirs, key: Secret) -> JevClient {
+/// A client with `key` in a scratch folder, calling a stand-in that is
+/// rate limited once and then answers with `answers`.
+fn client(dirs: &AppDirs, key: Secret, answers: &[&str]) -> JevClient {
+    let answers = answers.iter().map(|answer| (*answer).to_owned()).collect();
     JevClient::new(Some(key), JevConfig::default(), dirs)
-        .with_endpoint(&rate_limited_then_answering())
+        .with_endpoint(&rate_limited_then_answering(answers))
         .expect("a loopback endpoint")
 }
 
 /// A stand-in for TypeSafe on a loopback port: a 429 that asks for no
-/// wait, then [`ANSWER`] to every call after it. Its URL.
-fn rate_limited_then_answering() -> String {
+/// wait, then `answers` in turn, and the last of them once they run out.
+/// Its URL.
+fn rate_limited_then_answering(answers: Vec<String>) -> String {
+    assert!(!answers.is_empty(), "a stand-in needs something to say");
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
     let url = format!("http://{}", listener.local_addr().expect("its address"));
     std::thread::spawn(move || {
@@ -108,7 +111,7 @@ fn rate_limited_then_answering() -> String {
             }
             let reply = match turn {
                 0 => http(429, "Retry-After: 0\r\n", "{}"),
-                _ => http(200, "", ANSWER),
+                _ => http(200, "", &answers[(turn - 1).min(answers.len() - 1)]),
             };
             let _ = stream.write_all(reply.as_bytes());
         }
@@ -187,7 +190,7 @@ fn a_call_retried_and_answered_logs_neither_the_key_nor_the_state() {
     capture();
     let folder = tempfile::tempdir().expect("a scratch folder");
     let dirs = AppDirs::under(folder.path());
-    let reply = client(&dirs, Secret::new(KEY).expect("a key"))
+    let reply = client(&dirs, Secret::new(KEY).expect("a key"), &[ANSWER])
         .ask(&request())
         .expect("answered on the second try");
     assert_eq!(reply.input_tokens, 120);
@@ -214,6 +217,38 @@ fn a_call_retried_and_answered_logs_neither_the_key_nor_the_state() {
 }
 
 #[test]
+fn a_key_the_server_echoes_as_a_model_is_logged_hidden() {
+    capture();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    let answered_by_the_key = ANSWER.replace("jev-1.14.0", KEY);
+    let listing_the_key = format!(r#"{{"models":[{{"name":"{KEY}"}}]}}"#);
+    let client = client(
+        &dirs,
+        Secret::new(KEY).expect("a key"),
+        &[&answered_by_the_key, &listing_the_key],
+    );
+    let reply = client.ask(&request()).expect("answered on the second try");
+    assert_eq!(reply.model, "***");
+    assert_eq!(client.check(), Ok(vec!["***".to_owned()]));
+    let lines = logged();
+    // The capture saw the line that names the model, and the check, so
+    // what it lacks is not missing for want of looking.
+    for seen in [
+        "120 input tokens, model \"***\"",
+        "GET /v1/models, try 1: 200",
+    ] {
+        assert!(
+            lines.iter().any(|line| line.contains(seen)),
+            "no line says {seen:?}: {lines:#?}"
+        );
+    }
+    for line in &lines {
+        assert!(!line.contains(KEY), "the key was logged: {line}");
+    }
+}
+
+#[test]
 fn the_key_is_in_no_file_but_secrets_json() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let dirs = AppDirs::under(folder.path());
@@ -221,7 +256,9 @@ fn the_key_is_in_no_file_but_secrets_json() {
     let key = secrets::load_jev_key(&dirs)
         .expect("read")
         .expect("the saved key");
-    client(&dirs, key).ask(&request()).expect("answered");
+    client(&dirs, key, &[ANSWER])
+        .ask(&request())
+        .expect("answered");
     let written = files(folder.path());
     // The call left its usage line, so there was more than the key to scan.
     assert!(

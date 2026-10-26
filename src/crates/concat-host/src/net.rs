@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 //! The one way the host reaches the network: models, sounds and update
-//! checks all go through [`agent`], and the manifests that vouch for a
-//! download through [`strict_agent`].
+//! checks all go through [`agent`], the manifests that vouch for a
+//! download through [`strict_agent`], and Jev's calls, which carry an API
+//! key, through [`strict_agent_without_redirects`].
 //!
 //! An HTTPS connection is trusted when its certificate chains to a root
 //! Concat ships (Mozilla's list, as webpki-roots carries it) or to a root
@@ -46,7 +47,21 @@ pub fn strict_agent(connect: Duration, read: Duration) -> ureq::Agent {
         .build()
 }
 
-/// The TLS configuration [`strict_agent`] shares: the shipped roots only.
+/// [`strict_agent`] that follows no redirect: a 3xx comes back as the
+/// response. For calls that carry a credential, such as Jev's: the address
+/// a redirect names is the server's to choose, and ureq logs it while
+/// following it.
+pub fn strict_agent_without_redirects(connect: Duration, read: Duration) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(connect)
+        .timeout_read(read)
+        .redirects(0)
+        .tls_config(Arc::clone(shipped_tls()))
+        .build()
+}
+
+/// The TLS configuration [`strict_agent`] and
+/// [`strict_agent_without_redirects`] share: the shipped roots only.
 fn shipped_tls() -> &'static Arc<rustls::ClientConfig> {
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     CONFIG.get_or_init(|| {

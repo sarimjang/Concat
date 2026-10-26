@@ -165,7 +165,7 @@
 
 2026-10-26 的 `/spectra-review` 找到兩件事，user 決定在本 change 處理第一件（遮蔽伺服器字串並且不跟隨轉址）。第二件（用量檔一直寫不進去時預算失效）延後到 jev-settings，記在 bd concat-egy.9.3.1，不在這裡實作。
 
-- [ ] 6.1 [after: 5.3] 連線只用 strict_agent，端點只能改到本機回送位址：Jev 的連線不跟隨轉址，做到 Requests go only to TypeSafe through the shipped roots 的 A redirect is not followed。
+- [x] 6.1 [after: 5.3] 連線只用 strict_agent，端點只能改到本機回送位址：Jev 的連線不跟隨轉址，做到 Requests go only to TypeSafe through the shipped roots 的 A redirect is not followed。
   - 實作：
     - `concat-host/src/net.rs` 新增 `strict_agent_without_redirects(connect, read)`：和 `strict_agent` 同樣的逾時與隨附根憑證，另加 `redirects(0)`。`strict_agent` 本身和它的呼叫端不改。
     - `JevClient::new` 改用它建 agent。
@@ -174,7 +174,7 @@
     - 新測試取代 `a_redirect_carries_neither_the_key_nor_the_state`：第一台假伺服器對問題和連線檢查都回 302，`Location` 指向第二台；`ask` 和 `check` 都回 `malformed`，第二台 0 個連線。
     - `net.rs` 的既有測試 `the_shipped_roots_are_always_trusted` 不改且通過；審閱 diff，確認 `strict_agent` 與 `agent` 的建法沒變。
 
-- [ ] 6.2 [after: 6.1] 不可用原因是固定的一組代碼：伺服器字串遮蔽 key 並限制長度，做到 The key is written and logged nowhere else 的 A key echoed by the server is hidden。
+- [x] 6.2 [after: 6.1] 不可用原因是固定的一組代碼：伺服器字串遮蔽 key 並限制長度，做到 The key is written and logged nowhere else 的 A key echoed by the server is hidden。
   - 實作：
     - 一個共用的小函式：先把每次出現的 key 換成 `***`，再截到指定的字元數。`detail()` 改用它（300 字元），行為不變。
     - 作答的 `model` 在寫進用量檔、記 debug log、放進 `JevReply.model` 之前先經過它（100 字元）；`check()` 回傳的每個模型名稱也是。
@@ -183,7 +183,7 @@
     - `tests/jev_logs.rs` 新增一個測試：伺服器以 key 當 `model` 回答，trace 等級擷取的每一行都不含 key；同樣先要求看到預期的行（計費的 token 數），避免沒擷取到也算通過。
     - 既有測試 `an_echoed_key_is_hidden_and_a_long_body_cut` 不改且通過。
 
-- [ ] 6.3 [after: 6.2] 整體驗證 review 後的修正。
+- [x] 6.3 [after: 6.2] 整體驗證 review 後的修正。
   - 驗證：
     - `cargo test -p concat-host --no-fail-fast`：基準（lib 185、export 17、stabilize 1、jev_logs 2、doctest 2）全部通過，加上新測試。
     - `cargo check --workspace --all-targets` 通過：`net.rs` 是共用模組，確認其他 crate 照常編譯。
