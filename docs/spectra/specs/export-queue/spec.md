@@ -70,7 +70,7 @@ Evidence: concat-api/src/lib.rs:1205-1302, concat-host/src/jobs.rs:236-245
 
 The system SHALL answer `export.list` with this API's job statuses (the same `JobStatus` shape as `export.status`): queued and running jobs in job-number order first, then finished jobs newest first, at most the 32 finished ones the Book keeps. The MCP tool `export_list` returns the same list.
 
-Evidence: concat-api/src/lib.rs:364-375, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:516
+Evidence: concat-api/src/lib.rs:364-375, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:522
 
 #### Scenario: Mixed states
 
@@ -111,7 +111,7 @@ Evidence: concat-api/src/lib.rs:262-290, concat-api/src/job.rs:224-235, concat-s
 
 The system SHALL, when the person closes the window by one of the window's own ways out (the title bar's close, the system's close request, the close-window menu item, the version switch), first check the window's shared `Exporter` slot: if a job (an export or a consolidation, started by the window or by an API) holds it or jobs are queued on it, the window shows a confirmation that names how many would stop, keeps the window shown, and does nothing else until it is answered. Cancelling the confirmation leaves the window, the project and every job as they were. Confirming finishes the way out that was interrupted as it runs without jobs: the project is saved and released (a save that fails still leads to the existing quit-without-saving confirmation), the window is hidden, the app quits, and for a version switch whose new build is in place Concat is started again. Cancelling a version switch keeps the app running and shows a notice that the update finishes when Concat is restarted (new build in place) or quit (installer waiting). With nothing holding the slot and nothing queued, closing behaves as before with no extra confirmation. Quitting through the system's terminate (on a Mac, ⌘Q and the Dock's Quit) and the operating system ending the app show no confirmation.
 
-Evidence: concat/src/studio.rs:2202-2232, concat/src/studio.rs:2631-2653, concat/src/lib.rs:198-210, concat/src/panes/settings.rs:944-960, concat/locales/en.json
+Evidence: concat/src/studio.rs:2217-2247, concat/src/studio.rs:2646-2668, concat/src/lib.rs:198-210, concat/src/panes/settings.rs:1042-1058, concat/locales/en.json
 
 #### Scenario: AI export running
 

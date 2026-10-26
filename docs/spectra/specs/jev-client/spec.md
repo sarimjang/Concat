@@ -51,6 +51,7 @@ Evidence: the same private-write pattern as concat-server/src/discovery.rs:76-11
 - **AND** the file still holds exactly `not json`
 
 ---
+
 ### Requirement: A key is visible ASCII and is never printed
 
 A key SHALL be accepted only when, after trimming surrounding whitespace, it is non-empty, at most 512 characters long, and every character is visible ASCII (U+0021 to U+007E). The key type's `Debug` and `Display` output SHALL be `***`; it SHALL NOT implement `Serialize` or `Clone`; and its text SHALL be readable only inside `concat-host`.
@@ -78,6 +79,7 @@ A key SHALL be accepted only when, after trimming surrounding whitespace, it is 
 - **THEN** both outputs are `***`
 
 ---
+
 ### Requirement: The environment source reads only CONCAT_JEV_API_KEY
 
 The system SHALL offer a key source that reads only the environment variable `CONCAT_JEV_API_KEY`, applies the same validation as a stored key, and SHALL NOT read `secrets.json`. An unset, empty or invalid value SHALL read as no key, and an invalid value SHALL be logged without its text.
@@ -93,6 +95,7 @@ The system SHALL offer a key source that reads only the environment variable `CO
 - **THEN** the environment source returns no key
 
 ---
+
 ### Requirement: No request is made without a key
 
 A client built without a key SHALL answer every request and every connection check with the reason `no_key`, and SHALL NOT open a network connection.
@@ -104,11 +107,12 @@ A client built without a key SHALL answer every request and every connection che
 - **AND** the test server accepted no connection
 
 ---
+
 ### Requirement: Requests go only to TypeSafe through the shipped roots
 
-The client SHALL send requests to `https://api.typesafe.ai` (`POST /v1/systemone` for questions, `GET /v1/models` for the connection check) with the header `Authorization: Bearer <key>`. It SHALL build one agent per client that trusts only the root certificates Concat ships, with the TLS configuration of `net::strict_agent` (BOUNDARIES D-9) and with redirects turned off, and SHALL reuse that agent for every call. The endpoint SHALL be replaceable only by a loopback address — a host of `localhost`, `::1` or an IPv4 address in `127.0.0.0/8`, over `http` or `https` — for tests; any other endpoint SHALL be refused when it is set. No environment variable SHALL change the endpoint. The client SHALL NOT follow a redirect: a response with a 3xx status SHALL yield the reason `malformed` without its body being read, and nothing SHALL be sent to the address it names. A server whose certificate does not chain to a shipped root SHALL yield the reason `untrusted_certificate`, and the request SHALL NOT be retried.
+The client SHALL send requests to `https://api.typesafe.ai` (`POST /v1/systemone` for questions, `GET /v1/models` for the connection check) with the header `Authorization: Bearer <key>`. It SHALL build one agent per client that trusts only the root certificates Concat ships, with the TLS configuration that `net::Trust::Shipped` uses (BOUNDARIES D-9), through no proxy and with redirects turned off, and SHALL reuse that agent for every call. The endpoint SHALL be replaceable only by a loopback address — a host of `localhost`, `::1` or an IPv4 address in `127.0.0.0/8`, over `http` or `https` — for tests; any other endpoint SHALL be refused when it is set. No environment variable SHALL change the endpoint. The client SHALL NOT follow a redirect: a response with a 3xx status SHALL yield the reason `malformed` without its body being read, and nothing SHALL be sent to the address it names. A server whose certificate does not chain to a shipped root SHALL yield the reason `untrusted_certificate`, and the request SHALL NOT be retried.
 
-Evidence: concat-host/src/net.rs:42-79 (`strict_agent`, `strict_agent_without_redirects` and the shipped-roots-only TLS configuration they share); ureq 2.12.1 follows a 3xx to the address the server names and logs that address at debug level (src/unit.rs:212), unless the agent's redirects are 0, when it returns the 3xx response as it is (src/unit.rs:165).
+Evidence: concat-host/src/net.rs:280-287 (`strict_agent_without_redirects`), concat-host/src/net.rs:291-305 (the shipped-roots-only TLS configuration it shares with `Trust::Shipped`, concat-host/src/net.rs:28-42); ureq 2.12.1 follows a 3xx to the address the server names and logs that address at debug level (src/unit.rs:212), unless the agent's redirects are 0, when it returns the 3xx response as it is (src/unit.rs:165).
 
 #### Scenario: Only loopback endpoints replace the default
 
@@ -140,6 +144,7 @@ Evidence: concat-host/src/net.rs:42-79 (`strict_agent`, `strict_agent_without_re
 - **AND** the second server accepted no connection
 
 ---
+
 ### Requirement: Requests pin a model and keep the caller's order
 
 Each request SHALL name a versioned model — `jev-1.14.0` unless the caller sets another — and the reply SHALL carry the `model` that the response names. The request body SHALL list the top-level `state` fields, the questions, and each Choice question's options in the order the caller gave them. Values nested inside a `state` field SHALL be sent as `serde_json` writes them.
@@ -156,6 +161,7 @@ Each request SHALL name a versioned model — `jev-1.14.0` unless the caller set
 - **THEN** the reply's model is `jev-1.14.1`
 
 ---
+
 ### Requirement: Answers are read as Noul and Choice
 
 The client SHALL send Noul questions, with instructions and optional criteria for `true` and `false`, and Choice questions, with instructions and options that each carry an optional description. It SHALL read each answer under its question's id: for a Noul, the probability of yes; for a Choice, the chosen option, the API's `confidence` (how concentrated the probabilities are) and the probability of every option. Each answer SHALL report its `jevConfidence`: the probability of yes for a Noul, and the chosen option's probability for a Choice, which is not the API's `confidence`. The reply SHALL report the response's `usage.input_tokens`. A reply that lacks an answer for a question asked, gives an answer of another type, or gives a value that is not a number SHALL yield the reason `malformed`.
@@ -178,6 +184,7 @@ The client SHALL send Noul questions, with instructions and optional criteria fo
 - **THEN** the request returns `malformed`
 
 ---
+
 ### Requirement: Rate limits are retried within a deadline
 
 On status 429 or 529 the client SHALL retry, making at most 3 attempts in all. Before a retry it SHALL wait the whole number of seconds in the `Retry-After` header, capped at 10 seconds; when the header is absent or is not a whole number of seconds, it SHALL wait 0.5 seconds before the second attempt and 1 second before the third. It SHALL NOT begin a wait that would end after the call's deadline — 20 seconds after the call began unless the caller sets another — and SHALL then return `rate_limited` after a 429 or `overloaded` after a 529. No other status and no transport error SHALL be retried.
@@ -205,6 +212,7 @@ On status 429 or 529 the client SHALL retry, making at most 3 attempts in all. B
 | 500 | 20 s | `server_error` 500 | 1 |
 
 ---
+
 ### Requirement: Failures are reasons that never carry the key
 
 Every failure SHALL be returned as exactly one reason from this set, never as a panic: `no_key`, `budget_exceeded`, `budget_unknown`, `busy`, `offline`, `untrusted_certificate`, `timeout`, `unauthorized`, `rate_limited`, `overloaded`, `rejected`, `server_error`, `malformed`. `rejected` covers a 4xx status other than 401 and 429; it SHALL carry the status and at most 300 characters of the response body, with every occurrence of the key replaced by `***`. `server_error` covers a 5xx status other than 529 and SHALL carry the status only. A connection that cannot be made SHALL be `offline`; a response not received within the read timeout — 10 seconds unless the caller sets another, with 5 seconds to connect — SHALL be `timeout`. No reason's text SHALL contain the key.
@@ -226,6 +234,7 @@ Every failure SHALL be returned as exactly one reason from this set, never as a 
 - **THEN** the request returns `offline`
 
 ---
+
 ### Requirement: A monthly budget refuses requests before they are sent
 
 Each reply that reports `usage.input_tokens` SHALL append one line to the usage file for the current UTC month, `jev-usage/<YYYY-MM>.tsv` in the app's data directory (`AppDirs.data`). The line SHALL hold the time in Unix seconds, the model and the input tokens, separated by tabs, and nothing else. This month's spend SHALL be the sum of those tokens priced at US$0.042 per million input tokens, TypeSafe's published price on 2026-10-26; output tokens are free. Before sending a request, the client SHALL return `budget_exceeded`, carrying the spend and the budget, when this month's spend is at least the monthly budget — US$1 unless the caller sets another — and SHALL return `budget_unknown` when this month's usage file exists but cannot be read; in both cases it SHALL NOT open a connection. Lines that do not parse SHALL be skipped. A new month SHALL start from zero spend. The spend SHALL be readable without a network call. Connection checks SHALL NOT be budgeted or recorded.
@@ -254,6 +263,7 @@ Each reply that reports `usage.input_tokens` SHALL append one line to the usage 
 - **THEN** this month's usage file gains the line `<unix seconds>\tjev-1.14.0\t2563`
 
 ---
+
 ### Requirement: At most a set number of calls are in flight
 
 A client SHALL have at most 4 requests and connection checks in flight together unless the caller sets another limit of at least 1. A call beyond the limit SHALL wait for a free place for at most 10 seconds unless the caller sets another wait, and then SHALL return `busy` without opening a connection.
@@ -264,6 +274,7 @@ A client SHALL have at most 4 requests and connection checks in flight together 
 - **THEN** the second request returns `busy` and the server saw one connection
 
 ---
+
 ### Requirement: The key is written and logged nowhere else
 
 Apart from `secrets.json`, nothing the client writes SHALL contain the key: not the usage files, not a reason or a reply, and not a log line at any level, including the HTTP library's own. A string the server returns that leaves the client — the model that answered and the model names a connection check lists — SHALL have every occurrence of the key replaced by `***` and SHALL then be cut to at most 100 characters before it is written, logged or returned. The client SHALL log, at debug level, only a call's method and path, status or reason code, attempt, duration, input tokens and model, and never its state, questions, options or response body.
@@ -284,6 +295,7 @@ Apart from `secrets.json`, nothing the client writes SHALL contain the key: not 
 - **THEN** the usage file, the reply, the check's names and every log line captured at trace level contain no key
 
 ---
+
 ### Requirement: The connection check lists models
 
 The client SHALL offer a connection check that calls `GET /v1/models` and returns the model names the response lists, with the same reasons as a request for a failure. It SHALL NOT be budgeted or recorded in the usage file.
@@ -295,6 +307,7 @@ The client SHALL offer a connection check that calls `GET /v1/models` and return
 - **AND** no usage file was created
 
 ---
+
 ### Requirement: Nothing uses the client until a feature asks
 
 Reading `secrets.json`, reading `CONCAT_JEV_API_KEY` and opening a Jev connection SHALL each happen only when an embedding feature asks for a key or a client. Loading the module and starting a Concat process SHALL do none of them.

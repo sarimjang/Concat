@@ -10,7 +10,7 @@ As-is baseline of how timeline time and source-media time map onto each other, a
 
 The engine and the renderer SHALL convert a timeline instant to a source instant through the engine's `Clip::source_time_at(time)`, which returns none when `time` is outside the clip's half-open span `[start, start + duration)`; for a held clip returns `source_start`; for a clip with a speed curve returns `source_start + consumed((time - start) / duration) * duration`, where `consumed` is the area under the curve up to that fraction and the curve's share is rounded to whole microseconds; and otherwise returns the affine `source_start + (time - start) * speed`. The renderer's frame plan SHALL use this map to pick source frames, and the GUI SHALL use it wherever it reads the source instant of a clip at the playhead (see "GUI reads the source time under the playhead through the engine map").
 
-Evidence: concat-core/src/timeline.rs:306-325, concat-core/src/time.rs:456, concat-core/src/retime.rs:200, concat-render/src/plan.rs:809, concat/src/studio.rs:11339-11344, concat/src/studio.rs:12919-12928
+Evidence: concat-core/src/timeline.rs:313-332, concat-core/src/time.rs:456, concat-core/src/retime.rs:200, concat-render/src/plan.rs:834, concat/src/studio.rs:11424-11429, concat/src/studio.rs:13030-13039
 
 #### Scenario: Constant-rate clip
 
@@ -28,7 +28,7 @@ Evidence: concat-core/src/timeline.rs:306-325, concat-core/src/time.rs:456, conc
 
 The system SHALL compute how much source a clip consumes as `duration * speed` for a constant rate, or `curve.mean() * duration` for a curved clip, where the curve mean is `consumed(1.0)` floored at the curve's minimum speed.
 
-Evidence: concat-core/src/timeline.rs:329, concat-core/src/retime.rs:222
+Evidence: concat-core/src/timeline.rs:336, concat-core/src/retime.rs:222
 
 #### Scenario: Curved clip
 
@@ -41,7 +41,7 @@ Evidence: concat-core/src/timeline.rs:329, concat-core/src/retime.rs:222
 
 The system SHALL carry a project clip's `source_start`, `speed` and `speed_curve` (as `(at, speed)` pairs, plus slopes for a smooth curve) into the export clip that the engine maps. A project clip has no `hold` field; the engine's `hold` flag SHALL only be set by the export step that builds a held last frame for a transition pre-roll.
 
-Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, concat-export/src/flatten.rs:122, concat-export/src/lib.rs:200, concat-export/src/lib.rs:949, concat-export/src/lib.rs:1015
+Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, concat-export/src/flatten.rs:122, concat-export/src/lib.rs:200, concat-export/src/lib.rs:964, concat-export/src/lib.rs:1030
 
 #### Scenario: Freeze of a transition pre-roll
 
@@ -52,14 +52,14 @@ Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, co
 
 ### Requirement: Captions are plain text clips
 
-The system SHALL represent a caption as an ordinary `ClipKind::Text` clip whose only timing is `start` and `duration` on the timeline and whose words are `text.content`; a text clip SHALL have an empty `media_id` and no field linking it to a media item, a source time or another clip. Edits to video clips (trim, split, move, speed, ripple on another lane) SHALL NOT move caption clips except through the same-lane ripple rules that apply to any clip.
+The system SHALL represent a caption as an ordinary `ClipKind::Text` clip whose only timing is `start` and `duration` on the timeline and whose words are `text.content`; a text clip SHALL have an empty `media_id` and no field linking it to a media item, a source time or another clip. Edits to video clips (trim, split, move, speed) SHALL NOT move or remove caption clips except through the ripple rules that apply to any clip: a ripple on the caption's own lane, and, while the timeline's `linkage` is on, a ripple on the main lane, which moves the captions after it, leaves those that run across it, and removes a caption wholly inside footage the edit takes out (clip-timing "Linked lanes follow the main lane").
 
-Evidence: concat-project/src/model.rs:1892, concat-project/src/model.rs:1902, concat-project/src/model.rs:1905, concat-project/src/model.rs:2012, concat-project/src/model.rs:2028
+Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, concat-project/src/model.rs:1935, concat-project/src/model.rs:2042, concat-project/src/model.rs:2058, concat-project/src/model.rs:2588-2595, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/properties.rs:508-518
 
 #### Scenario: Video clip sped up after captions were placed
 
-- **WHEN** captions were placed over a video clip and that clip later receives `setClipSpeed { speed: 2, ripple: true }`
-- **THEN** the caption clips keep their timeline `start` and `duration`
+- **WHEN** a 10-second video clip at 0–10 s on the main lane has captions at 1–3, 4–6, 6–8 and 11–12 s on another lane, the timeline's `linkage` is on, and the clip receives `setClipSpeed { speed: 2, ripple: true }`
+- **THEN** the clip ends at 5 s; the captions at 1–3 and 4–6 s keep their `start` and `duration` (they are not remapped to the faster picture), the caption at 6–8 s, wholly inside the 5–10 s the clip gave up, is removed (concat-egy.3.16), and the caption at 11–12 s moves back to 6–7 s; with `linkage` off every caption keeps its `start` and `duration`
 
 ---
 
@@ -67,7 +67,7 @@ Evidence: concat-project/src/model.rs:1892, concat-project/src/model.rs:1902, co
 
 The system SHALL apply `AddTextClip { track_id: None, above: true, start, duration, style, offset_y }` by choosing the first free lane above the highest lane occupied over `[start, start + duration)` (minting a new top lane when none is free), placing the clip at the nearest free start on that lane, defaulting `duration` to 4 s, flooring it at `MIN_CLIP_DURATION`, and clamping `offset_y` to ±`MAX_OFFSET`.
 
-Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mod.rs:35, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:893
+Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mod.rs:35, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:1018
 
 #### Scenario: Caption over a busy picture lane
 
@@ -115,7 +115,7 @@ The solution `x` is unique because `consumed` strictly increases: the speed at e
 
 `timeline.mapSourceTime`, MCP `captions_add` and GUI transcription SHALL convert source instants to timeline instants through this function.
 
-Evidence: concat-core/src/timeline.rs:327-374, concat-core/src/timeline.rs:397-410, concat-core/src/retime.rs:230-254
+Evidence: concat-core/src/timeline.rs:334-381, concat-core/src/timeline.rs:404-417, concat-core/src/retime.rs:230-254
 
 #### Scenario: Constant-rate clip
 
@@ -168,7 +168,7 @@ Evidence: concat-core/src/timeline.rs:327-374, concat-core/src/timeline.rs:397-4
 
 The system SHALL map a source instant of a media item onto one timeline by applying the engine's source-to-timeline map to every clip of that timeline that plays the item: a `Video` or `Audio` clip whose `media_id` is the item, or whose enhanced copy stands in for the item (its `enhanced.original` is the item). A clip showing the enhanced copy SHALL be asked for the instant less `enhanced.offset`, the seconds into the item the copy starts at (a copy of only the span the clip shows starts partway in, and the clip's in-point is then in the copy's seconds); a copy whose offset is negative or more than 360000 s, which only a document written by hand holds, SHALL NOT yield hits for the item. The source instant SHALL first be rounded to whole microseconds, as every time entering the engine is. Each clip whose source span holds the instant yields one hit `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`: `timelineTime`, `clipStart` and `clipEnd` are timeline seconds taken from the same engine clip (the project's `start` and `duration` rounded to whole microseconds) — the mapped instant, the clip's start and the clip's end — so that `timelineTime` lies in `[clipStart, clipEnd)`; `hidden` is true when the clip's lane is hidden (`visible: false`), which leaves the lane's picture out of the composite and does not silence its sound. The hits SHALL be ordered by `timelineTime`, then by lane from the top: the lane drawn on top first, which is the last in the timeline's `tracks` (the stack is stored bottom first). The result SHALL be empty when no clip plays that instant (it was cut out, or the item is not on the timeline). `Image`, `Text`, `Shape`, `Layer` and `SoundLayer` clips SHALL NOT yield hits, and a clip pointed at a reversed copy of the item SHALL NOT yield hits for the item. A project clip SHALL be converted to the engine's `Clip` (its `start`, `duration`, `source_start` and `speed`, and the same speed curve the export builds for it) for the map, not mapped with separate arithmetic.
 
-Evidence: concat-project/src/source_map.rs:31-40, concat-project/src/source_map.rs:74-146
+Evidence: concat-project/src/source_map.rs:31-40, concat-project/src/source_map.rs:76-162
 
 #### Scenario: Footage used twice
 
@@ -239,7 +239,7 @@ Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:277-293, conca
 
 The system SHALL expose MCP `captions_add { path, captions, mediaId?, style?, offsetY? }` where each caption is either `{start, end, text}` in timeline seconds or `{sourceStart, sourceEnd, text}` in source seconds of the media item `mediaId`; a key whose value is `null`, `mediaId` included, SHALL count as absent. It SHALL check the whole call before applying anything, and fail with "invalid arguments" and change nothing when a top-level field is unknown; when an entry lacks a string `text`; when an entry carries a key other than `start`, `end`, `sourceStart`, `sourceEnd` and `text` (naming the key and the entry's index); when an entry does not carry exactly one complete pair, `start` with `end` or `sourceStart` with `sourceEnd` (naming the entry's index); when a pair is not numeric or breaks `start >= 0` and `end > start`, or `sourceStart >= 0` and `sourceEnd > sourceStart` (naming the entry's index); when an entry uses source seconds and `mediaId` is absent; or when `mediaId` is present and no entry uses source seconds. Source-timed entries SHALL be placed through `timeline.mapSourceTime` on the project's active timeline, asked in as many requests as its 10000-value limit needs: the caption starts at the first hit of `sourceStart` whose lane is not hidden, or at its first hit when every hit is on a hidden lane, and ends at the hit of `sourceEnd` in that same clip, or at that clip's end when `sourceEnd` is not inside that clip's source span; its duration is floored at 0.2 s. When `mediaId` is not in the bin the call SHALL fail with `NotFound` naming it, and when `sourceStart` of any entry has no hit the call SHALL fail with `NotFound` naming the entry's index and that source time; in both cases nothing SHALL be applied. All entries SHALL then be added as before: one `edit.apply` of a `batch` of `addTextClip { trackId: null, above: true, start, duration: end - start, style, offsetY }` commands (one undo step), with `offsetY` defaulting to 0.35 and the style to Hanken Grotesk weight 600 size 0.04; a given style's `runs` (some words' own looks, which belong to one title's characters) SHALL NOT carry over to the captions.
 
-Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:756-801, concat-mcp/src/tools.rs:857-861, concat-mcp/src/tools.rs:925-943
+Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:762-807, concat-mcp/src/tools.rs:863-867, concat-mcp/src/tools.rs:931-949
 
 #### Scenario: Invalid caption range
 
@@ -313,9 +313,9 @@ Evidence: concat/src/panes/captions.rs:208-219, concat/src/panes/captions.rs:493
 
 ### Requirement: GUI reads the source time under the playhead through the engine map
 
-The GUI SHALL take the source instant of a clip at the playhead from the engine's `Clip::source_time_at`, with the project clip converted as in "Mapping a media item's source time onto a timeline": for the instant a `cutout-matte` brush correction is recorded at, the `cutout-matte` frame the empty-matte hint checks, the stabilization correction that maps a brushed point, the frame the Enhance preview shows and the frame Freeze frame holds. The playhead is held to the clip: before the clip's start it reads `source_start`, and at or after its end it reads `source_start + source_duration`.
+The GUI SHALL take the source instant of a clip at the playhead from the engine's `Clip::source_time_at`, with the project clip converted as in "Mapping a media item's source time onto a timeline": for the instant a `cutout-matte` brush correction is recorded at, the `cutout-matte` frame the empty-matte hint checks, the stabilization correction that maps a brushed point, the frame the Enhance preview shows (read from the original, so the copy's `enhanced.offset` is added while the clip shows a copy) and the frame Freeze frame holds. The playhead is held to the clip: before the clip's start it reads `source_start`, and at or after its end it reads `source_start + source_duration`.
 
-Evidence: concat/src/studio.rs:11339-11344, concat/src/studio.rs:12919-12928, concat/src/studio.rs:12933-12941, concat/src/studio.rs:6354, concat/src/studio.rs:7476, concat/src/studio.rs:7945, concat/src/studio.rs:8358, concat/src/studio.rs:11369
+Evidence: concat/src/studio.rs:11424-11429, concat/src/studio.rs:13030-13039, concat/src/studio.rs:13044-13052, concat/src/studio.rs:6385, concat/src/studio.rs:7510, concat/src/studio.rs:8027, concat/src/studio.rs:8440, concat/src/studio.rs:11454
 
 #### Scenario: Curved clip under the playhead
 
@@ -338,7 +338,7 @@ Evidence: concat/src/studio.rs:11339-11344, concat/src/studio.rs:12919-12928, co
 
 The system SHALL list the capability `source-time` in the `version` reply (MCP `concat_version`) of every build that answers `timeline.mapSourceTime`. When the MCP server goes through a Concat window whose `version` lacks `source-time`, `timeline_map_source` and a `captions_add` call with any source-timed entry SHALL fail with `Invalid`, whose message says the window is an older build without `source-time` and suggests updating Concat (and, for `captions_add`, giving timeline seconds instead), and no mapping or edit request SHALL be sent to the window; a `captions_add` call with timeline-timed entries only SHALL work as before.
 
-Evidence: concat-api/src/lib.rs:72, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:102-111, concat-mcp/src/tools.rs:835-837, concat-mcp/src/tools.rs:929-931
+Evidence: concat-api/src/lib.rs:72, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:102-111, concat-mcp/src/tools.rs:841-843, concat-mcp/src/tools.rs:935-937
 
 #### Scenario: Checking before mapping
 
@@ -353,7 +353,7 @@ Evidence: concat-api/src/lib.rs:72, concat-mcp/src/backend.rs:62-64, concat-mcp/
 ## Known Gaps
 
 - concat-egy.3.11 — `captions_add` in source seconds ends a caption at the end of the clip its `sourceStart` is in, even when the next clip on the lane continues the same footage with no visible cut, so a sentence across a plain split stops at the split. Because the project rounds each clip's `start`, `duration` and `source_start` to whole microseconds on their own, a split at an instant off the microsecond grid, at a speed other than 1, can also leave a 1 µs gap between the two source spans (a `sourceStart` there has no hit and the call fails with `NotFound`) or a 1 µs overlap (both clips hit) (concat-mcp/src/captions.rs:282, concat-project/src/source_map.rs:31-40).
-- concat-egy.3.12 — While a head trim is dragged in the GUI, the live echo computes the new source start as `source_start + delta * speed` and the leftward limit as `start - source_start / speed`, with `speed` the curve mean on a curved clip, so the dragged picture differs slightly from the result once released, which the command computes on the curve (concat/src/studio.rs:5250, concat/src/studio.rs:5259).
-- concat-egy.3.13 — The GUI timeline's waveform adds the timeline seconds within the clip straight to `source_start`, without the speed, so it draws the wrong stretch of sound at any speed but 1; the filmstrip picks its frames over a linear `duration * speed` window, the curve mean on a curved clip (concat/src/studio.rs:3844, concat/src/studio.rs:3863, concat/src/studio.rs:3917, concat/src/studio.rs:3959).
-- concat-egy.3.14 — For a transition's held pre-roll, `last_frame_held` rebuilds the clip's curve with `SpeedCurve::new` from its points alone, dropping a smooth curve's slopes, so the held frame can differ from the frame the clip ends on (concat-export/src/lib.rs:1013, concat-export/src/lib.rs:1019).
+- concat-egy.3.12 — While a head trim is dragged in the GUI, the live echo computes the new source start as `source_start + delta * speed` and the leftward limit as `start - source_start / speed`, with `speed` the curve mean on a curved clip, so the dragged picture differs slightly from the result once released, which the command computes on the curve (concat/src/studio.rs:5281, concat/src/studio.rs:5290).
+- concat-egy.3.13 — The GUI timeline's waveform adds the timeline seconds within the clip straight to `source_start`, without the speed, so it draws the wrong stretch of sound at any speed but 1; the filmstrip picks its frames over a linear `duration * speed` window, the curve mean on a curved clip (concat/src/studio.rs:3875, concat/src/studio.rs:3894, concat/src/studio.rs:3948, concat/src/studio.rs:3990).
+- concat-egy.3.14 — For a transition's held pre-roll, `last_frame_held` rebuilds the clip's curve with `SpeedCurve::new` from its points alone, dropping a smooth curve's slopes, so the held frame can differ from the frame the clip ends on (concat-export/src/lib.rs:1028, concat-export/src/lib.rs:1034).
 - concat-egy.3.15 — The source-to-timeline map, and every read through it (`timeline.mapSourceTime`, `captions_add` in source seconds, GUI transcription placement, the GUI's source under the playhead), takes a clip's `start`, `duration` and `source_start` to the microsecond, while the export rounds each of the three to the frame grid on its own; a speed curve spans the clip's duration, so a rounded duration moves the whole curve. For a clip off the frame grid the time these give can therefore differ from the frame the export shows, and the map can answer for the last stretch of a clip's source that the export does not play (concat-project/src/source_map.rs:31-40, concat-export/src/resolve.rs:291-317).

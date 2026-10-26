@@ -131,7 +131,7 @@ Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:578-593, concat
 
 The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
 
-Evidence: concat/src/studio.rs:8648-8690, concat/src/studio.rs:8901-8919, concat/src/studio.rs:9366-9370, concat/src/panes/start.rs:323-326, concat/src/lib.rs:2454-2465, concat/locales/en.json:744-745
+Evidence: concat/src/studio.rs:8730-8772, concat/src/studio.rs:8983-9001, concat/src/studio.rs:9448-9452, concat/src/panes/start.rs:323-326, concat/src/lib.rs:2545-2556, concat/locales/en.json:744-745
 
 #### Scenario: Recent project held by the embedded API
 
@@ -143,7 +143,7 @@ Evidence: concat/src/studio.rs:8648-8690, concat/src/studio.rs:8901-8919, concat
 
 The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
 
-Evidence: concat/src/studio.rs:8929-8957
+Evidence: concat/src/studio.rs:9011-9039
 
 #### Scenario: Switching projects
 
@@ -155,7 +155,7 @@ Evidence: concat/src/studio.rs:8929-8957
 
 The system SHALL give the window's API server the window's own `OpenProjects` register and `Exporter` slot (`share_open_projects`, `share_exporter`) when the Automation server starts, so within one process a folder is held by at most one of window/API and one export runs at a time. A standalone `Api` (headless MCP, tests) starts with its own empty register and slot.
 
-Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:628-663, concat-api/src/lib.rs:283-305, concat-api/src/lib.rs:347-358
+Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:717-752, concat-api/src/lib.rs:283-305, concat-api/src/lib.rs:347-358
 
 #### Scenario: Embedded server
 

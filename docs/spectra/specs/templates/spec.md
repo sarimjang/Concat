@@ -37,7 +37,7 @@ Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-
 
 The system SHALL list every parseable bundle in name order, skipping folders that do not parse, and SHALL describe each with path, name, output width/height, frame rate fraction, poster presence, and its slots; slots SHALL be the placeholder media, each with `mediaId`, `name`, `kind` and `seconds` (the sum of timeline durations of its clips on the active timeline, or the first timeline), ordered by the earliest clip start on that timeline. This SHALL be exposed as RPC `template.list` and MCP `template_list`.
 
-Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-178, concat-host/src/templates.rs:181-222, concat-host/src/templates.rs:228-265, concat-api/src/lib.rs:466, concat-mcp/src/tools.rs:414-421
+Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-178, concat-host/src/templates.rs:181-222, concat-host/src/templates.rs:228-265, concat-api/src/lib.rs:466, concat-mcp/src/tools.rs:414-427
 
 #### Scenario: Broken bundle
 
@@ -53,7 +53,7 @@ Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-1
 
 The system SHALL instantiate a template into a new project folder only when every slot has a fill, SHALL probe every fill file before creating anything (RPC/MCP path), SHALL copy the bundle's assets into the project and rewrite `assets/` paths to project-local absolute paths, SHALL upgrade retired effect links and mask effects, SHALL apply all fills as one `Command::Batch` of `Command::FillSlot`, SHALL save the document, and SHALL then open the project and return its summary. Fills SHALL take only `{mediaId, file}` pairs.
 
-Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:174-187, concat-api/src/message.rs:250-260, concat-api/src/lib.rs:616-640, concat-mcp/src/tools.rs:422-428
+Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:174-187, concat-api/src/message.rs:250-260, concat-api/src/lib.rs:616-640, concat-mcp/src/tools.rs:428-434
 
 #### Scenario: Missing fill
 
@@ -69,7 +69,7 @@ Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:174-18
 
 The system SHALL, for `Command::FillSlot`, fail with `SlotGone` when the media id is unknown and `NotASlot` when the media is not a placeholder; otherwise it SHALL replace the media's identity (path, name, duration, kind, dimensions, rates, codecs, audio, color space) under the same id, clear `placeholder`, and on every timeline that uses the id reset each clip's `source_start` to 0, set its kind and name from the new file, and clear its `audio_stream`, while keeping each clip's timeline `start`, `duration` and speed.
 
-Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/commands/mod.rs:924-929, concat-project/src/commands/media.rs:86-146
+Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/commands/mod.rs:938-943, concat-project/src/commands/media.rs:86-146
 
 #### Scenario: Filling a slot keeps template timing
 
@@ -99,9 +99,9 @@ Evidence: concat-mcp/src/tools.rs:360-365, concat-project/src/commands/mod.rs:35
 
 ### Requirement: Timeline data model carries no markers
 
-The system SHALL represent a timeline with `id`, `name`, `video`, `background`, `tracks`, `clips` and a flattened `extra` map of unknown fields only; it SHALL have no marker, chapter or bookmark field, and no RPC request or MCP tool for markers.
+The system SHALL represent a timeline with `id`, `name`, `video`, `background`, `tracks`, `clips`, `linkage` (a boolean, on unless turned off and left out of the document while on; see clip-timing "Linked lanes follow the main lane") and a flattened `extra` map of unknown fields only; it SHALL have no marker, chapter or bookmark field, and no RPC request or MCP tool for markers.
 
-Evidence: concat-project/src/model.rs:2525-2561
+Evidence: concat-project/src/model.rs:2555-2599
 
 #### Scenario: Unknown timeline field round-trips
 
