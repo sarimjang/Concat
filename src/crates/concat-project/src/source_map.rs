@@ -65,9 +65,11 @@ pub struct SourceHit {
 ///
 /// A clip plays the item when it is a `Video` or `Audio` clip of it, or of
 /// its enhanced copy (`enhanced.original` is the item), which stands in for
-/// it frame for frame. A clip on the item's reversed copy plays another
-/// file, backwards, and does not. Each instant is rounded to the
-/// microsecond, as everything entering the engine is; one no clip can
+/// it frame for frame from `enhanced.offset` seconds in: a copy of only the
+/// span the clip shows starts that far into the item, so an instant of the
+/// item is that much earlier in the copy. A clip on the item's reversed
+/// copy plays another file, backwards, and does not. Each instant is
+/// rounded to the microsecond, as everything entering the engine is; one no clip can
 /// reach, or one that is negative or not a number, has no hits. Hits are
 /// ordered by timeline time, then from the top lane down - the last of
 /// `tracks` first, the stack being stored bottom first.
@@ -80,8 +82,8 @@ pub fn map_source_times(
     let playing: Vec<Playing> = timeline
         .clips
         .iter()
-        .filter(|clip| plays(clip, media_id))
         .filter_map(|clip| {
+            let offset = plays(clip, media_id)?;
             let lane = timeline
                 .tracks
                 .iter()
@@ -89,6 +91,7 @@ pub fn map_source_times(
             Some(Playing {
                 clip,
                 engine: engine_clip(clip),
+                offset,
                 lane,
                 hidden: !timeline.tracks[lane].visible,
             })
@@ -104,18 +107,28 @@ pub fn map_source_times(
 struct Playing<'a> {
     clip: &'a Clip,
     engine: concat_core::Clip,
+    /// How far into the item the clip's own media starts: zero for the
+    /// item itself, the copy's offset for its enhanced copy.
+    offset: Rational,
     /// Its lane's place in the stack, the bottom lane 0.
     lane: usize,
     hidden: bool,
 }
 
-fn plays(clip: &Clip, media_id: &str) -> bool {
-    matches!(clip.kind, ClipKind::Video | ClipKind::Audio)
-        && (clip.media_id == media_id
-            || clip
-                .enhanced
-                .as_ref()
-                .is_some_and(|link| link.original == media_id))
+/// Whether `clip` plays item `media_id`, and if it does, how far into the
+/// item the clip's own media starts.
+fn plays(clip: &Clip, media_id: &str) -> Option<Rational> {
+    if !matches!(clip.kind, ClipKind::Video | ClipKind::Audio) {
+        return None;
+    }
+    if clip.media_id == media_id {
+        return Some(Rational::ZERO);
+    }
+    let link = clip.enhanced.as_ref()?;
+    if link.original != media_id {
+        return None;
+    }
+    Rational::approximate(link.offset)
 }
 
 fn hits_at(playing: &[Playing], source: f64) -> Vec<SourceHit> {
@@ -128,7 +141,7 @@ fn hits_at(playing: &[Playing], source: f64) -> Vec<SourceHit> {
     let mut hits: Vec<(Rational, usize, SourceHit)> = playing
         .iter()
         .filter_map(|playing| {
-            let time = playing.engine.timeline_time_of(source)?;
+            let time = playing.engine.timeline_time_of(source - playing.offset)?;
             let start = playing.engine.start;
             let hit = SourceHit {
                 clip_id: playing.clip.id.clone(),
@@ -152,7 +165,7 @@ mod tests {
     use super::*;
     use crate::commands::{Command, NewMedia};
     use crate::editor::Editor;
-    use crate::model::{MediaKind, SpeedPoint, Track};
+    use crate::model::{Enhanced, MediaKind, SpeedPoint, Track};
 
     fn lane(id: &str, visible: bool) -> Track {
         Track {
@@ -377,6 +390,41 @@ mod tests {
             hits_of(&editor, &copy, 2.0).is_empty(),
             "the copy is not on screen"
         );
+    }
+
+    /// A copy of only the span a clip shows starts `offset` seconds into the
+    /// original, and while the clip shows it the in-point is in the copy's
+    /// seconds: an instant of the original plays where the copy shows it,
+    /// and in the same place once the clip is switched back.
+    #[test]
+    fn a_partial_enhanced_copy_maps_the_original_through_its_offset() {
+        // Copy C starts at original 10; the clip shows copy 3..7, which is
+        // original 13..17, at 0.
+        let mut shown = cut("e", "T1", "C", 0.0, 4.0, 3.0);
+        shown.enhanced = Some(Enhanced {
+            original: "M".to_owned(),
+            copy: "C".to_owned(),
+            on: true,
+            offset: 10.0,
+        });
+        let timeline = |clip: Clip| Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![Arc::new(clip)],
+            ..Timeline::default()
+        };
+        let hits = map_source_times(&timeline(shown.clone()), "M", &[15.0, 12.0]);
+        assert_eq!(places(&hits[0]), [("e", 2.0)]);
+        assert!(hits[1].is_empty(), "original 12 is before the in-point");
+        // The copy's own seconds are taken as they are.
+        let in_copy = map_source_times(&timeline(shown.clone()), "C", &[5.0]);
+        assert_eq!(places(&in_copy[0]), [("e", 2.0)]);
+        // Switched back, the clip shows the original from 13.
+        let mut original = shown;
+        original.media_id = "M".to_owned();
+        original.source_start = 13.0;
+        original.enhanced.as_mut().expect("the link").on = false;
+        let hits = map_source_times(&timeline(original), "M", &[15.0]);
+        assert_eq!(places(&hits[0]), [("e", 2.0)]);
     }
 
     #[test]
