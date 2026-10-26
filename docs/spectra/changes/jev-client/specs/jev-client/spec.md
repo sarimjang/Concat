@@ -1,0 +1,279 @@
+## Purpose
+
+`jev-client` is Concat's single connection to Jev, TypeSafe's classification model: where the user's API key is kept and read from, how a request reaches the API, and how a request is limited, refused or reported when Jev cannot answer. Features that embed Jev (`jevEmbedded`) build on it and fall back to their own behavior whenever it reports a reason.
+
+## ADDED Requirements
+
+### Requirement: Jev key is stored in one private file
+
+The system SHALL store the Jev API key as the `jevApiKey` entry of a JSON object in `secrets.json` inside the app's config directory (`AppDirs.config`). On Unix the file SHALL have mode 0600 after every write, including when a file with wider permissions existed before; the write SHALL go to a staging file in the same directory that is then renamed over `secrets.json`. Saving or forgetting the key SHALL leave every other entry of the object unchanged. Forgetting the key SHALL remove only the `jevApiKey` entry, and SHALL remove the file when no entry is left. A missing file SHALL read as no key. A file that cannot be read, that is not a JSON object, or whose `jevApiKey` is not a valid key SHALL be reported as an error that names the file and does not contain its contents. When `secrets.json` exists but cannot be read as a JSON object, saving and forgetting the key SHALL return that error and SHALL leave the file unchanged, since entries that cannot be read cannot be kept.
+
+Evidence: the same private-write pattern as concat-server/src/discovery.rs:76-111 (mode 0600 at creation, narrowed when the file existed, staged then renamed).
+
+#### Scenario: A saved key reads back from a private file
+
+- **WHEN** a key is saved and then loaded from the same config directory
+- **THEN** the loaded key equals the saved key
+- **AND** on Unix `secrets.json` has mode 0600
+
+#### Scenario: Wider permissions are narrowed
+
+- **WHEN** `secrets.json` exists with mode 0644 and a key is saved
+- **THEN** `secrets.json` has mode 0600
+
+#### Scenario: Other entries survive saving and forgetting
+
+- **WHEN** `secrets.json` holds `{"other": 1}`, a key is saved, and the key is then forgotten
+- **THEN** `secrets.json` holds `{"other": 1}`
+
+#### Scenario: Forgetting the only entry removes the file
+
+- **WHEN** `secrets.json` holds only `jevApiKey` and the key is forgotten
+- **THEN** `secrets.json` no longer exists
+
+#### Scenario: No file reads as no key
+
+- **WHEN** the config directory has no `secrets.json`
+- **THEN** loading returns no key and no error
+
+#### Scenario: An unreadable file is an error without its contents
+
+- **WHEN** `secrets.json` holds the text `not json ts_secret_value`
+- **THEN** loading returns an error that names `secrets.json`
+- **AND** the error text does not contain `ts_secret_value`
+
+#### Scenario: A damaged file is left alone
+
+- **WHEN** `secrets.json` holds the text `not json`, and a key is saved and then forgotten
+- **THEN** both calls return an error that names `secrets.json`
+- **AND** the file still holds exactly `not json`
+
+### Requirement: A key is visible ASCII and is never printed
+
+A key SHALL be accepted only when, after trimming surrounding whitespace, it is non-empty, at most 512 characters long, and every character is visible ASCII (U+0021 to U+007E). The key type's `Debug` and `Display` output SHALL be `***`; it SHALL NOT implement `Serialize` or `Clone`; and its text SHALL be readable only inside `concat-host`.
+
+#### Scenario: Key validation
+
+- **WHEN** a key is made from a string
+- **THEN** it is accepted or refused as the table shows
+
+##### Example: accepted and refused keys
+
+| Input | Result | Notes |
+| ----- | ------ | ----- |
+| `"  ts_abc123  "` | accepted as `ts_abc123` | surrounding whitespace trimmed |
+| `""` | refused | empty |
+| `"   "` | refused | empty after trimming |
+| `"ts_abc\r\nX-Evil: 1"` | refused | a line break would forge a header |
+| `"ts abc"` | refused | inner space |
+| `"ключ"` | refused | not ASCII |
+| 513 × `"a"` | refused | longer than 512 |
+
+#### Scenario: A key prints as stars
+
+- **WHEN** a key made from `ts_abc123` is formatted with `{}` and with `{:?}`
+- **THEN** both outputs are `***`
+
+### Requirement: The environment source reads only CONCAT_JEV_API_KEY
+
+The system SHALL offer a key source that reads only the environment variable `CONCAT_JEV_API_KEY`, applies the same validation as a stored key, and SHALL NOT read `secrets.json`. An unset, empty or invalid value SHALL read as no key, and an invalid value SHALL be logged without its text.
+
+#### Scenario: The environment wins and the file is not read
+
+- **WHEN** `secrets.json` holds key `ts_file` and `CONCAT_JEV_API_KEY` is `ts_env`
+- **THEN** the environment source returns `ts_env`
+
+#### Scenario: No variable means no key even with a stored key
+
+- **WHEN** `secrets.json` holds key `ts_file` and `CONCAT_JEV_API_KEY` is unset
+- **THEN** the environment source returns no key
+
+### Requirement: No request is made without a key
+
+A client built without a key SHALL answer every request and every connection check with the reason `no_key`, and SHALL NOT open a network connection.
+
+#### Scenario: A keyless client stays off the network
+
+- **WHEN** a client without a key, pointed at a loopback test server, is asked a question and then a connection check
+- **THEN** both return `no_key`
+- **AND** the test server accepted no connection
+
+### Requirement: Requests go only to TypeSafe through the shipped roots
+
+The client SHALL send requests to `https://api.typesafe.ai` (`POST /v1/systemone` for questions, `GET /v1/models` for the connection check) with the header `Authorization: Bearer <key>`. It SHALL build one agent per client with `net::strict_agent`, which trusts only the root certificates Concat ships (BOUNDARIES D-9), and SHALL reuse that agent for every call. The endpoint SHALL be replaceable only by a loopback address — a host of `localhost`, `::1` or an IPv4 address in `127.0.0.0/8`, over `http` or `https` — for tests; any other endpoint SHALL be refused when it is set. No environment variable SHALL change the endpoint. A redirect SHALL NOT carry the `Authorization` header. A server whose certificate does not chain to a shipped root SHALL yield the reason `untrusted_certificate`, and the request SHALL NOT be retried.
+
+Evidence: concat-host/src/net.rs:41-64 (`strict_agent` and its shipped-roots-only TLS configuration); ureq 2.12.1 drops `Authorization` on every redirect by default (`RedirectAuthHeaders::Never`).
+
+#### Scenario: Only loopback endpoints replace the default
+
+- **WHEN** the endpoint is set to a URL
+- **THEN** it is accepted or refused as the table shows
+
+##### Example: endpoints
+
+| Endpoint | Result |
+| -------- | ------ |
+| (not set) | `https://api.typesafe.ai` |
+| `http://127.0.0.1:8123` | accepted |
+| `http://localhost:8123` | accepted |
+| `https://[::1]:8123` | accepted |
+| `https://example.com` | refused |
+| `http://10.0.0.5:8123` | refused |
+| `http://127.0.0.1.example.com` | refused |
+
+#### Scenario: An untrusted certificate is reported, not retried
+
+- **WHEN** the endpoint is a loopback TLS server presenting a self-signed certificate
+- **THEN** the request returns `untrusted_certificate`
+- **AND** the server saw one connection attempt
+
+### Requirement: Requests pin a model and keep the caller's order
+
+Each request SHALL name a versioned model — `jev-1.14.0` unless the caller sets another — and the reply SHALL carry the `model` that the response names. The request body SHALL list the top-level `state` fields, the questions, and each Choice question's options in the order the caller gave them. Values nested inside a `state` field SHALL be sent as `serde_json` writes them.
+
+#### Scenario: The caller's order reaches the wire
+
+- **WHEN** a request has state fields `context`, `search`, `catalogue` and one Choice whose options are `zoom`, `blur`, `fade`, in that order
+- **THEN** the body the server receives lists the state fields and the options in that same order
+- **AND** the body's `model` is `jev-1.14.0`
+
+#### Scenario: The answering model is reported
+
+- **WHEN** a request names `jev-1.14.0` and the response's `model` is `jev-1.14.1`
+- **THEN** the reply's model is `jev-1.14.1`
+
+### Requirement: Answers are read as Noul and Choice
+
+The client SHALL send Noul questions, with instructions and optional criteria for `true` and `false`, and Choice questions, with instructions and options that each carry an optional description. It SHALL read each answer under its question's id: for a Noul, the probability of yes; for a Choice, the chosen option, the API's `confidence` (how concentrated the probabilities are) and the probability of every option. Each answer SHALL report its `jevConfidence`: the probability of yes for a Noul, and the chosen option's probability for a Choice, which is not the API's `confidence`. The reply SHALL report the response's `usage.input_tokens`. A reply that lacks an answer for a question asked, gives an answer of another type, or gives a value that is not a number SHALL yield the reason `malformed`.
+
+#### Scenario: Reading a Choice and a Noul
+
+- **WHEN** the response answers `best` as a Choice and `exists` as a Noul
+- **THEN** each answer is read as the table shows
+
+##### Example: answers and their jevConfidence
+
+| Response answer | Read as | `jevConfidence` |
+| --------------- | ------- | --------------- |
+| `best`: choice `warm`, confidence 0.4, probabilities `warm` 0.7, `cool` 0.3 | Choice `warm`, API confidence 0.4 | 0.7 |
+| `exists`: noul 0.22 | Noul, yes 0.22 | 0.22 |
+
+#### Scenario: A missing answer is malformed
+
+- **WHEN** a request asks `best` and `exists` and the response answers only `best`
+- **THEN** the request returns `malformed`
+
+### Requirement: Rate limits are retried within a deadline
+
+On status 429 or 529 the client SHALL retry, making at most 3 attempts in all. Before a retry it SHALL wait the whole number of seconds in the `Retry-After` header, capped at 10 seconds; when the header is absent or is not a whole number of seconds, it SHALL wait 0.5 seconds before the second attempt and 1 second before the third. It SHALL NOT begin a wait that would end after the call's deadline — 20 seconds after the call began unless the caller sets another — and SHALL then return `rate_limited` after a 429 or `overloaded` after a 529. No other status and no transport error SHALL be retried.
+
+#### Scenario: A rate limit followed by success
+
+- **WHEN** the server answers 429 with `Retry-After: 0` and then 200
+- **THEN** the request returns the answers
+- **AND** the server received 2 requests
+- **AND** this month's usage file gained 1 line
+
+#### Scenario: Attempts and waits
+
+- **WHEN** the server answers as the table shows
+- **THEN** the client returns what the table shows
+
+##### Example: retry outcomes
+
+| Server answers | Deadline | Result | Requests received |
+| -------------- | -------- | ------ | ----------------- |
+| 429, 429, 429 (`Retry-After: 0`) | 20 s | `rate_limited` | 3 |
+| 529, 529, 529 (`Retry-After: 0`) | 20 s | `overloaded` | 3 |
+| 429 with `Retry-After: 30` | 5 s | `rate_limited` without waiting | 1 |
+| 401 | 20 s | `unauthorized` | 1 |
+| 500 | 20 s | `server_error` 500 | 1 |
+
+### Requirement: Failures are reasons that never carry the key
+
+Every failure SHALL be returned as exactly one reason from this set, never as a panic: `no_key`, `budget_exceeded`, `budget_unknown`, `busy`, `offline`, `untrusted_certificate`, `timeout`, `unauthorized`, `rate_limited`, `overloaded`, `rejected`, `server_error`, `malformed`. `rejected` covers a 4xx status other than 401 and 429; it SHALL carry the status and at most 300 characters of the response body, with every occurrence of the key replaced by `***`. `server_error` covers a 5xx status other than 529 and SHALL carry the status only. A connection that cannot be made SHALL be `offline`; a response not received within the read timeout — 10 seconds unless the caller sets another, with 5 seconds to connect — SHALL be `timeout`. No reason's text SHALL contain the key.
+
+#### Scenario: An echoed key is redacted
+
+- **WHEN** the server answers 422 with a body that repeats the request's `Authorization` header
+- **THEN** the request returns `rejected` with status 422
+- **AND** its detail contains `***` and not the key
+
+#### Scenario: A silent server times out
+
+- **WHEN** the server accepts the connection and never answers, and the read timeout is 0.2 seconds
+- **THEN** the request returns `timeout` within 1 second
+
+#### Scenario: Nothing listening is offline
+
+- **WHEN** the endpoint is a loopback port with nothing listening
+- **THEN** the request returns `offline`
+
+### Requirement: A monthly budget refuses requests before they are sent
+
+Each reply that reports `usage.input_tokens` SHALL append one line to the usage file for the current UTC month, `jev-usage/<YYYY-MM>.tsv` in the app's data directory (`AppDirs.data`). The line SHALL hold the time in Unix seconds, the model and the input tokens, separated by tabs, and nothing else. This month's spend SHALL be the sum of those tokens priced at US$0.042 per million input tokens, TypeSafe's published price on 2026-10-26; output tokens are free. Before sending a request, the client SHALL return `budget_exceeded`, carrying the spend and the budget, when this month's spend is at least the monthly budget — US$1 unless the caller sets another — and SHALL return `budget_unknown` when this month's usage file exists but cannot be read; in both cases it SHALL NOT open a connection. Lines that do not parse SHALL be skipped. A new month SHALL start from zero spend. The spend SHALL be readable without a network call. Connection checks SHALL NOT be budgeted or recorded.
+
+#### Scenario: The budget is checked before sending
+
+- **WHEN** this month's usage file holds 1,000,000 input tokens (US$0.042) and a request is made
+- **THEN** the client behaves as the table shows
+
+##### Example: budgets against a spend of US$0.042
+
+| Monthly budget | Result | Connections opened |
+| -------------- | ------ | ------------------ |
+| US$0.04 | `budget_exceeded` with spend 0.042 and budget 0.04 | 0 |
+| US$0.042 | `budget_exceeded` | 0 |
+| US$0.05 | the request is sent | 1 |
+
+#### Scenario: A new month starts from zero
+
+- **WHEN** the previous month's usage file holds 30,000,000 input tokens and the current month has no usage file
+- **THEN** this month's spend is 0 and a request is sent
+
+#### Scenario: A reply appends one content-free line
+
+- **WHEN** a request completes and its response reports 2,563 input tokens from `jev-1.14.0`
+- **THEN** this month's usage file gains the line `<unix seconds>\tjev-1.14.0\t2563`
+
+### Requirement: At most a set number of calls are in flight
+
+A client SHALL have at most 4 requests and connection checks in flight together unless the caller sets another limit of at least 1. A call beyond the limit SHALL wait for a free place for at most 10 seconds unless the caller sets another wait, and then SHALL return `busy` without opening a connection.
+
+#### Scenario: A full client answers busy
+
+- **WHEN** the limit is 1, one request is waiting on a server that answers after 1 second, and a second request is made with a wait of 0.1 seconds
+- **THEN** the second request returns `busy` and the server saw one connection
+
+### Requirement: The key is written and logged nowhere else
+
+Apart from `secrets.json`, nothing the client writes SHALL contain the key: not the usage files, not a reason or a reply, and not a log line at any level, including the HTTP library's own. The client SHALL log, at debug level, only a call's status, attempt, duration, input tokens and model, and never its state, questions, options or response body.
+
+#### Scenario: The key lives in one file
+
+- **WHEN** a key is saved and a request completes with a usage line, all under one temporary app directory
+- **THEN** the key's text appears in exactly one file under that directory, `secrets.json`
+
+#### Scenario: Logs carry neither the key nor the content
+
+- **WHEN** log lines are captured at trace level while a request is retried once after a 429 and then answered
+- **THEN** no captured line contains the key or any text of the request's state
+
+### Requirement: The connection check lists models
+
+The client SHALL offer a connection check that calls `GET /v1/models` and returns the model names the response lists, with the same reasons as a request for a failure. It SHALL NOT be budgeted or recorded in the usage file.
+
+#### Scenario: Listing models
+
+- **WHEN** the server answers `{"models": [{"name": "jev-latest", "description": "…", "release_date": "2026-10-14"}]}`
+- **THEN** the check returns `["jev-latest"]`
+- **AND** no usage file was created
+
+### Requirement: Nothing uses the client until a feature asks
+
+Reading `secrets.json`, reading `CONCAT_JEV_API_KEY` and opening a Jev connection SHALL each happen only when an embedding feature asks for a key or a client. Loading the module and starting a Concat process SHALL do none of them.
+
+#### Scenario: A process that uses no Jev feature leaves no trace
+
+- **WHEN** a headless Concat process starts with a scratch home and runs a journey that uses no Jev feature
+- **THEN** the scratch home contains no `secrets.json` and no `jev-usage` folder
