@@ -1,6 +1,6 @@
 ## 1. key 的存放與來源
 
-- [ ] 1.1 key 只能是可見 ASCII，印出時是星號，做到 A key is visible ASCII and is never printed。
+- [x] 1.1 key 只能是可見 ASCII，印出時是星號，做到 A key is visible ASCII and is never printed。
   - 開始前：
     - 依 BOUNDARIES e4 執行 `spectra drift jev-client`。若指向本 change 不擁有的 capability，或指向其他 change 改過的熱點檔案，先 rebase 並更新 design。
     - 記下 `cargo test -p concat-host` 的通過數，當作基準。
@@ -13,7 +13,7 @@
     - `format!("{}")` 與 `format!("{:?}")` 都等於 `***`。
     - 審閱確認 `Secret` 沒有 `Clone`、`Serialize`。
 
-- [ ] 1.2 [after: 1.1] key 存在設定資料夾的 secrets.json（0600），做到 Jev key is stored in one private file。
+- [x] 1.2 [after: 1.1] key 存在設定資料夾的 secrets.json（0600），做到 Jev key is stored in one private file。
   - 實作：在 `secrets.rs` 加 `load_jev_key`、`save_jev_key`、`forget_jev_key`。
     - 私有寫入照 `concat-server/src/discovery.rs` 的 `write`：暫存檔 `secrets.json.<pid>.part`，Unix 上以 0600 建立，已存在就用 `set_permissions` 收窄；`sync_all` 後 `rename`；失敗時刪除暫存檔。
     - 只改 `jevApiKey`，其他項目照原樣寫回；`jevApiKey` 是最後一項時刪除檔案。
@@ -26,7 +26,7 @@
     - 內容是 `{"jevApiKey": "bad key"}`（含空白，不合格）時，回錯誤，錯誤文字不含 `bad key`。
     - 內容是 `not json` 時，存入與刪除都回錯誤（含 `secrets.json`），檔案的 bytes 不變（scenario「A damaged file is left alone」）。
 
-- [ ] 1.3 [after: 1.2] 環境變數來源只讀 CONCAT_JEV_API_KEY，做到 The environment source reads only CONCAT_JEV_API_KEY。
+- [x] 1.3 [after: 1.2] 環境變數來源只讀 CONCAT_JEV_API_KEY，做到 The environment source reads only CONCAT_JEV_API_KEY。
   - 實作：`jev_key_from_env() -> Option<Secret>` 呼叫一個可注入查詢函式的內部版本。不合格的值記一行 warning，只寫原因，不寫值。
   - 驗證：透過注入的查詢函式測試，不改真正的行程環境。
     - 檔案有 `ts_file`、變數是 `ts_env`：回 `ts_env`。
