@@ -74,12 +74,16 @@ use crate::presets::{self, TextPreset};
 use crate::speed_ramp;
 use crate::ui::*;
 
-/// The monitor's output sizes, matching the picker's rows.
-pub const OUTPUTS: [(i32, i32); 6] = [
+/// The monitor's output sizes, matching the picker's rows. 4:5 and 3:4
+/// are the upright frames an Instagram post is cut to: its feed and its
+/// grid. Typing 1080 x 1350 by hand was the only way to them.
+pub const OUTPUTS: [(i32, i32); 8] = [
     (1920, 1080),
     (3840, 2160),
     (1080, 1920),
     (1080, 1080),
+    (1080, 1350),
+    (1080, 1440),
     (1440, 1080),
     (2560, 1080),
 ];
@@ -229,11 +233,18 @@ pub(crate) const AUDIO_BPS: f32 = 192_000.0;
 /// cut at 4K was not a thing the form could ask for. Every pair of indices
 /// resolves through [`frame_size`], which is the one place that knows what
 /// a label means in pixels.
-pub const ASPECTS: [(&str, u32, u32); 4] = [
+///
+/// 4:5 and 3:4 are an Instagram post's feed and grid frames. 21:9 is the
+/// 64:27 every screen sold as 21:9 is, so it lands on the 2560 x 1080 the
+/// monitor's picker calls 21:9 rather than a 2520 of its own.
+pub const ASPECTS: [(&str, u32, u32); 7] = [
     ("16:9", 16, 9),
     ("9:16", 9, 16),
     ("1:1", 1, 1),
+    ("4:5", 4, 5),
+    ("3:4", 3, 4),
     ("4:3", 4, 3),
+    ("21:9", 64, 27),
 ];
 
 /// The sizes, as the *short* edge in pixels.
@@ -816,6 +827,10 @@ pub fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, next: Vec<T>) {
         model.push(value);
     }
 }
+
+/// Seconds of the original an enhanced copy covers beyond each end of the
+/// clip it was made for, so a small trim after does not run off the copy.
+const ENHANCE_MARGIN: f64 = 1.0;
 
 /// The window's state. See the module docs for what is whose.
 pub struct Studio {
@@ -2788,6 +2803,22 @@ impl Studio {
         self.timeline().clips.iter().fold(0.0_f64, |longest, clip| {
             longest.max(clip.start + clip.duration)
         }) as f32
+    }
+
+    /// The edit point next to the playhead - the nearest clip start or end
+    /// on any lane, the origin or the project's end - after it when
+    /// `forward`, before it otherwise; the playhead itself when there is
+    /// none that way. Counted in whole frames, so a playhead parked on a
+    /// cut is on it and the next press goes on to the one beyond, however
+    /// the seconds round. Up and Down, as Premiere and Resolve put them.
+    pub fn edit_point(&self, forward: bool) -> f32 {
+        let spans: Vec<(f64, f64)> = self
+            .timeline()
+            .clips
+            .iter()
+            .map(|clip| (clip.start, clip.duration))
+            .collect();
+        edit_point(&spans, self.playhead, self.frame_rate(), forward)
     }
 
     /// Clip edges, the playhead and zero all pull, and the nearest inside
@@ -7470,10 +7501,13 @@ impl Studio {
             return;
         }
         let factor = self.enhance_factor(&media);
+        // The moment under the playhead in the original's seconds, which is
+        // the file the preview reads, the clip may be showing a copy of a
+        // span that starts partway into it.
         let seconds = if clip.kind == model::ClipKind::Image {
             0.0
         } else {
-            self.source_at_playhead(&clip)
+            self.source_at_playhead(&clip) + Self::original_start(&clip) - clip.source_start
         };
         let request = concat_host::enhance::PreviewRequest {
             media_path: media.path.clone(),
@@ -7573,8 +7607,18 @@ impl Studio {
         let factor = self.enhance_factor(&media);
         let strength = self.enhance_strength;
         let still = clip.kind == model::ClipKind::Image;
+        // The span the clip shows of the original, and a second either side
+        // so a small trim after is still inside the copy: the work is the
+        // clip's, not the whole file's.
+        let span = (!still).then(|| {
+            let start = Self::original_start(&clip);
+            let covered = clip.duration * clip.speed;
+            let from = (start - ENHANCE_MARGIN).max(0.0);
+            let to = (start + covered + ENHANCE_MARGIN).min(media.duration.unwrap_or(f64::MAX));
+            (from, (to - from).max(covered))
+        });
         let Some(target) =
-            concat_host::enhance::target_for(&project, &media.path, factor, strength, still)
+            concat_host::enhance::target_for(&project, &media.path, factor, strength, still, span)
         else {
             self.notify(&tf("studio.couldNotRead", &[&media.path]), true);
             return;
@@ -7585,6 +7629,7 @@ impl Studio {
             factor,
             strength,
             target,
+            span,
         };
         let percent = concat_host::enhance::strength_percent(strength);
         let clip_id = clip.id.clone();
@@ -7631,7 +7676,8 @@ impl Studio {
                 match result {
                     Ok(path) if ticked => {
                         studio.enhance_ticked.remove(&clip_id);
-                        studio.adopt_enhanced(&clip_id, &path, factor, percent);
+                        let offset = span.map_or(0.0, |(start, _)| start);
+                        studio.adopt_enhanced(&clip_id, &path, factor, percent, offset);
                     }
                     Ok(_) => {}
                     Err(error) if error.contains("cancelled") => {}
@@ -7755,14 +7801,43 @@ impl Studio {
             item,
             source_start: Some(0.0),
             enhanced: false,
+            offset: 0.0,
         });
         self.request_preview();
         self.notify(&t("studio.reversedClipNowShows"), false);
     }
 
+    /// Clip `clip`'s in-point in its original's seconds: its own, or, while
+    /// it shows an enhanced copy of a span, its own moved by where that
+    /// copy starts.
+    fn original_start(clip: &Clip) -> f64 {
+        match &clip.enhanced {
+            Some(link) if link.on => clip.source_start + link.offset,
+            _ => clip.source_start,
+        }
+    }
+
     /// Points clip `id` at the enhanced copy at `path`, probed the way an
     /// import is, and shows it.
-    fn adopt_enhanced(&mut self, id: &str, path: &std::path::Path, factor: u32, percent: u32) {
+    fn adopt_enhanced(
+        &mut self,
+        id: &str,
+        path: &std::path::Path,
+        factor: u32,
+        percent: u32,
+        offset: f64,
+    ) {
+        let Some(clip) = self.clip(id).cloned() else {
+            return;
+        };
+        // The clip's in-point in the copy, which starts `offset` into the
+        // original; a clip moved off the copy's span while it was made is
+        // left as it is rather than pointed past the copy's ends.
+        let start = Self::original_start(&clip) - offset;
+        if start < -1e-6 {
+            self.notify(&t("studio.clipChangedWhileBeing"), true);
+            return;
+        }
         let summary = match media::probe(&path.to_string_lossy()) {
             Ok(summary) => summary,
             Err(error) => {
@@ -7777,11 +7852,18 @@ impl Studio {
         if let Some(original) = self.clip(id).and_then(|clip| self.enhance_source(clip)) {
             item.name = format!("{} (enhanced {factor}x, {percent}%)", original.name);
         }
+        if let Some(length) = item.duration
+            && start + clip.duration * clip.speed > length + 1e-3
+        {
+            self.notify(&t("studio.clipChangedWhileBeing"), true);
+            return;
+        }
         self.apply(Command::ReplaceClipMedia {
             clip_id: id.to_owned(),
             item,
-            source_start: None,
+            source_start: Some(start.max(0.0)),
             enhanced: true,
+            offset,
         });
         self.request_preview();
         self.notify(&t("studio.enhancedClipNowShows"), false);
@@ -9446,15 +9528,16 @@ impl Studio {
     }
 
     /// Whether a sheet covers the editor - Export, Settings, the project
-    /// sheet, a relink or a question - so the editor's keys are not its
-    /// own. The tool cards are not sheets: the timeline is worked beside
-    /// them.
+    /// sheet, a relink, a question or the Voices shelf's New voice - so
+    /// the editor's keys are not its own. The tool cards are not sheets:
+    /// the timeline is worked beside them.
     pub fn sheet_open(&self) -> bool {
         self.export.open
             || self.settings.open
             || self.project_sheet.open
             || self.relink.open
             || self.confirm.is_some()
+            || self.speech.new_voice.open
     }
 
     // ── notices ──
@@ -9689,6 +9772,7 @@ impl Studio {
             .as_ref()
             .filter(|source| source.kind != model::MediaKind::Audio);
         editor.set_has_picture(source.is_some() || showing.is_some());
+        editor.set_see_through(self.project().active().video.canvas[3] < 255);
         editor.set_preview_clip_name(
             source
                 .map(|source| source.name.as_str())
@@ -9801,6 +9885,7 @@ impl Studio {
         editor.set_tool(self.lanes.tool);
         editor.set_snap(self.lanes.snap);
         editor.set_magnetic(self.prefs.magnetic());
+        editor.set_linkage(self.timeline().linkage);
         editor.set_trim_follow(self.prefs.trim_follow);
         editor.set_meters_shown(self.prefs.meters_shown());
         editor.set_preview_axis(self.prefs.preview_axis);
@@ -11788,6 +11873,7 @@ impl Studio {
             self.speech.sample_detail_rows(self),
         );
         app.set_speech(self.speech.data(self));
+        app.set_new_voice(self.speech.new_voice_data());
         // The Audio page.
         sync(&models.sounds_mine, self.sounds.mine());
         sync(&models.sounds_concat, self.sounds.concat_rows());
@@ -12397,6 +12483,17 @@ impl Studio {
                     checkable: true,
                     checked: self.prefs.magnetic(),
                 },
+                MenuItemData {
+                    id: "linkage".into(),
+                    label: t("common.linkage").into(),
+                    kind: MenuRow::Action,
+                    glyph: Glyph::None,
+                    shortcut: "".into(),
+                    enabled: true,
+                    danger: false,
+                    checkable: true,
+                    checked: self.timeline().linkage,
+                },
             ],
             2 => vec![
                 row(
@@ -12430,6 +12527,20 @@ impl Studio {
                     t("common.goToEnd"),
                     Glyph::SkipForward,
                     &keymap::label(&self.prefs, "end"),
+                    true,
+                ),
+                row(
+                    "prev-edit",
+                    t("shortcuts.prevEdit"),
+                    Glyph::None,
+                    &keymap::label(&self.prefs, "prev-edit"),
+                    true,
+                ),
+                row(
+                    "next-edit",
+                    t("shortcuts.nextEdit"),
+                    Glyph::None,
+                    &keymap::label(&self.prefs, "next-edit"),
                     true,
                 ),
             ],
@@ -12940,6 +13051,29 @@ fn freeze_still(clip: &Clip, at: f64) -> (f64, String) {
     (source, key)
 }
 
+/// The edit point beside `playhead` among the `(start, duration)` spans,
+/// the origin and the last span's end: the nearest after it when
+/// `forward`, before it otherwise, and `playhead` itself when there is
+/// none that way. Counted in whole frames at `rate`, so a playhead parked
+/// on a cut is on it and the next press goes on to the one beyond,
+/// however the seconds round.
+fn edit_point(spans: &[(f64, f64)], playhead: f32, rate: f32, forward: bool) -> f32 {
+    let fps = f64::from(rate.round().max(1.0));
+    let frame = |seconds: f64| (seconds * fps).round() as i64;
+    let here = frame(f64::from(playhead));
+    let points = spans
+        .iter()
+        .flat_map(|&(start, duration)| [start, start + duration])
+        .chain([0.0])
+        .map(frame);
+    let next = if forward {
+        points.filter(|&point| point > here).min()
+    } else {
+        points.filter(|&point| point < here).max()
+    };
+    next.map_or(playhead, |point| (point as f64 / fps) as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -12947,6 +13081,27 @@ mod tests {
         custom_rate, fps_of, grading_rows, home_folder, key_commands, packed, place_in, shown,
         wheel_partners, write_keyable,
     };
+
+    /// Up and Down walk the cuts on every lane in order, a playhead a
+    /// hair off a cut by rounding counts as on it, and past the last cut
+    /// (or before the first) the playhead stays where it is.
+    #[test]
+    fn the_edit_points_are_walked_in_order_across_lanes() {
+        // One lane: 0-2, 2-5. Another: 1-3.
+        let spans = [(0.0, 2.0), (2.0, 3.0), (1.0, 2.0)];
+        let walk = |from: f32, forward: bool| super::edit_point(&spans, from, 30.0, forward);
+        assert_eq!(walk(0.0, true), 1.0);
+        assert_eq!(walk(1.0, true), 2.0);
+        assert_eq!(walk(2.0, true), 3.0);
+        assert_eq!(walk(3.0, true), 5.0);
+        assert_eq!(walk(5.0, true), 5.0);
+        assert_eq!(walk(5.0, false), 3.0);
+        assert_eq!(walk(0.5, false), 0.0);
+        assert_eq!(walk(0.0, false), 0.0);
+        // A thousandth of a second past the cut at 2 is that cut's frame.
+        assert_eq!(walk(2.001, true), 3.0);
+        assert_eq!(walk(2.001, false), 1.0);
+    }
 
     /// A text box's caret counts bytes and a run counts characters: an
     /// accented letter is one character of two bytes, an offset inside a

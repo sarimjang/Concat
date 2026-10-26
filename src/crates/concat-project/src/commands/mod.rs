@@ -621,6 +621,11 @@ pub enum Command {
         /// one - ends the clip's Enhance, which was of the media now gone.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         enhanced: bool,
+        /// With `enhanced`, the seconds into the original the copy starts
+        /// at (see [`crate::model::Enhanced::offset`]); `source_start` is
+        /// then the clip's in-point in the copy.
+        #[serde(default)]
+        offset: f64,
     },
     /// Shows a clip's enhanced copy, or its original again. A no-op for a
     /// clip Enhance has not made a copy for.
@@ -836,6 +841,15 @@ pub enum Command {
         timeline_id: String,
         /// The background.
         background: Background,
+    },
+    /// Turns a timeline's linkage on or off: whether its other lanes follow
+    /// an edit that closes up or opens its main lane. See
+    /// `Timeline::linkage`.
+    SetTimelineLinkage {
+        /// The timeline. An unknown id is a no-op.
+        timeline_id: String,
+        /// On: the other lanes follow the main one.
+        on: bool,
     },
     /// Renames a timeline tab. Whitespace-only names are ignored so a tab
     /// can never end up blank; unknown ids are tolerated.
@@ -1136,8 +1150,17 @@ impl Command {
             Command::SplitClips { time, .. } => bad([*time]),
             Command::FreezeFrame { time, duration, .. } => bad([*time]) || bad(*duration),
             Command::ReplaceClipMedia {
-                item, source_start, ..
-            } => bad(item.duration) || bad(item.frame_rate) || bad(*source_start),
+                item,
+                source_start,
+                offset,
+                ..
+            } => {
+                bad(item.duration)
+                    || bad(item.frame_rate)
+                    || bad(*source_start)
+                    || bad([*offset])
+                    || *offset < 0.0
+            }
             Command::UpdateClip { patch, .. } => {
                 bad(patch.volume)
                     || bad(patch.fade_in)
@@ -1302,6 +1325,7 @@ pub fn apply(
         command @ (Command::AddTimeline
         | Command::SetTimelineVideo { .. }
         | Command::SetTimelineBackground { .. }
+        | Command::SetTimelineLinkage { .. }
         | Command::RemoveTimeline { .. }
         | Command::RenameTimeline { .. }
         | Command::SelectTimeline { .. }

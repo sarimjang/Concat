@@ -220,6 +220,10 @@ fn is_false(value: &bool) -> bool {
     !value
 }
 
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
 /// A lane. Deliberately untyped: any media goes on any track.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -778,6 +782,17 @@ impl Background {
 }
 
 /// `#rrggbb` (or `#rrggbbaa`, its alpha ignored) as three channels.
+/// `#rrggbb` (opaque) or `#rrggbbaa` as four straight channels.
+fn rgba_of(hex: &str) -> Option<[u8; 4]> {
+    let [r, g, b] = rgb_of(hex)?;
+    let digits = hex.trim().strip_prefix('#')?;
+    let a = match digits.len() {
+        8 => u8::from_str_radix(&digits[6..8], 16).ok()?,
+        _ => 255,
+    };
+    Some([r, g, b, a])
+}
+
 fn rgb_of(hex: &str) -> Option<[u8; 3]> {
     let digits = hex.trim().strip_prefix('#')?;
     if !(digits.len() == 6 || digits.len() == 8) || !digits.is_ascii() {
@@ -1314,6 +1329,18 @@ pub struct Enhanced {
     pub copy: String,
     /// Whether the clip shows the copy.
     pub on: bool,
+    /// Seconds into the original the copy starts at: a copy of the span the
+    /// clip covers, rather than of the whole file, starts partway in. The
+    /// clip's in-point is in the copy's seconds while it shows the copy, so
+    /// switching between the two moves it by this much and the same moment
+    /// stays on screen. Zero, and left out of the document, for a copy of
+    /// the whole file.
+    #[serde(default, skip_serializing_if = "is_zero_seconds")]
+    pub offset: f64,
+}
+
+fn is_zero_seconds(seconds: &f64) -> bool {
+    *seconds == 0.0
 }
 
 /// A transition on the cut into a clip.
@@ -1573,7 +1600,7 @@ pub struct TextStyle {
     /// snapshotted from the first non-empty line.
     pub content: String,
     /// CSS-style family name, quotes included where the name needs them,
-    /// e.g. `"Cabinet Grotesk"`. May name a [`CustomFont`] the user added.
+    /// e.g. `"Hanken Grotesk"`. May name a [`CustomFont`] the user added.
     pub font_family: String,
     /// Cap height as a fraction of frame height.
     pub font_size: f64,
@@ -1687,7 +1714,10 @@ impl Default for TextStyle {
     fn default() -> Self {
         Self {
             content: "Your text".to_owned(),
-            font_family: "\"Cabinet Grotesk\"".to_owned(),
+            // The face Concat ships (`concat_text::BUNDLED_FAMILY`), so a
+            // title made without one - by the API, a template, the agent -
+            // is drawn in it everywhere rather than in a fallback.
+            font_family: "Hanken Grotesk".to_owned(),
             font_size: 0.09,
             font_weight: 700.0,
             italic: false,
@@ -2555,6 +2585,14 @@ pub struct Timeline {
     /// [`Timeline::clip_mut`]). Reading through the `Arc` is transparent.
     #[serde(deserialize_with = "wire::list")]
     pub clips: Vec<Arc<Clip>>,
+    /// Linkage: whether the other lanes follow an edit that closes up or
+    /// opens the main lane ([`Timeline::background_lane`]), so a caption,
+    /// a title, an overlay or a sound placed against the footage stays on
+    /// the frames it was placed against. CapCut's Linkage, Final Cut's
+    /// connected clips. On unless turned off, and left out of the document
+    /// while on.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub linkage: bool,
     /// Fields this build does not know, kept so they round-trip.
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Map<String, Value>,
@@ -2569,6 +2607,7 @@ impl Default for Timeline {
             background: Background::None,
             tracks: Vec::new(),
             clips: Vec::new(),
+            linkage: true,
             extra: Map::new(),
         }
     }
@@ -2631,33 +2670,72 @@ pub struct VideoSettings {
     #[serde(deserialize_with = "wire::color_space")]
     pub color_space: ColorSpace,
     /// What shows where no picture covers the frame - a gap, the space
-    /// around a title, a clip fading in - as `#rrggbb` in the document:
-    /// black unless the project was given another (#456). Left out of the
-    /// document while it is black, so those documents stay as they were.
-    #[serde(default, skip_serializing_if = "is_black", with = "hex_rgb")]
+    /// around a title, a clip fading in - as straight `[r, g, b, a]`,
+    /// written `#rrggbb` in the document, or `#rrggbbaa` when it lets
+    /// something show through: opaque black unless the project was given
+    /// another (#456). Alpha zero is a transparent frame, for an overlay
+    /// exported in a format that keeps alpha; a format that does not
+    /// gets black there. Left out of the document while it is opaque
+    /// black, so those documents stay as they were.
+    #[serde(default = "opaque_black", skip_serializing_if = "is_black", with = "hex_rgba")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
-    pub canvas: [u8; 3],
+    pub canvas: [u8; 4],
 }
 
-fn is_black(rgb: &[u8; 3]) -> bool {
-    *rgb == [0, 0, 0]
+/// The canvas every project had before it could be given one.
+pub const OPAQUE_BLACK: [u8; 4] = [0, 0, 0, 255];
+
+/// A canvas written as a bare array of channels, as the recents list and
+/// the export and preview requests carry it: `[r, g, b, a]`, or `[r, g, b]`
+/// as it was written before the canvas had an alpha, which is opaque. Any
+/// other shape is opaque black, so one odd entry does not lose the rest of
+/// what it is read with.
+pub fn rgba_array<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<[u8; 4], D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let channels: Option<Vec<u8>> = value.as_array().and_then(|items| {
+        items
+            .iter()
+            .map(|item| item.as_u64().and_then(|n| u8::try_from(n).ok()))
+            .collect()
+    });
+    Ok(match channels.as_deref() {
+        Some(&[r, g, b]) => [r, g, b, 255],
+        Some(&[r, g, b, a]) => [r, g, b, a],
+        _ => OPAQUE_BLACK,
+    })
 }
 
-/// A colour kept as three channels and written as `#rrggbb`, the way the
-/// document writes every colour. One that does not read is black.
-pub mod hex_rgb {
+fn opaque_black() -> [u8; 4] {
+    OPAQUE_BLACK
+}
+
+fn is_black(rgba: &[u8; 4]) -> bool {
+    *rgba == OPAQUE_BLACK
+}
+
+/// A colour kept as four straight channels and written the way the
+/// document writes every colour: `#rrggbb` while it is opaque,
+/// `#rrggbbaa` when it is not. One that does not read is opaque black.
+pub mod hex_rgba {
     use serde::{Deserialize, Deserializer, Serializer};
 
-    /// `#rrggbb`, lower case.
-    pub fn serialize<S: Serializer>(rgb: &[u8; 3], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]))
+    /// `#rrggbb`, or `#rrggbbaa` short of opaque; lower case.
+    pub fn serialize<S: Serializer>(rgba: &[u8; 4], serializer: S) -> Result<S::Ok, S::Error> {
+        let [r, g, b, a] = *rgba;
+        serializer.serialize_str(&if a == 255 {
+            format!("#{r:02x}{g:02x}{b:02x}")
+        } else {
+            format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+        })
     }
 
-    /// `#rrggbb` or `#rrggbbaa`, its alpha ignored; black for anything
-    /// else.
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 3], D::Error> {
+    /// `#rrggbb` (opaque) or `#rrggbbaa`; opaque black for anything else.
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[u8; 4], D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        Ok(value.as_str().and_then(super::rgb_of).unwrap_or([0, 0, 0]))
+        Ok(value
+            .as_str()
+            .and_then(super::rgba_of)
+            .unwrap_or(super::OPAQUE_BLACK))
     }
 }
 
@@ -2671,7 +2749,7 @@ impl Default for VideoSettings {
             rate_num: 30,
             rate_den: 1,
             color_space: ColorSpace::Sdr,
-            canvas: [0, 0, 0],
+            canvas: OPAQUE_BLACK,
         }
     }
 }
@@ -2819,6 +2897,7 @@ impl Project {
                     })
                     .collect(),
                 clips: Vec::new(),
+                linkage: true,
                 extra: Map::new(),
             })],
             active_timeline_id: "TL1".to_owned(),

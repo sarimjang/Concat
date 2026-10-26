@@ -350,6 +350,7 @@ mod tests {
                 item: video_file("/m.enhanced.mp4"),
                 source_start: None,
                 enhanced: true,
+                offset: 0.0,
             })
             .expect("re-points")
             .created_id
@@ -387,6 +388,7 @@ mod tests {
                 item: video_file("/m.reversed.mp4"),
                 source_start: Some(0.0),
                 enhanced: false,
+                offset: 0.0,
             })
             .expect("re-points");
         assert!(hits_of(&editor, &media, 2.0).is_empty());
