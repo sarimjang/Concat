@@ -206,8 +206,9 @@
     - `tests/jev_logs.rs`：key 含兩個相連的反斜線，伺服器回答的 `model` 在同一處只有一個反斜線；擷取的每一行 log 都不含 key。
     - 每個新測試都先在拿掉對應修正時失敗，放回修正後通過。
 
-- [ ] 6.5 [after: 6.4] 整體驗證遮蔽順序的修正。
+- [x] 6.5 [after: 6.4] 整體驗證遮蔽順序的修正。
   - 驗證：
     - `cargo test -p concat-host --no-fail-fast`：6.3 的結果（lib 187 通過、1 略過，export 17，jev_logs 3，stabilize 1，doctest 2）全部仍通過，再加上 6.4 的新測試。
     - clippy 照 5.3 的紀錄方式，concat-host 所有 target 都乾淨；`cargo fmt --all -- --check` 乾淨。
     - 請未參與實作的驗收者用新的 commit 重跑它的重現（key 的 `_` 換成空白或非 ASCII 字元、key 含 `**`、key 含反斜線），用量檔、回覆與 log 都不含 key。
+    - 紀錄（2026-10-26）：驗收者第二輪以 HEAD `9b82b827` 判定，測試、遮蔽的套用點、伺服器字串的出口盤點、clippy 與格式全部 PASS。同一份重現程式在 `6bde5ffb` 漏出 key，在 `9b82b827` 不含 key。另以 15,862,700 組窮舉直接檢查遮蔽函式與用量檔的寫法，除了 key 本身是 `***` 一部分的情況，結果都不含 key。殘餘風險記在 design 的「遮蔽只認得原樣的 key」。
