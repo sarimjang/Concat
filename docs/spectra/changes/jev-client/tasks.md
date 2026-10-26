@@ -36,7 +36,7 @@
 
 ## 2. 請求與回覆的格式
 
-- [ ] 2.1 [after: 1.1] 請求照呼叫端的順序寫出，並固定模型版本，做到 Requests pin a model and keep the caller's order。
+- [x] 2.1 [after: 1.1] 請求照呼叫端的順序寫出，並固定模型版本，做到 Requests pin a model and keep the caller's order。
   - 實作：
     - 新增 `concat-host/src/jev/`（`mod.rs`、`wire.rs`），`lib.rs` 加 `pub mod jev;`。
     - `JevConfig` 和它的 `Default`：`jev-1.14.0`、US$1、連線 5 秒、讀取 10 秒、期限 20 秒、併發 4、等待 10 秒。
@@ -47,7 +47,7 @@
     - Noul 的 criteria 寫成 `{"true": …, "false": …}`；沒有說明的選項寫成 `null`。
     - 用 `serde_json::from_slice` 讀回時，欄位完整。
 
-- [ ] 2.2 [after: 2.1] Answers are read as Noul and Choice，並依「jevConfidence 與 API 的 confidence 分開」提供 `Answer::jev_confidence()`。
+- [x] 2.2 [after: 2.1] Answers are read as Noul and Choice，並依「jevConfidence 與 API 的 confidence 分開」提供 `Answer::jev_confidence()`。
   - 實作：在 `wire.rs` 把回應解析成 `JevReply { model, answers, input_tokens, seconds }`；answers 依請求的問題順序排列。
   - 驗證：
     - 逐列對上 spec 範例表：Choice `warm`（probabilities `warm` 0.7、`cool` 0.3，API confidence 0.4）的 `jev_confidence()` 是 0.7；Noul 0.22 是 0.22。
