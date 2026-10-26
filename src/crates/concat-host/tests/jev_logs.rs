@@ -120,11 +120,13 @@ fn rate_limited_then_answering(answers: Vec<String>) -> String {
 }
 
 /// A response with `status`, the header lines `headers` and `body`, on a
-/// connection that closes after it.
+/// connection that closes after it. It repeats [`KEY`] in a cookie and a
+/// header, as a careless server might, so that every test also shows that
+/// no header reaches a log.
 fn http(status: u16, headers: &str, body: &str) -> String {
     format!(
         "HTTP/1.1 {status} Reply\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
-         Connection: close\r\n{headers}\r\n{body}",
+         Connection: close\r\nSet-Cookie: echo={KEY}\r\nX-Echo: {KEY}\r\n{headers}\r\n{body}",
         body.len()
     )
 }
@@ -234,10 +236,7 @@ fn a_key_the_server_echoes_as_a_model_is_logged_hidden() {
     let lines = logged();
     // The capture saw the line that names the model, and the check, so
     // what it lacks is not missing for want of looking.
-    for seen in [
-        "120 input tokens, model \"***\"",
-        "GET /v1/models, try 1: 200",
-    ] {
+    for seen in ["120 input tokens, model ***", "GET /v1/models, try 1: 200"] {
         assert!(
             lines.iter().any(|line| line.contains(seen)),
             "no line says {seen:?}: {lines:#?}"
@@ -245,6 +244,57 @@ fn a_key_the_server_echoes_as_a_model_is_logged_hidden() {
     }
     for line in &lines {
         assert!(!line.contains(KEY), "the key was logged: {line}");
+    }
+}
+
+#[test]
+fn a_key_spelled_another_way_is_neither_logged_nor_written() {
+    capture();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    let spelled = ANSWER.replace("jev-1.14.0", &KEY.replace('_', " "));
+    client(&dirs, Secret::new(KEY).expect("a key"), &[&spelled])
+        .ask(&request())
+        .expect("answered on the second try");
+    let lines = logged();
+    assert!(
+        lines.iter().any(|line| line.contains("120 input tokens")),
+        "no line says what was billed: {lines:#?}"
+    );
+    for line in &lines {
+        assert!(!line.contains(KEY), "the key was logged: {line}");
+    }
+    let written = files(folder.path());
+    assert!(!written.is_empty(), "the call left no usage line");
+    for path in &written {
+        assert!(!holds(path, KEY), "{} holds the key", path.display());
+    }
+}
+
+#[test]
+fn a_key_with_backslashes_is_not_rebuilt_by_escaping() {
+    capture();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    // The key is the model's name with its backslash doubled: a log that
+    // escaped the name, as `{:?}` does, would write the key.
+    let model = r"ts\leak";
+    let key = r"ts\\leak";
+    let answered = ANSWER.replace(
+        "\"jev-1.14.0\"",
+        &serde_json::to_string(model).expect("a JSON string"),
+    );
+    let reply = client(&dirs, Secret::new(key).expect("a key"), &[&answered])
+        .ask(&request())
+        .expect("answered on the second try");
+    assert_eq!(reply.model, model);
+    let lines = logged();
+    assert!(
+        lines.iter().any(|line| line.contains("120 input tokens")),
+        "no line says what was billed: {lines:#?}"
+    );
+    for line in &lines {
+        assert!(!line.contains(key), "the key was logged: {line}");
     }
 }
 

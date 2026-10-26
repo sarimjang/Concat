@@ -101,8 +101,9 @@ fn unix_seconds(at: SystemTime) -> i64 {
 }
 
 /// `text` fit for a field of a line: anything but visible ASCII becomes
-/// `_`, so that no model name a server sends can add a tab or a line.
-fn field(text: &str) -> String {
+/// `_`, so that no model name a server sends can add a tab or a line. A
+/// text already fit comes back as it was.
+pub(crate) fn field(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_ascii_graphic() { c } else { '_' })
         .collect()

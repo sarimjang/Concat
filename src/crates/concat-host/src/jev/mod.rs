@@ -151,13 +151,19 @@ impl JevClient {
         let response = self.call(began, key, "POST", "/v1/systemone", Some(&body))?;
         let bytes = read_body(response)?;
         if let Some((model, tokens)) = wire::billed(&bytes) {
+            // Written the way the usage file writes it, and only then with
+            // the key hidden: hidden last, so that nothing done to the name
+            // after can spell the key again. The file writing it once more
+            // changes nothing.
             let model = scrubbed(
-                model.as_deref().unwrap_or(&self.config.model),
+                &ledger::field(model.as_deref().unwrap_or(&self.config.model)),
                 key,
                 NAME_LIMIT,
             );
-            // The model as the server named it, escaped: it is not ours.
-            log::debug!("jev: {tokens} input tokens, model {model:?}");
+            // Visible ASCII only, so it can neither end the line nor forge
+            // one, and is logged as it is: escaping it would change it after
+            // the key was hidden.
+            log::debug!("jev: {tokens} input tokens, model {model}");
             self.record(&model, tokens);
         }
         let mut reply = wire::reply(&bytes, request)?;
@@ -482,12 +488,19 @@ fn detail(response: ureq::Response, key: &Secret) -> String {
 /// `text` from the server, fit to leave the client: the key replaced by
 /// `***` wherever the server repeated it, then cut to at most `limit`
 /// characters. Replaced before it is cut, so no part of a key is left where
-/// the cut falls.
+/// the cut falls. Should the key still show - a `***` can join what is
+/// beside it into a key with `*` in it - nothing is kept but `***`.
 fn scrubbed(text: &str, key: &Secret, limit: usize) -> String {
-    text.replace(key.expose(), "***")
+    let scrubbed: String = text
+        .replace(key.expose(), "***")
         .chars()
         .take(limit)
-        .collect()
+        .collect();
+    if scrubbed.contains(key.expose()) {
+        "***".to_owned()
+    } else {
+        scrubbed
+    }
 }
 
 /// The wait a response's `Retry-After` asks for, when it is a whole number
@@ -1423,6 +1436,33 @@ mod tests {
         let usage = std::fs::read_to_string(Ledger::new(&dirs).file(SystemTime::now()))
             .expect("the usage file");
         assert!(usage.ends_with(&format!("\t{cut}\t10\n")), "{usage}");
+    }
+
+    /// A key the server spells another way is not rebuilt on its way out:
+    /// the usage file writes anything but visible ASCII as `_`, so a name is
+    /// written that way before the key in it is hidden, not after.
+    #[test]
+    fn a_key_spelled_another_way_is_not_rebuilt() {
+        for spelled in [KEY.replace('_', " "), KEY.replace('_', "é")] {
+            let (_folder, dirs) = scratch();
+            let fake = Fake::answering(vec![Reply::ok(answer(&spelled, 10))]);
+            let client = client(&fake.url, JevConfig::default(), &dirs);
+            let reply = client.ask(&search()).expect("answered");
+            assert!(!reply.model.contains(KEY), "{}", reply.model);
+            let usage = std::fs::read_to_string(Ledger::new(&dirs).file(SystemTime::now()))
+                .expect("the usage file");
+            assert!(usage.ends_with("\t***\t10\n"), "{usage}");
+        }
+    }
+
+    /// When hiding the key leaves it showing - the `***` in its place can
+    /// join what is beside it into a key with `*` in it - nothing of the text
+    /// is kept but `***`.
+    #[test]
+    fn a_key_the_mask_would_rebuild_is_withheld_whole() {
+        let key = Secret::new("a**").expect("a key");
+        assert_eq!(scrubbed("aa**", &key, NAME_LIMIT), "***");
+        assert_eq!(scrubbed("b-a**-c", &key, NAME_LIMIT), "b-***-c");
     }
 
     /// Thirteen reasons, each a code that does not change, none of them
