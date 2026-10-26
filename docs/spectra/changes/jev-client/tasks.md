@@ -74,7 +74,7 @@
 
 ## 4. 客戶端
 
-- [ ] 4.1 [after: 3.1] 連線只用 strict_agent，端點只能改到本機回送位址，做到 Requests go only to TypeSafe through the shipped roots 和 No request is made without a key。
+- [x] 4.1 [after: 3.1] 連線只用 strict_agent，端點只能改到本機回送位址，做到 Requests go only to TypeSafe through the shipped roots 和 No request is made without a key。
   - 實作：
     - `JevClient::new(Option<Secret>, JevConfig, &AppDirs)`：用 `net::strict_agent(connect, read)` 建一個 agent 並重複使用。
     - `with_endpoint`：以 URL 解析取得主機（例如 ureq 的 `Request::request_url().host()`），只接受 `localhost`、`::1`、`127.0.0.0/8`，不比對字串開頭。
@@ -86,7 +86,7 @@
     - 伺服器收到的請求路徑是 `/v1/systemone`，`Authorization` 標頭正好是 `Bearer <key>`。
     - 回應的 `model` 是 `jev-1.14.1` 時，回覆的 model 也是它。
 
-- [ ] 4.2 [after: 4.1] 送出前的預算檢查與成功後記帳，做到 A monthly budget refuses requests before they are sent。
+- [x] 4.2 [after: 4.1] 送出前的預算檢查與成功後記帳，做到 A monthly budget refuses requests before they are sent。
   - 實作：
     - `ask` 送出前讀本月花費：花費 ≥ 預算回 `budget_exceeded`（帶花費與預算）；帳本存在但讀不到回 `budget_unknown`；兩者都不連網。
     - 回覆帶 `usage.input_tokens` 時附加一行帳本。帳本寫入失敗只記 warning（含路徑、不含內容），回覆照常回傳。
@@ -96,7 +96,7 @@
     - 假伺服器回報 2,563 tokens 時，本月帳本多一行 `<unix 秒>\tjev-1.14.0\t2563`。
     - 帳本資料夾不能寫入時，回覆照常回傳。
 
-- [ ] 4.3 [after: 4.2] 429 與 529 在期限內重試，依「不可用原因是固定的一組代碼」對應失敗，做到 Rate limits are retried within a deadline 和 Failures are reasons that never carry the key。
+- [x] 4.3 [after: 4.2] 429 與 529 在期限內重試，依「不可用原因是固定的一組代碼」對應失敗，做到 Rate limits are retried within a deadline 和 Failures are reasons that never carry the key。
   - 實作：
     - 重試：最多 3 次；`Retry-After` 是整數秒時用它，上限 10 秒，否則等 0.5 秒、1 秒；等完會超過期限就不等。
     - 狀態碼對應：401 → `unauthorized`；其他 4xx → `rejected`（狀態碼，加上最多 300 字元的 body，key 換成 `***`）；529 以外的 5xx → `server_error`。
@@ -110,20 +110,20 @@
     - 綁定後立刻關閉的 port：回 `offline`。
     - 13 個 `reason()` 代碼與 spec 的清單一致，每個變體的 `Display` 都不含測試用的 key。
 
-- [ ] 4.4 [after: 4.3] 憑證不受信任用錯誤型別判斷，做到 Requests go only to TypeSafe through the shipped roots 的 untrusted certificate scenario。
+- [x] 4.4 [after: 4.3] 憑證不受信任用錯誤型別判斷，做到 Requests go only to TypeSafe through the shipped roots 的 untrusted certificate scenario。
   - 實作：沿著錯誤來源鏈，對 `io::Error` 用 `get_ref()` 取出內層，`downcast_ref::<rustls::Error>()` 得到 `InvalidCertificate(_)` 時回 `untrusted_certificate`；這個原因不重試。
   - 驗證：
     - 單元測試：自己組出包著 `InvalidCertificate(UnknownIssuer)` 的 `io::Error` → `untrusted_certificate`；`TimedOut` → `timeout`；`ConnectionRefused` → `offline`。
     - 端到端測試：測試憑證用 openssl 產生自簽、有效期 100 年，存成 DER 二進位檔，放在 `concat-host/src/jev/testdata/`，用 `include_bytes!` 讀入。本機 rustls 伺服器出示它；結果是 `untrusted_certificate`，伺服器只看到 1 次連線嘗試。
 
-- [ ] 4.5 [after: 4.4] 同時進行的請求有上限，做到 At most a set number of calls are in flight。
+- [x] 4.5 [after: 4.4] 同時進行的請求有上限，做到 At most a set number of calls are in flight。
   - 實作：`Mutex<usize>` 加 `Condvar` 的名額，`ask` 和 `check` 共用；`max_in_flight` 為 0 時視為 1。
   - 驗證：
     - 上限 1，第一個請求卡在 1 秒後才回應的伺服器上；第二個請求的等待設 0.1 秒，結果是 `busy`，伺服器只看到 1 個連線。
     - 第一個請求完成後再呼叫，可以送出。
     - `max_in_flight: 0` 的客戶端可以送出 1 個請求。
 
-- [ ] 4.6 [after: 4.5] The connection check lists models，並提供不連網的 `spend()`。
+- [x] 4.6 [after: 4.5] The connection check lists models，並提供不連網的 `spend()`。
   - 實作：`check()` 呼叫 `GET /v1/models`，取 `models[].name`，不做預算檢查，不記帳；`spend()` 只讀帳本。
   - 驗證：
     - spec「Listing models」的回應得到 `["jev-latest"]`，資料夾裡沒有建立 `jev-usage/`。

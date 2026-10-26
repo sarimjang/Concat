@@ -130,6 +130,33 @@ pub(crate) fn reply(body: &[u8], request: &JevRequest) -> Result<JevReply, Unava
     read_reply(body, request).ok_or(Unavailable::Malformed)
 }
 
+/// The names of the models a `GET /v1/models` response lists, in its
+/// order. An entry without a name is passed over; a response without the
+/// list is not one.
+pub(crate) fn models(body: &[u8]) -> Option<Vec<String>> {
+    let response: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let listed = response.get("models")?.as_array()?;
+    Some(
+        listed
+            .iter()
+            .filter_map(|model| model.get("name")?.as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+/// The input tokens the response `body` was billed for, and the model it
+/// names, when it says. Read apart from the answers, so that a call is
+/// counted against the budget even when its answers cannot be read.
+pub(crate) fn billed(body: &[u8]) -> Option<(Option<String>, u64)> {
+    let response: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let tokens = response.get("usage")?.get("input_tokens")?.as_u64()?;
+    let model = response
+        .get("model")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Some((model, tokens))
+}
+
 fn read_reply(body: &[u8], request: &JevRequest) -> Option<JevReply> {
     let response: serde_json::Value = serde_json::from_slice(body).ok()?;
     let model = response.get("model")?.as_str()?.to_owned();
@@ -445,6 +472,23 @@ pub(crate) mod tests {
     }
 
     /// What a later API might add is left unread.
+    #[test]
+    fn the_models_listed_are_read_by_name() {
+        let listed = r#"{"models":[
+            {"name":"jev-latest","description":"…","release_date":"2026-10-14"},
+            {"description":"no name"},
+            {"name":"jev-1.14.0"}
+        ]}"#;
+        assert_eq!(
+            models(listed.as_bytes()),
+            Some(vec!["jev-latest".to_owned(), "jev-1.14.0".to_owned()])
+        );
+        assert_eq!(models(br#"{"models":[]}"#), Some(Vec::new()));
+        for unlisted in ["{}", r#"{"models":{}}"#, "not json"] {
+            assert_eq!(models(unlisted.as_bytes()), None, "{unlisted}");
+        }
+    }
+
     #[test]
     fn what_was_not_asked_is_left_unread() {
         let mut response = warm();
