@@ -190,3 +190,24 @@
     - clippy 照 5.3 的紀錄方式：`--no-deps -- -D warnings`，只放行那兩條既有 lint，concat-host 所有 target 都乾淨。
     - `cargo fmt --check` 乾淨。
     - 新增的兩個 scenario（A redirect is not followed、A key echoed by the server is hidden）各有對應的測試。
+
+補記（2026-10-26 獨立驗收）：未參與實作的驗收者重現了一個遮蔽的漏洞。用量檔會把可見 ASCII 以外的字元寫成 `_`，而這一步發生在遮蔽之後；伺服器只要把 key 裡的 `_` 換成空白當作 `model` 回傳，完整的 key 就會寫進用量檔。另有兩個同類情況，需要 key 本身含 `*` 或反斜線：`***` 和前後的字拼回 key，以及 log 的 `{:?}` 逸出拼回 key。三者都在 user 已決定的「遮蔽」範圍內，由 6.4、6.5 修正。
+
+- [ ] 6.4 [after: 6.3] 不可用原因是固定的一組代碼：遮蔽是伺服器字串離開客戶端前的最後一步，做到 The key is written and logged nowhere else（伺服器把 key 換個寫法回傳時，客戶端不會自己拼回 key）。
+  - 實作：
+    - `jev/ledger.rs` 的 `field` 開放給 `jev` 模組使用。`ask` 先用它改寫作答的 `model`，再交給遮蔽函式；log 和用量檔都用這個結果，`record` 照舊再套一次 `field`，對這個結果不會有任何改變。
+    - 記錄作答模型的那行 debug log 直接印出名稱，不用 `{:?}` 逸出。
+    - 遮蔽函式在截斷後再檢查一次：結果仍含 key 時，整段只回 `***`。
+    - `tests/jev_logs.rs` 的假伺服器在每個回應的標頭裡回傳 key（`Set-Cookie` 與 `X-Echo`），所有 log 測試因此也涵蓋標頭的回顯；ureq 的 `cookies` 功能日後若被打開、開始記錄 `Set-Cookie`，這些測試會失敗。
+  - 驗證：
+    - 單元測試：伺服器把 key 的 `_` 換成空白、或換成 `é` 當作 `model` 回答；用量檔和 `reply.model` 都不含 key。
+    - 單元測試：key 是 `a**`、文字是 `aa**` 時，遮蔽結果是 `***`。
+    - `tests/jev_logs.rs`：伺服器把 key 的 `_` 換成空白當作 `model` 回答；擷取的每一行 log、資料夾裡的每個檔案都不含 key。
+    - `tests/jev_logs.rs`：key 含兩個相連的反斜線，伺服器回答的 `model` 在同一處只有一個反斜線；擷取的每一行 log 都不含 key。
+    - 每個新測試都先在拿掉對應修正時失敗，放回修正後通過。
+
+- [ ] 6.5 [after: 6.4] 整體驗證遮蔽順序的修正。
+  - 驗證：
+    - `cargo test -p concat-host --no-fail-fast`：6.3 的結果（lib 187 通過、1 略過，export 17，jev_logs 3，stabilize 1，doctest 2）全部仍通過，再加上 6.4 的新測試。
+    - clippy 照 5.3 的紀錄方式，concat-host 所有 target 都乾淨；`cargo fmt --all -- --check` 乾淨。
+    - 請未參與實作的驗收者用新的 commit 重跑它的重現（key 的 `_` 換成空白或非 ASCII 字元、key 含 `**`、key 含反斜線），用量檔、回覆與 log 都不含 key。
