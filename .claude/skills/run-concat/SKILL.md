@@ -14,6 +14,16 @@ Concat is a native Rust + Slint desktop app. The git repo root and the Cargo wor
 
 If a `cargo` command fails with something like `no such file or directory` for a path that looks otherwise correct, the most likely cause is running from the repo root instead of `src/`. Fix with `cd` into `src/` (use the absolute path — don't assume the shell's prior `cd` state).
 
+## Never run a test or a build with the real HOME on this Mac
+
+Since upstream b237687c (synced 2026-10-26) the app's folder is `org.standalones.concat`, and `AppDirs::locate()` moves a folder named `app.concat.editor` beside it to the new name and leaves a link. The test `concat-host dirs::tests::the_directories_are_named_by_the_identifier` calls `locate()`, so `cargo test` with the real HOME does this to the user's own settings, recents and models, and so does `cargo run`. Give every `cargo test` and `cargo run` a scratch HOME, and keep cargo's own home where it is, or it fetches the whole registry again:
+
+```bash
+CARGO_HOME="$HOME/.cargo" HOME="<scratchpad>/test-home" nice -n 19 cargo test --workspace -j 4
+```
+
+The window started this way opens on scratch settings. Launch it on the user's own settings only when the user asks for that.
+
 ## Building and running
 
 ```bash

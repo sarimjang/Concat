@@ -12,7 +12,9 @@ Isolation (why this never touches the user's running Concat):
   * `concat --mcp headless` opens no window, no GPU surface, no TCP port and
     never writes automation.json (only the window's Automation page does).
   * HOME / XDG_* point at <run>/home, so AppDirs resolves to a scratch
-    `Library/Application Support/app.concat.editor`.
+    `Library/Application Support/org.standalones.concat` (`app.concat.editor`
+    for a build before 2026-10-26). A newer build moves an old-named folder
+    to the new name on first start, so it must never start with the real HOME.
   * CONCAT_MCP_ROOTS=<run>/work:<run>/evidence: the engine refuses writes anywhere else.
   * CONCAT_API_ADDRESS / CONCAT_API_TOKEN / CONCAT_MCP_MODE are removed.
 """
@@ -41,7 +43,11 @@ DEFAULT_ROOT = Path(
         "2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence",
     )
 )
-REAL_LISTING = Path.home() / "Library" / "Application Support" / "app.concat.editor" / "automation.json"
+# The app's folder name: org.standalones.concat from 2026-10-26, app.concat.editor
+# before. The user's window may be either build, so both listings are watched.
+APP_FOLDERS = ("org.standalones.concat", "app.concat.editor")
+REAL_LISTINGS = tuple(Path.home() / "Library" / "Application Support" / name / "automation.json"
+                      for name in APP_FOLDERS)
 STRIPPED_ENV = ("CONCAT_API_ADDRESS", "CONCAT_API_TOKEN", "CONCAT_MCP_MODE", "CONCAT_MCP_ROOTS")
 
 
@@ -51,10 +57,22 @@ def die(message):
 
 
 def listing_mtime():
-    try:
-        return int(REAL_LISTING.stat().st_mtime)
-    except FileNotFoundError:
-        return None
+    """The mtime of the user's automation.json under each folder name (None
+    where there is none). Only stat: the file is never opened."""
+    mtimes = {}
+    for name, listing in zip(APP_FOLDERS, REAL_LISTINGS, strict=True):
+        try:
+            mtimes[name] = int(listing.stat().st_mtime)
+        except FileNotFoundError:
+            mtimes[name] = None
+    return mtimes
+
+
+def scratch_app_support(home):
+    """What the engine wrote under the scratch HOME, per app folder name."""
+    support = home / "Library" / "Application Support"
+    return {name: sorted(p.name for p in (support / name).glob("*")) for name in APP_FOLDERS
+            if (support / name).exists()}
 
 
 def check_bin(binary):
@@ -475,7 +493,7 @@ def cmd_run(args):
         failures.append(f"the real automation.json changed: {before} -> {after}")
     summary = {"run": run_id, "journey": journey.get("name"), "exit": code,
                "realAutomationJsonMtime": [before, after], "failures": failures,
-               "scratchHomeAppSupport": sorted(p.name for p in (lay["HOME"] / "Library/Application Support/app.concat.editor").glob("*"))}
+               "scratchHomeAppSupport": scratch_app_support(lay["HOME"])}
     (evidence / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     print(("PASS " if not failures else "FAIL ") + str(evidence))
