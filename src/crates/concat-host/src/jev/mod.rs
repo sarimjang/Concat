@@ -63,7 +63,15 @@ const DETAIL_READ: u64 = 64 << 10;
 /// How much of it the detail keeps, in characters.
 const DETAIL_LIMIT: usize = 300;
 
-/// Concat's client for Jev.
+/// Concat's client for Jev: one for the app, shared in an `Arc`.
+///
+/// Its calls block. [`ask`](JevClient::ask) and [`check`](JevClient::check)
+/// return within about the deadline plus one read timeout, 30 seconds with
+/// the defaults: no try is begun after the deadline, and each is bounded by
+/// the read timeout. Looking up TypeSafe's address is bounded only by the
+/// system's resolver. So never call them on the UI's sync path or the Api's
+/// hub thread, where a wait that long freezes the window or every client of
+/// the Api; call them on a thread of the feature's own.
 pub struct JevClient {
     key: Option<Secret>,
     config: JevConfig,
@@ -115,7 +123,13 @@ impl JevClient {
         })
     }
 
-    /// Asks Jev `request`.
+    /// Asks Jev `request`, and blocks until it answers or cannot: never on
+    /// the UI's sync path or the Api's hub thread (see [`JevClient`]).
+    ///
+    /// Refused before anything is sent without a key, when no place among
+    /// the calls in flight comes free in time, and when this month's spend
+    /// has reached the budget or cannot be read. An answered call adds its
+    /// line to the usage file.
     pub fn ask(&self, request: &JevRequest) -> Result<JevReply, Unavailable> {
         let began = Instant::now();
         let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
@@ -125,27 +139,29 @@ impl JevClient {
         let _slot = self.slot()?;
         self.within_budget()?;
         let body = wire::body(&self.config.model, request);
-        let response = self.call(began, key, "POST", "/v1/systemone", |call| {
-            call.set("Content-Type", "application/json")
-                .send_bytes(&body)
-        })?;
+        let response = self.call(began, key, "POST", "/v1/systemone", Some(&body))?;
         let bytes = read_body(response)?;
         if let Some((model, tokens)) = wire::billed(&bytes) {
-            self.record(model.as_deref().unwrap_or(&self.config.model), tokens);
+            let model = model.as_deref().unwrap_or(&self.config.model);
+            // The model as the server named it, escaped: it is not ours.
+            log::debug!("jev: {tokens} input tokens, model {model:?}");
+            self.record(model, tokens);
         }
         let mut reply = wire::reply(&bytes, request)?;
         reply.seconds = began.elapsed().as_secs_f64();
+        log::debug!("jev: answered in {} ms", began.elapsed().as_millis());
         Ok(reply)
     }
 
     /// Checks that TypeSafe can be reached and takes the key, by listing the
     /// models it offers. A check is not held to the budget and adds nothing
-    /// to the usage file: its response reports no usage.
+    /// to the usage file: its response reports no usage. It blocks like
+    /// [`ask`](JevClient::ask), and shares its places in flight.
     pub fn check(&self) -> Result<Vec<String>, Unavailable> {
         let began = Instant::now();
         let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
         let _slot = self.slot()?;
-        let response = self.call(began, key, "GET", "/v1/models", ureq::Request::call)?;
+        let response = self.call(began, key, "GET", "/v1/models", None)?;
         let bytes = read_body(response)?;
         wire::models(&bytes).ok_or(Unavailable::Malformed)
     }
@@ -207,8 +223,9 @@ impl JevClient {
         }
     }
 
-    /// Makes the request `send` sends, with the key, for a call that
-    /// `began`. A 429 or a 529 is tried again, up to three tries in all,
+    /// Sends `method` to `path` with the key, and with `json` as the body
+    /// when there is one, for a call that `began`. A 429 or a 529 is tried
+    /// again, up to three tries in all,
     /// after the wait its `Retry-After` asks for or half a second and then
     /// a second, as long as the wait ends before the deadline. Nothing else
     /// is tried again: no other status gets better by asking twice, and a
@@ -220,7 +237,7 @@ impl JevClient {
         key: &Secret,
         method: &str,
         path: &str,
-        send: impl Fn(ureq::Request) -> Result<ureq::Response, ureq::Error>,
+        json: Option<&[u8]>,
     ) -> Result<ureq::Response, Unavailable> {
         let url = format!("{}{path}", self.endpoint);
         let bearer = format!("Bearer {}", key.expose());
@@ -233,7 +250,13 @@ impl JevClient {
                 .request(method, &url)
                 .timeout(self.attempt_limit(began))
                 .set("Authorization", &bearer);
-            let (busy, response) = match send(request) {
+            let sent = match json {
+                Some(body) => request
+                    .set("Content-Type", "application/json")
+                    .send_bytes(body),
+                None => request.call(),
+            };
+            let (busy, response) = match sent {
                 Ok(response) => {
                     log::debug!(
                         "jev: {method} {path}, try {attempt}: {} in {} ms",
@@ -751,7 +774,23 @@ mod tests {
             .with_endpoint(&port.url)
             .expect("a loopback endpoint");
         assert_eq!(keyless.ask(&search()), Err(Unavailable::NoKey));
+        assert_eq!(keyless.check(), Err(Unavailable::NoKey));
         assert!(!port.connected());
+    }
+
+    /// Making a client, even with a key, writes nothing and connects to
+    /// nothing: only a call does.
+    #[test]
+    fn a_new_client_leaves_no_trace() {
+        let (folder, dirs) = scratch();
+        let port = Untouched::new();
+        let made = client(&port.url, JevConfig::default(), &dirs);
+        let written: Vec<_> = std::fs::read_dir(folder.path())
+            .expect("the scratch folder")
+            .collect();
+        assert!(written.is_empty(), "{written:?}");
+        assert!(!port.connected());
+        drop(made);
     }
 
     #[test]
@@ -1220,17 +1259,6 @@ mod tests {
             Some("Bearer ts_abc123")
         );
         assert!(!dirs.data.join("jev-usage").exists());
-    }
-
-    #[test]
-    fn a_keyless_check_stays_off_the_network() {
-        let (_folder, dirs) = scratch();
-        let port = Untouched::new();
-        let keyless = JevClient::new(None, JevConfig::default(), &dirs)
-            .with_endpoint(&port.url)
-            .expect("a loopback endpoint");
-        assert_eq!(keyless.check(), Err(Unavailable::NoKey));
-        assert!(!port.connected());
     }
 
     #[test]

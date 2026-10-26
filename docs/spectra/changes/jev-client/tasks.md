@@ -134,7 +134,7 @@
 
 ## 5. 外洩檢查與整體驗證
 
-- [ ] 5.1 [after: 1.3, 4.6] The key is written and logged nowhere else：檔案與 log 的外洩檢查。
+- [x] 5.1 [after: 1.3, 4.6] The key is written and logged nowhere else：檔案與 log 的外洩檢查。
   - 實作：
     - 只在 debug 等級記錄狀態碼、第幾次嘗試、耗時、input tokens、模型；不記 state、問題、選項、回應 body。
     - 新增整合測試檔 `concat-host/tests/jev_logs.rs`。它是獨立行程，可以安裝 trace 等級的擷取 logger，不會和其他測試衝突。
@@ -143,17 +143,18 @@
     - log：在 trace 等級擷取一次「429 重試後成功」的請求，所有行（含 ureq 自己的 debug 輸出）都不含 key，也不含 state 裡的測試字串。
     - 確認測試有效：暫時在 debug log 印出 key，測試應該失敗；確認後還原。
 
-- [ ] 5.2 [after: 5.1] Nothing uses the client until a feature asks，並依「客戶端是阻塞式，由呼叫端放到背景執行緒」寫好說明。
+- [x] 5.2 [after: 5.1] Nothing uses the client until a feature asks，並依「客戶端是阻塞式，由呼叫端放到背景執行緒」寫好說明。
   - 實作：`JevClient`、`ask`、`check` 的 rustdoc 寫明：會阻塞，最長約為期限加一次讀取逾時；不得在 UI 同步路徑或 Api 的 hub 執行緒上呼叫。
   - 驗證：
     - 搜尋 `src/crates` 中 `jev::`、`secrets::` 的使用處，除了這兩個模組本身和 `lib.rs` 的 `pub mod`，沒有其他命中。
     - 用新 build 執行 verify-concat 的 `project-clip.json` journey，scratch home 裡沒有 `secrets.json`，也沒有 `jev-usage/`。
     - 審閱 rustdoc 的說明。
 
-- [ ] 5.3 [after: 5.2] 整體驗證並記錄實際改動量。
+- [x] 5.3 [after: 5.2] 整體驗證並記錄實際改動量。
   - 驗證：
     - `cargo test -p concat-host`：基準的測試全部通過，加上新測試。
     - workspace 的 `cargo test` 全過；`cargo clippy -p concat-host --all-targets -- -D warnings` 與 `cargo fmt --check` 乾淨。
     - 依 `/spectra-verify` 檢查每條 spec scenario 都有對應的測試。
     - `git diff --stat` 記下實際行數，對照 proposal 的估計（900–1,200 行，含測試）；差太多時在 tasks 備註原因。
+    - 備註（apply，2026-10-26）：`src/` 實際 +3,213／−1 行，約為估計上限的 2.7 倍。拆開來看：非測試的程式碼 941 行，本身就落在估計範圍內；rustdoc 與註解 362 行（workspace 的 `missing_docs` 要求每個 pub 項目都有文件）；空行 119 行；測試 1,788 行，佔 56%，其中本機假伺服器 291 行（含自簽憑證的 TLS 伺服器）、獨立的 log 外洩測試 238 行，其餘是 57 個單元測試。估計低估的是測試量；沒有為了湊數字刪減測試。
     - 選做：一個 `#[ignore]` 測試讀 `CONCAT_JEV_API_KEY`，送一個極小的 Noul 到真正的 API。這會送資料到 TypeSafe，只有 user 明確同意後才執行。

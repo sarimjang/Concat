@@ -83,6 +83,7 @@
   - D-9 = (a)：會攔截 TLS 的網路下，Jev 視同離線，key 和查詢不經中間設備。
   - 能把端點改到任意主機，就能把 `Authorization` 送給任何人（J1 §7.1）；限定本機回送，最壞情況只會送給同一台機器上、本來就讀得到 `secrets.json` 的行程。
   - 重新導向：ureq 2.12.1 預設 `RedirectAuthHeaders::Never`，任何導向都會拿掉 `Authorization`；`strict_agent` 沒改這個設定。
+  - apply 補記（2026-10-26）：`strict_agent` 也沿用 ureq 預設「會跟隨導向」，ureq 2 無法逐一請求關掉，要改得動 `net.rs`。能發出導向的只有通過隨附根憑證驗證的 TypeSafe 本身。跟隨時 key 不會帶過去；POST 遇到 301–303 會改成不帶 body 的 GET，遇到 307／308 則不跟隨，所以查詢內容也不會帶走。測試 `a_redirect_carries_neither_the_key_nor_the_state` 驗證這兩點。
 - 替代方案：`net::agent()`（D-9 的 (b)，被否決）；只在 `cfg(test)` 開放端點（被否決：jev-mcp-tools 的端到端測試在別的 crate，需要正式 build 也能指向假伺服器）。
 
 ### 憑證不受信任用錯誤型別判斷

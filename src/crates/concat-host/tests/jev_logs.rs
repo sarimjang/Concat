@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+//! The Jev key stays in `secrets.json`, and neither the key nor what is
+//! asked reaches a log or any other file.
+//!
+//! A test binary of its own, because it installs the process's one logger,
+//! at trace level, and reads every line ureq and the client write while a
+//! call is rate limited once and then answered.
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread::ThreadId;
+use std::time::Duration;
+
+use concat_host::dirs::AppDirs;
+use concat_host::jev::{JevClient, JevConfig, JevRequest, Question};
+use concat_host::secrets::{self, Secret};
+
+/// The key the tests save and call with.
+const KEY: &str = "ts_leak_check_5f1d0c";
+
+/// Text in the state that only the request's body may hold.
+const MARKER: &str = "STATE-7f2c-模糊轉場";
+
+/// Jev's answer to [`request`].
+const ANSWER: &str = r#"{"model":"jev-1.14.0","answers":{"exists":{"type":"noul","noul":0.9}},"usage":{"input_tokens":120,"output_tokens":0}}"#;
+
+/// Every line logged, at every level, with the thread that logged it: the
+/// tests run side by side, and each reads only its own.
+static LINES: Mutex<Vec<(ThreadId, String)>> = Mutex::new(Vec::new());
+
+struct Capture;
+
+static CAPTURE: Capture = Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        let line = format!("{} {} {}", record.level(), record.target(), record.args());
+        LINES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((std::thread::current().id(), line));
+    }
+
+    fn flush(&self) {}
+}
+
+/// Sends every log line, trace included, to [`LINES`].
+fn capture() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        log::set_logger(&CAPTURE).expect("the only logger");
+        log::set_max_level(log::LevelFilter::Trace);
+    });
+}
+
+/// The lines this thread has logged.
+fn logged() -> Vec<String> {
+    let me = std::thread::current().id();
+    LINES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter(|(thread, _)| *thread == me)
+        .map(|(_, line)| line.clone())
+        .collect()
+}
+
+/// A question about a search, with [`MARKER`] in its state.
+fn request() -> JevRequest {
+    JevRequest {
+        state: vec![("search".to_owned(), serde_json::json!(MARKER))],
+        questions: vec![(
+            "exists".to_owned(),
+            Question::Noul {
+                instructions: "Is what the search names in the catalogue?".to_owned(),
+                criteria: None,
+            },
+        )],
+    }
+}
+
+/// A client with [`KEY`] in a scratch folder, calling a stand-in that is
+/// rate limited once and then answers.
+fn client(dirs: &AppDirs, key: Secret) -> JevClient {
+    JevClient::new(Some(key), JevConfig::default(), dirs)
+        .with_endpoint(&rate_limited_then_answering())
+        .expect("a loopback endpoint")
+}
+
+/// A stand-in for TypeSafe on a loopback port: a 429 that asks for no
+/// wait, then [`ANSWER`] to every call after it. Its URL.
+fn rate_limited_then_answering() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let url = format!("http://{}", listener.local_addr().expect("its address"));
+    std::thread::spawn(move || {
+        for (turn, stream) in listener.incoming().enumerate() {
+            let Ok(mut stream) = stream else { continue };
+            if read_request(&mut stream).is_none() {
+                continue;
+            }
+            let reply = match turn {
+                0 => http(429, "Retry-After: 0\r\n", "{}"),
+                _ => http(200, "", ANSWER),
+            };
+            let _ = stream.write_all(reply.as_bytes());
+        }
+    });
+    url
+}
+
+/// A response with `status`, the header lines `headers` and `body`, on a
+/// connection that closes after it.
+fn http(status: u16, headers: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status} Reply\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+         Connection: close\r\n{headers}\r\n{body}",
+        body.len()
+    )
+}
+
+/// Reads one request on `stream`: up to its blank line, then as much body
+/// as it says it has.
+fn read_request(stream: &mut TcpStream) -> Option<()> {
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .ok()?;
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 4096];
+    let head = loop {
+        if let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") {
+            break end + 4;
+        }
+        let read = stream.read(&mut chunk).ok()?;
+        if read == 0 {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    };
+    let length = String::from_utf8_lossy(&bytes[..head])
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    while bytes.len() - head < length {
+        let read = stream.read(&mut chunk).ok()?;
+        if read == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    }
+    Some(())
+}
+
+/// Every file under `folder`, at any depth.
+fn files(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("a readable folder") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// Whether the file at `path` holds `text` anywhere.
+fn holds(path: &Path, text: &str) -> bool {
+    let bytes = std::fs::read(path).expect("a readable file");
+    bytes
+        .windows(text.len())
+        .any(|window| window == text.as_bytes())
+}
+
+#[test]
+fn a_call_retried_and_answered_logs_neither_the_key_nor_the_state() {
+    capture();
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    let reply = client(&dirs, Secret::new(KEY).expect("a key"))
+        .ask(&request())
+        .expect("answered on the second try");
+    assert_eq!(reply.input_tokens, 120);
+    assert!(!format!("{reply:?}").contains(KEY));
+    let lines = logged();
+    // The capture saw the whole call, so what it lacks is not missing for
+    // want of looking: both tries, what was billed, and ureq writing the
+    // request's header with the key hidden.
+    for seen in [
+        "try 1: 429",
+        "try 2: 200",
+        "120 input tokens",
+        "Authorization: ***",
+    ] {
+        assert!(
+            lines.iter().any(|line| line.contains(seen)),
+            "no line says {seen:?}: {lines:#?}"
+        );
+    }
+    for line in &lines {
+        assert!(!line.contains(KEY), "the key was logged: {line}");
+        assert!(!line.contains(MARKER), "the state was logged: {line}");
+    }
+}
+
+#[test]
+fn the_key_is_in_no_file_but_secrets_json() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    secrets::save_jev_key(&dirs, &Secret::new(KEY).expect("a key")).expect("saved");
+    let key = secrets::load_jev_key(&dirs)
+        .expect("read")
+        .expect("the saved key");
+    client(&dirs, key).ask(&request()).expect("answered");
+    let written = files(folder.path());
+    // The call left its usage line, so there was more than the key to scan.
+    assert!(
+        written
+            .iter()
+            .any(|path| path.extension().is_some_and(|extension| extension == "tsv")),
+        "{written:?}"
+    );
+    let holding: Vec<&PathBuf> = written.iter().filter(|path| holds(path, KEY)).collect();
+    assert_eq!(holding, [&folder.path().join("secrets.json")]);
+    for path in &written {
+        assert!(!holds(path, MARKER), "{} holds the state", path.display());
+    }
+}
