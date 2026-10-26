@@ -56,7 +56,7 @@
 
 ## 3. 用量帳本與預算
 
-- [ ] 3.1 [after: 2.2] 每月預算與只附加的用量帳本，做到 A monthly budget refuses requests before they are sent 的帳本部分。
+- [x] 3.1 [after: 2.2] 每月預算與只附加的用量帳本，做到 A monthly budget refuses requests before they are sent 的帳本部分。
   - 實作：
     - 新增 `concat-host/src/jev/ledger.rs`。
     - `concat-host/src/logs.rs` 的 `civil` 改成 `pub(crate)`，演算法不變。

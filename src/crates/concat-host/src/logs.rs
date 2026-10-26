@@ -371,7 +371,7 @@ fn stamp((seconds, millis): (i64, u32), shape: Stamp) -> String {
 /// `civil_from_days`: the years are shifted to start in March so that the
 /// leap day lands at the end of one and the month lengths fall into a
 /// pattern with no table in it.
-fn civil(days: i64) -> (i64, u32, u32) {
+pub(crate) fn civil(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let day_of_era = shifted.rem_euclid(146_097);

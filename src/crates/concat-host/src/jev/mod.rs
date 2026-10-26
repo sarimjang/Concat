@@ -8,6 +8,7 @@
 use std::fmt;
 use std::time::Duration;
 
+mod ledger;
 mod wire;
 
 pub use wire::{Answer, JevReply, JevRequest, NoulCriteria, Question};
