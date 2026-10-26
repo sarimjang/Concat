@@ -77,18 +77,18 @@
 
 ### 連線只用 strict_agent，端點只能改到本機回送位址
 
-每個 `JevClient` 用 `net::strict_agent(connect, read)` 建一個 `ureq::Agent` 並重複使用。端點預設 `https://api.typesafe.ai`。`with_endpoint` 只接受主機為 `localhost`、`::1` 或 `127.0.0.0/8` 位址的 `http`／`https` URL：解析出主機，再比對字面值或 IP 範圍，不是比對字串開頭，所以 `127.0.0.1.example.com` 會被拒絕。本 change 不讀任何改變端點的環境變數。
+每個 `JevClient` 建一個 `ureq::Agent` 並重複使用：TLS 設定和 `net::strict_agent(connect, read)` 相同，只信任隨附根憑證，但不跟隨重新導向。這個 agent 由 `net.rs` 新增的 `strict_agent_without_redirects` 提供；`strict_agent` 本身和它的呼叫端（更新 manifest、音效清單）不變。端點預設 `https://api.typesafe.ai`。`with_endpoint` 只接受主機為 `localhost`、`::1` 或 `127.0.0.0/8` 位址的 `http`／`https` URL：解析出主機，再比對字面值或 IP 範圍，不是比對字串開頭，所以 `127.0.0.1.example.com` 會被拒絕。本 change 不讀任何改變端點的環境變數。
 
 - 理由：
   - D-9 = (a)：會攔截 TLS 的網路下，Jev 視同離線，key 和查詢不經中間設備。
   - 能把端點改到任意主機，就能把 `Authorization` 送給任何人（J1 §7.1）；限定本機回送，最壞情況只會送給同一台機器上、本來就讀得到 `secrets.json` 的行程。
-  - 重新導向：ureq 2.12.1 預設 `RedirectAuthHeaders::Never`，任何導向都會拿掉 `Authorization`；`strict_agent` 沒改這個設定。
-  - apply 補記（2026-10-26）：`strict_agent` 也沿用 ureq 預設「會跟隨導向」，ureq 2 無法逐一請求關掉，要改得動 `net.rs`。能發出導向的只有通過隨附根憑證驗證的 TypeSafe 本身。跟隨時 key 不會帶過去；POST 遇到 301–303 會改成不帶 body 的 GET，遇到 307／308 則不跟隨，所以查詢內容也不會帶走。測試 `a_redirect_carries_neither_the_key_nor_the_state` 驗證這兩點。
-- 替代方案：`net::agent()`（D-9 的 (b)，被否決）；只在 `cfg(test)` 開放端點（被否決：jev-mcp-tools 的端到端測試在別的 crate，需要正式 build 也能指向假伺服器）。
+  - 不跟隨重新導向（2026-10-26 review 後的決定）：3xx 回應一律回 `malformed`，不讀 body，也不連到它指的位址。導向位址來自伺服器；跟隨的話，ureq 會把它寫進自己的 debug log（ureq 2.12.1 `src/unit.rs:212`），而 spec 不允許任何 log 含 key。被導向的 `check()` 也可能在 key 沒送到 TypeSafe 的情況下成功。不跟隨也不損失功能：ureq 對 POST 的 301–303 只會改成不帶 body 的 GET，307／308 則不跟隨。ureq 2 只能在 agent 上設定導向次數，不能逐一請求關掉，所以要在 `net.rs` 新增函式；agent 的 `redirects` 是 0 時，ureq 把 3xx 原樣交回（`src/unit.rs:165`）。
+  - Supersedes：apply 補記（2026-10-26）的「沿用 ureq 預設會跟隨導向，跟隨時不帶 key 和 body，由測試 `a_redirect_carries_neither_the_key_nor_the_state` 驗證」，由上一點取代。
+- 替代方案：`net::agent()`（D-9 的 (b)，被否決）；只在 `cfg(test)` 開放端點（被否決：jev-mcp-tools 的端到端測試在別的 crate，需要正式 build 也能指向假伺服器）；照 ureq 預設跟隨導向、只靠 `RedirectAuthHeaders::Never` 擋下 key（apply 時的做法，2026-10-26 review 後被否決，理由見上）。
 
 ### 憑證不受信任用錯誤型別判斷
 
-TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 包在 `io::Error` 裡的錯誤。客戶端沿著來源鏈找：遇到 `io::Error` 就用 `get_ref()` 取出內層，`downcast_ref::<rustls::Error>()` 得到 `InvalidCertificate(_)` 時，回 `untrusted_certificate`；其他連線錯誤回 `offline`；`io::ErrorKind::TimedOut` 或 `WouldBlock` 回 `timeout`。
+TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 包在 `io::Error` 裡的錯誤。客戶端沿著來源鏈找：遇到 `io::Error` 就用 `get_ref()` 取出內層，`downcast_ref::<rustls::Error>()` 得到 `InvalidCertificate(_)` 時，回 `untrusted_certificate`；其他連線錯誤回 `offline`。讀取回應時的 `io::ErrorKind::TimedOut` 或 `WouldBlock` 回 `timeout`；連線階段的逾時算連不上，回 `offline`。回應的狀態列或標頭無法解析（ureq 的 `BadStatus`、`BadHeader`）回 `malformed`。
 
 - 理由：D-9 要求錯誤訊息說明原因；依型別判斷，不會因為錯誤訊息改了措辭就失效。
 - 測試分兩層：
@@ -134,10 +134,11 @@ TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 
 `Unavailable` 是 enum，`reason()` 回固定字串：`no_key`、`budget_exceeded`、`budget_unknown`、`busy`、`offline`、`untrusted_certificate`、`timeout`、`unauthorized`、`rate_limited`、`overloaded`、`rejected`、`server_error`、`malformed`。
 
 - `rejected`（401、429 以外的 4xx）帶狀態碼，以及最多 300 字元的回應 body，其中每次出現的 key 都換成 `***`。
+- 伺服器回傳、會離開客戶端的字串（作答的 `model`、連線檢查列出的模型名稱）照同樣方式處理：先把每次出現的 key 換成 `***`，再截到最多 100 字元，才寫進用量檔、log 或回給呼叫端（2026-10-26 review 後補上）。
 - `server_error`（529 以外的 5xx）只帶狀態碼。
 - `Display` 是英文說明，不含 key；介面上的在地化文字由 jev-settings 依代碼提供。
 
-- 理由：嵌入功能和 MCP 需要穩定的代碼才能分流（J1 §3.3 的離線降級）。保留部分 body，開發者看得到 422 的驗證訊息；替換 key，防止伺服器回顯標頭。
+- 理由：嵌入功能和 MCP 需要穩定的代碼才能分流（J1 §3.3 的離線降級）。保留部分 body，開發者看得到 422 的驗證訊息；替換 key，防止伺服器回顯標頭。伺服器可能回顯 key 的地方不只錯誤 body，`model` 這類字串也一樣；長度上限讓異常的名稱撐不大用量檔。
 - 替代方案：完全丟掉 body（J1 §4.2，被否決：除錯時看不到哪個欄位錯）。
 
 ### 每月預算與只附加的用量帳本
@@ -214,6 +215,10 @@ TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 
 - `Unavailable`：13 個變體，對應上面的原因代碼；`reason(&self) -> &'static str`；`BudgetExceeded { spent_usd: f64, budget_usd: f64 }`、`Rejected { status: u16, detail: String }`、`ServerError { status: u16 }`。
 - `Spend { month: String, input_tokens: u64, usd: f64, budget_usd: f64 }`。
 
+`concat_host::net`：
+
+- 新增 `strict_agent_without_redirects(connect: Duration, read: Duration) -> ureq::Agent`：和 `strict_agent` 同樣的逾時與隨附根憑證，另加 `redirects(0)`。
+
 #### 線上格式
 
 - `POST <endpoint>/v1/systemone`，標頭 `Authorization: Bearer <key>`、`Content-Type: application/json`。
@@ -231,13 +236,15 @@ TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 
 | 本月花費 ≥ 預算 | `budget_exceeded` | 否 |
 | 本月帳本存在但讀不到 | `budget_unknown` | 否 |
 | 等不到名額 | `busy` | 否 |
-| 連不上、DNS 失敗、連線被拒 | `offline` | 是 |
+| 連不上（含連線逾時）、DNS 失敗、連線被拒 | `offline` | 是 |
 | 憑證不鏈到隨附根憑證 | `untrusted_certificate` | 是，不重試 |
 | 讀取逾時 | `timeout` | 是 |
 | 401 | `unauthorized` | 是 |
 | 429／529 用完次數或期限 | `rate_limited`／`overloaded` | 是 |
 | 其他 4xx | `rejected`（狀態碼與遮蔽後的 body，最多 300 字元） | 是 |
 | 其他 5xx | `server_error`（狀態碼） | 是 |
+| 3xx 轉址 | `malformed`（不跟隨） | 是 |
+| 回應的狀態列或標頭無法解析 | `malformed` | 是 |
 | 200 但缺答案、型別不符、不是數字 | `malformed` | 是 |
 
 帳本寫入失敗只記一行 warning（含路徑、不含內容），回覆照常回傳。
@@ -255,7 +262,7 @@ TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 
 
 #### 範圍
 
-- 在範圍內：`concat-host/src/secrets.rs`、`concat-host/src/jev/`、`concat-host/src/lib.rs` 的兩行 `pub mod`、`concat-host/src/logs.rs` 的 `civil` 改為 `pub(crate)`、上述測試與測試資料。
+- 在範圍內：`concat-host/src/secrets.rs`、`concat-host/src/jev/`、`concat-host/src/lib.rs` 的兩行 `pub mod`、`concat-host/src/logs.rs` 的 `civil` 改為 `pub(crate)`、`concat-host/src/net.rs` 新增 `strict_agent_without_redirects`（`strict_agent` 與其呼叫端不變），以及上述測試與測試資料。
 - 不在範圍內：`concat`、`concat-api`、`concat-mcp`、`concat-server` 的任何檔案；`settings.json`、`automation.json` 的格式；任何 UI、MCP 工具、locale 字串；`Cargo.toml` 的依賴。
 
 ## Risks / Trade-offs
@@ -268,3 +275,4 @@ TLS 握手失敗時，ureq 回 `ErrorKind::ConnectionFailed`，來源是 rustls 
 - [API 回應格式改變] → 回 `malformed`，嵌入方退回原行為；固定模型版本降低意外。
 - [系統時鐘錯誤] → 花費記到錯的月份；可接受，不影響正確性。
 - [巢狀 state 的鍵順序仍是字母序] → 頂層順序可控，已足以涵蓋目前觀察到的鍵序效應；嵌入方需要控制巢狀順序時，改用陣列表示。
+- [用量檔一直寫不進去時，預算擋不住呼叫] → 送出前只讀用量檔，寫入失敗只記 warning。`jev-usage/` 一直不可寫時（例如曾用 sudo 跑過、資料夾在唯讀磁碟），本月花費永遠讀成 0，失控的呼叫迴圈不受預算限制；讀不到時則會回 `budget_unknown`，兩邊不一致。2026-10-26 review 提出，user 決定延後到 jev-settings 處理（bd concat-egy.9.3.1）。建議做法：送出前先用 append 模式打開本月用量檔（需要時建立），打不開就回 `budget_unknown`、不連網，回答的那一行用同一個 handle 寫入。

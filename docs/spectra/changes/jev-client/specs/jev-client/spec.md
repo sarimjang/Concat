@@ -100,9 +100,9 @@ A client built without a key SHALL answer every request and every connection che
 
 ### Requirement: Requests go only to TypeSafe through the shipped roots
 
-The client SHALL send requests to `https://api.typesafe.ai` (`POST /v1/systemone` for questions, `GET /v1/models` for the connection check) with the header `Authorization: Bearer <key>`. It SHALL build one agent per client with `net::strict_agent`, which trusts only the root certificates Concat ships (BOUNDARIES D-9), and SHALL reuse that agent for every call. The endpoint SHALL be replaceable only by a loopback address — a host of `localhost`, `::1` or an IPv4 address in `127.0.0.0/8`, over `http` or `https` — for tests; any other endpoint SHALL be refused when it is set. No environment variable SHALL change the endpoint. A redirect SHALL NOT carry the `Authorization` header. A server whose certificate does not chain to a shipped root SHALL yield the reason `untrusted_certificate`, and the request SHALL NOT be retried.
+The client SHALL send requests to `https://api.typesafe.ai` (`POST /v1/systemone` for questions, `GET /v1/models` for the connection check) with the header `Authorization: Bearer <key>`. It SHALL build one agent per client that trusts only the root certificates Concat ships, with the TLS configuration of `net::strict_agent` (BOUNDARIES D-9) and with redirects turned off, and SHALL reuse that agent for every call. The endpoint SHALL be replaceable only by a loopback address — a host of `localhost`, `::1` or an IPv4 address in `127.0.0.0/8`, over `http` or `https` — for tests; any other endpoint SHALL be refused when it is set. No environment variable SHALL change the endpoint. The client SHALL NOT follow a redirect: a response with a 3xx status SHALL yield the reason `malformed` without its body being read, and nothing SHALL be sent to the address it names. A server whose certificate does not chain to a shipped root SHALL yield the reason `untrusted_certificate`, and the request SHALL NOT be retried.
 
-Evidence: concat-host/src/net.rs:41-64 (`strict_agent` and its shipped-roots-only TLS configuration); ureq 2.12.1 drops `Authorization` on every redirect by default (`RedirectAuthHeaders::Never`).
+Evidence: concat-host/src/net.rs:41-64 (`strict_agent` and its shipped-roots-only TLS configuration); ureq 2.12.1 follows a 3xx to the address the server names and logs that address at debug level (src/unit.rs:212), unless the agent's redirects are 0, when it returns the 3xx response as it is (src/unit.rs:165).
 
 #### Scenario: Only loopback endpoints replace the default
 
@@ -126,6 +126,12 @@ Evidence: concat-host/src/net.rs:41-64 (`strict_agent` and its shipped-roots-onl
 - **WHEN** the endpoint is a loopback TLS server presenting a self-signed certificate
 - **THEN** the request returns `untrusted_certificate`
 - **AND** the server saw one connection attempt
+
+#### Scenario: A redirect is not followed
+
+- **WHEN** a loopback test server answers a question and a connection check with a 302 whose `Location` is a second loopback test server
+- **THEN** both return `malformed`
+- **AND** the second server accepted no connection
 
 ### Requirement: Requests pin a model and keep the caller's order
 
@@ -247,7 +253,7 @@ A client SHALL have at most 4 requests and connection checks in flight together 
 
 ### Requirement: The key is written and logged nowhere else
 
-Apart from `secrets.json`, nothing the client writes SHALL contain the key: not the usage files, not a reason or a reply, and not a log line at any level, including the HTTP library's own. The client SHALL log, at debug level, only a call's status, attempt, duration, input tokens and model, and never its state, questions, options or response body.
+Apart from `secrets.json`, nothing the client writes SHALL contain the key: not the usage files, not a reason or a reply, and not a log line at any level, including the HTTP library's own. A string the server returns that leaves the client — the model that answered and the model names a connection check lists — SHALL have every occurrence of the key replaced by `***` and SHALL then be cut to at most 100 characters before it is written, logged or returned. The client SHALL log, at debug level, only a call's method and path, status or reason code, attempt, duration, input tokens and model, and never its state, questions, options or response body.
 
 #### Scenario: The key lives in one file
 
@@ -258,6 +264,11 @@ Apart from `secrets.json`, nothing the client writes SHALL contain the key: not 
 
 - **WHEN** log lines are captured at trace level while a request is retried once after a 429 and then answered
 - **THEN** no captured line contains the key or any text of the request's state
+
+#### Scenario: A key echoed by the server is hidden
+
+- **WHEN** the server answers a question with the key as its `model`, and a connection check with the key as a model's name
+- **THEN** the usage file, the reply, the check's names and every log line captured at trace level contain no key
 
 ### Requirement: The connection check lists models
 

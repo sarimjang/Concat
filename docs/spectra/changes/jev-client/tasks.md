@@ -149,6 +149,7 @@
     - 搜尋 `src/crates` 中 `jev::`、`secrets::` 的使用處，除了這兩個模組本身和 `lib.rs` 的 `pub mod`，沒有其他命中。
     - 用新 build 執行 verify-concat 的 `project-clip.json` journey，scratch home 裡沒有 `secrets.json`，也沒有 `jev-usage/`。
     - 審閱 rustdoc 的說明。
+    - 紀錄（2026-10-26）：verify-concat 執行 `jev-client-5-2`。binary 在 09:56 由 `c829e171` 加上當時未提交的 5.1、5.2 改動 build 而成；journey `project-clip.json` PASS；scratch home 只有 `Library/Application Support/app.concat.editor/recents.json`。這項檢查目前靠人工看清單，自動判定記在 bd concat-egy.9.11。
 
 - [x] 5.3 [after: 5.2] 整體驗證並記錄實際改動量。
   - 驗證：
@@ -157,4 +158,35 @@
     - 依 `/spectra-verify` 檢查每條 spec scenario 都有對應的測試。
     - `git diff --stat` 記下實際行數，對照 proposal 的估計（900–1,200 行，含測試）；差太多時在 tasks 備註原因。
     - 備註（apply，2026-10-26）：`src/` 實際 +3,213／−1 行，約為估計上限的 2.7 倍。拆開來看：非測試的程式碼 941 行，本身就落在估計範圍內；rustdoc 與註解 362 行（workspace 的 `missing_docs` 要求每個 pub 項目都有文件）；空行 119 行；測試 1,788 行，佔 56%，其中本機假伺服器 291 行（含自簽憑證的 TLS 伺服器）、獨立的 log 外洩測試 238 行，其餘是 57 個單元測試。估計低估的是測試量；沒有為了湊數字刪減測試。
+    - clippy 紀錄（2026-10-26）：這台機器只有 Homebrew 的 Rust 1.99.1，沒有 rustup，所以 `src/rust-toolchain.toml` 釘選的 1.93.1 沒有生效；user 決定不另裝 rustup。照寫的 `cargo clippy -p concat-host --all-targets -- -D warnings` 會失敗，原因只有 6 個既有 lint，都在本分支沒動的檔案：concat-core `src/frame.rs:130`、`:298`、`src/shader.rs:162`，concat-text `src/lib.rs:1386`，concat-host `src/media.rs:805`、`src/updates.rs:158`（記在 bd concat-2xf）。改用 `--no-deps -- -D warnings -A clippy::chunks_exact_to_as_chunks -A clippy::unnecessary_sort_by` 時，concat-host 所有 target 都乾淨；新檔案裡沒有這兩條 lint 管得到的寫法。
     - 選做：一個 `#[ignore]` 測試讀 `CONCAT_JEV_API_KEY`，送一個極小的 Noul 到真正的 API。這會送資料到 TypeSafe，只有 user 明確同意後才執行。
+
+## 6. review 後的修正
+
+2026-10-26 的 `/spectra-review` 找到兩件事，user 決定在本 change 處理第一件（遮蔽伺服器字串並且不跟隨轉址）。第二件（用量檔一直寫不進去時預算失效）延後到 jev-settings，記在 bd concat-egy.9.3.1，不在這裡實作。
+
+- [ ] 6.1 [after: 5.3] 連線只用 strict_agent，端點只能改到本機回送位址：Jev 的連線不跟隨轉址，做到 Requests go only to TypeSafe through the shipped roots 的 A redirect is not followed。
+  - 實作：
+    - `concat-host/src/net.rs` 新增 `strict_agent_without_redirects(connect, read)`：和 `strict_agent` 同樣的逾時與隨附根憑證，另加 `redirects(0)`。`strict_agent` 本身和它的呼叫端不改。
+    - `JevClient::new` 改用它建 agent。
+    - `call` 拿到 3xx 回應時記一行 debug（方法、路徑、狀態碼、第幾次嘗試、耗時），回 `malformed`，不讀 body。
+  - 驗證：
+    - 新測試取代 `a_redirect_carries_neither_the_key_nor_the_state`：第一台假伺服器對問題和連線檢查都回 302，`Location` 指向第二台；`ask` 和 `check` 都回 `malformed`，第二台 0 個連線。
+    - `net.rs` 的既有測試 `the_shipped_roots_are_always_trusted` 不改且通過；審閱 diff，確認 `strict_agent` 與 `agent` 的建法沒變。
+
+- [ ] 6.2 [after: 6.1] 不可用原因是固定的一組代碼：伺服器字串遮蔽 key 並限制長度，做到 The key is written and logged nowhere else 的 A key echoed by the server is hidden。
+  - 實作：
+    - 一個共用的小函式：先把每次出現的 key 換成 `***`，再截到指定的字元數。`detail()` 改用它（300 字元），行為不變。
+    - 作答的 `model` 在寫進用量檔、記 debug log、放進 `JevReply.model` 之前先經過它（100 字元）；`check()` 回傳的每個模型名稱也是。
+  - 驗證：
+    - 單元測試：假伺服器以 key 當 `model` 回答問題、以 key 當模型名稱回答連線檢查；用量檔、`reply.model`、`check()` 的結果都不含 key，而是 `***`。超過 100 字元的 `model` 截到 100 字元。
+    - `tests/jev_logs.rs` 新增一個測試：伺服器以 key 當 `model` 回答，trace 等級擷取的每一行都不含 key；同樣先要求看到預期的行（計費的 token 數），避免沒擷取到也算通過。
+    - 既有測試 `an_echoed_key_is_hidden_and_a_long_body_cut` 不改且通過。
+
+- [ ] 6.3 [after: 6.2] 整體驗證 review 後的修正。
+  - 驗證：
+    - `cargo test -p concat-host --no-fail-fast`：基準（lib 185、export 17、stabilize 1、jev_logs 2、doctest 2）全部通過，加上新測試。
+    - `cargo check --workspace --all-targets` 通過：`net.rs` 是共用模組，確認其他 crate 照常編譯。
+    - clippy 照 5.3 的紀錄方式：`--no-deps -- -D warnings`，只放行那兩條既有 lint，concat-host 所有 target 都乾淨。
+    - `cargo fmt --check` 乾淨。
+    - 新增的兩個 scenario（A redirect is not followed、A key echoed by the server is hidden）各有對應的測試。
