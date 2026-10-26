@@ -58,7 +58,9 @@ pub struct NoulCriteria {
 /// What Jev answered.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JevReply {
-    /// The model that answered, as the response names it.
+    /// The model that answered, as the response names it, with the key
+    /// replaced by `***` wherever it appears and cut to at most 100
+    /// characters.
     pub model: String,
     /// The answers, in the order the request asked the questions.
     pub answers: Vec<(String, Answer)>,
