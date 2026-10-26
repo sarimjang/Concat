@@ -116,7 +116,10 @@ struct Playing<'a> {
 }
 
 /// Whether `clip` plays item `media_id`, and if it does, how far into the
-/// item the clip's own media starts.
+/// item the clip's own media starts. An offset no edit makes - negative, or
+/// past the longest media - comes only from a document written by hand, and
+/// such a copy is not taken to play the item: the document's load does not
+/// tidy the offset, and an instant less a huge one overflows.
 fn plays(clip: &Clip, media_id: &str) -> Option<Rational> {
     if !matches!(clip.kind, ClipKind::Video | ClipKind::Audio) {
         return None;
@@ -125,7 +128,7 @@ fn plays(clip: &Clip, media_id: &str) -> Option<Rational> {
         return Some(Rational::ZERO);
     }
     let link = clip.enhanced.as_ref()?;
-    if link.original != media_id {
+    if link.original != media_id || !(0.0..=MAX_TIME).contains(&link.offset) {
         return None;
     }
     Rational::approximate(link.offset)
@@ -425,6 +428,29 @@ mod tests {
         original.enhanced.as_mut().expect("the link").on = false;
         let hits = map_source_times(&timeline(original), "M", &[15.0]);
         assert_eq!(places(&hits[0]), [("e", 2.0)]);
+    }
+
+    /// An offset no edit makes - negative, or past the longest media - comes
+    /// only from a document written by hand: the clip is then not taken to
+    /// play the item, so there is no hit and no arithmetic on the offset.
+    #[test]
+    fn an_enhanced_offset_out_of_range_gives_no_hit() {
+        for offset in [-9_223_372_036_000.0, -1.0, MAX_TIME + 1.0, 1e12] {
+            let mut shown = cut("e", "T1", "C", 0.0, 4.0, 3.0);
+            shown.enhanced = Some(Enhanced {
+                original: "M".to_owned(),
+                copy: "C".to_owned(),
+                on: true,
+                offset,
+            });
+            let timeline = Timeline {
+                tracks: vec![lane("T1", true)],
+                clips: vec![Arc::new(shown)],
+                ..Timeline::default()
+            };
+            let hits = map_source_times(&timeline, "M", &[1000.000001, 15.0]);
+            assert!(hits.iter().all(Vec::is_empty), "offset {offset}");
+        }
     }
 
     #[test]
