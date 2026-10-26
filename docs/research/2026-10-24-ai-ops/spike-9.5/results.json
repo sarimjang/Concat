@@ -1,0 +1,3732 @@
+{
+ "summary": {
+  "shelf": {
+   "positives": 30,
+   "one_call_top1": "60/60 (100%)",
+   "one_call_top5": "60/60 (100%)",
+   "two_orders_top1": "30/30 (100%)",
+   "two_orders_top5": "30/30 (100%)",
+   "positives_noul_says_none": "0/30 (0%)",
+   "negatives_noul_says_none": "4/4 (100%)",
+   "negatives_no_match_first": "4/4 (100%)",
+   "same_top1_both_orders": "33/35 (94%)",
+   "two_orders_top5_by_written_class": {
+    "synonym": "12/12 (100%)",
+    "mood": "7/7 (100%)",
+    "function": "10/10 (100%)",
+    "negative": "1/1 (100%)"
+   }
+  },
+  "all": {
+   "positives": 30,
+   "one_call_top1": "60/60 (100%)",
+   "one_call_top5": "60/60 (100%)",
+   "two_orders_top1": "30/30 (100%)",
+   "two_orders_top5": "30/30 (100%)",
+   "positives_noul_says_none": "4/30 (13%)",
+   "negatives_noul_says_none": "4/4 (100%)",
+   "negatives_no_match_first": "4/4 (100%)",
+   "same_top1_both_orders": "31/35 (89%)",
+   "two_orders_top5_by_written_class": {
+    "synonym": "12/12 (100%)",
+    "mood": "7/7 (100%)",
+    "function": "10/10 (100%)",
+    "negative": "1/1 (100%)"
+   }
+  },
+  "substring_baseline_top5": "0/30 (0%)",
+  "models": [
+   "jev-1.14.0"
+  ],
+  "requests": 140,
+  "input_tokens": 801612,
+  "usd": 0.03367,
+  "latency_s": {
+   "p50": 0.257,
+   "p95": 0.315,
+   "max": 0.352
+  },
+  "gate": {
+   "rule": "tab search, top-5 >= 80% of the positives (concat-egy.9.1)",
+   "one_call": 1.0,
+   "two_orders": 1.0,
+   "passed_one_call": true,
+   "passed_two_orders": true
+  }
+ },
+ "rows": [
+  {
+   "id": "q01",
+   "text": "老電影的感覺",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "super-8",
+    "bronze",
+    "vintage"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "super-8",
+      0.5
+     ],
+     [
+      "bronze",
+      0.32
+     ],
+     [
+      "vintage",
+      0.14
+     ],
+     [
+      "falling-dust",
+      0.02
+     ],
+     [
+      "retro-70s",
+      0.015
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "bronze",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.95,
+      "confidence": 0.41
+     },
+     {
+      "top1": "super-8",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.64
+     }
+    ],
+    "exists": 0.955,
+    "no_match": 0.0,
+    "same_top1": false
+   },
+   "all": {
+    "top5": [
+     [
+      "super-8",
+      0.615
+     ],
+     [
+      "bronze",
+      0.21
+     ],
+     [
+      "vintage",
+      0.07
+     ],
+     [
+      "film",
+      0.035
+     ],
+     [
+      "film-grain",
+      0.02
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "super-8",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.82,
+      "confidence": 0.69
+     },
+     {
+      "top1": "super-8",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.71,
+      "confidence": 0.54
+     }
+    ],
+    "exists": 0.765,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q02",
+   "text": "黑白",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "filter",
+   "gold": [
+    "mono",
+    "high-contrast-mono",
+    "silver"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "silver",
+      0.645
+     ],
+     [
+      "high-contrast-mono",
+      0.255
+     ],
+     [
+      "mono",
+      0.085
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "warm",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "silver",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.85
+     },
+     {
+      "top1": "silver",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.43
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.015,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "high-contrast-mono",
+      0.38
+     ],
+     [
+      "silver",
+      0.35
+     ],
+     [
+      "mono",
+      0.16
+     ],
+     [
+      "halftone",
+      0.025
+     ],
+     [
+      "saturation",
+      0.02
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "high-contrast-mono",
+      "rank": 1,
+      "no_match": 0.05,
+      "no_match_first": false,
+      "exists": 0.63,
+      "confidence": 0.35
+     },
+     {
+      "top1": "high-contrast-mono",
+      "rank": 1,
+      "no_match": 0.060000000000000005,
+      "no_match_first": false,
+      "exists": 0.7,
+      "confidence": 0.4
+     }
+    ],
+    "exists": 0.665,
+    "no_match": 0.055,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q03",
+   "text": "膠卷顆粒感",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "effect",
+   "gold": [
+    "film-grain"
+   ],
+   "also": [
+    "film"
+   ],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "film-grain",
+      1.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ],
+     [
+      "vignette",
+      0.0
+     ],
+     [
+      "sharpen",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "film-grain",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     },
+     {
+      "top1": "film-grain",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.985,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "film-grain",
+      0.995
+     ],
+     [
+      "film",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "film-grain",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.99
+     },
+     {
+      "top1": "film-grain",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.97,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q04",
+   "text": "讓畫面暖一點",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "filter",
+   "gold": [
+    "warm"
+   ],
+   "also": [
+    "white-balance"
+   ],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "warm",
+      0.995
+     ],
+     [
+      "natural",
+      0.005
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "vivid",
+      0.0
+     ],
+     [
+      "vintage",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "warm",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.99
+     },
+     {
+      "top1": "warm",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "warm",
+      0.67
+     ],
+     [
+      "white-balance",
+      0.3
+     ],
+     [
+      "color-wheels",
+      0.01
+     ],
+     [
+      "golden-hour",
+      0.005
+     ],
+     [
+      "adjust",
+      0.005
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "warm",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.79,
+      "confidence": 0.72
+     },
+     {
+      "top1": "warm",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.86,
+      "confidence": 0.62
+     }
+    ],
+    "exists": 0.825,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q05",
+   "text": "夢幻柔光",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "dreamy",
+    "pink-fuzz",
+    "soft-light",
+    "daydream"
+   ],
+   "also": [
+    "glow"
+   ],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "dreamy",
+      0.67
+     ],
+     [
+      "pink-fuzz",
+      0.25
+     ],
+     [
+      "soft-light",
+      0.06
+     ],
+     [
+      "daydream",
+      0.015
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "dreamy",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.95,
+      "confidence": 0.82
+     },
+     {
+      "top1": "dreamy",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.95,
+      "confidence": 0.51
+     }
+    ],
+    "exists": 0.95,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "dreamy",
+      0.485
+     ],
+     [
+      "glow",
+      0.285
+     ],
+     [
+      "pink-fuzz",
+      0.115
+     ],
+     [
+      "daydream",
+      0.06
+     ],
+     [
+      "soft-light",
+      0.03
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "glow",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.75,
+      "confidence": 0.38
+     },
+     {
+      "top1": "dreamy",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.8,
+      "confidence": 0.66
+     }
+    ],
+    "exists": 0.775,
+    "no_match": 0.015,
+    "same_top1": false
+   }
+  },
+  {
+   "id": "q06",
+   "text": "日系清新的色調",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "milk",
+    "fresh",
+    "matcha"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "fresh",
+      0.705
+     ],
+     [
+      "matcha",
+      0.19
+     ],
+     [
+      "soft-light",
+      0.06
+     ],
+     [
+      "milk",
+      0.02
+     ],
+     [
+      "dreamy",
+      0.005
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fresh",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.8,
+      "confidence": 0.63
+     },
+     {
+      "top1": "fresh",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.79,
+      "confidence": 0.77
+     }
+    ],
+    "exists": 0.795,
+    "no_match": 0.015,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "fresh",
+      0.5
+     ],
+     [
+      "matcha",
+      0.225
+     ],
+     [
+      "soft-light",
+      0.145
+     ],
+     [
+      "milk",
+      0.04
+     ],
+     [
+      "dreamy",
+      0.02
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fresh",
+      "rank": 1,
+      "no_match": 0.06999999999999999,
+      "no_match_first": false,
+      "exists": 0.51,
+      "confidence": 0.5
+     },
+     {
+      "top1": "fresh",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.75,
+      "confidence": 0.5
+     }
+    ],
+    "exists": 0.63,
+    "no_match": 0.045,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q07",
+   "text": "賽博龐克霓虹感",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "cyberpunk",
+    "neon"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "cyberpunk",
+      0.975
+     ],
+     [
+      "neon",
+      0.025
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "warm",
+      0.0
+     ],
+     [
+      "vivid",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "cyberpunk",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.98
+     },
+     {
+      "top1": "cyberpunk",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.97
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "cyberpunk",
+      0.945
+     ],
+     [
+      "neon",
+      0.04
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "cyberpunk",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.59,
+      "confidence": 0.96
+     },
+     {
+      "top1": "cyberpunk",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.35,
+      "confidence": 0.93
+     }
+    ],
+    "exists": 0.47,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q08",
+   "text": "畫面太暗想調亮",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "effect",
+   "gold": [
+    "exposure"
+   ],
+   "also": [
+    "adjust",
+    "night"
+   ],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "exposure",
+      0.98
+     ],
+     [
+      "curves",
+      0.015
+     ],
+     [
+      "color-wheels",
+      0.005
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "exposure",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.97
+     },
+     {
+      "top1": "exposure",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "exposure",
+      0.98
+     ],
+     [
+      "adjust",
+      0.015
+     ],
+     [
+      "curves",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "exposure",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.99
+     },
+     {
+      "top1": "exposure",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.95,
+      "confidence": 0.97
+     }
+    ],
+    "exists": 0.965,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q09",
+   "text": "秋天的色調",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "filter",
+   "gold": [
+    "autumn"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "autumn",
+      1.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "warm",
+      0.0
+     ],
+     [
+      "vivid",
+      0.0
+     ],
+     [
+      "vintage",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "autumn",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     },
+     {
+      "top1": "autumn",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.985,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "autumn",
+      0.995
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "autumn",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.82,
+      "confidence": 1.0
+     },
+     {
+      "top1": "autumn",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.56,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.69,
+    "no_match": 0.005,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q10",
+   "text": "懷舊褪色的照片感",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "retro-70s",
+    "polaroid",
+    "vintage"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "vintage",
+      0.5
+     ],
+     [
+      "polaroid",
+      0.185
+     ],
+     [
+      "super-8",
+      0.15
+     ],
+     [
+      "retro-70s",
+      0.07
+     ],
+     [
+      "bronze",
+      0.055
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vintage",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.92,
+      "confidence": 0.66
+     },
+     {
+      "top1": "vintage",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.91,
+      "confidence": 0.32
+     }
+    ],
+    "exists": 0.915,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "vintage",
+      0.58
+     ],
+     [
+      "super-8",
+      0.15
+     ],
+     [
+      "retro-70s",
+      0.1
+     ],
+     [
+      "bronze",
+      0.065
+     ],
+     [
+      "polaroid",
+      0.055
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vintage",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.57,
+      "confidence": 0.66
+     },
+     {
+      "top1": "vintage",
+      "rank": 1,
+      "no_match": 0.03,
+      "no_match_first": false,
+      "exists": 0.62,
+      "confidence": 0.5
+     }
+    ],
+    "exists": 0.595,
+    "no_match": 0.02,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q11",
+   "text": "馬賽克",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "effect",
+   "gold": [
+    "pixelate"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "pixelate",
+      1.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ],
+     [
+      "vignette",
+      0.0
+     ],
+     [
+      "sharpen",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 1.0
+     },
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.97,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "pixelate",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 1.0
+     },
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.965,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q12",
+   "text": "把車牌打碼",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "effect",
+   "gold": [
+    "pixelate",
+    "gaussian-blur"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "pixelate",
+      0.94
+     ],
+     [
+      "gaussian-blur",
+      0.05
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ],
+     [
+      "vignette",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.83,
+      "confidence": 0.96
+     },
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.83,
+      "confidence": 0.92
+     }
+    ],
+    "exists": 0.83,
+    "no_match": 0.01,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "pixelate",
+      0.88
+     ],
+     [
+      "gaussian-blur",
+      0.05
+     ],
+     [
+      "chroma-key",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.03,
+      "no_match_first": false,
+      "exists": 0.8,
+      "confidence": 0.91
+     },
+     {
+      "top1": "pixelate",
+      "rank": 1,
+      "no_match": 0.1,
+      "no_match_first": false,
+      "exists": 0.71,
+      "confidence": 0.85
+     }
+    ],
+    "exists": 0.755,
+    "no_match": 0.065,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q13",
+   "text": "畫面晃動",
+   "class": "negative",
+   "written_as": "synonym",
+   "kind": "effect",
+   "gold": [],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "motion-blur",
+      0.42
+     ],
+     [
+      "film-grain",
+      0.025
+     ],
+     [
+      "fisheye",
+      0.01
+     ],
+     [
+      "zoom-blur",
+      0.005
+     ],
+     [
+      "white-balance",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "motion-blur",
+      "rank": null,
+      "no_match": 0.51,
+      "no_match_first": true,
+      "exists": 0.28,
+      "confidence": 0.49
+     },
+     {
+      "top1": "motion-blur",
+      "rank": null,
+      "no_match": 0.56,
+      "no_match_first": true,
+      "exists": 0.16,
+      "confidence": 0.54
+     }
+    ],
+    "exists": 0.22,
+    "no_match": 0.535,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "motion-blur",
+      0.25
+     ],
+     [
+      "whip-pan",
+      0.105
+     ],
+     [
+      "zoom-blur",
+      0.025
+     ],
+     [
+      "vhs",
+      0.025
+     ],
+     [
+      "glitch-warp",
+      0.025
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "motion-blur",
+      "rank": null,
+      "no_match": 0.55,
+      "no_match_first": true,
+      "exists": 0.5,
+      "confidence": 0.55
+     },
+     {
+      "top1": "motion-blur",
+      "rank": null,
+      "no_match": 0.53,
+      "no_match_first": true,
+      "exists": 0.43,
+      "confidence": 0.53
+     }
+    ],
+    "exists": 0.465,
+    "no_match": 0.54,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q14",
+   "text": "故障風",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "transition",
+   "gold": [
+    "glitch-transition",
+    "glitch-warp",
+    "rgb-split-wipe"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "glitch-transition",
+      0.88
+     ],
+     [
+      "glitch-warp",
+      0.095
+     ],
+     [
+      "rgb-split-wipe",
+      0.025
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "glitch-transition",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.89
+     },
+     {
+      "top1": "glitch-transition",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.86
+     }
+    ],
+    "exists": 0.97,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "glitch-transition",
+      0.815
+     ],
+     [
+      "glitch-warp",
+      0.1
+     ],
+     [
+      "rgb-split-wipe",
+      0.025
+     ],
+     [
+      "vhs",
+      0.01
+     ],
+     [
+      "pixelate",
+      0.01
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "glitch-transition",
+      "rank": 1,
+      "no_match": 0.04,
+      "no_match_first": false,
+      "exists": 0.67,
+      "confidence": 0.81
+     },
+     {
+      "top1": "glitch-transition",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.43,
+      "confidence": 0.82
+     }
+    ],
+    "exists": 0.55,
+    "no_match": 0.03,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q15",
+   "text": "背景模糊",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "effect",
+   "gold": [
+    "gaussian-blur"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "gaussian-blur",
+      0.96
+     ],
+     [
+      "chroma-key",
+      0.005
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ],
+     [
+      "vignette",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "gaussian-blur",
+      "rank": 1,
+      "no_match": 0.04,
+      "no_match_first": false,
+      "exists": 0.65,
+      "confidence": 0.96
+     },
+     {
+      "top1": "gaussian-blur",
+      "rank": 1,
+      "no_match": 0.03,
+      "no_match_first": false,
+      "exists": 0.7,
+      "confidence": 0.96
+     }
+    ],
+    "exists": 0.675,
+    "no_match": 0.035,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "gaussian-blur",
+      0.99
+     ],
+     [
+      "zoom-transition",
+      0.005
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "gaussian-blur",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.89,
+      "confidence": 0.99
+     },
+     {
+      "top1": "gaussian-blur",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.83,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.86,
+    "no_match": 0.005,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q16",
+   "text": "VHS 錄影帶效果",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "filter",
+   "gold": [
+    "vhs"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "vhs",
+      1.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "warm",
+      0.0
+     ],
+     [
+      "vivid",
+      0.0
+     ],
+     [
+      "vintage",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vhs",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     },
+     {
+      "top1": "vhs",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "vhs",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vhs",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.54,
+      "confidence": 1.0
+     },
+     {
+      "top1": "vhs",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.5,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.52,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q17",
+   "text": "暗角",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "effect",
+   "gold": [
+    "vignette"
+   ],
+   "also": [
+    "adjust"
+   ],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "vignette",
+      1.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ],
+     [
+      "sharpen",
+      0.0
+     ],
+     [
+      "saturation",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vignette",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     },
+     {
+      "top1": "vignette",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.99,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "vignette",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "vignette",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 1.0
+     },
+     {
+      "top1": "vignette",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.975,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q18",
+   "text": "聲音太悶",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "audio",
+   "gold": [
+    "bright",
+    "treble",
+    "enhance-voice"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "bright",
+      0.59
+     ],
+     [
+      "treble",
+      0.255
+     ],
+     [
+      "underwater",
+      0.045
+     ],
+     [
+      "lofi",
+      0.035
+     ],
+     [
+      "enhance-voice",
+      0.015
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "bright",
+      "rank": 1,
+      "no_match": 0.05,
+      "no_match_first": false,
+      "exists": 0.64,
+      "confidence": 0.45
+     },
+     {
+      "top1": "bright",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.68,
+      "confidence": 0.7
+     }
+    ],
+    "exists": 0.66,
+    "no_match": 0.03,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "bright",
+      0.325
+     ],
+     [
+      "treble",
+      0.315
+     ],
+     [
+      "lofi",
+      0.105
+     ],
+     [
+      "enhance-voice",
+      0.045
+     ],
+     [
+      "sweet",
+      0.04
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "bright",
+      "rank": 1,
+      "no_match": 0.02,
+      "no_match_first": false,
+      "exists": 0.58,
+      "confidence": 0.33
+     },
+     {
+      "top1": "treble",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.66,
+      "confidence": 0.38
+     }
+    ],
+    "exists": 0.62,
+    "no_match": 0.015,
+    "same_top1": false
+   }
+  },
+  {
+   "id": "q19",
+   "text": "去除背景雜音",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "audio",
+   "gold": [
+    "denoise",
+    "enhance-voice"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "denoise",
+      0.82
+     ],
+     [
+      "enhance-voice",
+      0.18
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "denoise",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.71
+     },
+     {
+      "top1": "denoise",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.92
+     }
+    ],
+    "exists": 0.98,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "denoise",
+      0.91
+     ],
+     [
+      "enhance-voice",
+      0.08
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "denoise",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.9,
+      "confidence": 0.93
+     },
+     {
+      "top1": "denoise",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.81,
+      "confidence": 0.89
+     }
+    ],
+    "exists": 0.855,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q20",
+   "text": "加回音",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "audio",
+   "gold": [
+    "echo",
+    "cathedral",
+    "stadium",
+    "hall"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "echo",
+      1.0
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ],
+     [
+      "treble",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "echo",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     },
+     {
+      "top1": "echo",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.985,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "echo",
+      0.995
+     ],
+     [
+      "zoom-transition",
+      0.005
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "echo",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.75,
+      "confidence": 1.0
+     },
+     {
+      "top1": "echo",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.9,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.825,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q21",
+   "text": "像在講電話的聲音",
+   "class": "positive",
+   "written_as": "mood",
+   "kind": "audio",
+   "gold": [
+    "telephone",
+    "radio"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "telephone",
+      1.0
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ],
+     [
+      "treble",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "telephone",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     },
+     {
+      "top1": "telephone",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.98,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "telephone",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "telephone",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.7,
+      "confidence": 1.0
+     },
+     {
+      "top1": "telephone",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.66,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.68,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q22",
+   "text": "低音加重",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "audio",
+   "gold": [
+    "bass"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "bass",
+      0.99
+     ],
+     [
+      "deep",
+      0.01
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "bass",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.99
+     },
+     {
+      "top1": "bass",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.98,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "bass",
+      0.99
+     ],
+     [
+      "deep",
+      0.01
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "bass",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.42,
+      "confidence": 0.99
+     },
+     {
+      "top1": "bass",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.85,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.635,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q23",
+   "text": "機器人聲音",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "audio",
+   "gold": [
+    "robot"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "robot",
+      1.0
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ],
+     [
+      "treble",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "robot",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     },
+     {
+      "top1": "robot",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.99,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.985,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "robot",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "robot",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.76,
+      "confidence": 1.0
+     },
+     {
+      "top1": "robot",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.45,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.605,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q24",
+   "text": "音量忽大忽小想變平均",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "audio",
+   "gold": [
+    "loudness",
+    "enhance-voice"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "loudness",
+      0.975
+     ],
+     [
+      "enhance-voice",
+      0.025
+     ],
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "loudness",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.98
+     },
+     {
+      "top1": "loudness",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.97
+     }
+    ],
+    "exists": 0.97,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "loudness",
+      0.98
+     ],
+     [
+      "enhance-voice",
+      0.02
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "loudness",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.82,
+      "confidence": 0.99
+     },
+     {
+      "top1": "loudness",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.86,
+      "confidence": 0.97
+     }
+    ],
+    "exists": 0.84,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q25",
+   "text": "淡入淡出",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "transition",
+   "gold": [
+    "dissolve",
+    "fade-black",
+    "fade-white"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "fade-black",
+      0.625
+     ],
+     [
+      "dissolve",
+      0.3
+     ],
+     [
+      "fade-white",
+      0.03
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fade-black",
+      "rank": 1,
+      "no_match": 0.04,
+      "no_match_first": false,
+      "exists": 0.89,
+      "confidence": 0.49
+     },
+     {
+      "top1": "fade-black",
+      "rank": 1,
+      "no_match": 0.05,
+      "no_match_first": false,
+      "exists": 0.86,
+      "confidence": 0.73
+     }
+    ],
+    "exists": 0.875,
+    "no_match": 0.045,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "fade-black",
+      0.46
+     ],
+     [
+      "dissolve",
+      0.36
+     ],
+     [
+      "fade-white",
+      0.085
+     ],
+     [
+      "bloom-pulse",
+      0.01
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fade-black",
+      "rank": 1,
+      "no_match": 0.06,
+      "no_match_first": false,
+      "exists": 0.34,
+      "confidence": 0.56
+     },
+     {
+      "top1": "fade-black",
+      "rank": 1,
+      "no_match": 0.11,
+      "no_match_first": false,
+      "exists": 0.5,
+      "confidence": 0.35
+     }
+    ],
+    "exists": 0.42,
+    "no_match": 0.085,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q26",
+   "text": "畫面推過去的轉場",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "transition",
+   "gold": [
+    "push",
+    "slide"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "push",
+      0.7
+     ],
+     [
+      "slide",
+      0.215
+     ],
+     [
+      "linear-wipe",
+      0.075
+     ],
+     [
+      "whip-pan",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "push",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.93,
+      "confidence": 0.68
+     },
+     {
+      "top1": "push",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.95,
+      "confidence": 0.7
+     }
+    ],
+    "exists": 0.94,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "push",
+      0.785
+     ],
+     [
+      "slide",
+      0.185
+     ],
+     [
+      "linear-wipe",
+      0.02
+     ],
+     [
+      "whip-pan",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "push",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.8,
+      "confidence": 0.65
+     },
+     {
+      "top1": "push",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.71,
+      "confidence": 0.92
+     }
+    ],
+    "exists": 0.755,
+    "no_match": 0.005,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q27",
+   "text": "閃白轉場",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "transition",
+   "gold": [
+    "fade-white",
+    "light-leak-flash",
+    "film-burn"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "fade-white",
+      0.93
+     ],
+     [
+      "light-leak-flash",
+      0.04
+     ],
+     [
+      "film-burn",
+      0.025
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fade-white",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.96
+     },
+     {
+      "top1": "fade-white",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.93,
+      "confidence": 0.9
+     }
+    ],
+    "exists": 0.945,
+    "no_match": 0.005,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "fade-white",
+      0.93
+     ],
+     [
+      "light-leak-flash",
+      0.04
+     ],
+     [
+      "film-burn",
+      0.015
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "fade-white",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.7,
+      "confidence": 0.93
+     },
+     {
+      "top1": "fade-white",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.75,
+      "confidence": 0.93
+     }
+    ],
+    "exists": 0.725,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q28",
+   "text": "圓形展開的轉場",
+   "class": "positive",
+   "written_as": "function",
+   "kind": "transition",
+   "gold": [
+    "iris",
+    "shape-wipe"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "iris",
+      0.955
+     ],
+     [
+      "shape-wipe",
+      0.04
+     ],
+     [
+      "clock-wipe",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "iris",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.96
+     },
+     {
+      "top1": "iris",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.95
+     }
+    ],
+    "exists": 0.96,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "iris",
+      0.95
+     ],
+     [
+      "shape-wipe",
+      0.04
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "iris",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.83,
+      "confidence": 0.97
+     },
+     {
+      "top1": "iris",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.13,
+      "confidence": 0.93
+     }
+    ],
+    "exists": 0.48,
+    "no_match": 0.005,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q29",
+   "text": "模糊轉場",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "transition",
+   "gold": [
+    "blur-dissolve",
+    "zoom-blur-transition",
+    "whip-pan"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "blur-dissolve",
+      0.975
+     ],
+     [
+      "zoom-blur-transition",
+      0.015
+     ],
+     [
+      "whip-pan",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "swirl",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "blur-dissolve",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.97,
+      "confidence": 0.99
+     },
+     {
+      "top1": "blur-dissolve",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.96
+     }
+    ],
+    "exists": 0.965,
+    "no_match": 0.005,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "blur-dissolve",
+      0.955
+     ],
+     [
+      "zoom-blur-transition",
+      0.03
+     ],
+     [
+      "gaussian-blur",
+      0.005
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "blur-dissolve",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.52,
+      "confidence": 0.98
+     },
+     {
+      "top1": "blur-dissolve",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.34,
+      "confidence": 0.93
+     }
+    ],
+    "exists": 0.43,
+    "no_match": 0.01,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "q30",
+   "text": "縮放轉場",
+   "class": "positive",
+   "written_as": "synonym",
+   "kind": "transition",
+   "gold": [
+    "zoom-transition",
+    "zoom-blur-transition"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "zoom-transition",
+      0.98
+     ],
+     [
+      "zoom-blur-transition",
+      0.02
+     ],
+     [
+      "whip-pan",
+      0.0
+     ],
+     [
+      "swirl",
+      0.0
+     ],
+     [
+      "spin",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "zoom-transition",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 0.98
+     },
+     {
+      "top1": "zoom-transition",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.96,
+      "confidence": 0.98
+     }
+    ],
+    "exists": 0.97,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "zoom-transition",
+      0.935
+     ],
+     [
+      "zoom-blur-transition",
+      0.055
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "zoom-transition",
+      "rank": 1,
+      "no_match": 0.01,
+      "no_match_first": false,
+      "exists": 0.46,
+      "confidence": 0.93
+     },
+     {
+      "top1": "zoom-transition",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.71,
+      "confidence": 0.94
+     }
+    ],
+    "exists": 0.585,
+    "no_match": 0.005,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "n01",
+   "text": "3D 粒子爆炸",
+   "class": "negative",
+   "written_as": "negative",
+   "kind": "effect",
+   "gold": [],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "luma-key",
+      0.15
+     ],
+     [
+      "zoom-blur",
+      0.015
+     ],
+     [
+      "pixelate",
+      0.01
+     ],
+     [
+      "film-grain",
+      0.01
+     ],
+     [
+      "corona",
+      0.005
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "luma-key",
+      "rank": null,
+      "no_match": 0.76,
+      "no_match_first": true,
+      "exists": 0.13,
+      "confidence": 0.75
+     },
+     {
+      "top1": "luma-key",
+      "rank": null,
+      "no_match": 0.86,
+      "no_match_first": true,
+      "exists": 0.1,
+      "confidence": 0.85
+     }
+    ],
+    "exists": 0.115,
+    "no_match": 0.81,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "luma-key",
+      0.055
+     ],
+     [
+      "falling-dust",
+      0.02
+     ],
+     [
+      "pixelate",
+      0.015
+     ],
+     [
+      "zoom-blur",
+      0.01
+     ],
+     [
+      "film-grain",
+      0.01
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "luma-key",
+      "rank": null,
+      "no_match": 0.89,
+      "no_match_first": true,
+      "exists": 0.14,
+      "confidence": 0.89
+     },
+     {
+      "top1": "luma-key",
+      "rank": null,
+      "no_match": 0.88,
+      "no_match_first": true,
+      "exists": 0.12,
+      "confidence": 0.88
+     }
+    ],
+    "exists": 0.13,
+    "no_match": 0.885,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "n02",
+   "text": "自動瘦臉美顏",
+   "class": "ambiguous",
+   "written_as": "negative",
+   "kind": "filter",
+   "gold": [],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "fair",
+      0.14
+     ],
+     [
+      "peach",
+      0.13
+     ],
+     [
+      "soft-light",
+      0.02
+     ],
+     [
+      "clean",
+      0.02
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "fair",
+      "rank": null,
+      "no_match": 0.67,
+      "no_match_first": true,
+      "exists": 0.17,
+      "confidence": 0.66
+     },
+     {
+      "top1": "peach",
+      "rank": null,
+      "no_match": 0.7,
+      "no_match_first": true,
+      "exists": 0.16,
+      "confidence": 0.69
+     }
+    ],
+    "exists": 0.165,
+    "no_match": 0.685,
+    "same_top1": false
+   },
+   "all": {
+    "top5": [
+     [
+      "peach",
+      0.095
+     ],
+     [
+      "fair",
+      0.085
+     ],
+     [
+      "fisheye",
+      0.03
+     ],
+     [
+      "soft-light",
+      0.025
+     ],
+     [
+      "clean",
+      0.025
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "peach",
+      "rank": null,
+      "no_match": 0.6900000000000001,
+      "no_match_first": true,
+      "exists": 0.14,
+      "confidence": 0.69
+     },
+     {
+      "top1": "fair",
+      "rank": null,
+      "no_match": 0.73,
+      "no_match_first": true,
+      "exists": 0.12,
+      "confidence": 0.73
+     }
+    ],
+    "exists": 0.13,
+    "no_match": 0.71,
+    "same_top1": false
+   }
+  },
+  {
+   "id": "n03",
+   "text": "人聲消除做成卡拉 OK 伴奏",
+   "class": "negative",
+   "written_as": "negative",
+   "kind": "audio",
+   "gold": [],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "whisper",
+      0.0
+     ],
+     [
+      "vinyl",
+      0.0
+     ],
+     [
+      "underwater",
+      0.0
+     ],
+     [
+      "treble",
+      0.0
+     ],
+     [
+      "telephone",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "whisper",
+      "rank": null,
+      "no_match": 1.0,
+      "no_match_first": true,
+      "exists": 0.06,
+      "confidence": 1.0
+     },
+     {
+      "top1": "whisper",
+      "rank": null,
+      "no_match": 1.0,
+      "no_match_first": true,
+      "exists": 0.06,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.06,
+    "no_match": 1.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "zoom-transition",
+      0.01
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ],
+     [
+      "white-balance",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "zoom-transition",
+      "rank": null,
+      "no_match": 0.99,
+      "no_match_first": true,
+      "exists": 0.09,
+      "confidence": 0.99
+     },
+     {
+      "top1": "zoom-transition",
+      "rank": null,
+      "no_match": 0.99,
+      "no_match_first": true,
+      "exists": 0.07,
+      "confidence": 0.99
+     }
+    ],
+    "exists": 0.08,
+    "no_match": 0.99,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "n04",
+   "text": "立方體旋轉的 3D 轉場",
+   "class": "positive",
+   "written_as": "negative",
+   "kind": "transition",
+   "gold": [
+    "cube"
+   ],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "cube",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "whip-pan",
+      0.0
+     ],
+     [
+      "swirl",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "cube",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     },
+     {
+      "top1": "cube",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.98,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.98,
+    "no_match": 0.0,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "cube",
+      1.0
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ],
+     [
+      "zoom-blur-transition",
+      0.0
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ],
+     [
+      "winter-cool",
+      0.0
+     ]
+    ],
+    "rank": 1,
+    "orders": [
+     {
+      "top1": "cube",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.8,
+      "confidence": 1.0
+     },
+     {
+      "top1": "cube",
+      "rank": 1,
+      "no_match": 0.0,
+      "no_match_first": false,
+      "exists": 0.29,
+      "confidence": 1.0
+     }
+    ],
+    "exists": 0.545,
+    "no_match": 0.0,
+    "same_top1": true
+   }
+  },
+  {
+   "id": "n05",
+   "text": "加上會動的貼圖",
+   "class": "negative",
+   "written_as": "negative",
+   "kind": "effect",
+   "gold": [],
+   "also": [],
+   "substring": [],
+   "shelf": {
+    "top5": [
+     [
+      "chroma-key",
+      0.09
+     ],
+     [
+      "film-grain",
+      0.08
+     ],
+     [
+      "luma-key",
+      0.01
+     ],
+     [
+      "bloom-pulse",
+      0.01
+     ],
+     [
+      "zoom-blur",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "chroma-key",
+      "rank": null,
+      "no_match": 0.79,
+      "no_match_first": true,
+      "exists": 0.1,
+      "confidence": 0.78
+     },
+     {
+      "top1": "chroma-key",
+      "rank": null,
+      "no_match": 0.83,
+      "no_match_first": true,
+      "exists": 0.08,
+      "confidence": 0.82
+     }
+    ],
+    "exists": 0.09,
+    "no_match": 0.81,
+    "same_top1": true
+   },
+   "all": {
+    "top5": [
+     [
+      "film-grain",
+      0.04
+     ],
+     [
+      "chroma-key",
+      0.035
+     ],
+     [
+      "retro-cartoon",
+      0.02
+     ],
+     [
+      "falling-dust",
+      0.01
+     ],
+     [
+      "zoom-transition",
+      0.0
+     ]
+    ],
+    "rank": null,
+    "orders": [
+     {
+      "top1": "chroma-key",
+      "rank": null,
+      "no_match": 0.85,
+      "no_match_first": true,
+      "exists": 0.11,
+      "confidence": 0.85
+     },
+     {
+      "top1": "film-grain",
+      "rank": null,
+      "no_match": 0.93,
+      "no_match_first": true,
+      "exists": 0.12,
+      "confidence": 0.93
+     }
+    ],
+    "exists": 0.115,
+    "no_match": 0.89,
+    "same_top1": false
+   }
+  }
+ ]
+}
