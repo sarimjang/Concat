@@ -18,6 +18,8 @@
 | `jev/*.py` | 實驗程式：隱私過濾（`build.py`）、40 幀（`run.py`）、全片（`runall.py`）、規則基準（`detect.py`） | concat-egy.9.7 |
 | `jev/results.json`、`full.jsonl`、`full2.jsonl` | Jev 回傳的機率（只有時間點與數值，沒有畫面文字） | concat-egy.9.7 |
 | `spike-2.3/*.json` | verify-concat journey：輸出途中關閉並重開專案 | concat-egy.2.3 |
+| `spike-9.5/REPORT.md` | 中文搜尋效果庫的 Jev spike（J2 實驗 1 的縮小版）：分頁內前 5 名 30/30、子字串搜尋 0/30、US$0.034，過門檻 | concat-egy.9.5.1 |
+| `spike-9.5/queries.json`、`labels.json`、`spike.py`、`results.json` | 查詢（標註前提交）、正解（送出前提交）、腳本（`check`／`dry-run`／`run`／`score`）、逐題結果；原始回應不收錄 | concat-egy.9.5.1 |
 
 ## 刻意不收錄（隱私）
 
