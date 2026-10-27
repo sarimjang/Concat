@@ -162,7 +162,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | templates | baseline | **timeline-markers-chapters**（只 REMOVE/MODIFY「Timeline data model carries no markers」，templates:100-105） | — |
 | timeline-markers | 新 | **timeline-markers-chapters** | chapter-overlay-clip |
 | chapter-overlays | 新 | **chapter-overlay-clip** | — |
-| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | — |
+| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | model-location（模型的下載與載入） |
+| model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
 | media-frames | 新 | **media-frames-api** | ocr-redaction、mask-tracking |
 | ocr-redaction | 新 | **ocr-redaction** | — |
 | mask-tracking | 新 | **mask-tracking** | — |
@@ -208,7 +209,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 16 | **jev-settings** | 2 | jev-settings（新） | jev-client | concat-egy.9.3 | #15 archive | MCP 行為（→#17） |
 | 17 | **jev-mcp-tools** | 2 | jev-mcp-tools（新） | jev-client | concat-egy.9.4 | #15 archive | `jev_ask` 通用工具（D-7 已排除）；其他工具的 Jev 參數（→各擁有者） |
 | 18 | **asset-search** | 2 | asset-search（新） | jev-client、jev-mcp-tools（`jevBand` 型別） | concat-egy.9.5 | 9.5 spike 達標（中文查詢 top-5 ≥ 80%）；#15、#17 archive | 改效果目錄內容；生成效果說明文字；範本與字型搜尋（templates 屬 #8）；音效素材清單的搜尋（屬新 UI 功能，不是嵌入，D-7）；修改 `catalogue.list` 既有欄位（只新增 `query`，遵守 e5） |
-| 19 | **transcription-api** | 2 | transcription（新）；time-mapping（只限 b 表 ③ 的那一句） | time-mapping（呼叫者用 `timeline_map_source` 把 source 秒的段落對到時間軸） | concat-egy.5.5 | 無（source-time-mapping 已 archive） | SRT 經 API 輸出；GUI 改動；停頓表；場景／投影片偵測；內嵌章節；縮圖表；OCR；用 Jev 判斷章節；說話者分離；翻譯 |
+| 19 | **transcription-api** | 2 | transcription（新）；time-mapping（只限 b 表 ③ 的那一句） | time-mapping（呼叫者用 `timeline_map_source` 把 source 秒的段落對到時間軸） | concat-egy.5.5 | 無（source-time-mapping 已 archive） | SRT 經 API 輸出；GUI 的其他改動（例外：轉錄模型表新增的 turbo 會出現在設定頁；MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示）；模型位置與 Hugging Face 快取（→#20）；繁簡轉換；停頓表；場景／投影片偵測；內嵌章節；縮圖表；OCR；用 Jev 判斷章節；說話者分離；翻譯 |
+| 20 | **model-location** | 2 | model-location（新） | transcription（模型的下載與載入） | concat-egy.15 | #19 archive（兩者都改 concat-speech 的模型路徑與設定頁的下載流程） | 轉錄 API 的行為（→#19）；把 PyTorch、MLX、ONNX 等其他格式轉成 ggml；Qwen3-TTS 等新的語音生成引擎；本機語言模型；寫入 Hugging Face 快取 |
 
 **Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
@@ -238,7 +240,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - `project-ownership-handoff`：project-ownership 的第 ③ 個 owner，等 #1 archive（#1 持有 ② 範圍）與 W0 的 2.5。
 - `jev-settings`、`jev-mcp-tools`：等 jev-client archive，兩者可並行（owns 不相交）。
 - `asset-search`：Jev v1 的主功能（效果庫語意搜尋）。等 9.5 spike 達標與 jev-client、jev-mcp-tools archive。
-- `transcription-api`：把 whisper 轉錄開放給 MCP（user 2026-10-26 同意），讓 Claude 從語音辨識章節，給 #8 的 markers 與 #14 的進度條當來源。沒有前置 change；只改 time-mapping 那一句「only in the GUI」，因此 time-mapping 的 owner 序列加 ③。同步或背景 job、語言、繁簡、模型下載等交給它的 design.md（f2）。
+- `transcription-api`：把 whisper 轉錄開放給 MCP（user 2026-10-26 同意），讓 Claude 從語音辨識章節，給 #8 的 markers 與 #14 的進度條當來源。沒有前置 change；只改 time-mapping 那一句「only in the GUI」，因此 time-mapping 的 owner 序列加 ③。user 2026-10-27 已決：背景 job；轉錄模型表加入 whisper large-v3-turbo（ggml q8_0，約 874 MB），MCP 轉錄省略模型時預設用它；缺模型時在轉錄當下自動下載，視窗開著時走設定頁原有的下載流程顯示進度；逐字稿不做繁簡轉換（最後產出是繁體或英文）。語言參數、分頁大小等其餘細節交給它的 design.md（f2）。
+- `model-location`：設定頁可選模型資料夾（轉錄與語音生成都適用），並在 Hugging Face 快取裡找 whisper.cpp 的 ggml 模型，大小與 sha256 相符就直接用、不複製（user 2026-10-27：「要可以調整位置」，兩種都做）。等 #19 archive，因為兩者都改 concat-speech 的模型路徑與設定頁的下載流程。
 
 **W3：消費者。**
 
@@ -351,3 +354,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-10-26：同步上游到 2429c0ca（merge，見 h 節）；g1.1 補上何時改用 merge、歸檔文件不換算行號、bd 行號的寫回方式。
 - 2026-10-26：同步上游到 9e20c562（merge，見 h 節）。D-10 已決 (c)：`chapter-overlay-generator` 更名為 `chapter-overlay-clip`（#14），a4、b 表、#8 non-goal、W3 隨之更新。新增 #19 transcription-api 與 capability transcription（time-mapping 序列加 ③）。D-9 補記上游移除 `strict_agent()`。a3 補上 linkage 的現況。
 - 2026-10-27：D-3 已決 (A)（user）：#2 `timeline-wide-ripple` 縮小並更名為 `linked-retime`，只做 linkage 下主軌改速時範圍內 clip 的重映射；作廢 `rippleScope`（e2 詞彙改為 `linkage`）；D-2 依 linkage 改寫；#8 不再等 #2 archive。
+- 2026-10-27：#19 transcription-api 的決定（user）：背景 job；轉錄模型表加 whisper large-v3-turbo q8_0，並設為 MCP 轉錄的預設；缺模型時自動下載並顯示在設定頁（#19 的 non-goal「GUI 改動」改為「GUI 的其他改動」，留這個例外）；逐字稿不轉換繁簡。新增 #20 model-location 與 capability model-location（設定頁的模型資料夾、讀 Hugging Face 快取），等 #19 archive。
