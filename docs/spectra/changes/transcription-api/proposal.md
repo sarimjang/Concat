@@ -9,7 +9,7 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 ### 背景轉錄 job（RPC）
 
 - `transcription.start`：對專案裡的一個 media 轉錄，立刻回傳 job 編號（`t1`、`t2`…），轉錄在自己的執行緒上跑，不占用 API 的執行緒。可選 `audioStream`、`sourceStart`、`duration`、`model`、`language`。同一個 API 一次只跑一個轉錄。
-- `transcription.status`：回報狀態（下載模型中、轉錄中、完成、失敗、已取消）與進度；完成後分頁回傳逐字稿，每段 `{start, end, text}`，時間是 `sourceTime` 秒，呼叫者用既有的 `timeline.mapSourceTime` 對到時間軸。省略 `job` 時回報最近一個。
+- `transcription.status`：回報狀態（下載模型中、轉錄中、完成、失敗、已取消）與進度；完成後分頁回傳逐字稿，每段 `{sourceStart, sourceEnd, text}`，時間是素材的 `sourceTime` 秒。這和 MCP `captions_add` 收「素材秒數字幕」的格式相同，可以直接交給它放上時間軸；只要知道時間軸位置時，用既有的 `timeline.mapSourceTime`。省略 `job` 時回報最近一個。
 - `transcription.cancel`：停止轉錄或模型下載。
 - `transcription.models`：列出可用的模型、是否已安裝，以及預設模型。
 - 最近結束的 4 個 job 的結果會保留，可以重複分頁讀取。
@@ -42,7 +42,7 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 
 ## References
 
-- `time-mapping`：呼叫者用 `timeline.mapSourceTime`／MCP `timeline_map_source` 把逐字稿的 `sourceTime` 對到時間軸；本 change 不改它。
+- `time-mapping`：呼叫者把逐字稿交給 MCP `captions_add`（素材秒數的字幕），或用 `timeline.mapSourceTime`／MCP `timeline_map_source` 對到時間軸；本 change 不改它們。
 
 ## Non-Goals
 
@@ -66,7 +66,7 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 
 ### Modified Capabilities
 
-- `time-mapping`：「GUI transcription places captions through the source-to-timeline map」的最後一句改成：只有 GUI 會把轉錄結果變成字幕；API 與 MCP 可以轉錄，拿到 `sourceTime` 的段落後自己用 `timeline.mapSourceTime` 放到時間軸。
+- `time-mapping`：「GUI transcription places captions through the source-to-timeline map」的最後一句改成：API 與 MCP 也能轉錄，拿到 `sourceTime` 的段落、不自動加字幕；呼叫者用 `captions_add` 或 `timeline.mapSourceTime` 放到時間軸；沒有任何方法一步完成「轉錄並加字幕」。
 
 ## Impact
 

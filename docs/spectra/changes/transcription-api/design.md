@@ -21,7 +21,7 @@
 
 **Goals:**
 
-- AI 透過 MCP 對專案裡的一個 media 轉錄，拿到 `sourceTime` 秒的逐段文字，再用 `timeline_map_source` 對到時間軸。
+- AI 透過 MCP 對專案裡的一個 media 轉錄，拿到 `sourceTime` 秒的逐段文字，可直接交給 `captions_add` 變成字幕，或用 `timeline_map_source` 對到時間軸。
 - 長錄影在背景轉錄，不卡住其他 API 呼叫，可以取消，結果分頁回傳。
 - 預設用 whisper large-v3-turbo q8_0；缺模型時當下下載，視窗開著時顯示在設定頁。
 - `concat-cli`、`concat-server` 不因此連結 whisper；`concat-api` 與 `concat-mcp` 的測試不需要真的模型。
@@ -108,6 +108,13 @@ job 發現模型沒安裝時，先下載再轉錄（狀態 `fetching`）。服�
 - 不做繁簡轉換：user 說最後產出是繁體或英文，由 AI 撰寫，逐字稿只給 AI 讀。
 - 不做 `initial_prompt`：whisper-rs 0.16 沒有 `carry_initial_prompt`，提示詞只影響開頭幾個 30 秒的段落，效果不可靠。
 
+### 段落用 sourceStart／sourceEnd，與 captions_add 同形
+
+逐字稿每段是 `{sourceStart, sourceEnd, text}`。MCP `captions_add` 把 `start`／`end` 當成時間軸秒數、把 `sourceStart`／`sourceEnd`（加 `mediaId`）當成素材秒數；段落若叫 `start`／`end`，AI 原樣交給 `captions_add` 時會被當成時間軸秒數，片段不在素材起點時字幕就放錯位置，而且不會報錯。
+
+- 不採 `{start, end, text}`（與 `concat-speech` 的 `Segment` 同名、較短）：上述的靜默錯誤。
+- 不採另做「轉錄並加字幕」的工具：BOUNDARIES 把它列在本 change 之外，`captions_add` 已能處理素材秒數。
+
 ### job 編號用 t 開頭，查詢可省略 job
 
 編號 `t1`、`t2`…，與匯出的 `jN` 分開，避免 AI 把匯出 job 拿去查轉錄。`status`、`cancel`、MCP 的 `transcription_wait` 都可以省略 `job`，指最近開始的那個：視窗連線在 `transcription.start` 回覆前斷掉時，AI 不知道編號，用這個找回來。
@@ -152,7 +159,7 @@ RPC（`message.rs` 只新增 variant；欄位 camelCase）：
 | `transcription.status` | `job?, from?` | `{job, state, mediaId, sourceStart, duration, model, language, received?, total?, stage?, done?, segments?, count?, next?, error?}` |
 | `transcription.cancel` | `job?` | 同 `transcription.status`（`from` 0） |
 
-`state` 是 `fetching`、`running`、`finished`、`failed`、`cancelled` 之一；`segments` 每段 `{start, end, text}`，`start`、`end` 是 `sourceTime` 秒，取到毫秒。
+`state` 是 `fetching`、`running`、`finished`、`failed`、`cancelled` 之一；`segments` 每段 `{sourceStart, sourceEnd, text}`，是素材的 `sourceTime` 秒，取到毫秒，與 `captions_add` 的素材秒數字幕同形。
 
 MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start {path, mediaId, audioStream?, sourceStart?, duration?, model?, language?, timeoutSeconds?}`；`transcription_wait {job?, from?, timeoutSeconds?}`；`transcription_cancel {job?}`。`timeoutSeconds` 預設 60、上限 600。
 
@@ -175,7 +182,7 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 
 - `cargo test -p concat-api -p concat-mcp -p concat-speech -p concat`（scratch HOME，釘 CARGO_HOME）全過：`concat-api` 用假服務涵蓋 spec 的每個 scenario（忙碌、預設、分頁、保留、取消、關閉、沒有服務）；`concat` 的設定頁等待者測試涵蓋已安裝、加入既有下載、只取消 API 開始的下載。
 - `python3 scripts/models.py --check` 通過。
-- verify-concat journey `transcription-tiny.json` PASS：真的轉錄中英文語音、segments 落在語音所在的 `sourceTime`、`timeline_map_source` 對得上、行程以 0 結束且 log 沒有 abort。
+- verify-concat journey `transcription-tiny.json` PASS：真的轉錄中英文語音、segments 落在語音所在的 `sourceTime`、第一頁交給 `captions_add` 後字幕落在 `timeline_map_source` 算出的位置、行程以 0 結束且 log 沒有 abort。
 - 視窗模式人工檢查（human-verify）：scratch HOME 的視窗，透過 MCP window 模式轉錄、模型未安裝，設定頁那一列顯示進度，完成時跳「模型已就緒」，job 完成。
 - 在 M5 Pro 上量 turbo q8 的即時倍數與 1 小時音訊的 VAD 耗時，記進本文件。
 
