@@ -1,0 +1,105 @@
+## Why
+
+User 要做章節進度條，需要知道每支影片的章節從哪裡開始。錄影多半沒有章節頁或大綱，只能從講話內容判斷，所以 AI 要先知道「什麼時候說了什麼」。Concat 已經會把語音轉成文字（字幕用的 whisper），但只有 GUI 的按鈕能用，AI 透過 MCP 叫不動它（spec time-mapping 寫明「Transcription SHALL be available only in the GUI」）。
+
+User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUNDARIES c 表 #19、d 節）。本 change 只負責「把聲音變成帶時間的文字」；判斷章節由 AI 做，章節標記與進度條是 #8、#14 的事。
+
+## What Changes
+
+### 背景轉錄 job（RPC）
+
+- `transcription.start`：對專案裡的一個 media 轉錄，立刻回傳 job 編號（`t1`、`t2`…），轉錄在自己的執行緒上跑，不占用 API 的執行緒。可選 `audioStream`、`sourceStart`、`duration`、`model`、`language`。同一個 API 一次只跑一個轉錄。
+- `transcription.status`：回報狀態（下載模型中、轉錄中、完成、失敗、已取消）與進度；完成後分頁回傳逐字稿，每段 `{start, end, text}`，時間是 `sourceTime` 秒，呼叫者用既有的 `timeline.mapSourceTime` 對到時間軸。省略 `job` 時回報最近一個。
+- `transcription.cancel`：停止轉錄或模型下載。
+- `transcription.models`：列出可用的模型、是否已安裝，以及預設模型。
+- 最近結束的 4 個 job 的結果會保留，可以重複分頁讀取。
+
+### MCP 工具
+
+- `transcription_models`、`transcription_start`、`transcription_wait`、`transcription_cancel`。
+- `transcription_start` 預設先等 60 秒（user 2026-10-27 核准）：短片一次就拿到第一頁，長片之後用 `transcription_wait` 繼續等或翻頁。
+- 連到不支援轉錄的 Concat（舊版視窗、`concat-cli`、獨立的 `concat-mcp`）時，在送出前就拒絕並說明原因。
+- 視窗模式斷線重連時，不會重送 `transcription.start`。
+
+### 模型
+
+- 轉錄模型表加入 whisper large-v3-turbo 的 q8_0 版（ggml，874,188,075 bytes）。設定頁的轉錄模型列也會出現它。MCP 轉錄沒指定模型時預設用它。
+- 模型沒安裝時，在轉錄當下自動下載：
+  - 視窗開著時，走設定頁原有的下載流程：轉錄模型那一列顯示進度，完成時跳出「模型已就緒」。
+  - 沒有視窗時（`concat --mcp headless`），直接下載，進度寫在 job 狀態裡。
+- 可選 `language`（whisper 的語言代碼，例如 `zh`、`en`），省略時由 whisper 自動判斷。逐字稿不做繁簡轉換。
+
+### 結構
+
+- `concat-api` 新增「轉錄服務」介面，由嵌入 API 的程式提供；`concat-api` 不依賴 `concat-speech`，所以 `concat-cli`、`concat-server` 不會因此連結 whisper。
+- `concat` 程式（視窗與 `concat --mcp headless`）提供這個服務；`concat-mcp` 新增讓 `concat` 在 headless 模式注入服務的入口。
+- `version` 的 `capabilities` 只在有服務時列出 `transcription`。
+
+## Owns
+
+- `transcription`（新）
+- `time-mapping`：只限 MODIFY「GUI transcription places captions through the source-to-timeline map」裡「Transcription SHALL be available only in the GUI; no API, MCP or server method exposes it.」那一句（BOUNDARIES b 表 time-mapping 序列 ③）。
+
+## References
+
+- `time-mapping`：呼叫者用 `timeline.mapSourceTime`／MCP `timeline_map_source` 把逐字稿的 `sourceTime` 對到時間軸；本 change 不改它。
+
+## Non-Goals
+
+- SRT 經 API 輸出。
+- GUI 的其他改動。例外：
+  - 轉錄模型表新增的 turbo 會出現在設定頁；
+  - MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示。
+- 模型位置與 Hugging Face 快取（→ #20 model-location，concat-egy.15）。
+- 繁簡轉換；`initial_prompt` 提示詞參數。
+- 停頓表、場景／投影片偵測、內嵌章節、縮圖表、OCR。
+- 用 Jev 判斷章節、說話者分離、翻譯。
+- 字級時間戳、信心值、回報偵測到的語言。
+- 轉錄進行中先回傳部分結果；轉錄 job 的事件（Event）通知。
+- 視窗模式共用字幕面板的轉錄器（concat-jfk）。
+
+## Capabilities
+
+### New Capabilities
+
+- `transcription`：API 與 MCP 的背景轉錄：服務由嵌入 API 的程式提供、模型清單與預設模型、缺模型時的下載、job 的狀態與分頁結果、取消與關閉、MCP 工具與舊版視窗的拒絕。
+
+### Modified Capabilities
+
+- `time-mapping`：「GUI transcription places captions through the source-to-timeline map」的最後一句改成：只有 GUI 會把轉錄結果變成字幕；API 與 MCP 可以轉錄，拿到 `sourceTime` 的段落後自己用 `timeline.mapSourceTime` 放到時間軸。
+
+## Impact
+
+### 程式碼
+
+- `src/crates/concat-speech/src/transcribe.rs`：`TranscribeRequest` 加 `language`；模型表加 turbo q8_0。`models/manifest.toml` 加對應的一列。
+- `src/crates/concat-api/src/transcription.rs`（新）：服務介面、job store、分頁。`src/crates/concat-api/src/message.rs`、`src/crates/concat-api/src/lib.rs`：新 request／reply 與能力，只新增（BOUNDARIES e5）。
+- `src/crates/concat-mcp/src/tools.rs`（只新增）、`src/crates/concat-mcp/src/backend.rs`、`src/crates/concat-mcp/src/lib.rs`：四個工具、能力檢查、重送規則、headless 注入入口。
+- `src/crates/concat/src/`：
+  - 包住 `concat_speech::Transcriber` 的服務；
+  - `main.rs` 的 headless 接線；
+  - `panes/settings.rs`：視窗 API server 注入服務、替 API 下載模型的訊息、turbo 的準確度星數；
+  - `panes/captions.rs`：`TranscribeRequest` 補上 `language: None`，行為不變。
+- `.claude/skills/verify-concat/`：helper 可以把模型預先放進 scratch HOME；新增轉錄 journey。
+- 不新增 crate 依賴：whisper-rs 已由 `concat` 連結。
+
+### 執行時
+
+- 沒有呼叫轉錄就不會下載或載入任何模型。第一次用預設模型時會下載約 874 MB。
+- 視窗模式要從 MCP 使用，需要安裝本 change 之後的新版 Concat；舊版視窗會被事先拒絕。
+
+### 測試
+
+- `concat-api` 用假的轉錄服務測試，不連結 whisper：驗證、忙碌、狀態、分頁、保留數量、取消、關閉。
+- `concat-mcp` 的工具測試（headless 與舊版視窗）。
+- `concat-speech`：語言參數的判斷、模型表與 manifest 一致（`scripts/models.py --check`）。
+- verify-concat journey：用 macOS `say` 產生的中英文語音與 tiny 模型實際轉錄，並確認 headless 轉錄後正常結束。
+- 在 M5 Pro 上實測 turbo q8 的速度與 VAD 耗時，並記進 design。
+- 視窗模式的下載顯示：人工檢查。
+- 預估 diff：約 1,500–2,000 行，含測試。這是估計，apply 結束時用 `git diff --stat` 確認。
+
+### 文件與規範
+
+- `docs/MCP.md`：轉錄的工具與用法。
+- 新 spec `docs/spectra/specs/transcription/spec.md`（archive 時由 delta 建立）；time-mapping 改一句。
+- BOUNDARIES 已在 66b62671 寫好本 change 的決定，archive 時再更新狀態。
