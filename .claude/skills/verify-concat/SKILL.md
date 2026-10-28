@@ -30,21 +30,38 @@ The helper therefore launches `nice -n 19 <bin> --mcp headless` with `HOME=<run>
 
 ## Locations
 
-- Helper: `.claude/skills/verify-concat/scripts/concat-verify.py` (run from anywhere; paths below are relative to the repo root).
+- Helper: `.claude/skills/verify-concat/scripts/concat-verify.py` (run from anywhere; paths below are relative to the repo root). It needs Python ≥ 3.11 (`tomllib`, `hashlib.file_digest`).
 - Journeys (one per feature): `.claude/skills/verify-concat/features/journeys/*.json`.
 - Evidence + scratch root: `$CONCAT_VERIFY_ROOT`, default `/private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence`. In a new session, point it at your own scratchpad: `export CONCAT_VERIFY_ROOT="<your scratchpad>/verify-evidence"`.
 - Per run: `<root>/<run-id>/home` (fake HOME), `<root>/<run-id>/work` (projects, exports), `<root>/<run-id>/evidence` (kept), `<root>/<run-id>/server.pid`. Shared test media: `<root>/fixtures/a.mp4` (4 s testsrc2 + 440 Hz), `<root>/fixtures/b.mp4` (3 s SMPTE bars + 660 Hz), both 320×180 @ 30 fps.
+- Speech fixtures, only when asked for (see Speech fixtures and `--place`): `<root>/fixtures/models/ggml-tiny.bin`, `<root>/fixtures/speech-zh.mp4`, `<root>/fixtures/speech-en.mp4`, `<root>/fixtures/speech.json`.
 
 ## Launch
 
 ```bash
 cd "<repo>/src" && nice -n 19 cargo build --profile quick -j 4 -p concat   # -> src/target/quick/concat
 .claude/skills/verify-concat/scripts/concat-verify.py fixtures             # once per root; ffmpeg, niced
+.claude/skills/verify-concat/scripts/concat-verify.py fixtures --whisper tiny --speech   # optional, once per root: speech model + spoken clips
 ```
 
 There is no long-lived server: every `run` starts its own `concat --mcp headless` process, performs the MCP `initialize` handshake, runs the journey's tool calls in that one session (edits live in process memory until `project_save`), then closes stdin and waits for exit. Ready means the `initialize` reply arrived and `concat_version` answers with `mcp.mode == "headless"`. Teardown is automatic (stdin closed → exit 0; SIGTERM then SIGKILL of its own PID after 20 s).
 
 To test the installed build instead of the checkout, pass `--bin /Applications/Concat.app/Contents/MacOS/concat` (a second process with its own HOME; it never talks to the running window). The helper warns that this is not the checkout's code.
+
+## Speech fixtures and `--place`
+
+Every `run` starts from a new scratch HOME, so a model the engine needs is copied into it, never downloaded per run.
+
+- `fixtures --whisper tiny` — downloads `ggml-tiny.bin` once to `<root>/fixtures/models/`. File name, bytes, SHA-256 and the `upstream` URL are read from `id = "whisper-tiny"` in `models/manifest.toml`; the download goes to `ggml-tiny.bin.part` and is renamed only after bytes and SHA-256 match (on a mismatch the `.part` is deleted and the command fails). A file that already matches is kept (`nothing downloaded`), also with `--force`. Only names in `WHISPER_DOWNLOADABLE` (today `tiny`) can be fetched, and this is the helper's only network access.
+- `fixtures --speech` — speaks short sentences with macOS `say` (`Meijia` zh_TW with Traditional Chinese, `Samantha` en_US) and writes `<root>/fixtures/speech-zh.mp4` and `speech-en.mp4`: a 320×180 @ 30 fps testsrc2 picture with mono AAC audio, three sentences each, one `say` run per sentence, 1.0 s of silence first, 0.8 s between sentences, 1.0 s at the end. Sentence lengths are measured with ffprobe and written to `<root>/fixtures/speech.json`, a list with one record per language: `{file, voice, language ("zh" | "en"), duration, sentences: [{text, start, end}]}`, times in seconds of the file (journeys read it as `${SPEECH...}`, see Drive). The two clips and `speech.json` are one set: skipped when all three exist, otherwise made again together (`--force` also remakes them). `start` is where a sentence's audio begins and `end` where it ends, but the voice pads its own audio: measured on the clips, the audible onset is 0.01–0.06 s after `start` and the sound stops about 0.2 s before `end`, so compare transcript times with a tolerance of at least 0.5 s.
+- `run --place SRC=DEST` — before the engine starts, copies the file SRC to DEST under the run's `home` (the value is split at the first `=`; DEST is relative to `<root>/<run-id>/home`, parent folders are created, repeatable). It is a real copy, never a link. The run is refused, with a non-zero exit, before anything of it is created and without starting the engine, when DEST is absolute, resolves outside `home` (a `..`, or a parent folder that is a symlink elsewhere), is `home` itself or an existing folder, or when SRC is not an existing file. Each copy is recorded as `{src, dest, bytes}` under `placed` in the run's `summary.json`. The whisper models folder is `Library/Application Support/org.standalones.concat/whisper-models/` with files named `ggml-<id>.bin` (`src/crates/concat-host/src/dirs.rs:25`, `:120`):
+
+```bash
+H=.claude/skills/verify-concat/scripts/concat-verify.py
+$H run --place "<root>/fixtures/models/ggml-tiny.bin=Library/Application Support/org.standalones.concat/whisper-models/ggml-tiny.bin" <journey.json>
+```
+
+Helper tests (standard library, no network): `python3 -m unittest discover -s .claude/skills/verify-concat/scripts/tests -v`.
 
 ## Doctor
 
@@ -66,9 +83,14 @@ $H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
 $H run .claude/skills/verify-concat/features/journeys/export-release.json
 $H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
 $H run .claude/skills/verify-concat/features/journeys/source-time-captions.json
+# transcription-tiny needs `fixtures --whisper tiny --speech` and a build whose concat_version lists `transcription`.
+# FIRST is the state its first transcription_start must return: `fetching` when the run's home holds no model
+# (the engine then downloads tiny, about 78 MB, the one download a run may cause), `running` when --place put it there.
+$H run --run-id transcription-fetch --var FIRST=fetching .claude/skills/verify-concat/features/journeys/transcription-tiny.json
+$H run --run-id transcription-tiny --var FIRST=running --place "<root>/fixtures/models/ggml-tiny.bin=Library/Application Support/org.standalones.concat/whisper-models/ggml-tiny.bin" .claude/skills/verify-concat/features/journeys/transcription-tiny.json
 ```
 
-A journey is `{"name", "steps": [...]}`. Step kinds:
+A journey is `{"name", "engine"?, "steps": [...]}`. Step kinds:
 
 - `{"tool": "<mcp tool>", "args": {...}, "as": "<name>", "expect": [...], "timeout": s, "progress": true, "allowError": true}` — one MCP `tools/call`. Real tool names: `concat_version`, `project_create`, `project_open`, `project_save`, `project_close`, `project_get`, `timeline_read`, `timeline_linkage` (on by default: a ripple on the main lane moves the other lanes), `timeline_map_source`, `media_import`, `media_probe`, `clip_add`, `clips_add_sequence`, `clip_trim`, `clips_split`, `clips_move`, `clips_remove`, `clip_update`, `clip_mask`, `clip_speed`, `clip_transform`, `clip_frame`, `title_add`, `captions_add`, `keyframe_set`, `effect_layer_add`, `track_add`, `effects_list`, `edit_apply` (`command` = any `op`, or `{"op":"batch","commands":[...]}`), `edit_undo`, `edit_redo`, `preview_frame`, `export_start`, `export_queue`, `export_wait`, `export_status`, `export_list`, `export_cancel`. `export_start` and `export_queue` release the project by default (`release: false` keeps it open for steps after the export, as `export-mp4.json` does); a list reply (`export_list`) has no `structuredContent`, so check `content.0.text`. Schemas: `src/crates/concat-mcp/src/tools.rs` (`catalogue()`).
 - `{"copy": "<file>", "to": "<name in evidence>"}` — keep a side effect (`concat.json`, the `.mp4`); `.json` files are parsed into `json`.
@@ -77,7 +99,11 @@ A journey is `{"name", "steps": [...]}`. Step kinds:
 - `{"diff": ["<a.png>", "<b.png>"], "box": [x, y, w, h]}` → `{insideMean, outsideMean, bbox}` (box in frame fractions).
 - `{"image": "<png>"}` → `{size, mode}`.
 
-Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes, and `clips[id=c3]` selectors. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
+Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE` (always a string), `${SPEECH...}`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes (`-1` is the last), and `clips[id=c3]` selectors that pick the first match (a path may begin with one; a selector value cannot hold a `.`). A placeholder that is the whole string keeps the JSON type of what it names (a list, a number); inside a longer string it becomes text. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
+
+`SPEECH` is `<root>/fixtures/speech.json` parsed, and exists only when that file does: `${SPEECH.[language=en].sentences.1.start}` is where the second English sentence starts in `speech-en.mp4`, so a journey never hard-codes when a fixture speaks.
+
+The optional top-level `"engine": {"exit": 0, "logLacks": ["GGML_ASSERT", "Assertion failed", "panicked"]}` is judged once the session is closed; a mismatch is a failed run (`FAIL`, listed in `summary.json`'s `failures`). `exit` is the exit code the engine must end with, `logLacks` the strings its log must not contain (only what this run wrote to `engine.log`, also when a `--run-id` is reused). Either key may be left out, an unknown key fails, and a journey without the field has neither exit code nor log checked. `transcription-tiny.json` uses it to prove that closing the session on a running transcription cancels it and still exits 0.
 
 Ids to know: `project_create` returns the new project's `timeline.tracks[].id` (lanes in stored order, the bottom lane first; the last is drawn on top); `media_import`, `clip_add`, `track_add`, `title_add` return `createdId` (`clips_add_sequence` returns the first placed clip, not the last as its description says); every edit returns the full timeline summary (`timeline.clips[]` with `id, kind, track, start, duration, end, media`, plus non-default `speed`, `opacity`, effects, mask `shape`). A project's `path` is `location/name`.
 
@@ -95,7 +121,7 @@ GUI (last resort): `HOME=<run>/home src/target/quick/concat` opens a window on s
 
 Standards: drive the same tools an agent user calls (no test-only setters); for every claim capture the action (the step's request in `NN-<tool>.json` and `transcript.jsonl`) and the resulting state (the returned timeline, a frame, a file); prove side effects on disk (`concat.json` after `project_save`, the `.mp4` after export, re-`project_open` for persistence); compare before/after frames rather than eyeballing one; no mocks — the engine decodes, renders and encodes for real. `preview_frame` renders the true composited frame (on the GPU when one is available).
 
-Each run's `evidence/` holds: `journey.json`, one `NN-<step>.json` per step (arguments, result, expectation failures), `NN-preview_frame.png` for inline images, files named by `output`/`to`, `transcript.jsonl` (all MCP traffic, images elided), `engine.log` (engine stderr), and `summary.json` (pass/fail, exit code, the real `automation.json` mtimes before/after, under both folder names, and the scratch app-support listing, per folder name, that proves HOME redirection). The helper prints `PASS <evidence dir>` or `FAIL <evidence dir>`.
+Each run's `evidence/` holds: `journey.json`, one `NN-<step>.json` per step (arguments, result, expectation failures), `NN-preview_frame.png` for inline images, files named by `output`/`to`, `transcript.jsonl` (all MCP traffic, images elided), `engine.log` (engine stderr), and `summary.json` (pass/fail, exit code, the real `automation.json` mtimes before/after, under both folder names, the files `--place` copied into the home as `placed`, and the scratch app-support listing, per folder name, that proves HOME redirection). The helper prints `PASS <evidence dir>` or `FAIL <evidence dir>`.
 
 ## Cleanup
 
@@ -104,7 +130,7 @@ Each run's `evidence/` holds: `journey.json`, one `NN-<step>.json` per step (arg
 .claude/skills/verify-concat/scripts/concat-verify.py cleanup --run-id <run-id>
 ```
 
-Stops only a PID from a `server.pid` this helper wrote, and only if its command line still contains `--mcp headless`; removes `home/` and `work/`; keeps `evidence/` and `fixtures/`. Run it after every failed attempt too. Never `pkill concat`.
+Stops only a PID from a `server.pid` this helper wrote, and only if its command line still contains `--mcp headless`; removes `home/` (a `--place`d model included) and `work/`; keeps `evidence/` and `fixtures/`. Run it after every failed attempt too, with `--run-id` when other runs may be in use. Never `pkill concat`.
 
 ## Golden reference (export output must not change)
 
@@ -124,9 +150,9 @@ $G compare ... --only S2,S6 --scenarios <dir>                      # subset / mu
 
 ## Helpers
 
-- `scripts/concat-verify.py fixtures [--force]` — test media.
+- `scripts/concat-verify.py fixtures [--force] [--whisper tiny] [--speech]` — test media; `--whisper` and `--speech` add the speech model and the spoken clips.
 - `scripts/concat-verify.py doctor` — health check above.
-- `scripts/concat-verify.py run <journey.json> [--run-id ID] [--var K=V] [--keep-going]` — drive + evidence.
+- `scripts/concat-verify.py run <journey.json> [--run-id ID] [--var K=V] [--place SRC=DEST] [--keep-going]` — drive + evidence; `--place` copies files into the run's home first.
 - `scripts/concat-verify.py diff <a.png> <b.png> [--box x,y,w,h]` — frame comparison.
 - `scripts/concat-verify.py cleanup [--run-id ID]` — teardown.
 - Global flags (before the subcommand): `--root DIR`, `--bin PATH`, `--nice N`.

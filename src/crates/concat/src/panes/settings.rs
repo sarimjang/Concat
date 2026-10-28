@@ -29,6 +29,7 @@ use crate::panes::Msg;
 use crate::platform;
 use crate::prefs;
 use crate::studio::Studio;
+use crate::transcription::{FetchRequest, Fetches, Row, Sheet, window_transcriber};
 use crate::ui::{ModelData, SettingsData, ShortcutData};
 
 /// Everything that can happen to the settings sheet.
@@ -100,6 +101,10 @@ pub enum SettingsMsg {
         id: String,
         result: Result<(), String>,
     },
+    /// The window's API needs a transcription model, or no longer waits
+    /// for one. A download it needs goes the sheet's own way, so the row
+    /// shows its progress and "Model ready" says when it is done.
+    ModelForJob(FetchRequest),
     /// The Version page asks GitHub for the releases.
     CheckUpdates,
     /// The releases, newest first, or why they could not be had.
@@ -265,6 +270,40 @@ pub struct SettingsPane {
     install: Option<(f32, f32)>,
     /// The running switch's stop flag.
     install_cancel: Arc<AtomicBool>,
+    /// The window API's jobs waiting on the sheet's model downloads.
+    fetches: Fetches,
+}
+
+/// The sheet's model downloads as a job of the window's API goes through
+/// them: the refresh, the rows and the download the person's clicks use.
+struct JobDownloads<'a> {
+    pane: &'a mut SettingsPane,
+    studio: &'a mut Studio,
+}
+
+impl Sheet for JobDownloads<'_> {
+    fn refresh(&mut self) {
+        self.pane.refresh(self.studio);
+    }
+
+    fn row(&self, id: &str) -> Option<Row> {
+        self.pane
+            .transcribers
+            .iter()
+            .find(|model| model.id == id)
+            .map(|model| Row {
+                installed: model.installed,
+                downloading: model.fetched.is_some(),
+            })
+    }
+
+    fn download(&mut self, id: &str) {
+        self.pane.download(id, self.studio);
+    }
+
+    fn cancel_download(&mut self) {
+        self.studio.host.transcriber.cancel_download();
+    }
 }
 
 impl SettingsPane {
@@ -489,6 +528,7 @@ impl SettingsPane {
                 total,
                 unpacking,
             } => {
+                self.fetches.progress(&id, fetched, total);
                 if let Some(model) = self.model_mut(&id) {
                     model.fetched = Some(fetched);
                     model.unpacking = unpacking;
@@ -498,6 +538,7 @@ impl SettingsPane {
                 }
             }
             SettingsMsg::ModelFinished { id, result } => {
+                self.fetches.finished(&id, &result);
                 // The host's account of a failed fetch, when it was the
                 // network or the file and not a cancel or the disk.
                 let failure = result.as_ref().err().and_then(|_| {
@@ -525,6 +566,12 @@ impl SettingsPane {
                     },
                 }
                 self.refresh(studio);
+            }
+            SettingsMsg::ModelForJob(request) => {
+                // Out of the pane while the sheet answers, which needs it.
+                let mut fetches = std::mem::take(&mut self.fetches);
+                fetches.handle(&mut JobDownloads { pane: self, studio }, request);
+                self.fetches = fetches;
             }
             SettingsMsg::CheckUpdates => self.check_updates(),
             SettingsMsg::UpdatesFetched(result) => {
@@ -745,6 +792,13 @@ impl SettingsPane {
                     let mut api = concat_api::Api::new(events)?;
                     api.share_exporter(exporter);
                     api.share_open_projects(open_projects);
+                    // Whisper of the API's own; a model it lacks downloads
+                    // as one asked for on this sheet does.
+                    api.provide_transcription(window_transcriber(|request| {
+                        on_ui(move |studio, _, _| {
+                            studio.handle(Msg::Settings(SettingsMsg::ModelForJob(request)));
+                        });
+                    }));
                     Ok(api)
                 })
             });
@@ -812,6 +866,8 @@ impl SettingsPane {
                             2
                         } else if model.id.starts_with("base") {
                             3
+                        } else if model.id.starts_with("large") {
+                            5
                         } else {
                             4
                         },

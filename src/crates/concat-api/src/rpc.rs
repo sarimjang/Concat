@@ -294,4 +294,197 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn transcription_has_its_shape_on_the_wire() {
+        use crate::message::{
+            ApiError, SourceSegment, TranscriptionModels, TranscriptionStarted, TranscriptionState,
+            TranscriptionStatus,
+        };
+        use crate::transcription::TranscriptionModel;
+
+        let call = Call::parse(
+            r#"{"jsonrpc":"2.0","id":3,"method":"transcription.start","params":{"path":"/p","mediaId":"m1","audioStream":2,"sourceStart":600,"duration":60.5,"model":"tiny","language":"zh"}}"#,
+        )
+        .expect("a call");
+        assert_eq!(
+            call.request,
+            Request::TranscriptionStart {
+                path: "/p".to_owned(),
+                media_id: "m1".to_owned(),
+                audio_stream: Some(2),
+                source_start: Some(600.0),
+                duration: Some(60.5),
+                model: Some("tiny".to_owned()),
+                language: Some("zh".to_owned()),
+            }
+        );
+        for (line, request) in [
+            (
+                r#"{"method":"transcription.models"}"#,
+                Request::TranscriptionModels,
+            ),
+            (
+                r#"{"method":"transcription.start","path":"/p","mediaId":"m1"}"#,
+                Request::TranscriptionStart {
+                    path: "/p".to_owned(),
+                    media_id: "m1".to_owned(),
+                    audio_stream: None,
+                    source_start: None,
+                    duration: None,
+                    model: None,
+                    language: None,
+                },
+            ),
+            (
+                r#"{"method":"transcription.status"}"#,
+                Request::TranscriptionStatus {
+                    job: None,
+                    from: None,
+                },
+            ),
+            (
+                r#"{"method":"transcription.status","job":"t2","from":80}"#,
+                Request::TranscriptionStatus {
+                    job: Some("t2".to_owned()),
+                    from: Some(80),
+                },
+            ),
+            (
+                r#"{"method":"transcription.cancel"}"#,
+                Request::TranscriptionCancel { job: None },
+            ),
+        ] {
+            assert_eq!(
+                Call::parse(line).expect("a call").request,
+                request,
+                "{line}"
+            );
+        }
+
+        let result = |reply: Reply| {
+            Message::Reply {
+                id: Some(json!(3)),
+                response: Response::Result(reply),
+            }
+            .to_value()["result"]
+                .clone()
+        };
+        assert_eq!(
+            result(Reply::TranscriptionModels(TranscriptionModels {
+                models: vec![TranscriptionModel {
+                    id: "tiny".to_owned(),
+                    label: "Tiny (Multilingual)".to_owned(),
+                    bytes: 77_691_713,
+                    english_only: false,
+                    installed: true,
+                }],
+                default_model: "large-v3-turbo-q8_0".to_owned(),
+            })),
+            json!({
+                "models": [{
+                    "id": "tiny", "label": "Tiny (Multilingual)", "bytes": 77_691_713,
+                    "englishOnly": false, "installed": true
+                }],
+                "default": "large-v3-turbo-q8_0"
+            })
+        );
+        assert_eq!(
+            result(Reply::TranscriptionStarted(TranscriptionStarted {
+                job: "t1".to_owned(),
+                media_id: "m1".to_owned(),
+                source_start: 600.0,
+                duration: 60.5,
+                model: "tiny".to_owned(),
+                language: "zh".to_owned(),
+            })),
+            json!({
+                "job": "t1", "mediaId": "m1", "sourceStart": 600.0, "duration": 60.5,
+                "model": "tiny", "language": "zh"
+            })
+        );
+
+        let finished = TranscriptionStatus {
+            job: "t1".to_owned(),
+            state: TranscriptionState::Finished,
+            media_id: "m1".to_owned(),
+            source_start: 600.0,
+            duration: 60.5,
+            model: "tiny".to_owned(),
+            language: "zh".to_owned(),
+            received: None,
+            total: None,
+            stage: None,
+            done: None,
+            segments: Some(vec![SourceSegment {
+                source_start: 612.5,
+                source_end: 615.0,
+                text: "你好。".to_owned(),
+            }]),
+            count: Some(3),
+            next: Some(1),
+            error: None,
+        };
+        let job = json!({
+            "job": "t1", "mediaId": "m1", "sourceStart": 600.0, "duration": 60.5,
+            "model": "tiny", "language": "zh"
+        });
+        let with = |fields: Value| {
+            let mut whole = job.clone();
+            if let (Some(whole), Some(fields)) = (whole.as_object_mut(), fields.as_object()) {
+                whole.extend(fields.clone());
+            }
+            whole
+        };
+        assert_eq!(
+            result(Reply::Transcription(finished.clone())),
+            with(json!({
+                "state": "finished",
+                "segments": [{ "sourceStart": 612.5, "sourceEnd": 615.0, "text": "你好。" }],
+                "count": 3, "next": 1
+            }))
+        );
+        let bare = TranscriptionStatus {
+            segments: None,
+            count: None,
+            next: None,
+            ..finished
+        };
+        assert_eq!(
+            result(Reply::Transcription(TranscriptionStatus {
+                state: TranscriptionState::Fetching,
+                received: Some(512),
+                total: Some(874_188_075),
+                ..bare.clone()
+            })),
+            with(json!({ "state": "fetching", "received": 512, "total": 874_188_075 }))
+        );
+        assert_eq!(
+            result(Reply::Transcription(TranscriptionStatus {
+                state: TranscriptionState::Running,
+                stage: Some("working".to_owned()),
+                done: Some(0.25),
+                ..bare.clone()
+            })),
+            with(json!({ "state": "running", "stage": "working", "done": 0.25 }))
+        );
+        assert_eq!(
+            result(Reply::Transcription(TranscriptionStatus {
+                state: TranscriptionState::Failed,
+                error: Some(ApiError::failed("no source had the model")),
+                ..bare.clone()
+            })),
+            with(json!({
+                "state": "failed",
+                "error": { "code": "failed", "message": "no source had the model" }
+            }))
+        );
+        assert_eq!(
+            result(Reply::Transcription(TranscriptionStatus {
+                state: TranscriptionState::Cancelled,
+                ..bare
+            })),
+            with(json!({ "state": "cancelled" }))
+        );
+    }
 }

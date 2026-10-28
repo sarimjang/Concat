@@ -12,7 +12,7 @@
 限制：
 
 - BOUNDARIES #19：只擁有 `transcription`（新）與 time-mapping 的那一句；export-queue（`Book`、`JobStatus`、`export.*`）不是本 change 的。
-- e5：`concat-api/src/message.rs`、`concat-mcp/src/tools.rs` 只能新增；`concat-api/src/lib.rs` 也是熱點。
+- e5：`src/crates/concat-api/src/message.rs`、`src/crates/concat-mcp/src/tools.rs` 只能新增；`src/crates/concat-api/src/lib.rs` 也是熱點。
 - 出貨的 `--profile app` 是 `panic = "abort"`：視窗模式下，轉錄路徑的 panic 會結束 user 的視窗。
 - 視窗模式斷線重連會重送請求，除非列入 `resendable()` 的排除清單。
 - Claude Code 的 MCP 結果：超過 10,000 token 警告，超過 25,000 token（或沒標註的工具超過 50,000 字元）就另存成檔；stdio 沒有單次呼叫逾時，主對話中超過 2 分鐘的呼叫會轉到背景。
@@ -56,12 +56,14 @@ API 的 `transcription.start` 立刻回傳 job 編號，轉錄在自己的執行
 - 不採同步加上限、由 AI 切段：同步會占住唯一的 API 執行緒，取消請求排在它後面，切點的句子會斷。
 - 等待用輪詢 `transcription.status`（每 250 ms，比照 `export_wait`），因為 MCP 兩種模式都收不到 API 事件。
 
-### 逐字稿分頁，每頁 8,000 bytes 文字
+### 逐字稿分頁，每頁最多 100 段、4,000 bytes 文字（取代「每頁 8,000 bytes 文字」）
 
-`transcription.status` 從 `from` 開始，放到文字總長即將超過 8,000 UTF-8 bytes 為止（至少一段），回 `count` 與 `next`。MCP 用既有的 `Outcome::json`（文字與 structuredContent 各一份），與其他工具一致。
+`transcription.status` 從 `from` 開始放段落，再放一段就會超過 100 段、或文字總長超過 4,000 UTF-8 bytes 時停（至少一段），回 `count` 與 `next`。MCP 用既有的 `Outcome::json`（同一份內容放進文字與 structuredContent 各一份；文字那份是縮排過的 JSON），與其他工具一致。
 
-- 8,000 bytes 是估計：中文約 2,700 字、英文約 1,300 字。`Outcome::json` 把縮排過的同一份 JSON 放進文字與 structuredContent 各一份。粗估一份約 6,000–7,500 token：中文每字約 1–1.5 token；以每段 20 字計約 130 段，每段的欄位與縮排約 25 token。兩份都計入時約 12,000–15,000 token，低於 Claude Code 的 25,000 token 上限，但可能超過 10,000 token 的警告線。Claude Code 實際計入哪一份未查證（[UNVERIFIED]）。
-- 任務 5.3 用中文素材量一頁回覆的實際 bytes 並換算 token；一份超過 10,000 token 時，調低每頁上限並一併更新 spec 與測試。
+- 取代原決定「逐字稿分頁，每頁 8,000 bytes 文字」：任務 2.3 依原決定實作，任務 5.3 依量測改成現在的規則。原決定只限制文字長度，並假設每段約 20 字、約 130 段一頁。2026-10-27 實測推翻這個假設：turbo q8 轉 1 小時中文語音，有一頁 465 段、每段平均只有 17 bytes 文字，時間與欄位名稱比文字本身還長；那一頁的文字副本 48,931 bytes（44,845 字元），換算約 12,700–17,300 token，只算一份就超過 10,000 token 的警告線，也接近 Claude Code 文字結果超過 50,000 字元就另存成檔的門檻。只限制文字長度時，段落越碎，回覆越大，所以加上段數上限。
+- 為什麼是 100 段、4,000 bytes：拿兩份實測逐字稿離線重新分頁（scratchpad 的 `measure/replay-pages.py`；用原規則重新分頁時，每頁大小與實測逐 byte 相同），最壞一頁兩份合計約 5,600–7,800 token；1 小時中文 17 頁，10 分鐘中英混合 3 頁。用新 binary 實際重跑 10 分鐘的片子，三頁（100、100、89 段）的頁界與兩份副本的 bytes 都和離線重新分頁的結果相同。人工的極端頁（100 段、每段 13 個中文字、時間是 5 位數的秒）一份約 3,700–5,100 token，兩份合計最多約 9,000 token。若 JSON 的符號以更悲觀的每 2 bytes 1 token 計，實測最壞一頁一份約 5,900、兩份約 10,300 token：一份仍遠低於 10,000，兩份合計就沒有餘裕了。
+- 換算 token 的比例是假設，Claude Code 的實際計法未查證（[UNVERIFIED]）：下限中文每字 1 token、其他每 4 bytes 1 token；上限中文每字 1.5 token、其他每 3 bytes 1 token。Claude Code 計入哪一份也未查證，所以連兩份合計也壓在 10,000 token 以下。
+- 不採「以段落編碼後的 JSON 長度為上限」：頁數相近（1 小時中文 15 頁），但要懂序列化細節才看得懂規則，測試也會綁在 JSON 輸出的長度上。
 - 不採整份一次回傳：2.8 小時的錄影推估有數千段，超過 25,000 token 會被另存成檔，而且不是每個 MCP client 都這樣處理。
 - 不採寫成檔案再讓 AI 讀：會在 user 的資料夾留下檔案，也牽涉 headless 的寫入範圍。
 - 不採精簡文字格式：要在 MCP 端另做一種輸出，換來的節省不確定，因為不知道 Claude Code 讀哪一份。
@@ -190,9 +192,9 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 
 在範圍內：
 
-- `concat-speech/src/transcribe.rs`：`language` 欄位、turbo 一列、模型表註解；`models/manifest.toml` 一列。
+- `src/crates/concat-speech/src/transcribe.rs`：`language` 欄位、turbo 一列、模型表註解；`models/manifest.toml` 一列。
 - `concat-api`：新模組 `transcription.rs`；`message.rs`、`lib.rs` 的新增；`rpc.rs` 的測試。
-- `concat-mcp`：`tools.rs`、`backend.rs`、`lib.rs`、`tests/e2e.rs`、`protocol.rs` 的說明。
+- `concat-mcp`：`tools.rs`、`backend.rs`、`lib.rs`、`tests/e2e.rs`、`protocol.rs` 的說明；`schema.rs` 工具清單大小測試的總量上限（見 Risks）。
 - `concat` crate 的接線：轉錄服務的實作（新模組）、`main.rs` 改用 `run_with`、`panes/settings.rs` 的 server 閉包注入、替 API 下載的訊息、turbo 的星數、`panes/captions.rs` 的 `language: None`。
 - `docs/MCP.md`；`.claude/skills/verify-concat/` 的 helper 與 journey。
 
@@ -207,16 +209,18 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 
 - [視窗模式下轉錄在 GUI 行程內，出貨版 panic 會結束整個視窗] → 新程式不對執行期資料用 `unwrap`／`expect`；whisper 的錯誤一律轉成字串。
 - [whisper 執行緒數是核心數減 2（最多 8），與 GUI 播放搶資源] → 沿用 GUI 字幕的既有設定；不另外限制。
-- [整個時間窗讀進記憶體：每小時約 230 MB（16 kHz × 4 bytes，算術），2.8 小時約 645 MB，另加 whisper 的 mel 與模型] → 估計，任務 5.3 用 1 小時音訊量測；過大時再談分段（Non-Goal）。
-- [讀取聲音、載入模型與 VAD 都不能中途取消，取消與關閉要等它們跑完] → spec 寫明；journey 用幾秒的素材；任務 5.3 量 1 小時音訊的讀取與 VAD 耗時。
+- [整個時間窗讀進記憶體：每小時約 230 MB（16 kHz × 4 bytes，算術），2.8 小時約 645 MB，另加 whisper 的 mel 與模型] → 2026-10-27 實測（條件見 Open Questions）：turbo q8 轉 10 分鐘時行程的 peak memory footprint 1.25 GB、1 小時 1.85 GB（十進位，1 GB = 10⁹ bytes）。依這兩點線性外推，2.8 小時約 3.1 GB（估計，未量）。分段讀取仍是 Non-Goal；記憶體 8 GB 的機器轉長片前要留意。
+- [讀取聲音、載入模型與 VAD 都不能中途取消，取消與關閉要等它們跑完] → spec 寫明；journey 用幾秒的素材。2026-10-27 實測 1 小時音訊：讀取 2.05 秒、載入模型 1.28 秒（沒有區分模型檔是否已在系統快取裡）、VAD 24.2 秒（whisper 的 log：`vad time = 24231.03 ms processing 57600000 samples`）。讀取完之後有一次取消檢查，下一次要到 whisper 的 `full()` 開始後；中間的載入、VAD 與 whisper 先算整段音訊的 mel（從階段時間推得約 1.1 秒）都不中斷。所以轉 1 小時的片子時，取消最多約要等 27 秒；2.8 小時依比例約 72 秒。兩者都是從各階段的時間推得的估計，沒有直接量取消要等多久。
 - [第一次用預設模型要下載約 874 MB] → user 已同意；進度顯示在設定頁或 job 狀態。
-- [每頁 8,000 bytes 是估計；不知道 Claude Code 是否同時計入文字與 structuredContent] → 見「逐字稿分頁，每頁 8,000 bytes 文字」；任務 5.3 量測後必要時調整常數。
+- [每頁大小以假設的比例換算 token；Claude Code 的實際計法、計入文字或 structuredContent 哪一份，都未查證] → 任務 5.3 實測後改成每頁最多 100 段、4,000 bytes 文字，連兩份合計也壓在 10,000 token 以下（見「逐字稿分頁，每頁最多 100 段、4,000 bytes 文字」）。代價是頁數變多，每頁要呼叫一次 `transcription_wait`：1 小時中文 17 頁（實測逐字稿離線重新分頁），2.8 小時約 48 頁（估計）。
+- [四個 MCP 工具讓每個 AI session 一開始就要讀的工具清單變大：2026-10-27 量測 158,898 → 164,081 bytes（四個工具約 5.2 KB；以每 token 約 4 bytes 估計約 1,300 token，未量測），超過 `schema.rs` 測試 `the_tool_list_fits_an_agents_context` 原本的 160,000 上限] → 說明文字已縮短一次（165,739 → 164,081 bytes）；總量上限改為 170,000，單一工具 64,000 的上限不變。
 - [turbo 在只用 CPU 的建置（Windows、Linux 沒有 GPU 後端）很慢] → 說明文字寫明；GUI 預設不變，只有 MCP 預設用它。
 - [whisper 在靜音或音樂段落可能產生幻覺文字] → 沿用 GUI 的過濾（空字串、方括號）與 VAD 夾取；不另外處理。
 - [`concat-speech` 是上游程式，同步時可能衝突] → 只新增欄位與表列，不改既有邏輯。
 - [視窗模式兩個轉錄器可同時跑] → concat-jfk。
 - [兩個行程同時下載同一模型會共用 `.part`] → concat-mkv。
 - [設定頁等待 UI 執行緒回覆時，視窗正在關閉] → 視窗結束時行程跟著結束；job 等待時同時檢查自己的取消旗標。
+- [whisper-rs 0.16 的 `set_progress_callback_safe` 不釋放交給它的進度 callback，callback 抓住的東西會留到行程結束] → job 交給轉錄器的兩個進度 callback 只以弱參照持有轉錄器與 job 紀錄（`Work::transcribe`）；回歸測試 `callbacks_a_transcriber_keeps_do_not_keep_it`。2026-10-27 實測：改之前 `concat --mcp headless` 轉錄後結束時 SIGABRT（`GGML_ASSERT([rsets->data count] == 0)`；lldb 確認 `whisper_free` 從未被呼叫），改之後結束碼 0、log 沒有 abort。
 
 ## Migration Plan
 
@@ -226,4 +230,12 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 
 ## Open Questions
 
-- 無阻擋事項。turbo q8 在 M5 Pro 的速度、VAD 耗時、實際頁面大小待任務 5.3 量測後補進本文件。
+- 無阻擋事項。
+- 任務 5.3 的實測（2026-10-27）：
+  - 條件：Apple M5 Pro、記憶體 48 GiB、15 核心。量測時機器忙碌：load average 6.6–8.6，FSEvents 與一個 Python worker 各占約 100% CPU、Claude Code 約 60–80%，轉錄引擎以 `nice 19` 執行，所以速度是下限。素材是 `say` 合成的語音（中文 Meijia、英文 Samantha，段落間停 0.5 秒），比真實錄音乾淨，真實錄音的段落長短可能不同。兩次都指定 `language` 為 `zh`。
+  - 10 分鐘中英混合：289 段、文字 6,139 bytes；轉錄 51.6 秒，扣掉讀取與載入的轉錄階段約 12.0 倍即時（整體 11.6 倍）；peak memory footprint 1.25 GB。
+  - 1 小時中文：1,521 段、文字 36,505 bytes；轉錄 307.9 秒，轉錄階段約 11.8 倍即時（整體 11.7 倍）；VAD 24.2 秒；peak memory footprint 1.85 GB。
+  - 頁面大小：原規則（只限 8,000 bytes 文字）下，1 小時中文分成 5 頁，最大一頁 465 段、文字副本 48,931 bytes、structuredContent 33,077 bytes；10 分鐘的片子只有 1 頁，文字副本 31,048 bytes。新規則見「逐字稿分頁，每頁最多 100 段、4,000 bytes 文字」。
+  - 量測程式與紀錄在 scratchpad 的 `measure/`（`run-measure.py`、`replay-pages.py`、`measure-all.log`）與 `verify-evidence/measure-turbo-mixed10/`、`verify-evidence/measure-turbo-zh60/`、`verify-evidence/measure-turbo-mixed10-v2/`（新規則的實際重跑）。
+- 字形：同樣指定 `zh`，turbo q8 對 Meijia（台灣口音）的合成語音輸出簡體（例：「章节进度条」），tiny 對短片段輸出繁體（例：「法則二,每一段影片只講一件事。」，逗號是 whisper 原樣輸出的半形）。依 user 的決定不轉換字形；之後的章節 overlay（#14）若直接顯示逐字稿文字，要留意這點。
+- 中英混合的專有名詞辨識錯誤不少（例：「GUI 的按鈕」轉成「QE的按钮」）。給 AI 判斷章節大致夠用，直接當字幕用則需要校對。

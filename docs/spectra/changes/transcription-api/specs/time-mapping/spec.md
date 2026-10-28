@@ -4,7 +4,7 @@
 
 The GUI SHALL transcribe a clip's sound over the source window starting at `source_start` and lasting the clip's source duration as the engine computes it, receive segments timed in seconds from the window start, and add one batch of caption text clips, skipping empty segments, where a segment from `a` to `b` is placed with the engine's source-to-timeline map of the transcribed clip: it starts at the map of `source_start + a`, and ends at the map of `source_start + b`, or at the clip's end when that instant is at or past the end of the clip's source span; its duration is floored at 0.2 s. A segment whose start is outside the clip's source span SHALL be skipped. The segments arrive already drawn in to the speech the Silero VAD detects, falling back to whisper's own times when the VAD model is unavailable. API and MCP callers SHALL transcribe a media item through the transcription capability, which returns segments in `sourceTime` seconds and adds no captions; they place the segments with MCP `captions_add` (captions in source seconds) or `timeline.mapSourceTime`, and no API, MCP or server method both transcribes and adds captions in one step.
 
-Evidence: concat/src/panes/captions.rs:208-219, concat/src/panes/captions.rs:493-502, concat/src/panes/captions.rs:752-761
+Evidence: concat/src/panes/captions.rs:208-219, concat/src/panes/captions.rs:493-503, concat/src/panes/captions.rs:753-762
 
 #### Scenario: Transcribing a speed-2 clip
 

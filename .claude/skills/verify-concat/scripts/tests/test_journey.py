@@ -1,0 +1,101 @@
+"""Tests for the journey side of concat-verify.py: the `SPEECH` variable and the `engine` block.
+
+Standard library only. Nothing outside a temporary folder is touched.
+Run: python3 -m unittest discover -s <this folder> -v
+"""
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+HELPER = Path(__file__).resolve().parent.parent / "concat-verify.py"  # the file name has a hyphen
+_spec = importlib.util.spec_from_file_location("concat_verify", HELPER)
+verify = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(verify)
+
+SPEECH = [  # the shape `fixtures --speech` writes to speech.json
+    {"file": "speech-zh.mp4", "voice": "Meijia", "language": "zh", "duration": 14.733, "sentences": [
+        {"text": "一", "start": 1.0, "end": 5.263}, {"text": "二", "start": 6.063, "end": 9.513}]},
+    {"file": "speech-en.mp4", "voice": "Samantha", "language": "en", "duration": 12.533, "sentences": [
+        {"text": "one", "start": 1.0, "end": 4.386}, {"text": "two", "start": 5.186, "end": 7.967},
+        {"text": "three", "start": 8.767, "end": 11.503}]},
+]
+SCOPE = {"vars": {"SPEECH": SPEECH}, "steps": {}}
+
+
+class SpeechVariable(unittest.TestCase):
+    def test_a_path_may_begin_with_a_selector(self):
+        self.assertEqual(verify.substitute("${SPEECH.[language=en].sentences.1.start}", SCOPE), 5.186)
+        self.assertEqual(verify.substitute("${SPEECH.[language=zh].sentences.1.text}", SCOPE), "二")
+
+    def test_a_negative_index_is_the_last_item(self):
+        self.assertEqual(verify.substitute("${SPEECH.[language=en].sentences.-1.end}", SCOPE), 11.503)
+
+    def test_a_whole_placeholder_keeps_its_json_type(self):
+        self.assertIsInstance(verify.substitute("${SPEECH.[language=en].duration}", SCOPE), float)
+        self.assertEqual(verify.substitute("${SPEECH.[language=en].sentences.#len}", SCOPE), 3)
+        self.assertEqual(verify.substitute("${SPEECH.[language=zh].sentences}", SCOPE), SPEECH[0]["sentences"])
+        self.assertEqual(verify.substitute(["${SPEECH.[language=zh].sentences.0.start}"], SCOPE), [1.0])
+
+    def test_inside_a_longer_string_it_becomes_text(self):
+        self.assertEqual(verify.substitute("at ${SPEECH.[language=en].sentences.0.start} s", SCOPE), "at 1.0 s")
+
+    def test_an_expectation_can_name_it(self):
+        expect = [{"path": "start", "approx": "${SPEECH.[language=en].sentences.1.start}", "tol": 0.5}]
+        self.assertEqual(verify.check(expect, {"start": 5.4}, SCOPE), [])
+        self.assertEqual(len(verify.check(expect, {"start": 0.1}, SCOPE)), 1)
+
+    def test_a_language_without_a_clip_is_an_error(self):
+        with self.assertRaisesRegex(KeyError, "language=fr"):
+            verify.substitute("${SPEECH.[language=fr].duration}", SCOPE)
+
+    def test_load_speech_parses_the_file_and_is_none_without_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(verify.load_speech(tmp))
+            (Path(tmp) / "speech.json").write_text(json.dumps(SPEECH))
+            self.assertEqual(verify.load_speech(tmp), SPEECH)
+
+
+ENGINE = {"exit": 0, "logLacks": ["GGML_ASSERT", "Assertion failed", "panicked"]}  # as transcription-tiny.json has it
+
+
+class EngineBlock(unittest.TestCase):
+    def test_the_same_exit_code_and_a_clean_log_pass(self):
+        self.assertEqual(verify.engine_failures(ENGINE, 0, "whisper_init: loading model\n"), [])
+
+    def test_a_different_exit_code_fails(self):
+        for code in (1, -15, None):  # an error, SIGTERM, never reaped after SIGKILL
+            with self.subTest(code=code):
+                self.assertEqual(verify.engine_failures(ENGINE, code, ""), [f"engine: exit code {code!r}, want 0"])
+
+    def test_each_forbidden_string_in_the_log_fails(self):
+        for text in ENGINE["logLacks"]:
+            with self.subTest(text=text):
+                [failure] = verify.engine_failures(ENGINE, 0, f"ok\n{text}: boom\n")
+                self.assertIn(repr(text), failure)
+
+    def test_exit_and_log_failures_add_up(self):
+        self.assertEqual(len(verify.engine_failures(ENGINE, 2, "GGML_ASSERT then panicked")), 3)
+
+    def test_no_engine_block_means_no_check(self):
+        for spec in (None, {}):
+            with self.subTest(spec=spec):
+                self.assertEqual(verify.engine_failures(spec, 9, "GGML_ASSERT panicked"), [])
+
+    def test_each_key_is_optional(self):
+        self.assertEqual(verify.engine_failures({"exit": 1}, 1, "GGML_ASSERT"), [])
+        self.assertEqual(verify.engine_failures({"logLacks": ["panicked"]}, 5, "fine"), [])
+
+    def test_a_lone_string_is_one_forbidden_string_not_its_letters(self):
+        self.assertEqual(verify.engine_failures({"logLacks": "panicked"}, 0, "a b c"), [])
+        self.assertEqual(len(verify.engine_failures({"logLacks": "panicked"}, 0, "it panicked")), 1)
+
+    def test_an_unknown_key_fails_instead_of_switching_a_check_off(self):
+        [failure] = verify.engine_failures({"logLack": ["panicked"]}, 0, "panicked")
+        self.assertIn("logLack", failure)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -73,13 +73,14 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 ### 程式碼
 
 - `src/crates/concat-speech/src/transcribe.rs`：`TranscribeRequest` 加 `language`；模型表加 turbo q8_0。`models/manifest.toml` 加對應的一列。
-- `src/crates/concat-api/src/transcription.rs`（新）：服務介面、job store、分頁。`src/crates/concat-api/src/message.rs`、`src/crates/concat-api/src/lib.rs`：新 request／reply 與能力，只新增（BOUNDARIES e5）。
-- `src/crates/concat-mcp/src/tools.rs`（只新增）、`src/crates/concat-mcp/src/backend.rs`、`src/crates/concat-mcp/src/lib.rs`：四個工具、能力檢查、重送規則、headless 注入入口。
+- `src/crates/concat-api/src/transcription.rs`（新）：服務介面、job store、分頁。`src/crates/concat-api/src/message.rs`（只新增，BOUNDARIES e5）與 `src/crates/concat-api/src/lib.rs`（熱點）：新 request／reply 與能力；`lib.rs` 另外改了 2 行，是 `Stopper::cancel_all` 的說明與回傳值，讓關閉時一併停止轉錄。`src/crates/concat-api/src/rpc.rs`：轉錄方法的 JSON-RPC 測試。
+- `src/crates/concat-mcp/src/tools.rs`（只新增）、`src/crates/concat-mcp/src/backend.rs`、`src/crates/concat-mcp/src/lib.rs`：四個工具、能力檢查、重送規則、headless 注入入口。`src/crates/concat-mcp/src/protocol.rs` 的伺服器說明提到轉錄；`src/crates/concat-mcp/src/schema.rs` 的工具清單總量上限改為 170,000 bytes（見 design 的 Risks）。`src/crates/concat-mcp/tests/e2e.rs`：端對端測試，確認獨立的 `concat-mcp` 不提供轉錄，並指向 `concat --mcp headless`。
 - `src/crates/concat/src/`：
   - 包住 `concat_speech::Transcriber` 的服務；
   - `main.rs` 的 headless 接線；
   - `panes/settings.rs`：視窗 API server 注入服務、替 API 下載模型的訊息、turbo 的準確度星數；
-  - `panes/captions.rs`：`TranscribeRequest` 補上 `language: None`，行為不變。
+  - `panes/captions.rs`：`TranscribeRequest` 補上 `language: None`，行為不變；
+  - `panes/mod.rs`：API 替 job 向設定頁要模型或不再等待時，活動日誌各記一行模型名稱。
 - `.claude/skills/verify-concat/`：helper 可以把模型預先放進 scratch HOME；新增轉錄 journey。
 - 不新增 crate 依賴：whisper-rs 已由 `concat` 連結。
 
@@ -96,7 +97,11 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 - verify-concat journey：用 macOS `say` 產生的中英文語音與 tiny 模型實際轉錄，並確認 headless 轉錄後正常結束。
 - 在 M5 Pro 上實測 turbo q8 的速度與 VAD 耗時，並記進 design。
 - 視窗模式的下載顯示：人工檢查。
-- 預估 diff：約 1,500–2,000 行，含測試。這是估計，apply 結束時用 `git diff --stat` 確認。
+- 實際 diff（2026-10-28 量：`git diff --numstat main`，加上 6 個尚未進版控的新檔，程式 2 個、verify-concat 4 個）：
+  - 程式 18 個檔案 +4,099／−27 行。其中 Rust 程式 1,949 行、測試 2,141 行，`models/manifest.toml` 9 行。測試行數是每個檔案 `#[cfg(test)]` 測試模組裡新增的行，加上 `tests/` 資料夾裡新增的行。
+  - 兩個新檔是 `src/crates/concat-api/src/transcription.rs`（1,890 行，其中測試 1,022 行）與 `src/crates/concat/src/transcription.rs`（848 行，其中測試 434 行）。
+  - verify-concat skill 7 個檔案 +726／−12；`docs/MCP.md` +15／−1。
+  - 原估計 1,500–2,000 行（含測試），實際約為上限的兩倍，一半以上（2,141／4,099，52%）是測試。
 
 ### 文件與規範
 

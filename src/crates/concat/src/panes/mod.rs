@@ -66,6 +66,7 @@ pub enum Msg {
 /// project's name, a server's token - and an outcome by its path or its
 /// count rather than its data.
 pub fn activity(msg: &Msg) -> Option<Activity> {
+    use crate::transcription::FetchRequest;
     use captions::CaptionsMsg;
     use export::ExportMsg;
     use log::Level::{Debug, Info};
@@ -89,6 +90,19 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
         | Msg::Speech(SpeechMsg::Progress(_))
         | Msg::Settings(SettingsMsg::ModelProgress { .. } | SettingsMsg::InstallProgress { .. }) => {
             return None;
+        }
+        // A transcription job over the API: the model it asked the sheet
+        // for, or gave up on, by name - never the wait it hands over.
+        Msg::Settings(SettingsMsg::ModelForJob(request)) => {
+            let line = match request {
+                FetchRequest::Wait { id, .. } => {
+                    format!("settings: a transcription job asked for model {id}")
+                }
+                FetchRequest::StopWaiting { id, .. } => {
+                    format!("settings: a transcription job stopped waiting for model {id}")
+                }
+            };
+            return Some(Activity::once(Info, line));
         }
         // A wheel tick that zooms by nothing - a trackpad's idle events -
         // did nothing, and says nothing.
@@ -260,5 +274,39 @@ fn cap(text: &str, max: usize) -> String {
         let mut cut: String = text.chars().take(max).collect();
         cut.push('…');
         cut
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transcription::{FetchRequest, Waiter};
+    use settings::SettingsMsg;
+
+    #[test]
+    fn a_transcription_job_s_request_for_a_model_is_one_line_naming_it() {
+        let id = || "tiny".to_owned();
+        for (request, said) in [
+            (
+                FetchRequest::Wait {
+                    id: id(),
+                    waiter: Waiter::default(),
+                },
+                "settings: a transcription job asked for model tiny",
+            ),
+            (
+                FetchRequest::StopWaiting {
+                    id: id(),
+                    waiter: Waiter::default(),
+                },
+                "settings: a transcription job stopped waiting for model tiny",
+            ),
+        ] {
+            let line = activity(&Msg::Settings(SettingsMsg::ModelForJob(request))).expect("a line");
+            assert_eq!(
+                (line.level, line.line.as_str(), line.burst),
+                (log::Level::Info, said, None)
+            );
+        }
     }
 }

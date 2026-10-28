@@ -663,3 +663,34 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
     assert!(titles(&read).is_empty(), "{read}");
     agent.end();
 }
+
+/// The bare `concat-mcp` links no whisper: its version lists no
+/// transcription, and a transcription tool is turned away before its
+/// request is sent, pointing to the server inside the app.
+#[test]
+fn the_bare_server_cannot_transcribe_and_says_where_to() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let mut agent = Agent::spawn(scratch.path(), "headless", &[]);
+    let version = agent.tool("concat_version", json!({}));
+    let capabilities = version["structuredContent"]["capabilities"].to_string();
+    assert!(
+        !capabilities.contains("\"transcription\""),
+        "{capabilities}"
+    );
+
+    let (_, reply) = agent.ask(
+        "tools/call",
+        json!({ "name": "transcription_models", "arguments": {} }),
+    );
+    let result = &reply["result"];
+    assert_eq!(result["isError"], true, "{reply}");
+    let refused = &result["structuredContent"]["error"];
+    assert_eq!(refused["code"], "invalid", "{reply}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("concat --mcp headless")),
+        "{reply}"
+    );
+    agent.end();
+}
