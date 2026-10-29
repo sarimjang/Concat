@@ -73,11 +73,34 @@ API 的 `transcription.start` 立刻回傳 job 編號，轉錄在自己的執行
 job 發現模型沒安裝時，先下載再轉錄（狀態 `fetching`）。服務的 `fetch` 由各模式自己實作：
 
 - 視窗：服務把下載交給設定頁（UI 執行緒上的新訊息）。設定頁先 `refresh` 模型清單；已安裝就立刻回成功；同一個模型已在下載時，只登記等待；否則走原本的 `download()`，並記下「這次下載是 API 開始的」。所以那一列顯示進度、完成時跳「模型已就緒」、失敗時顯示原因。設定頁把 `ModelProgress`（MB）換成 bytes 轉給等待的 job，`ModelFinished` 的結果也轉過去。
-- 視窗的取消：API 開始的下載，送出原本的 `ModelCancel`，`.part` 留著下次續傳（`concat_host::models` 以 Range 續傳）；user 先開始的下載不受影響，job 只是不再等。user 在設定頁停掉下載時，job 以 `failed` 結束，原因照設定頁的。
+- 視窗的取消：API 開始的下載，送出原本的 `ModelCancel`，`.part` 留著下次續傳（`concat_host::models` 以 Range 續傳）；user 先開始的下載不受影響，job 只是不再等。user 在設定頁停掉下載時，job 以 `failed` 結束，原因照設定頁的。取消之後、那次下載真正停下之前收到的請求，見「視窗的取消：暫緩新請求到被取消的下載結束」。
 - headless：直接呼叫 `Transcriber::download_model`，進度（bytes）寫進 job 狀態；取消用 `cancel_download`。
 - 副作用照舊：設定頁完成下載、而 GUI 還沒選轉錄模型時，會把它設成 GUI 的預設模型（`ModelFinished` 的既有行為），spec 已寫明。
 - 不採「只在設定頁下載」或「呼叫要帶 download 旗標」：user 2026-10-27 選了「缺了就自動下載，但介面要顯示」。
 - 不採由 API 自己的 `Transcriber` 下載再請 GUI 顯示：設定頁的進度只來自它自己發起的下載，另做一套顯示等於兩份狀態。
+
+### 視窗的取消：暫緩新請求到被取消的下載結束
+
+2026-10-28 的 `/spectra-review`（Warning）與 `/spectra-verify`（建議 2）指出：視窗模式下，job 被取消時，`cancel_fetch` 立刻結束 job 的等待並送出 `StopWaiting`，設定頁對 job 開始的下載呼叫 `cancel_download()`，而這只設定轉錄器的取消旗標。下載執行緒每讀完 64 KB 才檢查一次旗標（`concat_host::models`；連線逾時 20 秒、讀取逾時 30 秒，網路卡住時要等到逾時），在那之前那一列仍標成下載中，`ModelFinished` 也還沒回來。這段空檔開始的新 job：
+
+- 要同一個模型：被登記成加入那次下載，拿到「download cancelled」而 `failed`。這是 bd concat-egy.5.5.1 記的情況：2026-10-27 任務 4.2 獨立驗收時在 scratch 重現，兩個請求間隔 0 µs 時 1,000 次失敗 543 次，間隔 3,000 µs 時 0 次（實測）。
+- 要別的模型：設定頁開始第二個下載，但 `Transcriber::download_model` 一次只准一個（`downloads.begin`），新 job 以「a model download is already running」`failed`。
+
+另外，`cancel_download()` 不分模型，`StopWaiting` 只看這個模型的下載是不是 API 開始的。`download()` 在工作執行緒開始前就把那一列標成下載中（`fetched = Some(0.0)`），被一次一個的規則擋下的那一列要等自己的 `ModelFinished` 才清掉；job 開始的下載結束後、它的 `ModelFinished` 處理前，user 也可能已經開始另一個下載。這兩種情況都會有兩列同時標成下載中，而轉錄器正在下載的不一定是 job 的模型。`concat-speech` 沒有提供「現在下載的是哪個模型」，看得到的只有設定頁各列的狀態。
+
+決定：在設定頁那一端處理，因為只有它同時知道「job 不再等」與「下載真的結束」這兩個時間點。
+
+- `StopWaiting` 只在兩個條件都成立時呼叫 `cancel_download()`：這個模型的下載是 API 開始的，而且設定頁標成下載中的轉錄模型只有它一個。`Sheet` 為此新增一個查詢：哪些轉錄模型列標成下載中。兩列同時標成下載中時不停任何下載：寧可讓 job 開始的下載照常下載完（模型會裝好），也不停掉 user 開始的下載。
+- 停了一個下載之後，`Fetches` 記住它，直到它的 `ModelFinished` 回來。轉錄器一次只有一個下載，所以最多記一個。
+- 這段期間收到的 `Wait`：照舊先 `refresh`；設定頁沒列的立刻回錯誤，模型已安裝就立刻回成功；其他的先暫緩，不加入也不開始下載。
+- 暫緩的請求要等設定頁處理完被停下載的 `ModelFinished`，也就是清掉那一列的下載狀態（`fetched = None`）並 `refresh` 之後，才依序照一般請求處理：開始或加入下載。順序要緊：`ModelFinished` 的處理一開始就呼叫 `fetches.finished`，那時那一列還標成下載中；在那裡就處理的話，同一模型的請求會加入已經結束的下載，永遠等不到回覆。
+- 暫緩中的 job 放棄等待時，只把它移出暫緩清單，不停任何下載。
+- 被取消的 job 照舊立刻回報 `cancelled` 並空出名額，新的 `transcription.start` 立刻被接受；新 job 暫緩期間的狀態是 `fetching`，沒有進度。
+- 取消在下載真正開始前送到（2026-10-28 第二次 `/spectra-review`，bd concat-egy.5.5.2）：`download()` 先把那一列標成下載中，再把下載排進視窗的 3 條共用工作執行緒（`concat/src/host.rs` 的 `workers`，也跑監看畫面、預讀與縮圖或分析）；轉錄器要等工作執行緒執行 `download_model`、以 `downloads.begin` 換上新的停止旗標，才有下載可停。在那之前送到的 `cancel_download()` 不做任何事（`SingleFlight::cancel` 閒置時不動作），`Fetches` 卻已記成正在停止：整個模型照樣下載完並跳出「模型已就緒」，暫緩的請求在這段期間沒有進度。補法與 headless 相同（headless 的下載進度 callback 看到 job 的取消旗標已立起，就再停一次）：`Fetches::progress` 也拿 `Sheet`，收到被停模型的下載進度、而且設定頁標成下載中的轉錄模型只有它一個時，再呼叫一次 `cancel_download()`。條件與第一次停止相同，因為 spec 要求另一列也標成下載中時不停任何下載。收得到這個模型的進度，表示它的下載已經佔住轉錄器的下載名額，這次停止一定停到它；之後每筆進度都會再呼叫一次，重複呼叫無害。`panes/settings.rs` 的 `ModelProgress` 處理照 `ModelFinished` 的做法，把 `Fetches` 暫時移出 pane 再呼叫。上限：下載在伺服器回應之後才回報第一筆進度，之後每 2 MB 一次（`concat_host::models` 的 `attempt`）；每個來源都在連線或等回應時就失敗的下載不回報進度，不會被再停一次，但它以錯誤結束，暫緩的請求最多等到各來源逾時的總和（每個來源連線 20 秒、讀取 30 秒）。
+- 暫緩只針對被取消停下的下載（2026-10-28 第二次 `/spectra-verify` 建議 2，spec 已寫明）：設定頁正在下載某個模型時，不論是 user 開始的還是另一個 job 的，要另一個未安裝模型的 job 照舊讓設定頁開始它的下載，被一次一個的規則擋下，以「a model download is already running - wait for it or cancel it first」`failed`。不改成暫緩：job 要等的可能是 user 自己開始的長下載，要另做一套等待與進度顯示，不在本 change 的範圍；錯誤訊息說明了原因，呼叫者可以等那個下載結束再開始。
+- 不採「讓 job 的等待延續到設定頁回覆下載已結束」（headless 就是維持 `fetching` 到下載回來）：job 的取消因此要等 UI 執行緒；關閉時 `Stopper::cancel_all` 會取消轉錄、`Api::finish` 會等它的執行緒，每一條關閉路徑都得確認不會卡在視窗的事件迴圈上。
+- 不採「`cancel_download` 帶模型，由轉錄器判斷要不要停」：要在 `concat-speech` 記下正在下載的模型，等於改上游的既有邏輯（見 Risks 的「只新增欄位與表列」）。
+- 驗證：`concat` 的 `Fetches` 單元測試涵蓋同一模型、別的模型、兩列同時標成下載中時不停任何下載三種情況。既有測試 `a_cancel_stops_only_a_download_the_job_started` 的情境是兩列同時下載中（user 開始的 `base` 與 job 開始的 `tiny`），實際上 `tiny` 的下載會被一次一個的規則擋下，那次 `cancel_download()` 停掉的是 user 的 `base`，所以它的情境要改成只剩 job 的下載時才放棄。user 2026-10-28 決定不重做任務 5.4 的視窗人工檢查：這次只改了 job 的請求何時交給設定頁原有的 `download()`，那一列的進度與「模型已就緒」的顯示方式沒有改。第 7 組（2026-10-28）另加 `FakeSheet` 測試：被停模型的進度會再停一次；另一個模型的進度、下載結束之後的進度，以及另一列也標成下載中時的進度都不會。user 同日也決定第 7 組之後不重做視窗人工檢查，理由相同：只改了何時再叫轉錄器停止，畫面的顯示沒有改。
 
 ### turbo q8 加進模型表，當 MCP 的預設
 
@@ -187,16 +210,21 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 - verify-concat journey `transcription-tiny.json` PASS：真的轉錄中英文語音、segments 落在語音所在的 `sourceTime`、第一頁交給 `captions_add` 後字幕落在 `timeline_map_source` 算出的位置、行程以 0 結束且 log 沒有 abort。
 - 視窗模式人工檢查（human-verify）：scratch HOME 的視窗，透過 MCP window 模式轉錄、模型未安裝，設定頁那一列顯示進度，完成時跳「模型已就緒」，job 完成。
 - 在 M5 Pro 上量 turbo q8 的即時倍數與 1 小時音訊的 VAD 耗時，記進本文件。
+- 第 6 組（2026-10-28，verify 與 review 之後）：`concat` 的 `Fetches` 單元測試涵蓋「視窗的取消：暫緩新請求到被取消的下載結束」的三種情況；設定頁星數的單元測試（`tiny` 2、`base.en` 3、`small` 4、`large-v3-turbo-q8_0` 5）；`concat-mcp` 的 `timeout_seconds` 單元測試（省略或 `null` 為 60、900 取 600、-1 與 `"x"` 回 `Invalid`）；`concat-api` 補三個斷言（取消執行中與下載中的 job 時，回覆的 `state` 分別是 `running` 與 `fetching`；下載中再開始回 `Busy`）。視窗人工檢查不重做（user 2026-10-28）。
+- 第 6 組全部改完之後，在最終的程式上重跑 `cargo test --workspace`、clippy、verify-concat helper 的 Python 測試，以及 journey `transcription-tiny.json` 的兩種跑法（不放模型、放入 tiny），並記下當時的 HEAD 與未提交的檔案。
+- 第 7 組（2026-10-28，第二次 verify 與 review 之後）：`concat` 的 `Fetches` 單元測試涵蓋「取消在下載真正開始前送到」：被停模型的進度再停一次，另一個模型的進度、下載結束之後的進度，以及另一列也標成下載中時都不停；`concat-speech` 的測試涵蓋 turbo 摘要不符的下載：回錯誤、模型仍未安裝、不留下檔案。改完之後同樣在最終的程式上重跑全部測試、clippy、helper 測試與兩種跑法的 journey。視窗人工檢查不重做（user 2026-10-28）。
 
 #### 範圍
 
 在範圍內：
 
-- `src/crates/concat-speech/src/transcribe.rs`：`language` 欄位、turbo 一列、模型表註解；`models/manifest.toml` 一列。
+- `src/crates/concat-speech/src/transcribe.rs`：`language` 欄位、turbo 一列、模型表註解、`small` 的說明文字；`models/manifest.toml` 一列。
 - `concat-api`：新模組 `transcription.rs`；`message.rs`、`lib.rs` 的新增；`rpc.rs` 的測試。
 - `concat-mcp`：`tools.rs`、`backend.rs`、`lib.rs`、`tests/e2e.rs`、`protocol.rs` 的說明；`schema.rs` 工具清單大小測試的總量上限（見 Risks）。
 - `concat` crate 的接線：轉錄服務的實作（新模組）、`main.rs` 改用 `run_with`、`panes/settings.rs` 的 server 閉包注入、替 API 下載的訊息、turbo 的星數、`panes/captions.rs` 的 `language: None`。
 - `docs/MCP.md`；`.claude/skills/verify-concat/` 的 helper 與 journey。
+- 第 6 組：`concat/src/transcription.rs` 的 `Fetches` 與 `Sheet`；`panes/settings.rs` 的 `JobDownloads` 與 `ModelFinished` 的處理（交出暫緩的請求），以及把 `SettingsPane::refresh` 的星數規則抽成函式；`concat-mcp/src/tools.rs` 與 `concat-api/src/transcription.rs` 只加測試。
+- 第 7 組：`concat/src/transcription.rs` 的 `Fetches::progress`；`panes/settings.rs` 的 `ModelProgress` 處理；`concat-speech/src/transcribe.rs` 只加測試。
 
 不在範圍內：
 
@@ -204,6 +232,8 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 - `concat-host` 的 `models.rs` 與 `jobs.rs`、`.part` 的跨行程保護（concat-mkv）。
 - export-queue 的 `Book`、`Event`、`export.*`。
 - 模型位置與 Hugging Face 快取（#20）。
+- `timeoutSeconds` 的解析與 `export_wait` 重複：e5 讓 `tools.rs` 只能新增，延後到 bd concat-5ze。
+- 重做任務 5.4 的視窗人工檢查（user 2026-10-28 決定不重做）。
 
 ## Risks / Trade-offs
 
@@ -216,7 +246,7 @@ MCP（`tools.rs` 只新增）：`transcription_models {}`；`transcription_start
 - [四個 MCP 工具讓每個 AI session 一開始就要讀的工具清單變大：2026-10-27 量測 158,898 → 164,081 bytes（四個工具約 5.2 KB；以每 token 約 4 bytes 估計約 1,300 token，未量測），超過 `schema.rs` 測試 `the_tool_list_fits_an_agents_context` 原本的 160,000 上限] → 說明文字已縮短一次（165,739 → 164,081 bytes）；總量上限改為 170,000，單一工具 64,000 的上限不變。
 - [turbo 在只用 CPU 的建置（Windows、Linux 沒有 GPU 後端）很慢] → 說明文字寫明；GUI 預設不變，只有 MCP 預設用它。
 - [whisper 在靜音或音樂段落可能產生幻覺文字] → 沿用 GUI 的過濾（空字串、方括號）與 VAD 夾取；不另外處理。
-- [`concat-speech` 是上游程式，同步時可能衝突] → 只新增欄位與表列，不改既有邏輯。
+- [`concat-speech` 是上游程式，同步時可能衝突] → 只新增欄位、表列與函式，不改既有邏輯。例外有三，同步上游時要對照：(1) `small` 的說明文字從「Best quality offered, any language.」改成「Noticeably better wording, any language.」，因為 turbo 加入之後它已不是表上最好的模型；這段文字顯示在設定頁的轉錄模型列。2026-10-28 的 verify（W5）指出原本沒有記錄。(2) `Transcriber::transcribe` 原本寫在行內的語言選擇改成呼叫新的 `whisper_language()`，並在有指定語言時先用新的 `knows_language()` 檢查，不認得的語言碼回錯誤（任務 1.1）；不指定語言時行為不變（測試 `whisper_hears_the_language_asked_for`）。(3) 模型表上方「不提供比 `small` 大的模型」那段註解改寫，說明 turbo 為什麼是表上唯一更大的模型（見「turbo q8 加進模型表，當 MCP 的預設」）。(2)、(3) 是 2026-10-28 第二次 verify（建議 1）指出原本沒有列。
 - [視窗模式兩個轉錄器可同時跑] → concat-jfk。
 - [兩個行程同時下載同一模型會共用 `.part`] → concat-mkv。
 - [設定頁等待 UI 執行緒回覆時，視窗正在關閉] → 視窗結束時行程跟著結束；job 等待時同時檢查自己的取消旗標。

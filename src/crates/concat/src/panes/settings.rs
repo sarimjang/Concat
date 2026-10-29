@@ -222,6 +222,21 @@ fn failure_line(failure: &concat_host::models::Failure) -> String {
     }
 }
 
+/// The stars a transcription model's row gives its accuracy, by the size
+/// its id starts with: the larger the whisper model, the more. Turbo is a
+/// large model, so it is rated above `small`.
+fn transcriber_accuracy(id: &str) -> i32 {
+    if id.starts_with("tiny") {
+        2
+    } else if id.starts_with("base") {
+        3
+    } else if id.starts_with("large") {
+        5
+    } else {
+        4
+    }
+}
+
 /// The models of a kind that are on disk, in the settings' order: the
 /// rows of a sheet's model list.
 pub fn installed(models: &[ModelState]) -> Vec<&ModelState> {
@@ -303,6 +318,15 @@ impl Sheet for JobDownloads<'_> {
 
     fn cancel_download(&mut self) {
         self.studio.host.transcriber.cancel_download();
+    }
+
+    fn downloading(&self) -> Vec<String> {
+        self.pane
+            .transcribers
+            .iter()
+            .filter(|model| model.fetched.is_some())
+            .map(|model| model.id.clone())
+            .collect()
     }
 }
 
@@ -528,7 +552,15 @@ impl SettingsPane {
                 total,
                 unpacking,
             } => {
-                self.fetches.progress(&id, fetched, total);
+                // Out of the pane while it asks the sheet, which needs the pane.
+                let fetches = std::mem::take(&mut self.fetches);
+                fetches.progress(
+                    &mut JobDownloads { pane: self, studio },
+                    &id,
+                    fetched,
+                    total,
+                );
+                self.fetches = fetches;
                 if let Some(model) = self.model_mut(&id) {
                     model.fetched = Some(fetched);
                     model.unpacking = unpacking;
@@ -566,6 +598,11 @@ impl SettingsPane {
                     },
                 }
                 self.refresh(studio);
+                // Only now that the row no longer shows the download: a
+                // request held for its end would otherwise join it.
+                let mut fetches = std::mem::take(&mut self.fetches);
+                fetches.cleared(&mut JobDownloads { pane: self, studio }, &id);
+                self.fetches = fetches;
             }
             SettingsMsg::ModelForJob(request) => {
                 // Out of the pane while the sheet answers, which needs it.
@@ -862,15 +899,7 @@ impl SettingsPane {
                         name: model.label.clone(),
                         note: model.blurb.clone(),
                         megabytes: model.size_bytes as f32 / 1_000_000.0,
-                        accuracy: if model.id.starts_with("tiny") {
-                            2
-                        } else if model.id.starts_with("base") {
-                            3
-                        } else if model.id.starts_with("large") {
-                            5
-                        } else {
-                            4
-                        },
+                        accuracy: transcriber_accuracy(&model.id),
                         installed: model.downloaded,
                         active: chosen_transcriber.as_deref() == Some(model.id.as_str()),
                         fetched,
@@ -1240,6 +1269,20 @@ mod tests {
         let list = [model("a", true), model("b", false), model("c", true)];
         let ids: Vec<&str> = installed(&list).iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["a", "c"]);
+    }
+
+    /// A transcription model's stars grow with its size, and turbo, a
+    /// large model, is rated above `small`.
+    #[test]
+    fn a_transcription_model_s_stars_grow_with_its_size() {
+        for (id, stars) in [
+            ("tiny", 2),
+            ("base.en", 3),
+            ("small", 4),
+            ("large-v3-turbo-q8_0", 5),
+        ] {
+            assert_eq!(transcriber_accuracy(id), stars, "{id}");
+        }
     }
 }
 

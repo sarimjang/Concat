@@ -1741,9 +1741,12 @@ mod tests {
         until(&mut api, "t1", |now| {
             now.stage.as_deref() == Some("working")
         });
+        let reply = cancel(&mut api, None).expect("the last one started");
+        assert_eq!(reply.job, "t1");
         assert_eq!(
-            cancel(&mut api, None).expect("the last one started").job,
-            "t1"
+            reply.state,
+            TranscriptionState::Running,
+            "the reply says how the job stood before it stopped"
         );
         let cancelled = until(&mut api, "t1", ended);
         assert_eq!(cancelled.state, TranscriptionState::Cancelled);
@@ -1793,13 +1796,48 @@ mod tests {
         let (mut api, path, _scratch) = studio(&fake);
         start(&mut api, &path, json!({ "model": "base" })).expect("started");
         until(&mut api, "t1", |now| now.received == Some(512));
-        assert_eq!(cancel(&mut api, Some("t1")).expect("asked").job, "t1");
+        let reply = cancel(&mut api, Some("t1")).expect("asked");
+        assert_eq!(reply.job, "t1");
+        assert_eq!(
+            reply.state,
+            TranscriptionState::Fetching,
+            "the reply says how the job stood before it stopped"
+        );
         let cancelled = until(&mut api, "t1", ended);
         assert_eq!(cancelled.state, TranscriptionState::Cancelled);
         assert_eq!(
             fake.log(),
             ["fetch base", "cancel fetch"],
             "the download stopped, and nothing was transcribed"
+        );
+        api.finish();
+    }
+
+    /// A job still fetching its model holds the one slot, as a running job
+    /// does.
+    #[test]
+    fn a_start_while_one_fetches_is_busy() {
+        let fake = Fake::new(false);
+        fake.set(|script| script.hold_fetch = true);
+        let (mut api, path, _scratch) = studio(&fake);
+        start(&mut api, &path, json!({ "model": "base" })).expect("started");
+        until(&mut api, "t1", |now| now.received == Some(512));
+
+        let busy = start(&mut api, &path, json!({ "model": "base" })).expect_err("one at a time");
+        assert_eq!(busy.code, ErrorCode::Busy, "{busy}");
+        assert!(busy.message.contains("t1"), "{busy}");
+        let still = status(&mut api, Some("t1"), 0).expect("t1");
+        assert_eq!(still.state, TranscriptionState::Fetching, "t1 goes on");
+
+        fake.set(|script| script.hold_fetch = false);
+        assert_eq!(
+            until(&mut api, "t1", ended).state,
+            TranscriptionState::Finished
+        );
+        assert_eq!(
+            fake.log(),
+            ["fetch base", "transcribe base"],
+            "the refused start asked the transcriber for nothing"
         );
         api.finish();
     }

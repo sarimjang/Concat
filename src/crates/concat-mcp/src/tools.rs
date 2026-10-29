@@ -2328,4 +2328,35 @@ mod tests {
         assert_eq!(code, "invalid");
         assert!(message.contains("concat --mcp headless"), "{message}");
     }
+
+    /// A transcription wait lasts 60 seconds unless told otherwise, 600 at
+    /// most; `timeoutSeconds` is taken out of the arguments, so it is
+    /// never sent on to the API.
+    #[test]
+    fn a_transcription_wait_lasts_a_minute_unless_told_and_ten_at_most() {
+        for (arguments, seconds) in [
+            (json!({ "job": "t1" }), 60.0),
+            (json!({ "job": "t1", "timeoutSeconds": null }), 60.0),
+            (json!({ "job": "t1", "timeoutSeconds": 900 }), 600.0),
+            (json!({ "job": "t1", "timeoutSeconds": 0 }), 0.0),
+            (json!({ "job": "t1", "timeoutSeconds": 2.5 }), 2.5),
+        ] {
+            let mut taken = arguments.clone();
+            assert_eq!(
+                timeout_seconds(&mut taken).expect("a timeout"),
+                seconds,
+                "{arguments}"
+            );
+            assert_eq!(taken, json!({ "job": "t1" }), "{arguments}");
+        }
+        for wrong in [json!(-1), json!("x"), json!(true)] {
+            let mut arguments = json!({ "timeoutSeconds": wrong });
+            let error = timeout_seconds(&mut arguments).expect_err("not a timeout");
+            assert_eq!(error.code, ErrorCode::Invalid, "{wrong}");
+            assert_eq!(
+                error.message,
+                "invalid arguments: `timeoutSeconds` is a number of seconds"
+            );
+        }
+    }
 }

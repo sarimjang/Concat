@@ -27,6 +27,8 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 - 模型沒安裝時，在轉錄當下自動下載：
   - 視窗開著時，走設定頁原有的下載流程：轉錄模型那一列顯示進度，完成時跳出「模型已就緒」。
   - 沒有視窗時（`concat --mcp headless`），直接下載，進度寫在 job 狀態裡。
+  - 視窗模式下，取消一個正在下載模型的轉錄之後馬上再開始，新的轉錄會等被取消的下載真正停下，再開始或加入下載，不會拿到被取消那次的錯誤；取消也只停 job 自己開始的下載（2026-10-28 review 之後加入）。
+  - 視窗模式下，取消在設定頁的下載真正開始之前送到時，下載一回報進度就會被停下，不會整個下載完（2026-10-28 第二次 review 之後加入）。
 - 可選 `language`（whisper 的語言代碼，例如 `zh`、`en`），省略時由 whisper 自動判斷。逐字稿不做繁簡轉換。
 
 ### 結構
@@ -49,7 +51,8 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 - SRT 經 API 輸出。
 - GUI 的其他改動。例外：
   - 轉錄模型表新增的 turbo 會出現在設定頁；
-  - MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示。
+  - MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示；
+  - `small` 的說明文字從「Best quality offered, any language.」改成「Noticeably better wording, any language.」：turbo 加入之後，`small` 已不是表上最好的模型。
 - 模型位置與 Hugging Face 快取（→ #20 model-location，concat-egy.15）。
 - 繁簡轉換；`initial_prompt` 提示詞參數。
 - 停頓表、場景／投影片偵測、內嵌章節、縮圖表、OCR。
@@ -72,7 +75,7 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 
 ### 程式碼
 
-- `src/crates/concat-speech/src/transcribe.rs`：`TranscribeRequest` 加 `language`；模型表加 turbo q8_0。`models/manifest.toml` 加對應的一列。
+- `src/crates/concat-speech/src/transcribe.rs`：`TranscribeRequest` 加 `language`，`Transcriber::transcribe` 的語言選擇改用新的 `whisper_language()` 並檢查語言碼；模型表加 turbo q8_0，表上方的註解與 `small` 的說明文字跟著改（見 Non-Goals 與 design 的 Risks）。`models/manifest.toml` 加對應的一列。
 - `src/crates/concat-api/src/transcription.rs`（新）：服務介面、job store、分頁。`src/crates/concat-api/src/message.rs`（只新增，BOUNDARIES e5）與 `src/crates/concat-api/src/lib.rs`（熱點）：新 request／reply 與能力；`lib.rs` 另外改了 2 行，是 `Stopper::cancel_all` 的說明與回傳值，讓關閉時一併停止轉錄。`src/crates/concat-api/src/rpc.rs`：轉錄方法的 JSON-RPC 測試。
 - `src/crates/concat-mcp/src/tools.rs`（只新增）、`src/crates/concat-mcp/src/backend.rs`、`src/crates/concat-mcp/src/lib.rs`：四個工具、能力檢查、重送規則、headless 注入入口。`src/crates/concat-mcp/src/protocol.rs` 的伺服器說明提到轉錄；`src/crates/concat-mcp/src/schema.rs` 的工具清單總量上限改為 170,000 bytes（見 design 的 Risks）。`src/crates/concat-mcp/tests/e2e.rs`：端對端測試，確認獨立的 `concat-mcp` 不提供轉錄，並指向 `concat --mcp headless`。
 - `src/crates/concat/src/`：
@@ -82,6 +85,8 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
   - `panes/captions.rs`：`TranscribeRequest` 補上 `language: None`，行為不變；
   - `panes/mod.rs`：API 替 job 向設定頁要模型或不再等待時，活動日誌各記一行模型名稱。
 - `.claude/skills/verify-concat/`：helper 可以把模型預先放進 scratch HOME；新增轉錄 journey。
+- 第 6 組（2026-10-28，verify 與 review 之後）：`src/crates/concat/src/transcription.rs` 的 `Fetches` 與 `Sheet`、`src/crates/concat/src/panes/settings.rs` 的 `JobDownloads` 與 `ModelFinished` 的處理（視窗取消之後暫緩新請求），以及把星數規則抽成函式；`src/crates/concat-mcp/src/tools.rs` 與 `src/crates/concat-api/src/transcription.rs` 只加測試。
+- 第 7 組（2026-10-28，第二次 verify 與 review 之後）：`src/crates/concat/src/transcription.rs` 的 `Fetches::progress` 與 `src/crates/concat/src/panes/settings.rs` 的 `ModelProgress` 處理（取消在下載真正開始前送到時，收到進度再停一次）；`src/crates/concat-speech/src/transcribe.rs` 只加測試。
 - 不新增 crate 依賴：whisper-rs 已由 `concat` 連結。
 
 ### 執行時
@@ -97,11 +102,19 @@ User 2026-10-26 同意把轉錄開放給 MCP，2026-10-27 決定了做法（BOUN
 - verify-concat journey：用 macOS `say` 產生的中英文語音與 tiny 模型實際轉錄，並確認 headless 轉錄後正常結束。
 - 在 M5 Pro 上實測 turbo q8 的速度與 VAD 耗時，並記進 design。
 - 視窗模式的下載顯示：人工檢查。
+- 第 6 組：視窗取消之後暫緩新請求的 `Fetches` 測試（同一模型、別的模型、兩列同時下載中）、設定頁星數、`timeout_seconds` 的預設與上限、取消回覆的狀態與下載中的 `Busy`。改完後在最終的程式上重跑全部測試、clippy 與兩種跑法的真模型 journey（任務 6.5）；視窗人工檢查不重做（user 2026-10-28 決定）。
+- 第 7 組：`Fetches` 收到被停模型的進度時再停一次的測試、turbo 摘要不符時下載失敗的測試。改完後同樣在最終的程式上重跑全部測試、clippy 與兩種跑法的真模型 journey（任務 7.3）；視窗人工檢查不重做（user 2026-10-28 決定）。
 - 實際 diff（2026-10-28 量：`git diff --numstat main`，加上 6 個尚未進版控的新檔，程式 2 個、verify-concat 4 個）：
   - 程式 18 個檔案 +4,099／−27 行。其中 Rust 程式 1,949 行、測試 2,141 行，`models/manifest.toml` 9 行。測試行數是每個檔案 `#[cfg(test)]` 測試模組裡新增的行，加上 `tests/` 資料夾裡新增的行。
   - 兩個新檔是 `src/crates/concat-api/src/transcription.rs`（1,890 行，其中測試 1,022 行）與 `src/crates/concat/src/transcription.rs`（848 行，其中測試 434 行）。
   - verify-concat skill 7 個檔案 +726／−12；`docs/MCP.md` +15／−1。
   - 原估計 1,500–2,000 行（含測試），實際約為上限的兩倍，一半以上（2,141／4,099，52%）是測試。
+- 第 6 組之後的實際 diff（2026-10-28 任務 6.5 量；量的是工作區，含尚未 commit 的第 6 組；測試行數的算法同上）：
+  - 第 6 組（`git diff --numstat 1c4afe72`）：程式 4 個檔案 +323／−28 行，其中 Rust 程式 69 行、測試 254 行。原估計 250–350 行，落在範圍內。
+  - 整個 change（`git diff --numstat main`）：程式 18 個檔案 +4,401／−34 行，其中 Rust 程式 2,014 行、測試 2,378 行（54%），`models/manifest.toml` 9 行；verify-concat skill 與 `docs/MCP.md` 的行數和上面相同。
+- 第 7 組之後的實際 diff（2026-10-28 任務 7.3 量；量的是工作區，含尚未 commit 的第 6、7 組；測試行數的算法同上）：
+  - 第 7 組（第 6 組沒有 commit，以 7.1 開始前存下的 3 個檔案為基準，`git diff --no-index --numstat`）：3 個檔案 +163／−10 行，其中程式 26 行、測試 137 行。測試行數裡有 33 行是 rustfmt 把第 6 組 6 處測試呼叫拆成多行，只動排版。
+  - 整個 change（`git diff --numstat main`）：程式 18 個檔案 +4,554／−34 行，其中 Rust 程式 2,038 行、測試 2,507 行（55%），`models/manifest.toml` 9 行；verify-concat skill 與 `docs/MCP.md` 的行數不變（8 個檔案 +741／−13）。
 
 ### 文件與規範
 

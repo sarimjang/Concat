@@ -150,7 +150,8 @@ impl Transcription for Window {
     }
 
     /// Ends the job's wait at once and tells the sheet, which stops the
-    /// download too when the job started it and no one else waits on it.
+    /// download too when the job started it, no one else waits on it, and
+    /// no other transcription model shows a download under way.
     fn cancel_fetch(&self) {
         let waiting = self.slot().clone();
         if let Some((id, waiter)) = waiting {
@@ -270,6 +271,8 @@ pub(crate) trait Sheet {
     fn download(&mut self, id: &str);
     /// Stops the sheet's transcription model download.
     fn cancel_download(&mut self);
+    /// The transcription models whose rows show a download under way.
+    fn downloading(&self) -> Vec<String>;
 }
 
 /// A transcription model's row on the settings sheet.
@@ -283,10 +286,20 @@ pub(crate) struct Row {
 /// The jobs waiting on the settings sheet's downloads, by model, and the
 /// downloads a job started rather than joined: the only ones a job's
 /// cancel stops.
+///
+/// A stopped download goes on until its next check between reads, and its
+/// row shows it downloading until the sheet hears it end. A request that
+/// came meanwhile would join it, or start a second download that the
+/// transcriber, with one download at a time, refuses; so it is held until
+/// that end.
 #[derive(Debug, Default)]
 pub(crate) struct Fetches {
     waiting: HashMap<String, Vec<Waiter>>,
     started: HashSet<String>,
+    /// The download a job's cancel stopped, until the sheet hears it end.
+    stopping: Option<String>,
+    /// The requests held while it ends, in the order they came.
+    held: Vec<(String, Waiter)>,
 }
 
 impl Fetches {
@@ -304,6 +317,7 @@ impl Fetches {
                     Some(Row {
                         installed: true, ..
                     }) => waiter.finish(Ok(())),
+                    Some(_) if self.stopping.is_some() => self.held.push((id, waiter)),
                     Some(Row { downloading, .. }) => {
                         self.waiting.entry(id.clone()).or_default().push(waiter);
                         if !downloading {
@@ -314,27 +328,66 @@ impl Fetches {
                 }
             }
             FetchRequest::StopWaiting { id, waiter } => {
+                if let Some(at) = self.held.iter().position(|(_, held)| held.is(&waiter)) {
+                    self.held.remove(at);
+                    return;
+                }
                 let Some(waiters) = self.waiting.get_mut(&id) else {
                     return;
                 };
                 waiters.retain(|other| !other.is(&waiter));
                 if waiters.is_empty() {
                     self.waiting.remove(&id);
-                    if self.started.contains(&id) {
+                    // The transcriber's stop is for whatever it downloads,
+                    // not for a model: with a second row downloading, the
+                    // download it holds may be the person's.
+                    if self.started.contains(&id) && sheet.downloading() == [id.as_str()] {
                         sheet.cancel_download();
+                        self.stopping = Some(id);
                     }
                 }
             }
         }
     }
 
+    /// The sheet has heard `id`'s download end and cleared its row. When a
+    /// job's cancel had stopped that download, the requests held while it
+    /// ended are answered now, as any request is. Called after the row is
+    /// cleared, not when [`Fetches::finished`] is: a request for the same
+    /// model would otherwise join the download that has just ended.
+    pub(crate) fn cleared(&mut self, sheet: &mut impl Sheet, id: &str) {
+        if self.stopping.as_deref() != Some(id) {
+            return;
+        }
+        self.stopping = None;
+        for (id, waiter) in std::mem::take(&mut self.held) {
+            self.handle(sheet, FetchRequest::Wait { id, waiter });
+        }
+    }
+
     /// The sheet's download of `id` has got this far, in its megabytes.
-    pub(crate) fn progress(&self, id: &str, fetched: f32, total: Option<f32>) {
+    ///
+    /// The download a job's cancel stopped is told to stop again: the sheet
+    /// shows a download as soon as it hands it to a worker, and a cancel
+    /// that came before the worker began it had nothing to stop. Progress
+    /// means it has begun and holds the transcriber's one download. Sent on
+    /// the first stop's terms - no other transcription row downloading -
+    /// and with each report; a second stop changes nothing.
+    pub(crate) fn progress(
+        &self,
+        sheet: &mut impl Sheet,
+        id: &str,
+        fetched: f32,
+        total: Option<f32>,
+    ) {
         let total = total.map(bytes);
         // Megabytes in an f32 are a few dozen bytes out at a model's size.
         let received = total.map_or(bytes(fetched), |total| bytes(fetched).min(total));
         for waiter in self.waiting.get(id).into_iter().flatten() {
             waiter.progress(received, total);
+        }
+        if self.stopping.as_deref() == Some(id) && sheet.downloading() == [id] {
+            sheet.cancel_download();
         }
     }
 
@@ -535,7 +588,8 @@ mod tests {
 
     /// A settings sheet for tests. Its list is empty until a refresh reads
     /// `disk`, as a sheet never shown is; a download it starts shows as
-    /// under way at the next refresh. It logs what it is asked to do.
+    /// under way at once, as the sheet's own row does. It logs what it is
+    /// asked to do.
     #[derive(Default)]
     struct FakeSheet {
         disk: HashMap<String, Row>,
@@ -562,6 +616,16 @@ mod tests {
                 ..FakeSheet::default()
             }
         }
+
+        /// Sets `id`'s row on disk, and in the list once it is listed, as
+        /// the start or the end of a download does.
+        fn show(&mut self, id: &str, row: Row) {
+            for rows in [&mut self.disk, &mut self.rows] {
+                if let Some(shown) = rows.get_mut(id) {
+                    *shown = row;
+                }
+            }
+        }
     }
 
     impl Sheet for FakeSheet {
@@ -576,13 +640,28 @@ mod tests {
 
         fn download(&mut self, id: &str) {
             self.log.push(format!("download {id}"));
-            if let Some(row) = self.disk.get_mut(id) {
-                row.downloading = true;
-            }
+            self.show(
+                id,
+                Row {
+                    installed: false,
+                    downloading: true,
+                },
+            );
         }
 
         fn cancel_download(&mut self) {
             self.log.push("cancel download".to_owned());
+        }
+
+        fn downloading(&self) -> Vec<String> {
+            let mut ids: Vec<String> = self
+                .rows
+                .iter()
+                .filter(|(_, row)| row.downloading)
+                .map(|(id, _)| id.clone())
+                .collect();
+            ids.sort();
+            ids
         }
     }
 
@@ -603,6 +682,30 @@ mod tests {
     /// What `waiter` has been answered so far, without waiting.
     fn answer(waiter: &Waiter) -> Option<Result<(), String>> {
         waiter.state().outcome.clone()
+    }
+
+    /// `id`'s download ends with `result`, heard as the settings sheet
+    /// hears it: the jobs waiting are told, the row is cleared - installed
+    /// when it ended well - and then the requests held for that end go on.
+    fn end(fetches: &mut Fetches, sheet: &mut FakeSheet, id: &str, result: Result<(), String>) {
+        fetches.finished(id, &result);
+        sheet.show(
+            id,
+            Row {
+                installed: result.is_ok(),
+                downloading: false,
+            },
+        );
+        fetches.cleared(sheet, id);
+    }
+
+    /// How many times the sheet was asked to stop its download.
+    fn stops(sheet: &FakeSheet) -> usize {
+        sheet
+            .log
+            .iter()
+            .filter(|line| *line == "cancel download")
+            .count()
     }
 
     /// An installed model is answered at once, and nothing downloads.
@@ -638,7 +741,7 @@ mod tests {
         let waiter = Waiter::default();
         ask(&mut fetches, &mut sheet, "tiny", &waiter);
         assert_eq!(sheet.log, ["refresh"]);
-        fetches.progress("tiny", 1.5, Some(3.0));
+        fetches.progress(&mut sheet, "tiny", 1.5, Some(3.0));
         assert_eq!(waiter.state().news, Some((1_500_000, Some(3_000_000))));
         fetches.finished("tiny", &Ok(()));
         assert_eq!(answer(&waiter), Some(Ok(())));
@@ -674,29 +777,35 @@ mod tests {
         assert!(fetches.waiting.is_empty() && fetches.started.is_empty());
     }
 
-    /// A job that stops waiting stops a download it started, and leaves
-    /// one the person started - which it only joined - running.
+    /// A job that stops waiting leaves a download the person started -
+    /// which it only joined - running, and stops one it started itself.
+    /// The transcriber downloads one model at a time, so the two come one
+    /// after the other.
     #[test]
     fn a_cancel_stops_only_a_download_the_job_started() {
         let mut sheet = FakeSheet::listing(&[("tiny", false, false), ("base", false, true)]);
         let mut fetches = Fetches::default();
-        let (started, joined) = (Waiter::default(), Waiter::default());
-        ask(&mut fetches, &mut sheet, "tiny", &started);
+        let (joined, started) = (Waiter::default(), Waiter::default());
         ask(&mut fetches, &mut sheet, "base", &joined);
         give_up(&mut fetches, &mut sheet, "base", &joined);
-        assert!(
-            !sheet.log.iter().any(|line| line == "cancel download"),
-            "{:?}",
-            sheet.log
-        );
+        assert_eq!(stops(&sheet), 0, "{:?}", sheet.log);
+        end(&mut fetches, &mut sheet, "base", Ok(()));
+
+        ask(&mut fetches, &mut sheet, "tiny", &started);
         give_up(&mut fetches, &mut sheet, "tiny", &started);
         assert_eq!(
             sheet.log.last().map(String::as_str),
             Some("cancel download")
         );
         // The cancelled download's end then reaches no one.
-        fetches.finished("tiny", &Err("cancelled".to_owned()));
+        end(
+            &mut fetches,
+            &mut sheet,
+            "tiny",
+            Err("cancelled".to_owned()),
+        );
         assert!(fetches.waiting.is_empty() && fetches.started.is_empty());
+        assert!(fetches.stopping.is_none() && fetches.held.is_empty());
     }
 
     /// A download a job started goes on while another job still waits on
@@ -716,6 +825,196 @@ mod tests {
             sheet.log.last().map(String::as_str),
             Some("cancel download")
         );
+    }
+
+    /// A request for the same model while a download a job's cancel
+    /// stopped is still ending neither joins that download nor gets its
+    /// error: it waits for that end, then has a download of its own.
+    #[test]
+    fn a_request_while_a_stopped_download_ends_waits_for_its_end() {
+        let mut sheet = FakeSheet::listing(&[("tiny", false, false)]);
+        let mut fetches = Fetches::default();
+        let (first, second) = (Waiter::default(), Waiter::default());
+        ask(&mut fetches, &mut sheet, "tiny", &first);
+        give_up(&mut fetches, &mut sheet, "tiny", &first);
+        assert_eq!(sheet.log, ["refresh", "download tiny", "cancel download"]);
+
+        ask(&mut fetches, &mut sheet, "tiny", &second);
+        assert_eq!(
+            sheet.log,
+            ["refresh", "download tiny", "cancel download", "refresh"],
+            "neither joined nor started again"
+        );
+        end(
+            &mut fetches,
+            &mut sheet,
+            "tiny",
+            Err("download cancelled".to_owned()),
+        );
+        assert_eq!(answer(&second), None, "not the stopped download's end");
+        assert_eq!(
+            sheet.log.last().map(String::as_str),
+            Some("download tiny"),
+            "a download of its own"
+        );
+        fetches.progress(&mut sheet, "tiny", 0.5, Some(1.0));
+        assert_eq!(second.state().news, Some((500_000, Some(1_000_000))));
+        end(&mut fetches, &mut sheet, "tiny", Ok(()));
+        assert_eq!(answer(&second), Some(Ok(())));
+        assert_eq!(stops(&sheet), 1);
+    }
+
+    /// A request for another model while a stopped download ends waits
+    /// too: the transcriber would refuse a second download until then. One
+    /// for an installed model needs no download, and is answered at once.
+    #[test]
+    fn a_request_for_another_model_waits_for_the_stopped_download_too() {
+        let turbo = "large-v3-turbo-q8_0";
+        let mut sheet = FakeSheet::listing(&[
+            (turbo, false, false),
+            ("tiny", false, false),
+            ("base", true, false),
+        ]);
+        let mut fetches = Fetches::default();
+        let (first, second, ready) = (Waiter::default(), Waiter::default(), Waiter::default());
+        ask(&mut fetches, &mut sheet, turbo, &first);
+        give_up(&mut fetches, &mut sheet, turbo, &first);
+        ask(&mut fetches, &mut sheet, "base", &ready);
+        assert_eq!(
+            answer(&ready),
+            Some(Ok(())),
+            "installed: nothing to wait for"
+        );
+
+        ask(&mut fetches, &mut sheet, "tiny", &second);
+        assert!(
+            !sheet.log.iter().any(|line| line == "download tiny"),
+            "{:?}",
+            sheet.log
+        );
+        end(
+            &mut fetches,
+            &mut sheet,
+            turbo,
+            Err("download cancelled".to_owned()),
+        );
+        assert_eq!(sheet.log.last().map(String::as_str), Some("download tiny"));
+        assert_eq!(answer(&second), None);
+        end(&mut fetches, &mut sheet, "tiny", Ok(()));
+        assert_eq!(answer(&second), Some(Ok(())));
+    }
+
+    /// While the sheet shows a download of another transcription model as
+    /// well, a job that gives up stops nothing: the transcriber's stop is
+    /// not a model's, and its one download may be the person's.
+    #[test]
+    fn a_cancel_stops_nothing_while_another_model_shows_a_download() {
+        let mut sheet = FakeSheet::listing(&[("tiny", false, false), ("base", false, false)]);
+        let mut fetches = Fetches::default();
+        let job = Waiter::default();
+        ask(&mut fetches, &mut sheet, "tiny", &job);
+        // The person starts base from the sheet.
+        sheet.show(
+            "base",
+            Row {
+                installed: false,
+                downloading: true,
+            },
+        );
+        give_up(&mut fetches, &mut sheet, "tiny", &job);
+        assert_eq!(stops(&sheet), 0, "{:?}", sheet.log);
+        assert!(
+            fetches.stopping.is_none(),
+            "nothing stopped, so nothing is held"
+        );
+    }
+
+    /// A job that gives up while its request is held stops nothing more,
+    /// and nothing starts for it once the stopped download ends.
+    #[test]
+    fn a_held_request_given_up_starts_nothing() {
+        let mut sheet = FakeSheet::listing(&[("tiny", false, false)]);
+        let mut fetches = Fetches::default();
+        let (first, second) = (Waiter::default(), Waiter::default());
+        ask(&mut fetches, &mut sheet, "tiny", &first);
+        give_up(&mut fetches, &mut sheet, "tiny", &first);
+        ask(&mut fetches, &mut sheet, "tiny", &second);
+        give_up(&mut fetches, &mut sheet, "tiny", &second);
+        let asked = sheet.log.clone();
+        end(
+            &mut fetches,
+            &mut sheet,
+            "tiny",
+            Err("download cancelled".to_owned()),
+        );
+        assert_eq!(sheet.log, asked, "no download started for it");
+        assert_eq!(stops(&sheet), 1);
+        assert!(fetches.held.is_empty() && fetches.stopping.is_none());
+    }
+
+    /// A cancel that came before the transcriber began the download had
+    /// nothing to stop; the download's progress says it has begun, and
+    /// stops it again. A download nobody stopped, another model's
+    /// progress, and progress after the stopped download has ended stop
+    /// nothing.
+    #[test]
+    fn a_stopped_download_is_stopped_again_by_its_progress() {
+        let mut sheet = FakeSheet::listing(&[("tiny", false, false), ("base", false, false)]);
+        let mut fetches = Fetches::default();
+        let job = Waiter::default();
+        ask(&mut fetches, &mut sheet, "tiny", &job);
+        fetches.progress(&mut sheet, "tiny", 0.1, Some(77.7));
+        assert_eq!(stops(&sheet), 0, "a download nobody stopped goes on");
+        give_up(&mut fetches, &mut sheet, "tiny", &job);
+        assert_eq!(stops(&sheet), 1);
+        fetches.progress(&mut sheet, "tiny", 0.2, Some(77.7));
+        assert_eq!(stops(&sheet), 2, "its progress stops it again");
+        fetches.progress(&mut sheet, "base", 0.2, Some(147.9));
+        assert_eq!(stops(&sheet), 2, "not another model's progress");
+        end(
+            &mut fetches,
+            &mut sheet,
+            "tiny",
+            Err("download cancelled".to_owned()),
+        );
+        assert!(fetches.stopping.is_none());
+        fetches.progress(&mut sheet, "tiny", 0.3, Some(77.7));
+        assert_eq!(stops(&sheet), 2, "nothing once it has ended");
+    }
+
+    /// The stop is sent again on the first stop's terms: while another
+    /// transcription row shows a download, the transcriber's one download
+    /// may be the person's, so a progress stops nothing until that row is
+    /// clear.
+    #[test]
+    fn a_progress_stops_nothing_while_another_model_shows_a_download() {
+        let mut sheet = FakeSheet::listing(&[("tiny", false, false), ("base", false, false)]);
+        let mut fetches = Fetches::default();
+        let job = Waiter::default();
+        ask(&mut fetches, &mut sheet, "tiny", &job);
+        give_up(&mut fetches, &mut sheet, "tiny", &job);
+        assert_eq!(stops(&sheet), 1);
+        // The person starts base from the sheet.
+        sheet.show(
+            "base",
+            Row {
+                installed: false,
+                downloading: true,
+            },
+        );
+        fetches.progress(&mut sheet, "tiny", 0.2, Some(77.7));
+        assert_eq!(stops(&sheet), 1, "{:?}", sheet.log);
+        // The transcriber refused it, one download at a time, and its row
+        // is clear.
+        sheet.show(
+            "base",
+            Row {
+                installed: false,
+                downloading: false,
+            },
+        );
+        fetches.progress(&mut sheet, "tiny", 0.3, Some(77.7));
+        assert_eq!(stops(&sheet), 2);
     }
 
     /// The sheet's megabytes are a million bytes each.

@@ -843,6 +843,43 @@ mod tests {
         assert!(status.models.iter().all(|model| !model.downloaded));
         let _ = std::fs::remove_dir_all(&scratch);
     }
+
+    /// A turbo whose digest is not the table's is refused - here a copy
+    /// the person chose, held to the same digest as a download - and the
+    /// model stays missing, with nothing left in the models folder.
+    #[test]
+    fn a_turbo_whose_digest_differs_is_refused_and_stays_missing() {
+        let turbo = "large-v3-turbo-q8_0";
+        let scratch =
+            std::env::temp_dir().join(format!("concat-whisper-digest-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("a scratch folder");
+        let wrong = scratch.join("not-turbo.bin");
+        std::fs::write(&wrong, b"not a whisper model").expect("a wrong file");
+        let file = model_archive(turbo);
+        concat_host::models::supply(&file, wrong);
+        let dirs = AppDirs::under(&scratch);
+        let refused = Transcriber::new()
+            .download_model(&dirs, turbo, |_| {})
+            .expect_err("a file whose digest differs");
+        assert!(refused.contains(&format!("is not {file}")), "{refused}");
+        let digest = known(turbo).expect("turbo is in the table").sha256;
+        assert!(refused.contains(digest), "{refused}");
+        let status = Transcriber::status(&dirs).expect("status");
+        let listed = status
+            .models
+            .iter()
+            .find(|model| model.id == turbo)
+            .expect("turbo is listed");
+        assert!(!listed.downloaded);
+        let left: Vec<_> = std::fs::read_dir(models_dir(&dirs).expect("the models folder"))
+            .expect("the models folder")
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
 }
 
 #[cfg(test)]
