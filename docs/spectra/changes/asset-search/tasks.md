@@ -11,13 +11,14 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 2. UI：效果目錄搜尋框
 
-- [ ] 2.1 依 design「UI：防抖、自己的執行緒、只讀快取」實作 spec「The library tab never waits for Jev」：新檔 `src/crates/concat/src/studio/search.rs`（400 ms 單次計時器、`search_now`、`concat search` 執行緒、`search_arrived`、lazy client）；`studio.rs` 的 `library_query` 重新啟動計時器、`shelves()` 多一個 `Option<&Ranking>` 參數並共用 `search::substring`、`ShelfStamp` 多 `searches` 版本、`Studio` 多一個欄位。驗證：`cargo test -p concat` 新測試：沒有排名時 `shelves()` 的結果與子字串規則相同；有「馬賽克」排名時 Pixelate 在最前面；`no_match` 排名不加結果；`shelves()` 不帶查詢時列出的 id 與 `search::candidates` 相同（四個分頁）；兩個只差 `searches` 的 `ShelfStamp` 不相等。 [after: 1.3]
+- [x] 2.1 依 design「UI：防抖、自己的執行緒、只讀快取」實作 spec「The library tab never waits for Jev」：新檔 `src/crates/concat/src/studio/search.rs`（400 ms 單次計時器、`search_now`、`concat search` 執行緒、`search_arrived`、lazy client）；`studio.rs` 的 `library_query` 重新啟動計時器、`shelves()` 多一個 `Option<&Ranking>` 參數並共用 `search::substring`、`ShelfStamp` 多 `searches` 版本、`Studio` 多一個欄位。驗證：`cargo test -p concat` 新測試：沒有排名時 `shelves()` 的結果與子字串規則相同；有「馬賽克」排名時 Pixelate 在最前面；`no_match` 排名不加結果；`shelves()` 不帶查詢時列出的 id 與 `search::candidates` 相同（四個分頁）；兩個只差 `searches` 的 `ShelfStamp` 不相等。 [after: 1.3]
 
 ## 3. API：catalogue.list 的 query
 
 - [x] 3.1 依 design「資料形狀」與「熱點檔案只新增」，實作 spec「catalogue.list takes a query」：`message.rs` 只在尾端新增 `CatalogueList.query`、`Reply::Search`、`Search`、`Searched`；新檔 `src/crates/concat-api/src/search.rs` 的同步路徑與 `Api::ask_jev_at`；`lib.rs` 只新增模組、欄位與 `run` 的分支。驗證：`cargo test -p concat-api`：沒有 key 時「馬賽克」回 `fallback`/`no_key`、`blur` 回 `enough_matches` 與 7 個子字串結果；用本機替身時「馬賽克」回 `concat.pixelate` 在前與 `review` 判斷、替身回 `no_match` 時 `packages` 為空、替身不回應時回 `fallback`/`timeout`；沒有 `query` 的回覆與改動前相同；`rpc.rs` 加線上形狀測試。 [after: 1.3]
 - [x] 3.2 依 design「API：要問 Jev 的搜尋從自己的執行緒回覆」實作 spec「A search waiting on Jev holds up no other request」：`Api::search_later` 與等待同一鍵的合併；`src/crates/concat-server/src/hub.rs` 先交給它。驗證：`cargo test -p concat-server` 新測試：替身接受連線但不回應，一個執行緒送「馬賽克」搜尋，另一個送 `version`，`version` 在搜尋回覆前回來，搜尋在 4 秒內回 `fallback`/`timeout`。 [after: 3.1]
-- [ ] 3.3 MCP 與文件：`tools.rs` 的 `effects_list` 說明尾端加 `query` 的一句（不改名稱、位置、分派）；`docs/MCP.md` 同步。驗證：`cargo test -p concat-mcp` 既有 schema 與 sample 測試通過，`effects_list` 的 input schema 含 `query`。 [after: 3.1]
+- [x] 3.4 依 design「API：要問 Jev 的搜尋從自己的執行緒回覆」的上限一條，實作 spec「A search waiting on Jev holds up no other request」的上限：`search::Asking`／`MOST_ASKING`（4）在開執行緒前取得名額，用完時回 `fallback`/`busy`，名額在執行緒結束前歸還（drop，含 panic）；API 的 `Searches` 與 UI 的 `ShelfSearch` 各持一份。驗證：`cargo test -p concat-host jev::search::tests::at_most_four_searches_ask_at_once`（含 panic 的執行緒歸還名額）；`cargo test -p concat-api search::tests::past_four_searches_asking_at_once_the_rest_fall_back_as_busy`（替身不回應，6 個不同查詢：2 個 200 ms 內回 `busy`、4 個回 `timeout`，之後新的搜尋再問 Jev；拿掉上限時此測試失敗，busy 要 641 ms）。 [after: 3.2]
+- [x] 3.3 MCP 與文件：`tools.rs` 的 `effects_list` 說明尾端加 `query` 的一句（不改名稱、位置、分派）；`docs/MCP.md` 同步。驗證：`cargo test -p concat-mcp` 既有 schema 與 sample 測試通過，`effects_list` 的 input schema 含 `query`。 [after: 3.1]
 
 ## 4. 驗證與收尾
 

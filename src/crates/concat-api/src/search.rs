@@ -33,6 +33,8 @@ pub(crate) struct Searches {
     cache: Arc<Mutex<SearchCache<Waiter>>>,
     client: Option<Arc<JevClient>>,
     endpoint: Option<String>,
+    /// The searches asking Jev now, at most `search::MOST_ASKING`.
+    asking: search::Asking,
 }
 
 impl Api {
@@ -135,12 +137,20 @@ impl Api {
             return;
         }
         drop(held);
+        // Every place taken: this search falls back now rather than add a
+        // thread and a call to those already waiting on Jev.
+        let Some(place) = self.searches.asking.take() else {
+            return answered(&cache, &key, Err(Unavailable::Busy));
+        };
         let asking = Arc::clone(&cache);
         let ask_key = key.clone();
         let spawned = std::thread::Builder::new()
             .name("concat search".to_owned())
             .spawn(move || {
                 let answer = search::ask(&client, &ask_key, &candidates);
+                // Given back before anyone hears, so a search they make
+                // next finds it free; a panic in `ask` gives it back too.
+                drop(place);
                 answered(&asking, &ask_key, answer);
             });
         if spawned.is_err() {
@@ -384,6 +394,53 @@ mod tests {
         let found = searched(&mut api, Some("effect"), "畫面晃動");
         assert_eq!(ids(&found), Vec::<&str>::new());
         assert_eq!(found["jev"]["judgement"]["decision"], "no_match");
+    }
+
+    #[test]
+    fn past_four_searches_asking_at_once_the_rest_fall_back_as_busy() {
+        let url = stand_in(None);
+        let (api, _scratch) = api_asking(Some(&url));
+        let api = Arc::new(Mutex::new(api));
+        let (sent, answers) = mpsc::channel();
+        for n in 0..search::MOST_ASKING + 2 {
+            let sent = sent.clone();
+            // Timed from its own request: the first loads the catalogue.
+            let began = Instant::now();
+            api.lock().expect("the api").search_later(
+                Request::CatalogueList {
+                    kind: Some("effect".to_owned()),
+                    query: Some(format!("馬賽克 {n}")),
+                },
+                Box::new(move |response| {
+                    let _ = sent.send((response, began.elapsed()));
+                }),
+            );
+        }
+        let reason = |response: Response| match response {
+            Response::Result(reply) => serde_json::to_value(reply).expect("JSON")["jev"]["reason"]
+                .as_str()
+                .expect("a fallback")
+                .to_owned(),
+            Response::Error(error) => panic!("refused: {error}"),
+        };
+        let mut busy = 0;
+        let mut timeout = 0;
+        for _ in 0..search::MOST_ASKING + 2 {
+            let (response, took) = answers.recv_timeout(Duration::from_secs(5)).expect("an answer");
+            match reason(response).as_str() {
+                "busy" => {
+                    busy += 1;
+                    assert!(took < Duration::from_millis(200), "busy took {took:?}");
+                }
+                "timeout" => timeout += 1,
+                other => panic!("{other}"),
+            }
+        }
+        assert_eq!((busy, timeout), (2, search::MOST_ASKING));
+
+        // Their threads have ended: a new search asks Jev again.
+        let again = searched(&mut api.lock().expect("the api"), Some("effect"), "馬賽克 again");
+        assert_eq!(again["jev"]["reason"], "timeout");
     }
 
     #[test]

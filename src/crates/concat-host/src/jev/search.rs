@@ -13,6 +13,8 @@
 //! wherever they must not wait.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use concat_effects::Catalogue;
@@ -36,6 +38,47 @@ const MOST_PICKS: usize = 5;
 
 /// How many rankings a cache keeps before it drops the oldest.
 const KEPT: usize = 64;
+
+/// The most searches that may be asking Jev at once, each on its own
+/// thread: as many calls as the client lets be in flight
+/// (`JevConfig::max_in_flight`), so a burst of different queries neither
+/// piles up threads nor spends past what could be sent anyway.
+pub const MOST_ASKING: usize = 4;
+
+/// How many searches are asking Jev, shared by whoever starts them.
+#[derive(Clone, Default)]
+pub struct Asking(Arc<AtomicUsize>);
+
+impl Asking {
+    /// A place for one more search to ask, while fewer than
+    /// [`MOST_ASKING`] are; `None` when they all are taken, and the search
+    /// falls back as `busy`. The place is given back when it is dropped,
+    /// on a panic too.
+    pub fn take(&self) -> Option<Place> {
+        let mut taken = self.0.load(Ordering::Acquire);
+        while taken < MOST_ASKING {
+            match self.0.compare_exchange_weak(
+                taken,
+                taken + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(Place(Arc::clone(&self.0))),
+                Err(now) => taken = now,
+            }
+        }
+        None
+    }
+}
+
+/// One search's place among those asking Jev; see [`Asking::take`].
+pub struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// The kinds the library has a tab for, in the order the tabs sit.
 const TAB_KINDS: [Kind; 4] = [Kind::Filter, Kind::Effect, Kind::Audio, Kind::Transition];
@@ -619,6 +662,22 @@ mod tests {
         }
         assert_eq!(rule(false, true), RuleVerdict::No);
         assert_eq!(rule(true, false), RuleVerdict::Unsure);
+    }
+
+    #[test]
+    fn at_most_four_searches_ask_at_once() {
+        let asking = Asking::default();
+        let mut places: Vec<Place> = (0..MOST_ASKING).filter_map(|_| asking.take()).collect();
+        assert_eq!(places.len(), MOST_ASKING);
+        assert!(asking.take().is_none(), "a fifth falls back");
+        places.pop();
+        let held = asking.take().expect("the place given back");
+        let panicked = std::thread::spawn(move || {
+            let _held = held;
+            panic!("a search thread that panics");
+        });
+        assert!(panicked.join().is_err());
+        assert!(asking.take().is_some(), "a thread that panicked gave its place back");
     }
 
     #[test]

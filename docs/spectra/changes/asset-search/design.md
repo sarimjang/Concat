@@ -96,6 +96,7 @@
 - `dispatch`（headless MCP、`concat-cli`、測試用的同步入口）走同一段程式，用 channel 等結果；等的只是那一個行程自己的呼叫，最長同上 3 秒。
 - 不採「hub 執行緒上短逾時等待」：逾時期間所有其他 client 都排在後面。
 - 不採「回 `pending`、由 MCP 輪詢」：多一個線上狀態、一個 MCP 迴圈、一次多餘的呼叫，JSON-RPC client 也得自己輪詢；從自己的執行緒回覆則每個 client 都是「問一次、得到答案」。
+- 同時在問 Jev 的搜尋最多 `MOST_ASKING` = 4 個（`search::Asking`，UI 與 API 各一份）：等於 client 同時能送出的請求數（`max_in_flight`），超過的請求本來也只能排隊後回 `busy`，所以不再開執行緒、立刻回 `fallback`/`busy`。名額在執行緒結束前（含 panic 時的 drop）歸還。UI 雖有 400 ms 防抖，停頓後換個查詢仍會開新的執行緒，所以套同一個上限。
 - `Api::ask_jev_at(url)` 讓 Api 的搜尋改問本機 loopback 上的替身（經 `JevClient::with_endpoint`，非 loopback 拒絕）。只有測試呼叫；不加任何環境變數。
 
 ### 熱點檔案只新增
@@ -118,7 +119,7 @@
 #### 失敗模式
 
 - Jev 任何失敗：`fallback` 加原因碼、子字串結果，不是錯誤。未知的 `kind` 仍是 `Invalid`（與現在相同）。
-- 回覆執行緒開不起來：該請求回 `Failed`，其他請求不受影響。
+- 回覆執行緒開不起來，或已有 4 個搜尋在問 Jev：回 `fallback`/`busy` 與子字串結果，其他請求不受影響。
 
 #### 驗收
 
