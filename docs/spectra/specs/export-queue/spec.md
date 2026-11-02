@@ -10,7 +10,7 @@ Lets a caller submit several exports at once and have them run one after another
 
 The system SHALL run the jobs queued on one `Exporter` slot one at a time, in the order they were accepted, each claiming the slot when every job accepted before it has claimed it and ended. A job with `queue: true` accepted while the slot is free and nothing is queued holds the slot before its call replies. While any job is queued, a claim that does not wait (the window's export, a consolidation, `export.run` without `queue`) is refused, so no job runs ahead of a queued one.
 
-Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:938-998
+Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:944-1004
 
 #### Scenario: Three episodes queued
 
@@ -36,7 +36,7 @@ Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, conca
 
 The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a list of `ExportSpec`s (their own `queue` and `release` are ignored), by validating every spec as `export.run` would, and only if all pass, accepting them all as queued jobs in list order and replying `Enqueued{jobs, released, reason}` with one `{job, output}` per spec; whether the project was released is the one batch-level `released`. An empty `jobs` list, or two specs with the same `output`, fails with `Invalid`. If a spec fails validation, the call fails with that spec's error, its message naming the spec as `jobs[i]`, and no job is created, queued or released. If creating the jobs fails after every spec passed validation (for example a job thread cannot be started), the jobs of the batch already created are cancelled, the call fails with `Failed` naming `jobs[i]`, and nothing is released. The release decision is taken once, after all the jobs are accepted. The MCP tool `export_queue` wraps it, with `release` true when left out.
 
-Evidence: concat-api/src/lib.rs:785-853, concat-api/src/message.rs:242-250, concat-api/src/message.rs:530-556
+Evidence: concat-api/src/lib.rs:791-859, concat-api/src/message.rs:242-250, concat-api/src/message.rs:540-566
 
 #### Scenario: Three timelines in one call
 
@@ -58,7 +58,7 @@ Evidence: concat-api/src/lib.rs:785-853, concat-api/src/message.rs:242-250, conc
 
 The system SHALL start the next queued job whether the job before it ended done, failed or cancelled. A job's failure or cancellation changes no other job's state.
 
-Evidence: concat-api/src/lib.rs:1248-1345, concat-host/src/jobs.rs:236-245
+Evidence: concat-api/src/lib.rs:1254-1351, concat-host/src/jobs.rs:236-245
 
 #### Scenario: Failure in the middle
 
@@ -70,7 +70,7 @@ Evidence: concat-api/src/lib.rs:1248-1345, concat-host/src/jobs.rs:236-245
 
 The system SHALL answer `export.list` with this API's job statuses (the same `JobStatus` shape as `export.status`): queued and running jobs in job-number order first, then finished jobs newest first, at most the 32 finished ones the Book keeps. The MCP tool `export_list` returns the same list.
 
-Evidence: concat-api/src/lib.rs:378-389, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:534
+Evidence: concat-api/src/lib.rs:383-394, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:536
 
 #### Scenario: Mixed states
 
@@ -82,7 +82,7 @@ Evidence: concat-api/src/lib.rs:378-389, concat-api/src/job.rs:196-206, concat-m
 
 The system SHALL list the capability `export-queue` in the `version` reply (MCP `concat_version`) of every build that accepts `timelineId`, `queue` and `release` on `export.run` and answers `export.enqueue` and `export.list`, so a caller can tell such a build from an older one, which ignores the unknown fields.
 
-Evidence: concat-api/src/lib.rs:79, concat-api/src/lib.rs:334
+Evidence: concat-api/src/lib.rs:80, concat-api/src/lib.rs:338
 
 #### Scenario: Checking before using the queue
 
@@ -94,7 +94,7 @@ Evidence: concat-api/src/lib.rs:79, concat-api/src/lib.rs:334
 
 The system SHALL, when an API's jobs are stopped as a whole (`Stopper::cancel_all` at server shutdown, or the headless MCP server finishing), raise the flags of all its queued and running jobs and wake the queued ones, so every queued job ends as `cancelled` without rendering and the running one ends at its next check; joining the job threads does not wait for another holder of the shared slot to end.
 
-Evidence: concat-api/src/lib.rs:272-302, concat-api/src/job.rs:224-235, concat-server/src/lib.rs:364-400
+Evidence: concat-api/src/lib.rs:276-306, concat-api/src/job.rs:224-235, concat-server/src/lib.rs:364-400
 
 #### Scenario: Headless MCP exits with a queue
 
@@ -111,7 +111,7 @@ Evidence: concat-api/src/lib.rs:272-302, concat-api/src/job.rs:224-235, concat-s
 
 The system SHALL, when the person closes the window by one of the window's own ways out (the title bar's close, the system's close request, the close-window menu item, the version switch), first check the window's shared `Exporter` slot: if a job (an export or a consolidation, started by the window or by an API) holds it or jobs are queued on it, the window shows a confirmation that names how many would stop, keeps the window shown, and does nothing else until it is answered. Cancelling the confirmation leaves the window, the project and every job as they were. Confirming finishes the way out that was interrupted as it runs without jobs: the project is saved and released (a save that fails still leads to the existing quit-without-saving confirmation), the window is hidden, the app quits, and for a version switch whose new build is in place Concat is started again. Cancelling a version switch keeps the app running and shows a notice that the update finishes when Concat is restarted (new build in place) or quit (installer waiting). With nothing holding the slot and nothing queued, closing behaves as before with no extra confirmation. Quitting through the system's terminate (on a Mac, ⌘Q and the Dock's Quit) and the operating system ending the app show no confirmation.
 
-Evidence: concat/src/studio.rs:2217-2247, concat/src/studio.rs:2646-2668, concat/src/lib.rs:200-212, concat/src/panes/settings.rs:1127-1143, concat/locales/en.json
+Evidence: concat/src/studio.rs:2217-2247, concat/src/studio.rs:2646-2668, concat/src/lib.rs:200-212, concat/src/panes/settings.rs:1130-1146, concat/locales/en.json
 
 #### Scenario: AI export running
 

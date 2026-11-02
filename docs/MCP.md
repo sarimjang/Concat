@@ -66,6 +66,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Export | `export_start`, `export_queue`, `export_status`, `export_list`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image) |
 | Transcribing | `transcription_models`, `transcription_start` (the speech of a media item as text, timed in its own seconds), `transcription_wait` (with progress; the transcript a page at a time), `transcription_cancel` |
+| Jev | `jev_status` (whether Jev is in use, its model and this month's spend; never the key) |
 
 Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
 
@@ -99,6 +100,15 @@ A transcript or an SRT times what was said in seconds of the media file itself. 
 - **Into captions.** The segments have the shape `captions_add` takes for captions in source seconds: pass them with the same `mediaId`, and each caption lands where its speech plays on the timeline, however the footage was cut and retimed. If the start of any segment was cut out, `captions_add` adds nothing and names it; ask `timeline_map_source` where the segments play first, and leave out those that play nowhere.
 - **Cancelling.** `transcription_cancel` stops a download the job started (what was downloaded is kept for next time; a download started in Settings goes on), or a running transcription at whisper's next check. Reading the sound in, loading the model and finding the speech cannot be interrupted, so the job may take a moment to report `cancelled`. Ending a `headless` session cancels a running transcription too.
 - **Who can transcribe.** `concat_version` lists `transcription` on a Concat that does: the Concat app, through its window or as `concat --mcp headless`. Through an older window the four tools are refused with a message to update Concat, and no transcription request is sent; the standalone `concat-mcp` program, built without whisper, refuses them with a pointer to `concat --mcp headless`. If the connection to the window drops while a start is on its way, the start is not sent again; `transcription_wait` without `job` shows whether it began.
+
+### Jev
+
+Jev is TypeSafe's classification model, called with the person's own API key. Tools that embed it use it for one step and work as they did without it whenever it is off. `jev_status` says whether it is on:
+
+- **State.** `state` is `enabled`, or `disabled` with a `reason`: `no_key` (no key where this Concat looks), `key_unreadable` (the saved keys file is damaged), `budget_exceeded` (this month's budget is spent) or `budget_unknown` (this month's usage file cannot be read). `enabled` means a request would be sent; the connection is not tested.
+- **Where the key comes from.** `keySource` is `saved` through the window, which reads the key saved in Concat, and `environment` in `headless` mode and the standalone `concat-mcp`, which read only the `CONCAT_JEV_API_KEY` of their own process and never the saved one.
+- **Model and spend.** `model` is the model a request names (`jev-1.14.0`). `usage` is this month's `inputTokens`, their estimated cost `usd`, and the monthly `budgetUsd`; it is left out when the usage file cannot be read.
+- **What it never does.** The reply never carries the key. Asking sends nothing to TypeSafe and writes no file. Through an older window the tool is refused with a message to update Concat, and nothing is sent.
 
 ## Protocol
 

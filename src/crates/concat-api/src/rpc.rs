@@ -487,4 +487,59 @@ mod tests {
             with(json!({ "state": "cancelled" }))
         );
     }
+
+    #[test]
+    fn jev_status_has_its_shape_on_the_wire() {
+        use concat_host::jev::{Disabled, JevState, JevStatus, KeySource, Spend};
+
+        for line in [
+            r#"{"jsonrpc":"2.0","id":4,"method":"jev.status"}"#,
+            r#"{"jsonrpc":"2.0","id":4,"method":"jev.status","params":{}}"#,
+            r#"{"method":"jev.status"}"#,
+        ] {
+            assert_eq!(
+                Call::parse(line).expect("a call").request,
+                Request::JevStatus,
+                "{line}"
+            );
+        }
+
+        let status = |state: JevState, usage: Option<Spend>| {
+            Message::Reply {
+                id: Some(json!(4)),
+                response: Response::Result(Reply::JevStatus(JevStatus {
+                    state,
+                    key_source: KeySource::Environment,
+                    model: "jev-1.14.0".to_owned(),
+                    usage,
+                })),
+            }
+            .to_value()["result"]
+                .clone()
+        };
+        assert_eq!(
+            status(
+                JevState::Disabled {
+                    reason: Disabled::NoKey
+                },
+                Some(Spend {
+                    month: "2026-11".to_owned(),
+                    input_tokens: 0,
+                    usd: 0.0,
+                    budget_usd: 1.0,
+                }),
+            ),
+            json!({
+                "state": "disabled",
+                "reason": "no_key",
+                "keySource": "environment",
+                "model": "jev-1.14.0",
+                "usage": { "month": "2026-11", "inputTokens": 0, "usd": 0.0, "budgetUsd": 1.0 },
+            })
+        );
+        assert_eq!(
+            status(JevState::Enabled, None),
+            json!({ "state": "enabled", "keySource": "environment", "model": "jev-1.14.0" })
+        );
+    }
 }

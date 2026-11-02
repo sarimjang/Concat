@@ -350,6 +350,14 @@ pub enum Request {
         #[serde(default)]
         job: Option<String>,
     },
+
+    /// Whether Jev, the classification model features may embed, is in
+    /// use: `state` "enabled" or "disabled" with its `reason`, where the
+    /// key is looked for (`keySource`), the `model` asked, and this
+    /// month's `usage`. Never the key, and nothing is sent to TypeSafe.
+    /// Served when `version` lists `jev`.
+    #[serde(rename = "jev.status")]
+    JevStatus,
 }
 
 /// One template slot and the file that takes it.
@@ -469,6 +477,8 @@ pub enum Reply {
     TranscriptionStarted(TranscriptionStarted),
     /// [`Request::TranscriptionStatus`] and [`Request::TranscriptionCancel`].
     Transcription(TranscriptionStatus),
+    /// [`Request::JevStatus`].
+    JevStatus(concat_host::jev::JevStatus),
 }
 
 /// The build and the contract it speaks.

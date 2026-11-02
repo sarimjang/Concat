@@ -26,7 +26,7 @@ Concat is a Rust + Slint desktop video editor. Its whole editing engine (`concat
 | `automation.json` is written only by the window's Automation page | `src/crates/concat/src/panes/settings.rs:738`, `src/crates/concat-server/src/discovery.rs` |
 | `concat-cli serve` writes no discovery file, but defaults to `127.0.0.1:7420` | `src/crates/concat-cli/src/main.rs:207-215`, `:260` |
 
-The helper therefore launches `nice -n 19 <bin> --mcp headless` with `HOME=<run>/home`, `XDG_CONFIG_HOME`/`XDG_DATA_HOME` under it, `CONCAT_MCP_ROOTS=<run>/work:<run>/evidence`, and `CONCAT_API_ADDRESS`, `CONCAT_API_TOKEN`, `CONCAT_MCP_MODE` removed (the same env block as `src/crates/concat-mcp/tests/e2e.rs:28-48`). It refuses a binary that has a `portable/` folder beside it.
+The helper therefore launches `nice -n 19 <bin> --mcp headless` with `HOME=<run>/home`, `XDG_CONFIG_HOME`/`XDG_DATA_HOME` under it, `CONCAT_MCP_ROOTS=<run>/work:<run>/evidence`, and `CONCAT_API_ADDRESS`, `CONCAT_API_TOKEN`, `CONCAT_MCP_MODE`, `CONCAT_JEV_API_KEY` removed (the same env block as `src/crates/concat-mcp/tests/e2e.rs:28-49`). It refuses a binary that has a `portable/` folder beside it.
 
 ## Locations
 
@@ -83,6 +83,7 @@ $H run .claude/skills/verify-concat/features/journeys/preview-full-res.json
 $H run .claude/skills/verify-concat/features/journeys/export-release.json
 $H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
 $H run .claude/skills/verify-concat/features/journeys/source-time-captions.json
+$H run .claude/skills/verify-concat/features/journeys/jev-status.json
 # transcription-tiny needs `fixtures --whisper tiny --speech` and a build whose concat_version lists `transcription`.
 # FIRST is the state its first transcription_start must return: `fetching` when the run's home holds no model
 # (the engine then downloads tiny, about 78 MB, the one download a run may cause), `running` when --place put it there.

@@ -154,6 +154,8 @@ pub enum Action {
     TranscriptionStart,
     /// `transcription.status` until the job ends or the time is up.
     TranscriptionWait,
+    /// `jev.status`, once the backend says it knows it.
+    JevStatus,
 }
 
 /// How a reply is shown to the agent.
@@ -630,6 +632,15 @@ pub fn catalogue() -> Vec<Tool> {
                 method: "transcription.cancel",
             },
         },
+        Tool {
+            name: "jev_status",
+            title: "Jev status",
+            description: "Whether Jev - TypeSafe's classification model, on the person's own API key, which some tools embed - is in use. `state` is \"enabled\", or \"disabled\" with `reason`: `no_key` (none set where this Concat looks), `key_unreadable` (the saved keys file is damaged), `budget_exceeded` (this month's budget is spent) or `budget_unknown` (this month's usage file cannot be read). `keySource` says where it looks: \"saved\" (the key saved in the Concat window) or \"environment\" (`CONCAT_JEV_API_KEY` of the process, the only place headless looks). Also the `model` asked and this month's `usage`: `month`, `inputTokens`, `usd` (an estimate) and `budgetUsd`. Never returns the key, sends nothing to TypeSafe, and does not test the connection. While disabled, a tool that embeds Jev works as it does without it.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::JevStatus,
+        },
     ]
 }
 
@@ -880,6 +891,7 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             });
             Some(schema)
         }
+        Action::JevStatus => schemas.method("jev.status"),
     }
 }
 
@@ -982,6 +994,17 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
         Action::TranscriptionWait => {
             transcribing(backend)?;
             transcription_wait(arguments, backend, context.cancelled, context.progress)
+        }
+        Action::JevStatus => {
+            if !backend.serves(crate::backend::JEV)? {
+                return Err(ApiError::invalid(format!(
+                    "the Concat window this server goes through is an older build that does not know Jev (its version lacks \"{}\"): update Concat",
+                    crate::backend::JEV
+                )));
+            }
+            Ok(Outcome::json(
+                backend.call(request("jev.status", arguments)?)?,
+            ))
         }
     }
 }
@@ -1461,6 +1484,7 @@ mod tests {
                 json!({ "job": "t1", "from": 80, "timeoutSeconds": 5 }),
             ),
             ("transcription_cancel", json!({ "job": "t1" })),
+            ("jev_status", json!({})),
         ]
     }
 
@@ -1546,6 +1570,7 @@ mod tests {
                     };
                     request(method, sample)
                 }
+                Action::JevStatus => request("jev.status", sample.clone()),
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's
@@ -2358,5 +2383,34 @@ mod tests {
                 "invalid arguments: `timeoutSeconds` is a number of seconds"
             );
         }
+    }
+
+    /// An older window is not asked how Jev stands: it would refuse the
+    /// method as unknown. The agent is told to update Concat instead.
+    #[test]
+    fn an_older_window_is_not_asked_how_jev_stands() {
+        let mut window = OldWindow::default();
+        let (code, message) = refusal(&call_tool(&mut window, "jev_status", json!({})));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("\"jev\""), "{message}");
+        assert!(message.contains("update Concat"), "{message}");
+        assert!(window.sent.is_empty(), "nothing reached the window");
+    }
+
+    /// Headless, with no key in the environment, Jev is off for want of
+    /// one, and the reply says where it looked.
+    #[test]
+    fn headless_jev_is_off_without_a_key_in_the_environment() {
+        if std::env::var_os("CONCAT_JEV_API_KEY").is_some() {
+            return;
+        }
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut backend = Headless::with_api(scratch_api(&scratch));
+        let outcome = call_tool(&mut backend, "jev_status", json!({}));
+        assert!(!outcome.is_error);
+        let status = outcome.structured.expect("structured");
+        assert_eq!(status["state"], "disabled", "{status}");
+        assert_eq!(status["reason"], "no_key", "{status}");
+        assert_eq!(status["keySource"], "environment", "{status}");
     }
 }

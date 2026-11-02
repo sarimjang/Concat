@@ -110,7 +110,7 @@ Evidence: concat/src/studio.rs:3053-3082
 
 The system SHALL composite `preview.frame` (RPC) at the requested `width`×`height`, or at the timeline's output size when either is absent, with `moving: false` and `proxy: false`, titles included, refusing a zero side or any side over 8192 (`MAX_SIDE`); it SHALL write a PNG to `output` when given and otherwise return the PNG inline as base64. The PNG SHALL be eight-bit RGBA: when the active timeline's canvas alpha is below 255 it carries the frame's alpha (the canvas's where nothing covers it), and otherwise every pixel is opaque.
 
-Evidence: concat-api/src/message.rs:257-274, concat-api/src/lib.rs:535-545, concat-api/src/lib.rs:1045-1112, concat-api/src/lib.rs:1525-1535, concat-api/src/lib.rs:1595-1624, concat-core/src/frame.rs:32
+Evidence: concat-api/src/message.rs:257-274, concat-api/src/lib.rs:540-550, concat-api/src/lib.rs:1051-1118, concat-api/src/lib.rs:1531-1541, concat-api/src/lib.rs:1601-1630, concat-core/src/frame.rs:32
 
 #### Scenario: Explicit size
 
@@ -126,7 +126,7 @@ Evidence: concat-api/src/message.rs:257-274, concat-api/src/lib.rs:535-545, conc
 
 The system SHALL, when the MCP `preview_frame` tool is called without both `width` and `height` and without `output`, read the project's settings and fit the frame within 1280 pixels on the long side (never scaling up), defaulting to 1920×1080 when settings lack a size, then forward to `preview.frame`; with `output` or with both sizes it SHALL forward them unchanged.
 
-Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:491-503, concat-mcp/src/tools.rs:997-1043
+Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:493-505, concat-mcp/src/tools.rs:1020-1066
 
 #### Scenario: 4K timeline via MCP
 
