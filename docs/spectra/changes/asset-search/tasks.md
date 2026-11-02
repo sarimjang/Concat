@@ -24,4 +24,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 - [x] 4.1 真機驗證（verify-concat）：新增 journey `.claude/skills/verify-concat/features/journeys/asset-search.json`，在 `concat --mcp headless`（scratch HOME、沒有 key）呼叫 `effects_list`：`query` 「馬賽克」回 `jev.state` `fallback`、`reason` `no_key`、`packages` 為空；`query` 「blur」回 `enough_matches` 與含 `concat.gaussian-blur` 的結果。驗證：helper 印 `PASS`，evidence 留存。 [after: 3.2, 3.3]
 - [x] 4.2 行號：用 `python3 docs/spectra/tools/reanchor.py 4156f5d4 HEAD --write` 更新因本 change 偏移的主 spec 與 BOUNDARIES 引用，並在本 change 的 spec 補 Evidence 行。驗證：`python3 docs/spectra/tools/refcheck.py . 4156f5d4 docs/spectra/BOUNDARIES.md docs/spectra/specs/*/spec.md` 回報 differ 0。 [after: 2.1, 3.2, 3.3]
-- [ ] 4.3 收尾：`cargo test --workspace`（scratch HOME、`-j 4`）全部通過；對 concat-host、concat-api、concat-mcp、concat-server、concat 跑 `cargo clippy --all-targets`，警告清單與改動前相同；`spectra validate asset-search` 通過；實際 diff 行數記在本任務下。 [after: 2.1, 3.2, 3.3, 4.1, 4.2]
+- [x] 4.3 收尾：`cargo test --workspace`（scratch HOME、`-j 4`）全部通過；對 concat-host、concat-api、concat-mcp、concat-server、concat 跑 `cargo clippy --all-targets`，警告清單與改動前相同；`spectra validate asset-search` 通過；實際 diff 行數記在本任務下。 [after: 2.1, 3.2, 3.3, 4.1, 4.2]
+  - 測試紀錄（2026-11-02，scratch HOME、`CARGO_HOME="$HOME/.cargo"`、`nice -n 19`、`-j 4`）：`cargo test --workspace` 37 次測試執行，1,416 passed、0 failed、10 ignored。
+  - clippy 紀錄：concat-host、concat-api、concat-mcp、concat-server、concat 各跑 `cargo clippy -p <crate> --all-targets --message-format short`，改動前後警告數 26、25、25、25、28，去掉行號後清單逐行相同。
+  - 實際 diff（`git diff --shortstat 4156f5d4`，含本任務紀錄前）：30 個檔案 +1,999／−64；Rust +1,589／−4（其中測試約 640 行），文件與 journey +410／−60。超出 900–1,500 的估計，主因是測試與 rustfmt 展開的請求建構；未超過 2,200。
