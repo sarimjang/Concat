@@ -75,7 +75,7 @@ Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mo
 
 The GUI SHALL import a SubRip file by parsing its cues (tolerating BOM, CRLF/CR, missing cue numbers and a dot before milliseconds) and adding one batch of caption text clips at each cue's `start` with `duration = end - start` as timeline seconds, skipping blank cues. It SHALL export SRT from the text clips of the lane of the sole selected text clip, or otherwise of the lane with the most titles, each cue spanning the clip's `start` to `start + duration`, sorted by start. SRT import/export SHALL be GUI-only.
 
-Evidence: concat-project/src/srt.rs:37, concat-project/src/srt.rs:159, concat-project/src/srt.rs:185, concat/src/panes/captions.rs:260, concat/src/panes/captions.rs:342, concat/src/panes/captions.rs:587, concat/src/panes/captions.rs:614, concat/src/panes/captions.rs:740
+Evidence: concat-project/src/srt.rs:37, concat-project/src/srt.rs:159, concat-project/src/srt.rs:185, concat/src/panes/captions.rs:260, concat/src/panes/captions.rs:342, concat/src/panes/captions.rs:588, concat/src/panes/captions.rs:615, concat/src/panes/captions.rs:741
 
 #### Scenario: Importing an SRT after re-timing video
 
@@ -207,7 +207,7 @@ Evidence: concat-project/src/source_map.rs:31-40, concat-project/src/source_map.
 
 The system SHALL answer the read-only RPC `timeline.mapSourceTime { path, mediaId, sourceTimes, timelineId? }` with `{ times: [{ sourceTime, hits: [{ clipId, trackId, timelineTime, clipStart, clipEnd, hidden }] }] }`, one entry per asked source time in the order asked, `sourceTime` repeating the value as asked, each mapped as in "Mapping a media item's source time onto a timeline" on the timeline `timelineId` names, or the project's active timeline when it is absent. A source time past 6 120 000 s, beyond the reach of any clip (a source start of at most 360000 s plus 360000 s played at speed 16), SHALL have no hits. It SHALL fail without effect when the project is not open (`NotOpen`), when `mediaId` is not in the project's bin (`NotFound`, naming the id), when `timelineId` names no timeline (`NotFound`, naming the id), when `sourceTimes` is empty or holds more than 10000 values (`Invalid`), or when a source time is negative or not finite (`Invalid`, naming its index). It SHALL NOT change the project, its undo history or its unsaved state. The MCP tool `timeline_map_source` SHALL wrap it with the same arguments and reply.
 
-Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:277-293, concat-api/src/message.rs:676-714, concat-api/src/lib.rs:533-543, concat-api/src/lib.rs:1085-1152, concat-mcp/src/tools.rs:297-303
+Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:277-293, concat-api/src/message.rs:744-782, concat-api/src/lib.rs:548-558, concat-api/src/lib.rs:1128-1195, concat-mcp/src/tools.rs:309-315
 
 #### Scenario: Two times asked at once
 
@@ -229,7 +229,7 @@ Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:277-293, conca
 
 The system SHALL expose MCP `captions_add { path, captions, mediaId?, style?, offsetY? }` where each caption is either `{start, end, text}` in timeline seconds or `{sourceStart, sourceEnd, text}` in source seconds of the media item `mediaId`; a key whose value is `null`, `mediaId` included, SHALL count as absent. It SHALL check the whole call before applying anything, and fail with "invalid arguments" and change nothing when a top-level field is unknown; when an entry lacks a string `text`; when an entry carries a key other than `start`, `end`, `sourceStart`, `sourceEnd` and `text` (naming the key and the entry's index); when an entry does not carry exactly one complete pair, `start` with `end` or `sourceStart` with `sourceEnd` (naming the entry's index); when a pair is not numeric or breaks `start >= 0` and `end > start`, or `sourceStart >= 0` and `sourceEnd > sourceStart` (naming the entry's index); when an entry uses source seconds and `mediaId` is absent; or when `mediaId` is present and no entry uses source seconds. Source-timed entries SHALL be placed through `timeline.mapSourceTime` on the project's active timeline, asked in as many requests as its 10000-value limit needs: the caption starts at the first hit of `sourceStart` whose lane is not hidden, or at its first hit when every hit is on a hidden lane, and ends at the hit of `sourceEnd` in that same clip, or at that clip's end when `sourceEnd` is not inside that clip's source span; its duration is floored at 0.2 s. When `mediaId` is not in the bin the call SHALL fail with `NotFound` naming it, and when `sourceStart` of any entry has no hit the call SHALL fail with `NotFound` naming the entry's index and that source time; in both cases nothing SHALL be applied. All entries SHALL then be added as before: one `edit.apply` of a `batch` of `addTextClip { trackId: null, above: true, start, duration: end - start, style, offsetY }` commands (one undo step), with `offsetY` defaulting to 0.35 and the style to Hanken Grotesk weight 600 size 0.04; a given style's `runs` (some words' own looks, which belong to one title's characters) SHALL NOT carry over to the captions.
 
-Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:762-807, concat-mcp/src/tools.rs:863-867, concat-mcp/src/tools.rs:931-949
+Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:814-859, concat-mcp/src/tools.rs:938-942, concat-mcp/src/tools.rs:1018-1036
 
 #### Scenario: Invalid caption range
 
@@ -325,7 +325,7 @@ Evidence: concat/src/studio.rs:11424-11429, concat/src/studio.rs:13030-13039, co
 
 The system SHALL list the capability `source-time` in the `version` reply (MCP `concat_version`) of every build that answers `timeline.mapSourceTime`. When the MCP server goes through a Concat window whose `version` lacks `source-time`, `timeline_map_source` and a `captions_add` call with any source-timed entry SHALL fail with `Invalid`, whose message says the window is an older build without `source-time` and suggests updating Concat (and, for `captions_add`, giving timeline seconds instead), and no mapping or edit request SHALL be sent to the window; a `captions_add` call with timeline-timed entries only SHALL work as before.
 
-Evidence: concat-api/src/lib.rs:72, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:102-111, concat-mcp/src/tools.rs:841-843, concat-mcp/src/tools.rs:935-937
+Evidence: concat-api/src/lib.rs:80, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:103-112, concat-mcp/src/tools.rs:916-918, concat-mcp/src/tools.rs:1022-1024
 
 #### Scenario: Checking before mapping
 

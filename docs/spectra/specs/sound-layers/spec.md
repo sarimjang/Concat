@@ -26,7 +26,7 @@ Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1941-19
 
 The system SHALL create a sound layer through `Command::AddLayerClip` (command `addLayerClip`, MCP tool `effect_layer_add`) with `sound = true`: a clip of kind `SoundLayer` whose `filters` is exactly `[effect_id]` at its default params and whose `video_effects` is empty. Duration defaults to 5 seconds and is floored at the minimum clip duration; with no `trackId` it goes on the first free lane above the highest lane occupied over its span (a new top lane when none is free), the same placement as a picture layer; a named lane that does not exist fails with `TrackGone`; the start is moved to the nearest free start on the lane; an empty name becomes `effect_id`. `effect_id` is not checked to exist or to be an audio package. The MCP tool forwards its arguments to `addLayerClip` unchanged.
 
-Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:398-424, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1018-1039, concat-mcp/src/tools.rs:388-393
+Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:398-424, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1018-1039, concat-mcp/src/tools.rs:400-405
 
 #### Scenario: Sound layer added with defaults
 
