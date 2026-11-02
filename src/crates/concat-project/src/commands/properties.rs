@@ -154,7 +154,7 @@ pub(super) fn apply(
             // makes this a speed change rather than a trim.
             let next = speed.clamp(MIN_SPEED, MAX_SPEED);
             let source_covered = clip.duration * clip.speed;
-            let old_end = clip.start + clip.duration;
+            let before = clip.clone();
             // Bitwise so no assignment is short-circuited away. A rate set
             // by hand is a constant rate: the curve goes.
             let applied = assign(&mut clip.speed, next)
@@ -163,7 +163,7 @@ pub(super) fn apply(
                     (source_covered / next).max(MIN_CLIP_DURATION),
                 )
                 | assign(&mut clip.speed_curve, None);
-            make_room(timeline, &clip_id, old_end, ripple);
+            make_room(timeline, &before, ripple);
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -356,7 +356,7 @@ pub(super) fn apply(
             };
             let curve = curve.filter(|points| crate::speed::curve_of(points).is_some());
             let source_covered = clip.duration * clip.speed;
-            let old_end = clip.start + clip.duration;
+            let before = clip.clone();
             let mean = curve
                 .as_ref()
                 .map(|points| crate::speed::mean_of(points))
@@ -368,7 +368,7 @@ pub(super) fn apply(
                     &mut clip.duration,
                     (source_covered / mean).max(MIN_CLIP_DURATION),
                 );
-            make_room(timeline, &clip_id, old_end, ripple);
+            make_room(timeline, &before, ripple);
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -488,16 +488,25 @@ pub(super) fn apply(
 /// lane along by the growth, as a freeze frame's does. On the magnetic
 /// timeline (`ripple`) the lane follows the clip's end either way, so a
 /// clip sped up leaves no gap, as a magnetic trim leaves none. Shared by
-/// the constant rate and the curve, which both stretch a clip.
-fn make_room(timeline: &mut Timeline, clip_id: &str, old_end: f64, ripple: bool) {
+/// the constant rate and the curve, which both stretch a clip; `before`
+/// is the clip as it was before either.
+fn make_room(timeline: &mut Timeline, before: &Clip, ripple: bool) {
+    let (clip_id, old_end) = (before.id.as_str(), before.start + before.duration);
     let Some(clip) = timeline.clip(clip_id) else {
         return;
     };
+    let retime = linked_retime::Retime::new(before, clip);
     let (track_id, start, duration) = (clip.track_id.clone(), clip.start, clip.duration);
     let moved = start + duration - old_end;
     let pushed = moved > 0.0 && !timeline.is_free(&track_id, start, duration, &[clip_id]);
     if (ripple && moved != 0.0) || pushed {
         let main = timeline.background_lane().map(str::to_owned);
+        // What lies over the clip's footage is carried with it before the
+        // end of its old span is taken out, and after more is put in, so
+        // the ripple below never moves it a second time.
+        if moved < 0.0 {
+            linked_retime::carry(timeline, main.as_deref(), &track_id, &retime);
+        }
         for other in timeline.clips_where(|other| {
             other.id != clip_id
                 && other.track_id == track_id
@@ -516,5 +525,8 @@ fn make_room(timeline: &mut Timeline, clip_id: &str, old_end: f64, ripple: bool)
             }
         };
         clips::follow_main(timeline, main.as_deref(), &track_id, ripple);
+        if moved > 0.0 {
+            linked_retime::carry(timeline, main.as_deref(), &track_id, &retime);
+        }
     }
 }

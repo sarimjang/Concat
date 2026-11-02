@@ -65,7 +65,7 @@ Evidence: concat-project/src/model.rs:1168-1262, concat-project/src/model.rs:126
 
 The system SHALL implement `setClipKey { clipId, property, at, value, ease? }` by clamping `at` to `0..=1`, clamping `value` like the field (scale to the scale range, opacity to `0..=1`, volume to `>= 0`, offsets and rotation unclamped, mask numbers via `ClipMask::clamp`), replacing a key within `KEY_EPSILON` or inserting one, keeping keys sorted by property then `at`, and reporting `applied` only when `keys` changed; an unknown clip id SHALL be a no-op, and a non-finite `at`, `value` or ease number SHALL refuse the command with `NotANumber`. The command SHALL NOT require the clip to have a mask for mask properties.
 
-Evidence: concat-project/src/commands/mod.rs:459-476, concat-project/src/commands/properties.rs:219-253, concat-project/src/commands/mod.rs:1134-1139, concat-project/src/commands/mod.rs:1254-1256, concat-project/src/model.rs:2540-2549
+Evidence: concat-project/src/commands/mod.rs:460-477, concat-project/src/commands/properties.rs:219-253, concat-project/src/commands/mod.rs:1135-1140, concat-project/src/commands/mod.rs:1255-1257, concat-project/src/model.rs:2540-2549
 
 #### Scenario: Mask key clamped
 
@@ -81,7 +81,7 @@ Evidence: concat-project/src/commands/mod.rs:459-476, concat-project/src/command
 
 The system SHALL implement `clearClipKey { clipId, property, at }` as removing the nearest key on that property within `KEY_EPSILON` of `at` (applied false when none), and `clearClipKeys { clipId, property }` as removing every key on that property, returning it to its constant.
 
-Evidence: concat-project/src/commands/mod.rs:477-493, concat-project/src/commands/properties.rs:255-281, concat-project/src/model.rs:2418-2435
+Evidence: concat-project/src/commands/mod.rs:478-494, concat-project/src/commands/properties.rs:255-281, concat-project/src/model.rs:2418-2435
 
 #### Scenario: Clearing where no key is
 
@@ -92,7 +92,7 @@ Evidence: concat-project/src/commands/mod.rs:477-493, concat-project/src/command
 
 The system SHALL store keys for an applied effect as `AppliedFilter.keys: map<param, [ParamKey{at, value, ease}]>` with the same clip-fraction `at`, `KEY_EPSILON` and ease rules, and SHALL implement `setEffectKey`/`clearEffectKey`/`clearEffectKeys` against `video_effects[entry]` only (an out-of-range entry is a no-op) without clamping the value to the package's range.
 
-Evidence: concat-project/src/model.rs:268-297, concat-project/src/model.rs:321-421, concat-project/src/commands/mod.rs:494-528, concat-project/src/commands/properties.rs:283-346
+Evidence: concat-project/src/model.rs:268-297, concat-project/src/model.rs:321-421, concat-project/src/commands/mod.rs:495-529, concat-project/src/commands/properties.rs:283-346
 
 #### Scenario: Entry out of range
 
@@ -130,7 +130,7 @@ Evidence: concat-project/src/model.rs:2209-2226, concat-project/src/model.rs:254
 
 The system SHALL expose MCP `keyframe_set` → `setClipKey`, `keyframe_clear` → `clearClipKey` (marked destructive) and `effect_key_set` → `setEffectKey`, each a direct command pass-through with schema cut from the API, describing `at` as a fraction of the clip's length and `value` in the property's own units; clearing all keys of a property or an effect key SHALL be reachable only through `edit_apply`.
 
-Evidence: concat-mcp/src/tools.rs:389-401, concat-mcp/src/tools.rs:408-413, concat-mcp/src/tools.rs:272-277, concat-project/src/commands/mod.rs:257
+Evidence: concat-mcp/src/tools.rs:389-401, concat-mcp/src/tools.rs:408-413, concat-mcp/src/tools.rs:272-277, concat-project/src/commands/mod.rs:258
 
 #### Scenario: Clearing a whole property from MCP
 

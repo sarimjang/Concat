@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:782-793, concat-api/src/lib.rs:991-1002, concat-
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:535-552, concat-project/src/commands/properties.rs:173-199
+Evidence: concat-project/src/commands/mod.rs:536-553, concat-project/src/commands/properties.rs:173-199
 
 #### Scenario: Stabilize on an image
 
