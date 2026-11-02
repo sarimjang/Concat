@@ -66,6 +66,9 @@ impl Retime {
     fn carried(&self, clip: &Clip) -> Option<Clip> {
         let start = self.at(clip.start);
         let duration = (self.at(clip.start + clip.duration) - start).max(MIN_CLIP_DURATION);
+        // Held to a frame, it ends on the clip's new end rather than over
+        // the next clip; the clip itself is never shorter than a frame.
+        let start = start.min(self.new_end - duration).max(self.start);
         let ratio = duration / clip.duration;
         let mut carried = clip.clone();
         // Footage keeps the stretch of source it covers, as a speed change
@@ -369,6 +372,34 @@ mod tests {
         let (start, end) = span(&editor, &blink);
         assert!((start - 1.0 / 16.0).abs() < 1e-9, "{start}");
         assert!((end - start - MIN_CLIP_DURATION).abs() < 1e-9, "{end}");
+    }
+
+    /// The last frame of sixty of the clip, sped up, is shorter than a
+    /// frame and held to one, which must not end past the clip's new end.
+    #[test]
+    fn a_floored_caption_at_the_end_stays_inside_the_clip() {
+        let (mut editor, _, main) = cut();
+        let tail = caption(&mut editor, 4.0 - MIN_CLIP_DURATION, 4.0);
+        editor.apply(speed(&main[0], 16.0, true)).expect("retimes");
+        assert_span(
+            &editor,
+            &tail,
+            (0.25 - MIN_CLIP_DURATION, 0.25),
+            "kept, ending on the new end",
+        );
+    }
+
+    /// The same floor near the end, short of the deleting tolerance: the
+    /// caption must not run over the next clip's footage.
+    #[test]
+    fn a_floored_clip_never_runs_past_the_new_end() {
+        let (mut editor, _, main) = cut();
+        let words = caption(&mut editor, 3.95, 4.0);
+        let mosaic = placed(&mut editor, "mosaic", ClipKind::Layer, 3.95, 4.0);
+        editor.apply(speed(&main[0], 16.0, true)).expect("retimes");
+        let expected = (0.25 - MIN_CLIP_DURATION, 0.25);
+        assert_span(&editor, &words, expected, "held to a frame, inside");
+        assert_span(&editor, &mosaic, expected, "held to a frame, inside");
     }
 
     fn key(editor: &mut Editor, clip_id: &str, at: f64, value: f64) {

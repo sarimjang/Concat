@@ -15,6 +15,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   - `a_curve_carries_through_the_engine_map` 另斷言 Layer 的 `video_effects[].keys` 與字幕的 key 換到同一比例。
 - [x] 1.4 依 design「各種 clip 的處理」：`Layer`、`SoundLayer`、`Shape`、`Image` 只重映射起訖；`Video`／`Audio` 另把 `speed` 與自己的曲線乘上倍率，倍率超出 0.0625–16 時改走上游規則。驗證：`cargo test -p concat-project` 新測試斷言四種非素材 clip 都被重映射、拆出的聲音加速 ×2 後在 0–2 s 且 `speed` 2、`duration * speed` 不變；已經 16 倍速的另一 lane 影片不被重映射，位置與改動前相同。 [after: 1.2]
 - [x] 1.5 依 design「資料形狀：舊→新時間對應 `Retime`」的曲線分支、「隱藏的 lane 不影響」與「一步 undo」：曲線改速（`setClipSpeedCurve`）時範圍內 clip 的起訖等於引擎對應；隱藏的主軌或字幕 lane 照樣重映射；改速加重映射一步 undo 全部還原。驗證：`cargo test -p concat-project` 新測試斷言曲線改速後字幕起訖與 `engine_clip` 的 `source_time_at`／`timeline_time_of` 算出的值相差在 1e-5 s 內；隱藏 lane 的字幕位置與可見時相同；一次 `undo` 後主軌 clip 與三條字幕的 `start`、`duration` 與改速前相同。 [after: 1.2]
+- [x] 1.6 依 design「fade 與最小長度」：被 `MIN_CLIP_DURATION` 撐大而終點越過 `new_end` 的重映射 clip，起點前移使終點等於 `new_end`。驗證：`cargo test -p concat-project floored` 兩個新測試在改動前失敗（4−1/60–4 s 的字幕加速 ×16 後在 0.24896–0.26563 s；3.95–4 s 的字幕與 Layer 在 0.24688–0.26354 s），改動後兩者都在 0.23333–0.25 s；既有測試不改斷言全綠，`clips.rs` 與 94cbae17 相同。 [after: 1.3]
 
 ## 2. MCP 與文件
 

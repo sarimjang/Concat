@@ -83,7 +83,11 @@ clip 被重映射，當且僅當：linkage 開、被改速 clip 的 lane 是主�
 
 ### fade 與最小長度
 
-`fade_in' = min(fade_in * r, duration')`，`fade_out' = min(fade_out * r, duration')`。`duration'` 下限 `MIN_CLIP_DURATION`（1/60 s），與 `Clip::tidy` 相同；被夾到下限的 clip 終點可能超過 `new_end`。
+`fade_in' = min(fade_in * r, duration')`，`fade_out' = min(fade_out * r, duration')`。`duration'` 下限 `MIN_CLIP_DURATION`（1/60 s），與 `Clip::tidy` 相同；被夾到下限的 clip 若終點超過 `new_end`，`start'` 往前移到 `new_end - duration'`（不早於 `start`），終點恰為 `new_end`。
+
+- 理由：越過 `new_end` 會蓋到下一段（加速時下一段已移到 `new_end`），修在重映射處，`follow_main` 不加例外。
+- 不另處理「新範圍比下限還短」：被改速 clip 自己的長度也以 `MIN_CLIP_DURATION` 為下限（`properties.rs` 的 `SetClipSpeed`／`SetClipSpeedCurve`），所以 `new_end - start >= duration'` 恆成立，`max(start)` 不會生效。
+- 驗收者推演的「起點落在 `new_end` 減 1e-6 內而被刪」在合法狀態下不可達：被重映射的 clip 本身至少 1/60 s，倍率最多 1/256，起點離 `new_end` 至少約 6.5e-5 s，遠大於 `JOIN_EPSILON`；可達的缺陷是越界。
 
 ### keyframe：`at` 仍是 clip 長度的比例
 
