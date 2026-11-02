@@ -31,6 +31,7 @@
 mod job;
 pub mod message;
 pub mod rpc;
+pub mod transcription;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -60,6 +61,13 @@ pub use message::{
     VersionInfo, Written,
 };
 pub use message::{MAX_SOURCE_TIMES, SourceHit, SourceTime, SourceTimes};
+pub use message::{
+    SourceSegment, TranscriptionModels, TranscriptionStarted, TranscriptionState,
+    TranscriptionStatus,
+};
+pub use transcription::{
+    TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
+};
 
 /// The export sheet's middle quality, and what an export gets when the
 /// caller says nothing.
@@ -250,6 +258,8 @@ pub struct Api {
     book: Arc<job::Book>,
     /// [`VersionInfo::capabilities`], in the order they were added.
     capabilities: Vec<String>,
+    /// The transcriber the embedder lent, if any, and its jobs.
+    transcriptions: transcription::Transcriptions,
     /// An export to this output fails to start, as a thread that cannot
     /// be spawned would: how a test reaches that road.
     #[cfg(test)]
@@ -264,6 +274,7 @@ pub struct Stopper {
     book: Arc<job::Book>,
     cutouts: Arc<Cutouts>,
     exporter: Exporter,
+    transcriptions: Arc<transcription::Record>,
 }
 
 impl Stopper {
@@ -271,7 +282,8 @@ impl Stopper {
     /// even where the export slot is shared with a window: a running one
     /// at its next frame, a queued one at once, without waiting for
     /// whoever holds the slot. Each then ends with
-    /// [`ErrorCode::Cancelled`]. How many were queued or running.
+    /// [`ErrorCode::Cancelled`]; a running transcription is stopped as
+    /// `transcription.cancel` stops it. How many were queued or running.
     pub fn cancel_all(&self) -> usize {
         let live = self.book.cancel_all();
         if live > 0 {
@@ -280,7 +292,7 @@ impl Stopper {
             self.cutouts.cancel();
             self.exporter.wake();
         }
-        live
+        live + self.transcriptions.cancel_running()
     }
 }
 
@@ -321,6 +333,7 @@ impl Api {
             jobs: Jobs::default(),
             dirs,
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
+            transcriptions: transcription::Transcriptions::default(),
             #[cfg(test)]
             refuse_launch: None,
         }
@@ -347,6 +360,7 @@ impl Api {
             book: Arc::clone(&self.book),
             cutouts: Arc::clone(&self.cutouts),
             exporter: self.exporter.clone(),
+            transcriptions: self.transcriptions.record(),
         }
     }
 
@@ -448,6 +462,7 @@ impl Api {
     /// it exits, so an export begun on its last line still finishes.
     pub fn finish(&mut self) {
         self.jobs.finish();
+        self.transcriptions.finish();
     }
 
     /// Runs one request. The response is what the request is worth; a job
@@ -541,6 +556,34 @@ impl Api {
                 &source_times,
                 timeline_id.as_deref(),
             )?)),
+            Request::TranscriptionModels => {
+                Ok(Reply::TranscriptionModels(self.transcription_models()?))
+            }
+            Request::TranscriptionStart {
+                path,
+                media_id,
+                audio_stream,
+                source_start,
+                duration,
+                model,
+                language,
+            } => Ok(Reply::TranscriptionStarted(self.transcription_start(
+                &path,
+                &media_id,
+                transcription::Ask {
+                    audio_stream,
+                    source_start,
+                    duration,
+                    model,
+                    language,
+                },
+            )?)),
+            Request::TranscriptionStatus { job, from } => Ok(Reply::Transcription(
+                self.transcription_status(job.as_deref(), from)?,
+            )),
+            Request::TranscriptionCancel { job } => Ok(Reply::Transcription(
+                self.transcription_cancel(job.as_deref())?,
+            )),
         }
     }
 

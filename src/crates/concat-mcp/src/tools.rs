@@ -21,6 +21,7 @@ use concat_api::{ApiError, ErrorCode, Request};
 use serde_json::{Map, Value, json};
 
 use crate::backend::SOURCE_TIME;
+use crate::backend::TRANSCRIPTION;
 use crate::backend::{Backend, EXPORT_QUEUE};
 use crate::schema::Schemas;
 use crate::summary;
@@ -142,6 +143,17 @@ pub enum Action {
     Mask,
     /// `preview.frame`, as an image.
     PreviewFrame,
+    /// A `transcription.*` method as it is, once the backend says it
+    /// transcribes.
+    Transcription {
+        /// The method's name.
+        method: &'static str,
+    },
+    /// `transcription.start`, then waiting as [`Action::TranscriptionWait`]
+    /// does.
+    TranscriptionStart,
+    /// `transcription.status` until the job ends or the time is up.
+    TranscriptionWait,
 }
 
 /// How a reply is shown to the agent.
@@ -578,6 +590,46 @@ pub fn catalogue() -> Vec<Tool> {
             idempotent: true,
             action: Action::PreviewFrame,
         },
+        Tool {
+            name: "transcription_models",
+            title: "List transcription models",
+            description: "Speech-to-text models, smallest first: `id`, `label`, `bytes` (download size), `englishOnly`, `installed`; and `default`, which transcription_start uses when given no `model`. A model not installed is downloaded when first used.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::Transcription {
+                method: "transcription.models",
+            },
+        },
+        Tool {
+            name: "transcription_start",
+            title: "Transcribe speech",
+            description: "Transcribes the speech of a media item (`mediaId`) of an open project into segments timed in that media's seconds: `sourceStart`, `sourceEnd`, `text`. Waits up to `timeoutSeconds` (60; 600 at most; 0 returns at once) and returns the job's status: \"finished\" with the first page, or \"fetching\" (downloading the model) or \"running\" with a note to call transcription_wait. Optional: `sourceStart` and `duration` (seconds; all of it by default), `audioStream`, `model`, `language` (such as \"zh\"; detected when absent). The text is whisper's own, unconverted. To caption it, pass segments with the same `mediaId` to captions_add. One runs at a time.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::TranscriptionStart,
+        },
+        Tool {
+            name: "transcription_wait",
+            title: "Wait for a transcription",
+            description: "Waits up to `timeoutSeconds` (60; 600 at most) for a transcription job (`job`; the last started when absent) to end, reporting progress, and returns its status. Finished: one page of segments from `from` (0), with `count` and `next` - pass `next` as `from` for the next page; the last has no `next`. Still running when the time is up: call it again. Stopping the wait leaves the job running.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::TranscriptionWait,
+        },
+        Tool {
+            name: "transcription_cancel",
+            title: "Cancel a transcription",
+            description: "Stops a transcription job (`job`; the last started when absent). It reports \"cancelled\" once stopped - follow it with transcription_wait - and a new one can start. An ended job is left as it is.",
+            read_only: false,
+            destructive: true,
+            idempotent: false,
+            action: Action::Transcription {
+                method: "transcription.cancel",
+            },
+        },
     ]
 }
 
@@ -805,6 +857,29 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
                 "required": ["path", "captions"],
             }))
         }
+        Action::Transcription { method } => schemas.method(method),
+        Action::TranscriptionStart => {
+            let mut schema = schemas.method("transcription.start")?;
+            schema["properties"]["timeoutSeconds"] = json!({
+                "type": "number",
+                "minimum": 0,
+                "maximum": WAIT_LONGEST,
+                "default": WAIT_DEFAULT,
+                "description": "How long to wait for the transcript before returning, in seconds; 0 returns at once.",
+            });
+            Some(schema)
+        }
+        Action::TranscriptionWait => {
+            let mut schema = schemas.method("transcription.status")?;
+            schema["properties"]["timeoutSeconds"] = json!({
+                "type": "number",
+                "minimum": 0,
+                "maximum": WAIT_LONGEST,
+                "default": WAIT_DEFAULT,
+                "description": "How long to wait, in seconds.",
+            });
+            Some(schema)
+        }
     }
 }
 
@@ -895,6 +970,18 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
         Action::Mask => {
             let result = backend.call(mask(arguments)?)?;
             Ok(Outcome::json(summary::view(&result)))
+        }
+        Action::Transcription { method } => {
+            transcribing(backend)?;
+            Ok(Outcome::json(backend.call(request(method, arguments)?)?))
+        }
+        Action::TranscriptionStart => {
+            transcribing(backend)?;
+            transcription_start(arguments, backend, context.cancelled, context.progress)
+        }
+        Action::TranscriptionWait => {
+            transcribing(backend)?;
+            transcription_wait(arguments, backend, context.cancelled, context.progress)
         }
     }
 }
@@ -1076,6 +1163,142 @@ fn preview(mut arguments: Value, backend: &mut dyn Backend) -> Result<Outcome, A
     })
 }
 
+/// Refuses a transcription tool, before its request is sent, when the
+/// Concat behind this server does not transcribe - an older window, or a
+/// server built without a transcriber - and says how to get one that
+/// does.
+fn transcribing(backend: &mut dyn Backend) -> Result<(), ApiError> {
+    if backend.serves(TRANSCRIPTION)? {
+        return Ok(());
+    }
+    let how = if backend.describe()["mode"] == "window" {
+        "the Concat window this server goes through is an older build: update Concat"
+    } else {
+        "this MCP server was built without a transcriber: use the one inside the Concat app, `concat --mcp headless`"
+    };
+    Err(ApiError::invalid(format!(
+        "this Concat cannot transcribe (its version lacks \"{TRANSCRIPTION}\"): {how}"
+    )))
+}
+
+/// `timeoutSeconds`, taken out of `arguments`: how long a wait lasts,
+/// [`WAIT_DEFAULT`] when absent and [`WAIT_LONGEST`] at most.
+fn timeout_seconds(arguments: &mut Value) -> Result<f64, ApiError> {
+    match arguments
+        .as_object_mut()
+        .and_then(|fields| fields.remove("timeoutSeconds"))
+    {
+        None | Some(Value::Null) => Ok(WAIT_DEFAULT),
+        Some(value) => value
+            .as_f64()
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .map(|seconds| seconds.min(WAIT_LONGEST))
+            .ok_or_else(|| {
+                ApiError::invalid("invalid arguments: `timeoutSeconds` is a number of seconds")
+            }),
+    }
+}
+
+/// `transcription_start`: the job begun, then waited for as
+/// `transcription_wait` waits, so a short recording comes back in one
+/// call.
+fn transcription_start(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let timeout = timeout_seconds(&mut arguments)?;
+    let started = backend.call(request("transcription.start", arguments)?)?;
+    let status = request("transcription.status", json!({ "job": started["job"] }))?;
+    wait_for_transcription(&status, timeout, backend, cancelled, progress)
+}
+
+/// `transcription_wait`: the job's status, with the page from `from`.
+fn transcription_wait(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let timeout = timeout_seconds(&mut arguments)?;
+    let status = request("transcription.status", arguments)?;
+    wait_for_transcription(&status, timeout, backend, cancelled, progress)
+}
+
+/// Asks `status` until the job has ended or `timeout` seconds have
+/// passed, reporting progress on the way; the last answer, with a note
+/// when the job goes on. Both modes poll: neither hears the API's events.
+fn wait_for_transcription(
+    status: &Request,
+    timeout: f64,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let until = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut reported = -1.0_f64;
+    loop {
+        let mut current = backend.call(status.clone())?;
+        let fetching = current["state"] == "fetching";
+        let running = fetching || current["state"] == "running";
+        if let Some(progress) = progress {
+            let (overall, saying) = transcription_progress(&current);
+            // A progress value must rise.
+            if overall > reported {
+                reported = overall;
+                progress((overall * 10.0).round() / 10.0, 100.0, saying);
+            }
+        }
+        if !running {
+            return Ok(Outcome::json(current));
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "stopped waiting; the transcription goes on",
+            ));
+        }
+        if Instant::now() >= until {
+            current["note"] = json!(if fetching {
+                "still downloading the model: call transcription_wait again to keep waiting, or transcription_cancel to stop"
+            } else {
+                "still transcribing: call transcription_wait again to keep waiting, or transcription_cancel to stop"
+            });
+            return Ok(Outcome::json(current));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// How far a transcription is, out of 100, and what it is doing: the
+/// model's download is the first half, when there is one, and the
+/// transcription the second.
+fn transcription_progress(status: &Value) -> (f64, String) {
+    let megabytes = |bytes: f64| (bytes / 1_000_000.0).round();
+    match status["state"].as_str().unwrap_or_default() {
+        "fetching" => {
+            let received = status["received"].as_f64().unwrap_or(0.0);
+            let total = status["total"].as_f64().filter(|total| *total > 0.0);
+            let share = total.map_or(0.0, |total| (received / total).clamp(0.0, 1.0));
+            let size = total.map_or(String::new(), |total| format!(" of {}", megabytes(total)));
+            (
+                share * 50.0,
+                format!("downloading the model: {}{size} MB", megabytes(received)),
+            )
+        }
+        "running" => {
+            let done = status["done"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+            let stage = status["stage"].as_str().unwrap_or("running");
+            (
+                (50.0 + done * 50.0).min(99.9),
+                format!("{stage} {}%", (done * 100.0).round()),
+            )
+        }
+        state => (100.0, state.to_owned()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1228,6 +1451,16 @@ mod tests {
                 "preview_frame",
                 json!({ "path": "/tmp/Cut", "time": 1.5, "width": 320, "height": 180 }),
             ),
+            ("transcription_models", json!({})),
+            (
+                "transcription_start",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "audioStream": 1, "sourceStart": 600.0, "duration": 300.0, "model": "tiny", "language": "zh", "timeoutSeconds": 30 }),
+            ),
+            (
+                "transcription_wait",
+                json!({ "job": "t1", "from": 80, "timeoutSeconds": 5 }),
+            ),
+            ("transcription_cancel", json!({ "job": "t1" })),
         ]
     }
 
@@ -1303,6 +1536,16 @@ mod tests {
                 Action::Mask => mask(sample.clone()),
                 Action::ExportStart => export_start(sample.clone()),
                 Action::ExportQueue => export_queue(sample.clone()),
+                Action::Transcription { method } => request(method, sample.clone()),
+                Action::TranscriptionStart | Action::TranscriptionWait => {
+                    let mut sample = sample.clone();
+                    timeout_seconds(&mut sample).expect("a timeout");
+                    let method = match tool.action {
+                        Action::TranscriptionStart => "transcription.start",
+                        _ => "transcription.status",
+                    };
+                    request(method, sample)
+                }
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's
@@ -1878,5 +2121,242 @@ mod tests {
         let item = &schema["properties"]["captions"]["items"];
         assert_eq!(item["required"], json!(["text"]));
         assert_eq!(item["additionalProperties"], false);
+    }
+
+    use crate::backend::Headless;
+    use crate::backend::tests::{FakeTranscriber, scratch_api};
+    use concat_api::TranscriptSegment;
+    use std::sync::{Arc, Mutex};
+
+    /// A server lent `fake`, with a project open in `scratch` holding
+    /// "m1": thirty seconds of video with sound.
+    fn transcribing_studio(
+        scratch: &tempfile::TempDir,
+        fake: &Arc<FakeTranscriber>,
+    ) -> (Headless, String) {
+        let mut api = scratch_api(scratch);
+        api.provide_transcription(fake.clone());
+        let mut backend = Headless::with_api(api);
+        let location = scratch.path().to_string_lossy().into_owned();
+        let created = call_tool(
+            &mut backend,
+            "project_create",
+            json!({ "location": location, "name": "Cut" }),
+        );
+        assert!(!created.is_error, "{:?}", created.content);
+        let path = scratch.path().join("Cut").to_string_lossy().into_owned();
+        let file = scratch.path().join("talk.mp4");
+        std::fs::write(&file, b"not really a video").expect("a file");
+        let added = call_tool(
+            &mut backend,
+            "edit_apply",
+            json!({ "path": path, "command": { "op": "addMedia", "item": {
+                "path": file.to_string_lossy(), "name": "talk.mp4", "duration": 30.0,
+                "kind": "video", "hasAudio": true,
+            } } }),
+        );
+        assert!(!added.is_error, "{:?}", added.content);
+        (backend, path)
+    }
+
+    fn hello() -> Vec<TranscriptSegment> {
+        vec![TranscriptSegment {
+            start: 1.0,
+            end: 2.5,
+            text: "Hello there.".to_owned(),
+        }]
+    }
+
+    /// A short recording comes back from `transcription_start` alone: the
+    /// finished status with the first page, in the media's own seconds.
+    #[test]
+    fn a_short_recording_is_transcribed_in_one_call() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let fake = FakeTranscriber::saying(hello());
+        let (mut backend, path) = transcribing_studio(&scratch, &fake);
+        let outcome = call_tool(
+            &mut backend,
+            "transcription_start",
+            json!({ "path": path, "mediaId": "m1", "sourceStart": 10.0, "language": "en" }),
+        );
+        assert!(!outcome.is_error, "{:?}", outcome.content);
+        let status = outcome.structured.expect("structured");
+        assert_eq!(
+            (&status["job"], &status["state"]),
+            (&json!("t1"), &json!("finished")),
+            "{status}"
+        );
+        assert_eq!(
+            status["segments"],
+            json!([{ "sourceStart": 11.0, "sourceEnd": 12.5, "text": "Hello there." }])
+        );
+        assert_eq!(status["count"], 1);
+        assert!(status.get("next").is_none(), "the only page: {status}");
+        assert!(
+            status.get("note").is_none(),
+            "nothing left to wait for: {status}"
+        );
+        backend.finish();
+    }
+
+    /// One still running when the wait is up comes back running, with a
+    /// note to wait on; waiting again, with progress asked for, sees it
+    /// through, the progress rising to the end.
+    #[test]
+    fn a_long_recording_is_waited_for_in_turns() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let fake = FakeTranscriber::saying(hello());
+        fake.hold(true);
+        let (mut backend, path) = transcribing_studio(&scratch, &fake);
+        let outcome = call_tool(
+            &mut backend,
+            "transcription_start",
+            json!({ "path": path, "mediaId": "m1", "timeoutSeconds": 0.3 }),
+        );
+        let status = outcome.structured.expect("structured");
+        assert_eq!(status["state"], "running", "{status}");
+        assert!(
+            status["note"]
+                .as_str()
+                .is_some_and(|note| note.contains("transcription_wait")),
+            "{status}"
+        );
+
+        fake.hold(false);
+        let reports = Mutex::new(Vec::new());
+        let report = |done: f64, total: f64, saying: String| {
+            reports.lock().expect("reports").push((done, total, saying));
+        };
+        let cancelled = AtomicBool::new(false);
+        let outcome = Toolbox::new()
+            .call(
+                "transcription_wait",
+                json!({ "timeoutSeconds": 10 }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &cancelled,
+                    progress: Some(&report),
+                },
+            )
+            .expect("a tool");
+        let status = outcome.structured.expect("structured");
+        assert_eq!(status["state"], "finished", "{status}");
+        let reports = reports.into_inner().expect("reports");
+        assert!(
+            reports.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "rising: {reports:?}"
+        );
+        assert_eq!(
+            reports.last().map(|last| last.0),
+            Some(100.0),
+            "{reports:?}"
+        );
+        backend.finish();
+    }
+
+    /// Stopping a wait stops only the wait: the transcription goes on,
+    /// to be waited for, or cancelled, after.
+    #[test]
+    fn a_stopped_wait_leaves_the_transcription_running() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let fake = FakeTranscriber::saying(hello());
+        fake.hold(true);
+        let (mut backend, path) = transcribing_studio(&scratch, &fake);
+        let stopped = AtomicBool::new(true);
+        let outcome = Toolbox::new()
+            .call(
+                "transcription_start",
+                json!({ "path": path, "mediaId": "m1" }),
+                Context {
+                    backend: &mut backend,
+                    cancelled: &stopped,
+                    progress: None,
+                },
+            )
+            .expect("a tool");
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "cancelled");
+        assert!(message.contains("goes on"), "{message}");
+        let now = call_tool(
+            &mut backend,
+            "transcription_wait",
+            json!({ "timeoutSeconds": 0 }),
+        );
+        assert_eq!(now.structured.expect("structured")["state"], "running");
+
+        let asked = call_tool(&mut backend, "transcription_cancel", json!({}));
+        assert!(!asked.is_error, "{:?}", asked.content);
+        let ended = call_tool(
+            &mut backend,
+            "transcription_wait",
+            json!({ "timeoutSeconds": 10 }),
+        );
+        assert_eq!(ended.structured.expect("structured")["state"], "cancelled");
+        backend.finish();
+    }
+
+    /// An older window is never asked to transcribe: each tool is turned
+    /// away first, naming what the window lacks and saying to update it.
+    #[test]
+    fn an_older_window_is_not_asked_to_transcribe() {
+        let mut window = OldWindow::default();
+        for (name, arguments) in [
+            ("transcription_models", json!({})),
+            (
+                "transcription_start",
+                json!({ "path": "/p", "mediaId": "m1" }),
+            ),
+            ("transcription_wait", json!({})),
+            ("transcription_cancel", json!({})),
+        ] {
+            let (code, message) = refusal(&call_tool(&mut window, name, arguments));
+            assert_eq!(code, "invalid", "{name}");
+            assert!(message.contains("\"transcription\""), "{name}: {message}");
+            assert!(message.contains("update Concat"), "{name}: {message}");
+        }
+        assert!(window.sent.is_empty(), "nothing reached the window");
+    }
+
+    /// The bare `concat-mcp` has no transcriber: it says so, and where to
+    /// find one, before its API is asked - which would have answered that
+    /// it failed.
+    #[test]
+    fn a_server_without_a_transcriber_says_where_to_find_one() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut backend = Headless::with_api(scratch_api(&scratch));
+        let (code, message) = refusal(&call_tool(&mut backend, "transcription_models", json!({})));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("concat --mcp headless"), "{message}");
+    }
+
+    /// A transcription wait lasts 60 seconds unless told otherwise, 600 at
+    /// most; `timeoutSeconds` is taken out of the arguments, so it is
+    /// never sent on to the API.
+    #[test]
+    fn a_transcription_wait_lasts_a_minute_unless_told_and_ten_at_most() {
+        for (arguments, seconds) in [
+            (json!({ "job": "t1" }), 60.0),
+            (json!({ "job": "t1", "timeoutSeconds": null }), 60.0),
+            (json!({ "job": "t1", "timeoutSeconds": 900 }), 600.0),
+            (json!({ "job": "t1", "timeoutSeconds": 0 }), 0.0),
+            (json!({ "job": "t1", "timeoutSeconds": 2.5 }), 2.5),
+        ] {
+            let mut taken = arguments.clone();
+            assert_eq!(
+                timeout_seconds(&mut taken).expect("a timeout"),
+                seconds,
+                "{arguments}"
+            );
+            assert_eq!(taken, json!({ "job": "t1" }), "{arguments}");
+        }
+        for wrong in [json!(-1), json!("x"), json!(true)] {
+            let mut arguments = json!({ "timeoutSeconds": wrong });
+            let error = timeout_seconds(&mut arguments).expect_err("not a timeout");
+            assert_eq!(error.code, ErrorCode::Invalid, "{wrong}");
+            assert_eq!(
+                error.message,
+                "invalid arguments: `timeoutSeconds` is a number of seconds"
+            );
+        }
     }
 }

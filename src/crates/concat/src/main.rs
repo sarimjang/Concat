@@ -48,7 +48,9 @@ fn main() -> Result<(), slint::PlatformError> {
             })
             .unwrap_or_default();
         let _ = concat_host::logs::open_console(None);
-        return concat_mcp::run(mode).map_err(|error| {
+        // Lent whisper here, where it is linked: the bare concat-mcp has no
+        // transcriber, and a window's server has one of its own.
+        return concat_mcp::run_with(mode, concat::lend_transcriber).map_err(|error| {
             log::error!("mcp: {error}");
             slint::PlatformError::Other(error)
         });

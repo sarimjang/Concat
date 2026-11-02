@@ -63,14 +63,38 @@ pub const EXPORT_QUEUE: &str = "export-queue";
 /// An older one refuses the method as unknown.
 pub const SOURCE_TIME: &str = "source-time";
 
+/// The capability a Concat lists when it serves `transcription.*`: one
+/// whose API was lent a transcriber. An older window refuses the methods
+/// as unknown, and a server built without whisper - the bare `concat-mcp`
+/// - as ones it cannot serve.
+pub const TRANSCRIPTION: &str = "transcription";
+
 /// Whether a request is sent again on a fresh connection when the first
 /// dropped mid-call. Not one that starts an export: it may have been
 /// queued before the connection went, and a second would render twice.
+/// Nor one that starts a transcription, which may have begun: a second
+/// would be refused as busy, or transcribe it all again.
 pub fn resendable(request: &Request) -> bool {
     !matches!(
         request,
-        Request::ExportRun { .. } | Request::ExportEnqueue { .. }
+        Request::ExportRun { .. }
+            | Request::ExportEnqueue { .. }
+            | Request::TranscriptionStart { .. }
     )
+}
+
+/// What an agent is told of a request that was on its way when the
+/// connection dropped and is not sent again: whether it got there is
+/// unknown, and how to find out.
+fn not_resent(request: &Request) -> &'static str {
+    match request {
+        Request::TranscriptionStart { .. } => {
+            "while the transcription was being started, so it may or may not have begun: call transcription_wait with no job, which reports the last one started, before starting it again"
+        }
+        _ => {
+            "while the export was being sent, so it may or may not have been queued: look with export_list before sending it again"
+        }
+    }
 }
 
 /// Which backend `concat --mcp` uses.
@@ -101,14 +125,21 @@ impl Mode {
 /// chosen written to standard error, where an MCP client shows a server's
 /// log.
 pub fn open(mode: Mode) -> Result<Box<dyn Backend>, String> {
+    open_with(mode, |_| {})
+}
+
+/// [`open`], with `prepare` given the API before it serves when the
+/// backend is one in this process; a window's server is the window's, and
+/// `prepare` is not called for it.
+pub fn open_with(mode: Mode, prepare: impl FnOnce(&mut Api)) -> Result<Box<dyn Backend>, String> {
     match mode {
-        Mode::Headless => Ok(Box::new(Headless::start()?)),
+        Mode::Headless => Ok(Box::new(Headless::start_with(prepare)?)),
         Mode::Window => Ok(Box::new(Window::find()?)),
         Mode::Auto => match Window::find() {
             Ok(window) => Ok(Box::new(window)),
             Err(why) => {
                 eprintln!("concat mcp: working headless: {why}");
-                Ok(Box::new(Headless::start()?))
+                Ok(Box::new(Headless::start_with(prepare)?))
             }
         },
     }
@@ -190,8 +221,9 @@ impl Backend for Window {
                 *self = again;
                 if !resendable(&request) {
                     return Err(ApiError::failed(format!(
-                        "{} while the export was being sent, so it may or may not have been queued: look with export_list before sending it again",
-                        error.message
+                        "{} {}",
+                        error.message,
+                        not_resent(&request)
                     )));
                 }
                 self.client.call(&request)
@@ -237,7 +269,15 @@ impl Headless {
     /// roots `CONCAT_MCP_ROOTS` names (the platform's path-list syntax),
     /// or the user's home.
     pub fn start() -> Result<Headless, String> {
-        Ok(Headless::with_api(Api::new(Arc::new(|_| {}))?))
+        Headless::start_with(|_| {})
+    }
+
+    /// [`Headless::start`], with `prepare` given the API first: how the
+    /// `concat` program lends it the transcriber this crate does not link.
+    pub fn start_with(prepare: impl FnOnce(&mut Api)) -> Result<Headless, String> {
+        let mut api = Api::new(Arc::new(|_| {}))?;
+        prepare(&mut api);
+        Ok(Headless::with_api(api))
     }
 
     /// An API made by the caller - a test's, over a scratch folder.
@@ -277,5 +317,174 @@ impl Backend for Headless {
     fn finish(&mut self) {
         self.stopper.cancel_all();
         self.api.finish();
+    }
+
+    /// This build serves all it knows of but transcription, which only an
+    /// API lent a transcriber serves: `concat --mcp headless`, not the
+    /// bare `concat-mcp`.
+    fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+        Ok(capability != TRANSCRIPTION
+            || self
+                .api
+                .version()
+                .capabilities
+                .iter()
+                .any(|name| name == capability))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use concat_api::{
+        TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder,
+        TranscriptionStage,
+    };
+    use serde_json::json;
+    use std::sync::{Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// A transcriber for tests: `tiny` and the default model installed; a
+    /// run says it is working, waits while it is held, then answers with
+    /// its segments.
+    #[derive(Default)]
+    pub(crate) struct FakeTranscriber {
+        state: Mutex<Held>,
+        turn: Condvar,
+    }
+
+    #[derive(Default)]
+    struct Held {
+        held: bool,
+        cancelled: bool,
+        segments: Vec<TranscriptSegment>,
+    }
+
+    impl FakeTranscriber {
+        /// One whose runs answer with `segments`.
+        pub(crate) fn saying(segments: Vec<TranscriptSegment>) -> Arc<FakeTranscriber> {
+            let fake = FakeTranscriber::default();
+            fake.state.lock().expect("the fake").segments = segments;
+            Arc::new(fake)
+        }
+
+        /// Holds the runs to come, or lets one waiting go.
+        pub(crate) fn hold(&self, held: bool) {
+            self.state.lock().expect("the fake").held = held;
+            self.turn.notify_all();
+        }
+    }
+
+    impl Transcription for FakeTranscriber {
+        fn models(&self, _dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
+            Ok(["tiny", concat_api::transcription::DEFAULT_MODEL]
+                .map(|id| TranscriptionModel {
+                    id: id.to_owned(),
+                    label: id.to_owned(),
+                    bytes: 1024,
+                    english_only: false,
+                    installed: true,
+                })
+                .to_vec())
+        }
+
+        fn knows_language(&self, code: &str) -> bool {
+            matches!(code, "en" | "zh")
+        }
+
+        fn fetch(
+            &self,
+            _dirs: &AppDirs,
+            _model: &str,
+            _progress: Box<dyn FnMut(u64, Option<u64>) + Send>,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn cancel_fetch(&self) {}
+
+        fn transcribe(
+            &self,
+            _dirs: &AppDirs,
+            _order: &TranscriptionOrder,
+            mut progress: Box<dyn FnMut(TranscriptionStage) + Send>,
+        ) -> Result<Vec<TranscriptSegment>, String> {
+            self.state.lock().expect("the fake").cancelled = false;
+            progress(TranscriptionStage::Working { done: 0.5 });
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut state = self.state.lock().expect("the fake");
+            while state.held && !state.cancelled {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err("the test held the fake too long".to_owned());
+                }
+                state = self.turn.wait_timeout(state, left).expect("the fake").0;
+            }
+            if state.cancelled {
+                return Err("transcription cancelled".to_owned());
+            }
+            Ok(state.segments.clone())
+        }
+
+        fn cancel(&self) {
+            self.state.lock().expect("the fake").cancelled = true;
+            self.turn.notify_all();
+        }
+    }
+
+    /// An API over `scratch`, writing only under it.
+    pub(crate) fn scratch_api(scratch: &tempfile::TempDir) -> Api {
+        let mut api = Api::with_dirs(
+            AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            Arc::new(|_| {}),
+        );
+        api.restrict_writes_to(vec![scratch.path().to_path_buf()]);
+        api
+    }
+
+    /// The bare `concat-mcp` has no transcriber and says so before any
+    /// request is sent; `concat --mcp headless`, lent one, serves it. What
+    /// else the build serves is as it was.
+    #[test]
+    fn headless_serves_transcription_only_when_lent_a_transcriber() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let mut bare = Headless::with_api(scratch_api(&scratch));
+        assert!(!bare.serves(TRANSCRIPTION).expect("asked"));
+        assert!(bare.serves(EXPORT_QUEUE).expect("asked"));
+        assert!(bare.serves(SOURCE_TIME).expect("asked"));
+
+        let mut api = scratch_api(&scratch);
+        api.provide_transcription(FakeTranscriber::saying(Vec::new()));
+        let mut lent = Headless::with_api(api);
+        assert!(lent.serves(TRANSCRIPTION).expect("asked"));
+        assert!(lent.serves(EXPORT_QUEUE).expect("asked"));
+    }
+
+    /// A start may have begun before the connection dropped, so it is not
+    /// sent again, and the agent is told how to find the job; asking how
+    /// one stands, or stopping it, is sent again.
+    #[test]
+    fn a_transcription_is_not_started_twice_after_a_reconnect() {
+        let request = |value: serde_json::Value| -> Request {
+            serde_json::from_value(value).expect("a request")
+        };
+        let start =
+            request(json!({ "method": "transcription.start", "path": "/p", "mediaId": "m1" }));
+        assert!(!resendable(&start));
+        for again in [
+            json!({ "method": "transcription.status" }),
+            json!({ "method": "transcription.cancel", "job": "t1" }),
+            json!({ "method": "transcription.models" }),
+        ] {
+            assert!(resendable(&request(again.clone())), "{again}");
+        }
+        let told = not_resent(&start);
+        assert!(told.contains("may or may not have begun"), "{told}");
+        assert!(told.contains("transcription_wait with no job"), "{told}");
+        let export = request(json!({ "method": "export.run", "path": "/p", "output": "/o.mp4" }));
+        assert!(not_resent(&export).contains("export_list"));
     }
 }

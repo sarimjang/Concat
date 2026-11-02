@@ -49,9 +49,13 @@ struct KnownModel {
 
 /// The models the settings panel offers, fastest first.
 ///
-/// All from the official `ggerganov/whisper.cpp` conversions. Nothing bigger
-/// than `small`: `medium` is 1.5 GB and minutes-per-minute on CPU, which is
-/// the opposite of what this feature is for.
+/// All from the official `ggerganov/whisper.cpp` conversions. On a CPU,
+/// nothing bigger than `small` is worth offering: `medium` is 1.5 GB and
+/// minutes-per-minute there, the opposite of what this feature is for. The
+/// one larger model is large-v3-turbo in its q8_0 quantisation (874 MB):
+/// on a Mac whisper runs on the GPU, where it is the best of the list at a
+/// usable speed, and it is what an API transcription uses when it names no
+/// model. Its blurb says a CPU-only build runs it slowly.
 const KNOWN_MODELS: &[KnownModel] = &[
     KnownModel {
         id: "tiny.en",
@@ -96,9 +100,17 @@ const KNOWN_MODELS: &[KnownModel] = &[
     KnownModel {
         id: "small",
         label: "Small (Multilingual)",
-        blurb: "Best quality offered, any language.",
+        blurb: "Noticeably better wording, any language.",
         approx_bytes: 487_601_967,
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        english_only: false,
+    },
+    KnownModel {
+        id: "large-v3-turbo-q8_0",
+        label: "Large v3 Turbo (Multilingual)",
+        blurb: "Best quality, any language. Best on a Mac's GPU; very slow on a CPU alone.",
+        approx_bytes: 874_188_075,
+        sha256: "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
         english_only: false,
     },
 ];
@@ -356,6 +368,39 @@ pub struct TranscribeRequest {
     pub window: f64,
     /// Which model to use, e.g. "base.en".
     pub model_id: String,
+    /// The language spoken, as whisper's code ("en", "zh", ...). `None`, or
+    /// "auto", lets a multilingual model detect it from the first thirty
+    /// seconds; an English-only model always hears English.
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// Whether `code` is one of whisper's language codes ("en", "zh", ...):
+/// the short code itself, not the language's name, which whisper also
+/// looks up. "auto" is not a code.
+pub fn knows_language(code: &str) -> bool {
+    // whisper-rs panics on a NUL; a code never holds one.
+    if code.is_empty() || code.contains('\0') {
+        return false;
+    }
+    whisper_rs::get_lang_id(code)
+        .and_then(whisper_rs::get_lang_str)
+        .is_some_and(|short| short == code)
+}
+
+/// The language whisper is told. An English-only model asked for "auto"
+/// still runs the detection, over a vocabulary it was never trained on,
+/// and "hears" Thai at one percent - so it is told English whatever was
+/// asked. A multilingual model hears the language asked for, or detects
+/// it from the first window when none was.
+fn whisper_language(multilingual: bool, requested: Option<&str>) -> &str {
+    if !multilingual {
+        return "en";
+    }
+    match requested {
+        Some(code) if code != "auto" => code,
+        _ => "auto",
+    }
 }
 
 struct LoadedModel {
@@ -514,6 +559,12 @@ impl Transcriber {
         if request.window.is_nan() || request.window <= 0.0 {
             return Err("nothing to transcribe: the clip covers no time".to_owned());
         }
+        if let Some(code) = request.language.as_deref()
+            && code != "auto"
+            && !knows_language(code)
+        {
+            return Err(format!("{code:?} is not a language whisper knows"));
+        }
 
         // The window, as whisper wants it: 16 kHz mono floats.
         progress(JobStage::Reading);
@@ -568,16 +619,11 @@ impl Transcriber {
             .unwrap_or(4);
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_n_threads(threads as i32);
-        // The language is whisper's to hear, when it can hear more than
-        // one: a multilingual model detects it from the first window. An
-        // English-only model asked for "auto" still runs the detection,
-        // over a vocabulary it was never trained on, and "hears" Thai at
-        // one percent - so it is simply told English.
-        params.set_language(Some(if context.is_multilingual() {
-            "auto"
-        } else {
-            "en"
-        }));
+        // See `whisper_language`.
+        params.set_language(Some(whisper_language(
+            context.is_multilingual(),
+            request.language.as_deref(),
+        )));
         params.set_print_special(false);
         params.set_print_progress(false);
         params.set_print_realtime(false);
@@ -689,6 +735,7 @@ mod tests {
                     source_start: 0.0,
                     window,
                     model_id,
+                    language: None,
                 },
                 |_| {},
             )
@@ -720,6 +767,29 @@ mod tests {
     }
 
     #[test]
+    fn whisper_hears_the_language_asked_for() {
+        // Nothing asked, or "auto": a multilingual model detects it.
+        assert_eq!(whisper_language(true, None), "auto");
+        assert_eq!(whisper_language(true, Some("auto")), "auto");
+        assert_eq!(whisper_language(true, Some("zh")), "zh");
+        // An English-only model hears English, whatever is asked.
+        assert_eq!(whisper_language(false, None), "en");
+        assert_eq!(whisper_language(false, Some("zh")), "en");
+    }
+
+    #[test]
+    fn only_whispers_own_codes_are_languages() {
+        assert!(knows_language("zh"));
+        assert!(knows_language("en"));
+        assert!(!knows_language("xx"));
+        // whisper looks up names too; a name is not a code.
+        assert!(!knows_language("english"));
+        assert!(!knows_language("auto"));
+        assert!(!knows_language(""));
+        assert!(!knows_language("z\0h"));
+    }
+
+    #[test]
     fn stage_directions_and_degenerate_spans_are_not_captions() {
         assert_eq!(
             keep_segment(0.0, 2.5, " Hello there.".trim().to_owned()).map(|s| s.text),
@@ -746,6 +816,24 @@ mod tests {
     }
 
     #[test]
+    fn turbo_ends_the_table() {
+        let turbo = KNOWN_MODELS.last().expect("a model table");
+        assert_eq!(turbo.id, "large-v3-turbo-q8_0");
+        assert!(!turbo.english_only);
+        assert_eq!(turbo.approx_bytes, 874_188_075);
+        assert_eq!(
+            turbo.sha256,
+            "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1"
+        );
+        assert_eq!(
+            model_upstream(turbo.id),
+            format!(
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/{UPSTREAM_COMMIT}/ggml-large-v3-turbo-q8_0.bin"
+            )
+        );
+    }
+
+    #[test]
     fn status_lists_every_model_undownloaded_in_an_empty_data_dir() {
         let scratch =
             std::env::temp_dir().join(format!("concat-whisper-test-{}", std::process::id()));
@@ -753,6 +841,43 @@ mod tests {
         let status = Transcriber::status(&AppDirs::under(&scratch)).expect("status");
         assert_eq!(status.models.len(), KNOWN_MODELS.len());
         assert!(status.models.iter().all(|model| !model.downloaded));
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// A turbo whose digest is not the table's is refused - here a copy
+    /// the person chose, held to the same digest as a download - and the
+    /// model stays missing, with nothing left in the models folder.
+    #[test]
+    fn a_turbo_whose_digest_differs_is_refused_and_stays_missing() {
+        let turbo = "large-v3-turbo-q8_0";
+        let scratch =
+            std::env::temp_dir().join(format!("concat-whisper-digest-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch).expect("a scratch folder");
+        let wrong = scratch.join("not-turbo.bin");
+        std::fs::write(&wrong, b"not a whisper model").expect("a wrong file");
+        let file = model_archive(turbo);
+        concat_host::models::supply(&file, wrong);
+        let dirs = AppDirs::under(&scratch);
+        let refused = Transcriber::new()
+            .download_model(&dirs, turbo, |_| {})
+            .expect_err("a file whose digest differs");
+        assert!(refused.contains(&format!("is not {file}")), "{refused}");
+        let digest = known(turbo).expect("turbo is in the table").sha256;
+        assert!(refused.contains(digest), "{refused}");
+        let status = Transcriber::status(&dirs).expect("status");
+        let listed = status
+            .models
+            .iter()
+            .find(|model| model.id == turbo)
+            .expect("turbo is listed");
+        assert!(!listed.downloaded);
+        let left: Vec<_> = std::fs::read_dir(models_dir(&dirs).expect("the models folder"))
+            .expect("the models folder")
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
         let _ = std::fs::remove_dir_all(&scratch);
     }
 }
@@ -782,6 +907,7 @@ mod real_audio {
             source_start: 0.0,
             window: 30.0,
             model_id: "tiny.en".to_owned(),
+            language: None,
         };
         let segments = transcriber
             .transcribe(&dirs, &request, |stage| eprintln!("{stage:?}"))

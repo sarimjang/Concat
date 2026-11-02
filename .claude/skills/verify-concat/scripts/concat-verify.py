@@ -2,9 +2,13 @@
 """Drive a real, isolated Concat engine over MCP stdio and keep the evidence.
 
 Subcommands (see ../SKILL.md for when to use each):
-  fixtures            make the ffmpeg test clips every journey uses
+  fixtures            make the ffmpeg test clips every journey uses; --whisper NAME also
+                      downloads a speech model once (checked against models/manifest.toml),
+                      --speech also speaks short clips with macOS `say`
   doctor              read-only health check of an isolated headless instance
-  run JOURNEY.json    run one journey (ordered tool calls) in ONE MCP session
+  run JOURNEY.json    run one journey (ordered tool calls) in ONE MCP session; --place SRC=DEST
+                      first copies a file into the run's scratch HOME; the journey's optional
+                      "engine" block then checks the exit code and engine.log (see ../SKILL.md)
   diff A.png B.png    pixel difference of two frames, inside/outside a box
   cleanup             stop processes this helper started; remove scratch, keep evidence
 
@@ -21,6 +25,8 @@ Isolation (why this never touches the user's running Concat):
 
 import argparse
 import base64
+import hashlib
+import http.client
 import json
 import os
 import queue
@@ -29,8 +35,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import tomllib
+import urllib.request
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -49,6 +58,24 @@ APP_FOLDERS = ("org.standalones.concat", "app.concat.editor")
 REAL_LISTINGS = tuple(Path.home() / "Library" / "Application Support" / name / "automation.json"
                       for name in APP_FOLDERS)
 STRIPPED_ENV = ("CONCAT_API_ADDRESS", "CONCAT_API_TOKEN", "CONCAT_MCP_MODE", "CONCAT_MCP_ROOTS")
+MANIFEST = REPO / "models" / "manifest.toml"
+# `fixtures --whisper NAME` downloads only these (manifest id `whisper-NAME`); add
+# "large-v3-turbo-q8_0" to allow that one. Nothing else is ever fetched.
+WHISPER_DOWNLOADABLE = ("tiny",)
+# A spoken clip is LEAD seconds of silence, the sentences GAP apart, then TAIL seconds of silence.
+SPEECH_LEAD, SPEECH_GAP, SPEECH_TAIL = 1.0, 0.8, 1.0
+SPEECH_CLIPS = (
+    {"file": "speech-zh.mp4", "voice": "Meijia", "language": "zh", "sentences": (
+        "法則一：先決定要說什麼，再開始剪輯。",
+        "法則二：每一段影片只講一件事。",
+        "法則三：最後一定要檢查聲音。",
+    )},
+    {"file": "speech-en.mp4", "voice": "Samantha", "language": "en", "sentences": (
+        "Rule one: decide what to say before you start editing.",
+        "Rule two: keep every clip short and clear.",
+        "Rule three: always check the sound at the end.",
+    )},
+)
 
 
 def die(message):
@@ -273,6 +300,26 @@ def check(expectations, data, scope):
     return failures
 
 
+ENGINE_KEYS = ("exit", "logLacks")
+
+
+def engine_failures(spec, exit_code, log_text):
+    """What a journey's optional top-level `engine` block finds wrong once the session is closed:
+    `exit` is the exit code the engine must have ended with, `logLacks` the strings its log must
+    not contain. No block (None or empty), no check. An unknown key is a failure, so a typo cannot
+    switch a check off."""
+    if not spec:
+        return []
+    failures = [f"engine: unknown key {key!r} (known: {', '.join(ENGINE_KEYS)})" for key in spec if key not in ENGINE_KEYS]
+    if "exit" in spec and exit_code != spec["exit"]:
+        failures.append(f"engine: exit code {exit_code!r}, want {spec['exit']!r}")
+    lacks = spec.get("logLacks", [])
+    for text in [lacks] if isinstance(lacks, str) else lacks:
+        if text in log_text:
+            failures.append(f"engine: engine.log contains {text!r}")
+    return failures
+
+
 # --- evidence primitives ----------------------------------------------------
 
 def ffprobe(path):
@@ -333,6 +380,192 @@ def frame_diff(a, b, box):
     }
 
 
+# --- files placed into a run; fixtures that are downloaded or spoken ----------
+
+def resolve_place(home, dest):
+    """The absolute path that DEST (relative) names under `home`. ValueError if DEST is absolute,
+    is `home` itself, or resolves outside it (a `..`, or a symlinked parent). Both sides are
+    resolved, so macOS's /tmp -> /private/tmp cannot make a valid DEST look like an escape."""
+    if os.path.isabs(dest):
+        raise ValueError(f"DEST {dest!r} is an absolute path; give one relative to the run's home")
+    base = Path(home).resolve()
+    target = (base / dest).resolve()
+    if target == base:
+        raise ValueError(f"DEST {dest!r} is the home itself; name a file under it")
+    if not target.is_relative_to(base):
+        raise ValueError(f"DEST {dest!r} resolves to {target}, outside the run's home {base}")
+    return target
+
+
+def plan_places(specs, home):
+    """Check every `--place SRC=DEST` before anything is written: [(SRC path, DEST, target path)]."""
+    plan = []
+    for spec in specs:
+        src, _, dest = spec.partition("=")
+        if not src or not dest:
+            raise ValueError(f"--place {spec!r}: expected SRC=DEST")
+        if not Path(src).is_file():
+            raise ValueError(f"--place {spec!r}: SRC {src!r} is not an existing file")
+        try:
+            target = resolve_place(home, dest)
+        except ValueError as error:
+            raise ValueError(f"--place {spec!r}: {error}") from None
+        if target.is_dir():
+            raise ValueError(f"--place {spec!r}: DEST {dest!r} is an existing directory; name the file")
+        plan.append((Path(src).resolve(), dest, target))
+    return plan
+
+
+def place_files(plan):
+    """Copy each planned file into place (a real copy, never a link); the records for summary.json."""
+    placed = []
+    for src, dest, target in plan:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, target)
+        placed.append({"src": str(src), "dest": dest, "bytes": target.stat().st_size})
+    return placed
+
+
+def verify_file(path, size, sha256):
+    """ValueError unless `path` is exactly `size` bytes with this SHA-256."""
+    actual = Path(path).stat().st_size
+    if actual != size:
+        raise ValueError(f"{path} is {actual} bytes, want {size}")
+    with open(path, "rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    if digest != sha256.lower():
+        raise ValueError(f"{path} has sha256 {digest}, want {sha256}")
+
+
+def manifest_model(model_id, manifest=MANIFEST):
+    """The `[[model]]` entry with this id in models/manifest.toml, the one place its file name,
+    size, SHA-256 and upstream URL are kept. Like the engine, refuse an entry with no digest."""
+    with open(manifest, "rb") as handle:
+        models = tomllib.load(handle).get("model", [])
+    for model in models:
+        if model.get("id") == model_id:
+            missing = [key for key in ("file", "bytes", "sha256", "upstream") if not model.get(key)]
+            if missing:
+                raise ValueError(f"{manifest}: model {model_id!r} has no {', '.join(missing)}")
+            if Path(model["file"]).name != model["file"]:
+                raise ValueError(f"{manifest}: model {model_id!r} file {model['file']!r} is not a bare file name")
+            return model
+    raise ValueError(f"{manifest}: no model with id {model_id!r}")
+
+
+def download(url, part, limit):
+    """Stream the https `url` into `part`; give up on a body longer than `limit` bytes."""
+    if not url.startswith("https://"):
+        raise ValueError(f"{url} is not an https URL")
+    written = 0
+    with urllib.request.urlopen(url, timeout=60) as reply, open(part, "wb") as out:
+        while chunk := reply.read(1 << 20):
+            written += len(chunk)
+            if written > limit:
+                raise ValueError(f"{url} sent more than the expected {limit} bytes")
+            out.write(chunk)
+
+
+def ensure_whisper(name, folder, fetch=download, manifest=MANIFEST):
+    """Make `folder/<file>` the manifest's whisper-NAME model. A file whose size and SHA-256 already
+    match is kept; otherwise it is fetched to `.part`, checked, and only then renamed into place
+    (a bad `.part` is deleted and the call fails)."""
+    if name not in WHISPER_DOWNLOADABLE:
+        raise ValueError(f"whisper {name!r} is not downloadable here (allowed: {', '.join(WHISPER_DOWNLOADABLE)})")
+    model = manifest_model(f"whisper-{name}", manifest)
+    target = Path(folder) / model["file"]
+    if target.exists():
+        try:
+            verify_file(target, model["bytes"], model["sha256"])
+        except ValueError as error:
+            print(f"replacing {target}: {error}")
+        else:
+            print(f"kept {target} (size and sha256 match the manifest; nothing downloaded)")
+            return target
+    part = target.with_name(target.name + ".part")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    print(f"downloading {model['upstream']} -> {part}")
+    try:
+        fetch(model["upstream"], part, model["bytes"])
+        verify_file(part, model["bytes"], model["sha256"])
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    os.replace(part, target)
+    print(f"made {target} ({model['bytes']} bytes, sha256 {model['sha256']})")
+    return target
+
+
+def speech_layout(texts, lengths):
+    """Where each sentence sits in a clip, and how long the clip is: ([{text, start, end}], total)."""
+    sentences, cursor = [], SPEECH_LEAD
+    for text, length in zip(texts, lengths, strict=True):
+        sentences.append({"text": text, "start": round(cursor, 3), "end": round(cursor + length, 3)})
+        cursor += length + SPEECH_GAP
+    return sentences, cursor - SPEECH_GAP + SPEECH_TAIL
+
+
+def make_speech_clip(clip, folder, scratch):
+    """Speak each sentence with `say`, join them with the fixed silences under a 320x180 @ 30 fps
+    picture, and return the clip's speech.json record. Sentence lengths are measured with ffprobe."""
+    wavs = []
+    for index, text in enumerate(clip["sentences"], 1):
+        spoken, wav = scratch / f"{clip['language']}{index}.aiff", scratch / f"{clip['language']}{index}.wav"
+        said = subprocess.run(["say", "-v", clip["voice"], "-o", str(spoken), "--", text], check=False, capture_output=True, text=True)
+        if said.returncode:
+            die(f"say -v {clip['voice']} failed: {said.stderr.strip() or said.returncode}")
+        subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-i", str(spoken),
+                        "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)], check=True)
+        wavs.append(wav)
+    sentences, total = speech_layout(clip["sentences"], [ffprobe(wav)["duration"] for wav in wavs])
+    unify = "aformat=sample_rates=48000:sample_fmts=fltp:channel_layouts=mono"
+    chains = [f"anullsrc=r=48000:cl=mono,atrim=duration={SPEECH_LEAD},{unify}[s0]"]
+    for index in range(len(wavs)):
+        pause = SPEECH_TAIL if index == len(wavs) - 1 else SPEECH_GAP
+        chains.append(f"[{index + 1}:a]{unify}[v{index}]")  # input 0 is the picture
+        chains.append(f"anullsrc=r=48000:cl=mono,atrim=duration={pause},{unify}[s{index + 1}]")
+    order = "[s0]" + "".join(f"[v{i}][s{i + 1}]" for i in range(len(wavs)))
+    chains.append(f"{order}concat=n={2 * len(wavs) + 1}:v=0:a=1[a]")
+    target = folder / clip["file"]
+    argv = ["nice", "-n", "19", "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", f"testsrc2=size=320x180:rate=30:duration={total:.3f}"]
+    for wav in wavs:
+        argv += ["-i", str(wav)]
+    argv += ["-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[a]",
+             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", str(target)]
+    subprocess.run(argv, check=True)
+    probe = ffprobe(target)
+    if "audio" not in probe["streams"]:
+        die(f"{target} has no audio stream")
+    return {"file": clip["file"], "voice": clip["voice"], "language": clip["language"],
+            "duration": round(probe["duration"], 3), "sentences": sentences}
+
+
+def make_speech(folder, force):
+    """speech-zh.mp4, speech-en.mp4 and speech.json are one set: made together, kept together.
+    speech.json is written last, so its presence means the whole set is there."""
+    names = [clip["file"] for clip in SPEECH_CLIPS] + ["speech.json"]
+    if not force and all((folder / name).exists() for name in names):
+        for name in names:
+            print(f"kept {folder / name}")
+        return
+    (folder / "speech.json").unlink(missing_ok=True)
+    records = []
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".speech-") as scratch:
+        for clip in SPEECH_CLIPS:
+            records.append(make_speech_clip(clip, folder, Path(scratch)))
+            print(f"made {folder / clip['file']}")
+    (folder / "speech.json").write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n")
+    print(f"made {folder / 'speech.json'}")
+
+
+def load_speech(folder):
+    """The parsed speech.json of a fixtures folder, which journeys read as `${SPEECH...}`; None
+    when `fixtures --speech` has not made it."""
+    path = Path(folder) / "speech.json"
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
 # --- subcommands ------------------------------------------------------------
 
 def cmd_fixtures(args):
@@ -356,6 +589,13 @@ def cmd_fixtures(args):
         )
         print(f"made {target}")
     print(json.dumps({name: ffprobe(folder / name) for name in specs}))
+    try:
+        for name in args.whisper or []:
+            ensure_whisper(name, folder / "models")
+    except (ValueError, OSError, http.client.HTTPException) as error:
+        die(f"--whisper: {error}")
+    if args.speech:
+        make_speech(folder, args.force)
 
 
 def cmd_doctor(args):
@@ -419,18 +659,36 @@ def cmd_run(args):
     journey = json.loads(Path(args.journey).read_text())
     run_id = args.run_id or f"{Path(args.journey).stem}-{time.strftime('%Y%m%d-%H%M%S')}"
     lay = run_layout(args.root, run_id)
+    try:
+        plan = plan_places(args.place or [], lay["HOME"])  # checked before anything is created
+    except ValueError as error:
+        die(str(error))
     evidence = lay["EVIDENCE"]
     evidence.mkdir(parents=True, exist_ok=True)
     if not (lay["FIXTURES"] / "a.mp4").exists():
         die(f"no fixtures in {lay['FIXTURES']}; run: {__file__} fixtures --root {args.root}")
     shutil.copy(args.journey, evidence / "journey.json")
     variables = {key: str(value) for key, value in lay.items()}
+    try:
+        speech = load_speech(lay["FIXTURES"])
+    except (OSError, ValueError) as error:
+        die(f"{lay['FIXTURES'] / 'speech.json'}: {error}")
+    if speech is not None:
+        variables["SPEECH"] = speech  # the parsed list, not text: ${SPEECH.[language=en].sentences.1.start}
     for pair in args.var or []:
         key, _, value = pair.partition("=")
         variables[key] = value
     scope = {"vars": variables, "steps": {}}
+    try:
+        placed = place_files(plan)
+    except OSError as error:
+        die(f"--place: {error}")
+    for item in placed:
+        print(f"placed {item['src']} -> home/{item['dest']} ({item['bytes']} bytes)")
     before = listing_mtime()
-    session = Session(binary, lay, args.nice, evidence / "engine.log", evidence / "transcript.jsonl")
+    log_path = evidence / "engine.log"
+    log_start = log_path.stat().st_size if log_path.exists() else 0  # a reused --run-id appends to its log
+    session = Session(binary, lay, args.nice, log_path, evidence / "transcript.jsonl")
     print(f"run {run_id}: pid {session.proc.pid}, evidence {evidence}")
     failures = []
     try:
@@ -488,12 +746,15 @@ def cmd_run(args):
         failures.append(f"{type(error).__name__}: {error}")
     finally:
         code = session.close()
+    engine = journey.get("engine")
+    log_text = log_path.read_bytes()[log_start:].decode(errors="replace") if engine else ""
+    failures += engine_failures(engine, code, log_text)
     after = listing_mtime()
     if before != after:
         failures.append(f"the real automation.json changed: {before} -> {after}")
     summary = {"run": run_id, "journey": journey.get("name"), "exit": code,
                "realAutomationJsonMtime": [before, after], "failures": failures,
-               "scratchHomeAppSupport": scratch_app_support(lay["HOME"])}
+               "placed": placed, "scratchHomeAppSupport": scratch_app_support(lay["HOME"])}
     (evidence / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     print(("PASS " if not failures else "FAIL ") + str(evidence))
@@ -534,12 +795,20 @@ def main():
     parser.add_argument("--nice", type=int, default=19, help="niceness for the engine process (0 to disable)")
     sub = parser.add_subparsers(dest="command", required=True)
     fixtures = sub.add_parser("fixtures")
-    fixtures.add_argument("--force", action="store_true")
+    fixtures.add_argument("--force", action="store_true",
+                          help="make a clip again even if present (a --whisper file whose sha256 matches is still kept)")
+    fixtures.add_argument("--whisper", action="append", choices=WHISPER_DOWNLOADABLE, metavar="NAME",
+                          help="also download this whisper model to fixtures/models, checked against models/manifest.toml "
+                               f"(one of: {', '.join(WHISPER_DOWNLOADABLE)})")
+    fixtures.add_argument("--speech", action="store_true",
+                          help="also make speech-zh.mp4, speech-en.mp4 and speech.json with macOS `say` (all three or none)")
     sub.add_parser("doctor")
     run = sub.add_parser("run")
     run.add_argument("journey")
     run.add_argument("--run-id")
     run.add_argument("--var", action="append", help="KEY=VALUE, usable as ${KEY} in the journey")
+    run.add_argument("--place", action="append", metavar="SRC=DEST",
+                     help="copy the file SRC to DEST (relative to <run>/home) before the engine starts; repeatable")
     run.add_argument("--keep-going", action="store_true")
     diff = sub.add_parser("diff")
     diff.add_argument("a")

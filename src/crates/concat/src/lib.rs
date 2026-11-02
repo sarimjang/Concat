@@ -65,6 +65,8 @@ mod source;
 mod speed_ramp;
 mod studio;
 mod sysinfo;
+mod transcription;
+pub use transcription::lend_transcriber;
 /// Native Wayland file drops, which winit does not report; see the module.
 #[cfg(target_os = "linux")]
 mod wayland_drop;

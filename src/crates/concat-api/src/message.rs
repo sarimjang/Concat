@@ -292,6 +292,64 @@ pub enum Request {
         #[serde(default)]
         timeline_id: Option<String>,
     },
+
+    /// The speech-to-text models, in table order, each with whether it is
+    /// installed, and the one a start uses when it names none. Served when
+    /// `version` lists `transcription`.
+    #[serde(rename = "transcription.models")]
+    TranscriptionModels,
+    /// Starts transcribing the speech of a media item of an open project in
+    /// the background and answers at once with the job's name ("t1", ...);
+    /// a model not installed is downloaded first. One runs at a time.
+    /// Served when `version` lists `transcription`.
+    #[serde(rename = "transcription.start")]
+    TranscriptionStart {
+        /// The project folder.
+        path: String,
+        /// The bin item whose speech is transcribed.
+        media_id: String,
+        /// Which audio stream of the file, by its index, as a clip's
+        /// `audioStream` holds it; the first when absent.
+        #[serde(default)]
+        audio_stream: Option<u32>,
+        /// Where to begin, in seconds into the media; 0 when absent.
+        #[serde(default)]
+        source_start: Option<f64>,
+        /// How many seconds from `sourceStart`, cut at the media's end; to
+        /// the end when absent.
+        #[serde(default)]
+        duration: Option<f64>,
+        /// The model's id; "large-v3-turbo-q8_0" when absent.
+        #[serde(default)]
+        model: Option<String>,
+        /// Whisper's code for the language spoken ("en", "zh", ...);
+        /// "auto", or absent, detects it once. A ".en" model hears English
+        /// only.
+        #[serde(default)]
+        language: Option<String>,
+    },
+    /// How a transcription stands. Once finished: one page of its segments,
+    /// each `sourceStart` and `sourceEnd` in seconds of the media with its
+    /// `text`, plus `count` (all segments) and `next` (where the next page
+    /// begins; absent on the last). The last four jobs to end are kept.
+    #[serde(rename = "transcription.status")]
+    TranscriptionStatus {
+        /// The job; the one started last when absent.
+        #[serde(default)]
+        job: Option<String>,
+        /// The index of the page's first segment; 0 when absent.
+        #[serde(default)]
+        from: Option<u32>,
+    },
+    /// Stops a transcription: a download as it stops, a run at whisper's
+    /// next check. It reports `cancelled` once stopped, and is busy until
+    /// then; an ended job is left as it was. Replies with its status.
+    #[serde(rename = "transcription.cancel")]
+    TranscriptionCancel {
+        /// The job; the one started last when absent.
+        #[serde(default)]
+        job: Option<String>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -405,6 +463,12 @@ pub enum Reply {
     Done(Done),
     /// [`Request::TimelineMapSourceTime`].
     SourceTimes(SourceTimes),
+    /// [`Request::TranscriptionModels`].
+    TranscriptionModels(TranscriptionModels),
+    /// [`Request::TranscriptionStart`]: the job that is now running.
+    TranscriptionStarted(TranscriptionStarted),
+    /// [`Request::TranscriptionStatus`] and [`Request::TranscriptionCancel`].
+    Transcription(TranscriptionStatus),
 }
 
 /// The build and the contract it speaks.
@@ -431,6 +495,10 @@ pub struct VersionInfo {
     /// for each of the socket transports listening. A name absent from
     /// the list is not served, whatever the build; a name added later is
     /// not a version bump, so a caller ignores names it does not know.
+    ///
+    /// The program embedding the API adds `transcription` when it provides
+    /// whisper (`Api::provide_transcription`): the Concat app does, in its
+    /// window and as `concat --mcp headless`.
     pub capabilities: Vec<String>,
 }
 
@@ -919,4 +987,126 @@ impl Event {
             | Event::ExportFailed { job, .. } => job,
         }
     }
+}
+
+/// The transcription models: [`Request::TranscriptionModels`]'s reply.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionModels {
+    /// Every model of the transcription table, in its order.
+    pub models: Vec<crate::transcription::TranscriptionModel>,
+    /// The model a start uses when it names none.
+    #[serde(rename = "default")]
+    pub default_model: String,
+}
+
+/// A transcription [`Request::TranscriptionStart`] began, and what it
+/// transcribes, with every default filled in.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionStarted {
+    /// The job's name, unique for the life of the API: "t1", "t2", ...
+    pub job: String,
+    /// The bin item transcribed.
+    pub media_id: String,
+    /// Where it begins, in seconds into the media.
+    pub source_start: f64,
+    /// How many seconds it covers: as asked, cut at the media's end.
+    pub duration: f64,
+    /// The model's id.
+    pub model: String,
+    /// What whisper is told: "auto" to detect the language, otherwise its
+    /// code; "en" for a model that hears English only.
+    pub language: String,
+}
+
+/// Where a transcription is in its life.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TranscriptionState {
+    /// Downloading the model it needs.
+    Fetching,
+    /// Transcribing.
+    Running,
+    /// Done: its segments can be read, a page at a time.
+    Finished,
+    /// Ended without a transcript; `error` says why.
+    Failed,
+    /// Stopped by [`Request::TranscriptionCancel`], or by the server
+    /// stopping. It has no segments.
+    Cancelled,
+}
+
+impl TranscriptionState {
+    /// Finished, failed or cancelled: the job will not change again.
+    pub fn ended(self) -> bool {
+        matches!(
+            self,
+            TranscriptionState::Finished
+                | TranscriptionState::Failed
+                | TranscriptionState::Cancelled
+        )
+    }
+}
+
+/// How one transcription stands: the reply of
+/// [`Request::TranscriptionStatus`] and [`Request::TranscriptionCancel`].
+/// What it is and what it transcribes, then what its state carries.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionStatus {
+    /// The job's name.
+    pub job: String,
+    /// Fetching, running, or how it ended.
+    pub state: TranscriptionState,
+    /// The bin item transcribed.
+    pub media_id: String,
+    /// Where it begins, in seconds into the media.
+    pub source_start: f64,
+    /// How many seconds it covers.
+    pub duration: f64,
+    /// The model's id.
+    pub model: String,
+    /// "auto", or the language's code.
+    pub language: String,
+    /// While fetching: the model's bytes received so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received: Option<u64>,
+    /// While fetching: the model's size in bytes, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    /// While running: "reading" the sound in, "loading" the model, or
+    /// "working" through the speech.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
+    /// While running: how much of it is transcribed, `0..=1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<f64>,
+    /// Once finished: one page of the transcript, in the order whisper
+    /// heard it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<Vec<SourceSegment>>,
+    /// Once finished: how many segments the transcript holds in all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
+    /// Once finished: the index the next page begins at, for `from`;
+    /// absent on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u32>,
+    /// Once failed: why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ApiError>,
+}
+
+/// One stretch of a transcript, timed in seconds of the media it was
+/// heard in: the shape a caption in source seconds takes.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceSegment {
+    /// When it begins, in seconds into the media, to the millisecond.
+    pub source_start: f64,
+    /// When it ends, in seconds into the media; after `sourceStart`.
+    pub source_end: f64,
+    /// What was said.
+    pub text: String,
 }

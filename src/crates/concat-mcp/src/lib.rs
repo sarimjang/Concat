@@ -31,7 +31,16 @@ pub use backend::{Backend, Headless, Mode, Window};
 /// MCP clients show as the server's log; standard output carries nothing
 /// but protocol.
 pub fn run(mode: Mode) -> Result<(), String> {
-    let backend = backend::open(mode)?;
+    run_with(mode, |_| {})
+}
+
+/// [`run`], with `prepare` given the API before it serves when the
+/// backend is one in this process: how the `concat` program lends it the
+/// transcriber this crate does not link. A window's server has its own,
+/// and `prepare` is not called for it. The API, and all it was lent, is
+/// let go before this returns.
+pub fn run_with(mode: Mode, prepare: impl FnOnce(&mut concat_api::Api)) -> Result<(), String> {
+    let backend = backend::open_with(mode, prepare)?;
     eprintln!("concat mcp: serving through {}", backend.describe());
     protocol::serve(
         std::io::BufReader::new(std::io::stdin()),
