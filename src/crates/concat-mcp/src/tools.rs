@@ -445,7 +445,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "clip_speed",
             "Change a clip's speed",
-            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes. `ripple: true` moves the later clips on that lane by however far its end moved, so a clip sped up leaves no gap; without it the gap stays, and later clips move only out of the way of a clip that grew over them.",
+            "Plays a clip faster or slower: `speed` from 0.0625 to 16 (2 is double speed). The same stretch of source is kept, so the clip's length on the timeline changes. `ripple: true` moves the later clips on that lane by however far its end moved, so a clip sped up leaves no gap; without it the gap stays, and later clips move only out of the way of a clip that grew over them. On the main lane the other lanes follow whenever the lane moves, while the timeline's linkage is on (`timeline_linkage`): a clip on another lane wholly over the retimed clip (a caption, a title, a layer, its detached sound) is remapped with the footage it sits on rather than deleted, and what comes after moves with the lane.",
             "setClipSpeed",
         ),
         command(
@@ -1831,6 +1831,27 @@ mod tests {
             schema["properties"].get("ripple").is_some(),
             "the schema carries the flag: {schema}"
         );
+    }
+
+    /// An agent learns from the tool list that a speed change on the main
+    /// lane moves the other lanes, and that what lies over the clip is
+    /// remapped rather than deleted (concat-egy.3.16).
+    #[test]
+    fn clip_speed_says_what_linkage_does() {
+        let toolbox = Toolbox::new();
+        let (tool, _) = toolbox.find("clip_speed").expect("a tool");
+        for words in [
+            "linkage",
+            "`timeline_linkage`",
+            "remapped",
+            "rather than deleted",
+        ] {
+            assert!(
+                tool.description.contains(words),
+                "{words}: {}",
+                tool.description
+            );
+        }
     }
 
     #[test]

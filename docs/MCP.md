@@ -68,7 +68,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Transcribing | `transcription_models`, `transcription_start` (the speech of a media item as text, timed in its own seconds), `transcription_wait` (with progress; the transcript a page at a time), `transcription_cancel` |
 | Jev | `jev_status` (whether Jev is in use, its model and this month's spend; never the key) |
 
-Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
+Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. On the main lane (the lowest lane with video or a still) the other lanes follow while the timeline's linkage is on (`timeline_linkage`); after a speed change, a clip on another lane that lies wholly over the retimed clip, such as a caption on its words, is remapped with that footage rather than deleted. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
 
 ### Exporting
 
