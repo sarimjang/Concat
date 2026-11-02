@@ -36,7 +36,7 @@ Concat 現有**四個**座標空間，不是兩個。報告 B/C 把「畫面」�
 
 | 標準名稱 | 現況定義 | 原點 / 軸向 | 單位 | 證據 |
 | --- | --- | --- | --- | --- |
-| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2520-2523；concat-api/src/lib.rs:897-898 |
+| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2540-2543；concat-api/src/lib.rs:909-910 |
 | `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:898-933；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:349-359、:621-635 |
 | `media-source` | 素材原始畫面（as shot），crop/flip 之前 | 左上 (0,0)，x 右、y 下 | `fraction`（cutout 遮罩用）；`px` = 解碼後的素材像素 | spec vision-analysis:9-14、:68-73；concat-vision/src/lib.rs:39-45；concat-vision/src/apply.rs:10-43（`Mapping` 反做 flip 再反做 crop） |
 | `stabilize-space` | 穩定化追蹤內部座標 | 中心原點，y 下 | frame 高 = 1 | spec vision-analysis:172-177；concat-vision/src/stabilize/mod.rs:25-28；stabilize/track.rs:498-503 |
@@ -170,11 +170,11 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | jev-client | 新 | **jev-client** | jev-settings、jev-mcp-tools、asset-search、ocr-redaction（條件式） |
 | jev-settings | 新 | **jev-settings** | — |
 | jev-mcp-tools | 新 | **jev-mcp-tools**（只限 `jev_status` 與共用的 `jevBand` 回傳型別） | asset-search |
-| asset-search | 新（現況：UI 效果目錄由 `concat/src/studio.rs` 的 `shelves()` 對 manifest **英文** name/description 做小寫子字串比對（:1311；效果名稱沒有在地化，中文查詢必然落空），有查詢時跨所有分類；Library 面板與檢查器效果庫共用這份實作（`library_query`，studio.rs:9974）；MCP `effects_list`（RPC `catalogue.list`，concat-api/src/message.rs:163-169）只能依 `kind` 篩選；範本無搜尋；音效素材清單（concat/src/panes/sounds.rs:354）只能依分類篩選；無 spec） | **asset-search**（含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
+| asset-search | 新（現況：UI 效果目錄由 `concat/src/studio.rs` 的 `shelves()` 對 manifest **英文** name/description 做小寫子字串比對（:1311；效果名稱沒有在地化，中文查詢必然落空），有查詢時跨所有分類；Library 面板與檢查器效果庫共用這份實作（`library_query`，studio.rs:9994）；MCP `effects_list`（RPC `catalogue.list`，concat-api/src/message.rs:163-169）只能依 `kind` 篩選；範本無搜尋；音效素材清單（concat/src/panes/sounds.rs:354）只能依分類篩選；無 spec） | **asset-search**（含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
 
 **嵌入規則**：在某個既有工具或 UI 流程加 Jev 參數或欄位，由**擁有該功能的 change** 擁有（例：`effects_list.query` 屬 asset-search），jev-mcp-tools 不擁有其他工具的參數。
 
-**非同步規則**：Jev 是網路呼叫，MUST NOT 在 UI 同步路徑內呼叫。以效果庫為例，`shelves()` 每次 UI 同步都會執行（由 `ShelfStamp` 把關，studio.rs:11469-11498）。流程應為：子字串比對先產生候選 → 防抖後非同步呼叫 Jev → 結果以 `(kind, query)` 為鍵快取 → `shelves()` 只讀快取；`ShelfStamp` MUST 加入 Jev 結果版本，結果到達時畫面才會重新同步。
+**非同步規則**：Jev 是網路呼叫，MUST NOT 在 UI 同步路徑內呼叫。以效果庫為例，`shelves()` 每次 UI 同步都會執行（由 `ShelfStamp` 把關，studio.rs:11490-11519）。流程應為：子字串比對先產生候選 → 防抖後非同步呼叫 Jev → 結果以 `(kind, query)` 為鍵快取 → `shelves()` 只讀快取；`ShelfStamp` MUST 加入 Jev 結果版本，結果到達時畫面才會重新同步。
 
 ---
 
@@ -263,7 +263,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 5. **熱點檔案**：任何 change（不限 W1）修改 `tools.rs`、`commands/mod.rs`、`message.rs` 時，只能**新增**（新增 variant、tool、欄位），不得重排或改名既有項目；每個 apply session 開始前先 rebase。
 6. **bd 只當索引**：進度以 change 的 `tasks.md` 為準。bd task 只記 `change:<name>` / `wave:<n>` 標籤、前置依賴與決策結果；不得在 bd 描述中寫規格細節，有寫的以 spec 為準。
 7. **Archive 時交接**：archive 後才能 propose owner 序列中的下一個 change。archive 時檢查本檔 b 表的 Known Gaps 對應是否已移除。
-8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:766-791）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1029-1050）。
+8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:773-798）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1029-1050）。
 
 ---
 
@@ -300,13 +300,13 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ### f3. 未納入管理的觀察（沒有 bd id，只記錄）
 
-- Studio::open_project 在新專案的占用被拒絕時，畫面上會變成沒有任何專案（concat/src/studio.rs:8739-8755）。記入 2.4 的 notes。
+- Studio::open_project 在新專案的占用被拒絕時，畫面上會變成沒有任何專案（concat/src/studio.rs:8759-8775）。記入 2.4 的 notes。
 - template.instantiate 失敗時可能留下做到一半的專案資料夾（concat-host/src/templates.rs:295-342）[UNVERIFIED]。
 - MCP 沒有 `clip_cutout`、`template_save`，也沒有 typed 的 key 清除工具。
 - `AddLayerClip` 不驗證 effect_id，也不驗證 `sound` 與套件 kind 是否一致（clips.rs:202-251）。
 - 改速在極短 clip 上會被 MIN_CLIP_DURATION 打破「source covered 不變」（properties.rs:163、:369）。
 - `moveClips` 以移到最近的空隙解決碰撞，自身重疊時不動作；以大量 move 手動重排時間很脆弱（concat-project/src/placement.rs:74）。（原 clip-timing spec 的 Observations）
-- GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5909 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
+- GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5929 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
 - 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1922）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
 - 轉錄與 SRT 匯入/匯出只在 GUI，API/MCP/server 沒有入口（`rg -il "transcri|srt::" concat-api concat-mcp concat-server` 無結果）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal）
 - GUI 遮罩把手在 stretch_x≠stretch_y 時位置偏移（concat/src/studio/masking.rs:13-16）。

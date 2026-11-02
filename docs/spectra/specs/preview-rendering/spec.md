@@ -31,7 +31,7 @@ Evidence: concat/src/panes/monitor.rs:84-89, concat/src/panes/monitor.rs:203-210
 
 The system SHALL offer the tier in the preview pane as a Select with options Full, Half, Quarter and details "1:1", "1:2", "1:4", SHALL route its change to `MonitorMsg::QualityChanged`, and SHALL reflect the active timeline's tier back into the picker.
 
-Evidence: concat/ui/workspace/preview-pane.slint:1332-1341, concat/src/lib.rs:1450-1452, concat/src/studio.rs:11701
+Evidence: concat/ui/workspace/preview-pane.slint:1332-1341, concat/src/lib.rs:1450-1452, concat/src/studio.rs:11728
 
 #### Scenario: Picking a tier
 
@@ -42,7 +42,7 @@ Evidence: concat/ui/workspace/preview-pane.slint:1332-1341, concat/src/lib.rs:14
 
 The system SHALL size the monitor's composited frame as the active timeline's output size (`video.width` × `video.height`) scaled by 1.0 (Full), 0.5 (Half) or 0.25 (any other tier), each side rounded, floored at 2 and forced even; the pane's on-screen size and display scale factor SHALL NOT take part in this size.
 
-Evidence: concat/src/panes/monitor.rs:212-222, concat/src/panes/monitor.rs:234-235, concat/src/studio.rs:2520-2523
+Evidence: concat/src/panes/monitor.rs:212-222, concat/src/panes/monitor.rs:234-235, concat/src/studio.rs:2540-2543
 
 #### Scenario: 1080p timeline at default tier
 
@@ -77,13 +77,13 @@ Evidence: concat-host/src/preview.rs:31-56, concat/src/panes/monitor.rs:226-262,
 - **WHEN** the active timeline's canvas is `[0, 0, 0, 0]` and a picture covers only part of the frame
 - **THEN** the returned frame is transparent where nothing covers it, and the preview pane shows its tiled checker there through the frame
 
-Evidence: concat/src/studio.rs:9775, concat/ui/workspace/preview-pane.slint:1050-1060
+Evidence: concat/src/studio.rs:9795, concat/ui/workspace/preview-pane.slint:1050-1060
 
 ### Requirement: Proxy use is limited to playback below Full
 
 The system SHALL set `FrameSpec.proxy` only when the `proxies` preference is on AND the timeline or source viewer is playing AND the tier is not Full; the `proxies` preference SHALL default to off. When proxies are on, the system SHALL schedule a proxy only for video media (not placeholders) with more pixels than 1920×1080, sized to a quarter of the long side but not under 960 nor over the original, even-sided.
 
-Evidence: concat/src/panes/monitor.rs:245-252, concat/src/prefs.rs:23-25, concat/src/prefs.rs:64-70, concat/src/studio.rs:3439-3456, concat-host/src/proxy.rs:27-49
+Evidence: concat/src/panes/monitor.rs:245-252, concat/src/prefs.rs:23-25, concat/src/prefs.rs:64-70, concat/src/studio.rs:3459-3476, concat-host/src/proxy.rs:27-49
 
 #### Scenario: Default preferences never read proxies
 
@@ -99,7 +99,7 @@ Evidence: concat/src/panes/monitor.rs:245-252, concat/src/prefs.rs:23-25, concat
 
 The system SHALL, while a title change is in flight, paint titles in memory at the tier frame size computed from the output size, and SHALL scale the reported title blocks and offsets back up to output-size terms by the ratio of tier width to output width.
 
-Evidence: concat/src/studio.rs:3053-3082
+Evidence: concat/src/studio.rs:3073-3102
 
 #### Scenario: Editing a title at Half
 
@@ -110,7 +110,7 @@ Evidence: concat/src/studio.rs:3053-3082
 
 The system SHALL composite `preview.frame` (RPC) at the requested `width`×`height`, or at the timeline's output size when either is absent, with `moving: false` and `proxy: false`, titles included, refusing a zero side or any side over 8192 (`MAX_SIDE`); it SHALL write a PNG to `output` when given and otherwise return the PNG inline as base64. The PNG SHALL be eight-bit RGBA: when the active timeline's canvas alpha is below 255 it carries the frame's alpha (the canvas's where nothing covers it), and otherwise every pixel is opaque.
 
-Evidence: concat-api/src/message.rs:257-274, concat-api/src/lib.rs:540-550, concat-api/src/lib.rs:1051-1118, concat-api/src/lib.rs:1531-1541, concat-api/src/lib.rs:1601-1630, concat-core/src/frame.rs:32
+Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:548-558, concat-api/src/lib.rs:1063-1130, concat-api/src/lib.rs:1543-1553, concat-api/src/lib.rs:1613-1642, concat-core/src/frame.rs:32
 
 #### Scenario: Explicit size
 

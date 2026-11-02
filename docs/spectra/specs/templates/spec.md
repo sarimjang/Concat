@@ -21,7 +21,7 @@ Evidence: concat-host/src/templates.rs:4-19, concat-host/src/templates.rs:28-30,
 
 The system SHALL pack an open project into a new bundle named after the requested name, SHALL refuse a name whose bundle already exists, SHALL blank the path of every placeholder media, SHALL copy every other media file and every font into `assets/` with a bundle-relative path, SHALL refuse a non-placeholder media item with an empty path, and SHALL write a poster on a best-effort basis. This SHALL be reachable through RPC `template.save`.
 
-Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-162, concat-api/src/message.rs:188-195, concat-api/src/lib.rs:493-495, concat-api/src/lib.rs:692-707
+Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-162, concat-api/src/message.rs:193-200, concat-api/src/lib.rs:499-501, concat-api/src/lib.rs:704-719
 
 #### Scenario: Duplicate name
 
@@ -37,7 +37,7 @@ Evidence: concat-host/src/templates.rs:89-140, concat-host/src/templates.rs:145-
 
 The system SHALL list every parseable bundle in name order, skipping folders that do not parse, and SHALL describe each with path, name, output width/height, frame rate fraction, poster presence, and its slots; slots SHALL be the placeholder media, each with `mediaId`, `name`, `kind` and `seconds` (the sum of timeline durations of its clips on the active timeline, or the first timeline), ordered by the earliest clip start on that timeline. This SHALL be exposed as RPC `template.list` and MCP `template_list`.
 
-Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-178, concat-host/src/templates.rs:181-222, concat-host/src/templates.rs:228-265, concat-api/src/lib.rs:486, concat-mcp/src/tools.rs:428-441
+Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-178, concat-host/src/templates.rs:181-222, concat-host/src/templates.rs:228-265, concat-api/src/lib.rs:492, concat-mcp/src/tools.rs:428-441
 
 #### Scenario: Broken bundle
 
@@ -53,7 +53,7 @@ Evidence: concat-host/src/templates.rs:33-65, concat-host/src/templates.rs:168-1
 
 The system SHALL instantiate a template into a new project folder only when every slot has a fill, SHALL probe every fill file before creating anything (RPC/MCP path), SHALL copy the bundle's assets into the project and rewrite `assets/` paths to project-local absolute paths, SHALL upgrade retired effect links and mask effects, SHALL apply all fills as one `Command::Batch` of `Command::FillSlot`, SHALL save the document, and SHALL then open the project and return its summary. Fills SHALL take only `{mediaId, file}` pairs.
 
-Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:174-187, concat-api/src/message.rs:250-260, concat-api/src/lib.rs:665-689, concat-mcp/src/tools.rs:442-448
+Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:179-192, concat-api/src/message.rs:255-265, concat-api/src/lib.rs:677-701, concat-mcp/src/tools.rs:442-448
 
 #### Scenario: Missing fill
 

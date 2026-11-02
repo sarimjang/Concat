@@ -74,7 +74,7 @@ Evidence: concat-project/src/commands/properties.rs:492, concat-project/src/comm
 
 The system SHALL carry ripple behaviour only as a `ripple: bool` field on each command that supports it (`SetClipSpeed`, `SetClipSpeedCurve`, `TrimClip`, `RemoveClips`, and the clip-adding `AddClip`/sequence commands), defaulting to false when absent on the wire. The flag decides whether a command closes or opens its own lane; whether the other lanes follow that is the timeline's `linkage`, which is project state ("Linked lanes follow the main lane"). The GUI SHALL derive that flag from its local preference: speed edits pass the raw `prefs.magnetic` field, and deletes use `closes_gap`, which returns true when `prefs.magnetic` is set and otherwise, when `prefs.magnetic()` (which also defaults to on for a phone that never chose) is true, only for deletions that all lie on the background lane.
 
-Evidence: concat-project/src/commands/mod.rs:742, concat-project/src/commands/mod.rs:439, concat-project/src/commands/mod.rs:589, concat-project/src/commands/mod.rs:686, concat-project/src/commands/clips.rs:22, concat/src/studio.rs:5909, concat/src/studio.rs:1670, concat/src/studio.rs:8253, concat/src/prefs.rs:94, concat/src/prefs.rs:282
+Evidence: concat-project/src/commands/mod.rs:742, concat-project/src/commands/mod.rs:439, concat-project/src/commands/mod.rs:589, concat-project/src/commands/mod.rs:686, concat-project/src/commands/clips.rs:22, concat/src/studio.rs:5929, concat/src/studio.rs:1689, concat/src/studio.rs:8273, concat/src/prefs.rs:94, concat/src/prefs.rs:282
 
 #### Scenario: API caller omits ripple
 
