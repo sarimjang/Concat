@@ -35,8 +35,9 @@ use ledger::Ledger;
 
 mod band;
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
 mod ledger;
+pub mod search;
 mod status;
 mod wire;
 
