@@ -5,9 +5,9 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 1. concat-host：共用搜尋核心
 
-- [ ] 1.1 依 design「資料形狀」、「候選 = 該分頁顯示的套件」、「請求照 spike 的形狀」與「搜尋用的 JevConfig：快速失敗」，實作 spec「Jev is asked about one tab's packages with a fixed model」與「Jev is asked only when the substring search cannot answer」：新檔 `src/crates/concat-host/src/jev/search.rs` 提供 `SearchKey`、`Candidate`、`candidates`、`substring`、`wants_jev`、`request`、`config`。驗證：`cargo test -p concat-host jev::search` 斷言濾鏡候選不含 `adjust`、沒有 kind 時涵蓋四個分頁 kind；用假伺服器收到的請求 body 斷言 `model` 是 `jev-1.14.0`、state 鍵序、選項只含該分頁 id 且最後是 `no_match`；spec 的「whether Jev is asked」表格逐列斷言。
-- [ ] 1.2 依 design「什麼時候問 Jev、顯示什麼」與「判斷與門檻」，實作 spec「Jev's picks come first and substring matches stay」的核心與 `catalogue.list` 判斷：`Ranking`（讀 Jev 回覆、`picks`、`judgement`）、`ask`、`rule`、`thresholds`。驗證：單元測試照 spec 的兩個 scenario（馬賽克 → 只有 pixelate；`no_match` 最高 → 沒有 pick），並逐列斷言 design 的規則判斷（效果勝出與 `no_match` 勝出，各三種情況）。 [after: 1.1]
-- [ ] 1.3 依 design「資料形狀」實作 `SearchCache<W>`：`ranking`、`wait`（同一鍵第二個等待者不再開始）、`arrived`（成功存入並加版本，失敗移除且不加版本）、超過 64 筆丟最舊。驗證：單元測試逐一斷言上述轉移與版本值。 [after: 1.2]
+- [x] 1.1 依 design「資料形狀」、「候選 = 該分頁顯示的套件」、「請求照 spike 的形狀」與「搜尋用的 JevConfig：快速失敗」，實作 spec「Jev is asked about one tab's packages with a fixed model」與「Jev is asked only when the substring search cannot answer」：新檔 `src/crates/concat-host/src/jev/search.rs` 提供 `SearchKey`、`Candidate`、`candidates`、`substring`、`wants_jev`、`request`、`config`。驗證：`cargo test -p concat-host jev::search` 斷言濾鏡候選不含 `adjust`、沒有 kind 時涵蓋四個分頁 kind；用假伺服器收到的請求 body 斷言 `model` 是 `jev-1.14.0`、state 鍵序、選項只含該分頁 id 且最後是 `no_match`；spec 的「whether Jev is asked」表格逐列斷言。
+- [x] 1.2 依 design「什麼時候問 Jev、顯示什麼」與「判斷與門檻」，實作 spec「Jev's picks come first and substring matches stay」的核心與 `catalogue.list` 判斷：`Ranking`（讀 Jev 回覆、`picks`、`judgement`）、`ask`、`rule`、`thresholds`。驗證：單元測試照 spec 的兩個 scenario（馬賽克 → 只有 pixelate；`no_match` 最高 → 沒有 pick），並逐列斷言 design 的規則判斷（效果勝出與 `no_match` 勝出，各三種情況）。 [after: 1.1]
+- [x] 1.3 依 design「資料形狀」實作 `SearchCache<W>`：`ranking`、`wait`（同一鍵第二個等待者不再開始）、`arrived`（成功存入並加版本，失敗移除且不加版本）、超過 64 筆丟最舊。驗證：單元測試逐一斷言上述轉移與版本值。 [after: 1.2]
 
 ## 2. UI：效果目錄搜尋框
 
@@ -15,8 +15,8 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 3. API：catalogue.list 的 query
 
-- [ ] 3.1 依 design「資料形狀」與「熱點檔案只新增」，實作 spec「catalogue.list takes a query」：`message.rs` 只在尾端新增 `CatalogueList.query`、`Reply::Search`、`Search`、`Searched`；新檔 `src/crates/concat-api/src/search.rs` 的同步路徑與 `Api::ask_jev_at`；`lib.rs` 只新增模組、欄位與 `run` 的分支。驗證：`cargo test -p concat-api`：沒有 key 時「馬賽克」回 `fallback`/`no_key`、`blur` 回 `enough_matches` 與 7 個子字串結果；用本機替身時「馬賽克」回 `concat.pixelate` 在前與 `review` 判斷、替身回 `no_match` 時 `packages` 為空、替身不回應時回 `fallback`/`timeout`；沒有 `query` 的回覆與改動前相同；`rpc.rs` 加線上形狀測試。 [after: 1.3]
-- [ ] 3.2 依 design「API：要問 Jev 的搜尋從自己的執行緒回覆」實作 spec「A search waiting on Jev holds up no other request」：`Api::search_later` 與等待同一鍵的合併；`src/crates/concat-server/src/hub.rs` 先交給它。驗證：`cargo test -p concat-server` 新測試：替身接受連線但不回應，一個執行緒送「馬賽克」搜尋，另一個送 `version`，`version` 在搜尋回覆前回來，搜尋在 4 秒內回 `fallback`/`timeout`。 [after: 3.1]
+- [x] 3.1 依 design「資料形狀」與「熱點檔案只新增」，實作 spec「catalogue.list takes a query」：`message.rs` 只在尾端新增 `CatalogueList.query`、`Reply::Search`、`Search`、`Searched`；新檔 `src/crates/concat-api/src/search.rs` 的同步路徑與 `Api::ask_jev_at`；`lib.rs` 只新增模組、欄位與 `run` 的分支。驗證：`cargo test -p concat-api`：沒有 key 時「馬賽克」回 `fallback`/`no_key`、`blur` 回 `enough_matches` 與 7 個子字串結果；用本機替身時「馬賽克」回 `concat.pixelate` 在前與 `review` 判斷、替身回 `no_match` 時 `packages` 為空、替身不回應時回 `fallback`/`timeout`；沒有 `query` 的回覆與改動前相同；`rpc.rs` 加線上形狀測試。 [after: 1.3]
+- [x] 3.2 依 design「API：要問 Jev 的搜尋從自己的執行緒回覆」實作 spec「A search waiting on Jev holds up no other request」：`Api::search_later` 與等待同一鍵的合併；`src/crates/concat-server/src/hub.rs` 先交給它。驗證：`cargo test -p concat-server` 新測試：替身接受連線但不回應，一個執行緒送「馬賽克」搜尋，另一個送 `version`，`version` 在搜尋回覆前回來，搜尋在 4 秒內回 `fallback`/`timeout`。 [after: 3.1]
 - [ ] 3.3 MCP 與文件：`tools.rs` 的 `effects_list` 說明尾端加 `query` 的一句（不改名稱、位置、分派）；`docs/MCP.md` 同步。驗證：`cargo test -p concat-mcp` 既有 schema 與 sample 測試通過，`effects_list` 的 input schema 含 `query`。 [after: 3.1]
 
 ## 4. 驗證與收尾

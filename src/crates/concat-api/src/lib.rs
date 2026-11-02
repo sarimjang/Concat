@@ -33,6 +33,7 @@ mod job;
 pub mod message;
 pub mod rpc;
 pub mod transcription;
+mod search;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,8 @@ pub use message::{
     SourceSegment, TranscriptionModels, TranscriptionStarted, TranscriptionState,
     TranscriptionStatus,
 };
+pub use message::{Search, Searched};
+pub use search::Respond;
 pub use transcription::{
     TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
 };
@@ -264,6 +267,8 @@ pub struct Api {
     /// Where Jev's key is read from: the environment unless the embedder
     /// says otherwise ([`Api::read_jev_key_from`]).
     jev_keys: concat_host::jev::KeySource,
+    /// What Jev answered to searches, and the client they ask it with.
+    searches: search::Searches,
     /// An export to this output fails to start, as a thread that cannot
     /// be spawned would: how a test reaches that road.
     #[cfg(test)]
@@ -339,6 +344,7 @@ impl Api {
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
             transcriptions: transcription::Transcriptions::default(),
             jev_keys: concat_host::jev::KeySource::default(),
+            searches: search::Searches::default(),
             #[cfg(test)]
             refuse_launch: None,
         }
@@ -510,7 +516,9 @@ impl Api {
                 Ok(Reply::Media(media::probe(&path).map_err(ApiError::failed)?))
             }
             Request::MediaImport { path, file } => view(self.import(&path, &file)?),
-            Request::CatalogueList { kind } => Ok(Reply::Packages(catalogue(kind.as_deref())?)),
+            Request::CatalogueList { kind, query: None } => {
+                Ok(Reply::Packages(catalogue(kind.as_deref())?))
+            }
             Request::TemplateList => Ok(Reply::Templates(templates::list(&self.dirs.config))),
             Request::TemplateInstantiate {
                 template,
@@ -590,6 +598,10 @@ impl Api {
                 self.transcription_cancel(job.as_deref())?,
             )),
             Request::JevStatus => Ok(Reply::JevStatus(self.jev_status())),
+            Request::CatalogueList {
+                kind,
+                query: Some(query),
+            } => self.search_now(kind.as_deref(), &query),
         }
     }
 
