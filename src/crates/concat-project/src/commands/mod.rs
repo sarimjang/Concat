@@ -22,6 +22,7 @@ use crate::model::{
 mod audio;
 mod clips;
 pub use clips::{PlayheadSide, consolidation_clips, delete_to_playhead, why_not_merge};
+mod linked_retime;
 mod media;
 mod properties;
 mod timelines;
