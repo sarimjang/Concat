@@ -836,6 +836,9 @@ impl SettingsPane {
                             studio.handle(Msg::Settings(SettingsMsg::ModelForJob(request)));
                         });
                     }));
+                    // The key the person saved here, never an agent's
+                    // environment: this API is the window's.
+                    api.read_jev_key_from(concat_host::jev::KeySource::Saved);
                     Ok(api)
                 })
             });

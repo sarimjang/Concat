@@ -38,6 +38,7 @@ impl Agent {
             .env_remove("CONCAT_API_ADDRESS")
             .env_remove("CONCAT_API_TOKEN")
             .env_remove("CONCAT_MCP_ROOTS")
+            .env_remove("CONCAT_JEV_API_KEY")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -693,4 +694,65 @@ fn the_bare_server_cannot_transcribe_and_says_where_to() {
         "{reply}"
     );
     agent.end();
+}
+
+/// Every path under `root`, so a test can say what a call left behind.
+fn tree(root: &Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("listed") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                folders.push(path.clone());
+            }
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// Headless takes Jev's key from the agent's environment alone: without
+/// one Jev is off, with one it is on, the reply never carries it, and
+/// asking writes neither a keys file nor a usage folder.
+#[test]
+fn jev_status_reads_the_agents_key_and_leaves_no_trace() {
+    const KEY: &str = "ts_status_secret";
+    for key in [None, Some(KEY)] {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let extra: Vec<(&str, String)> = key
+            .map(|key| ("CONCAT_JEV_API_KEY", key.to_owned()))
+            .into_iter()
+            .collect();
+        let mut agent = Agent::spawn(scratch.path(), "headless", &extra);
+        let version = agent.tool("concat_version", json!({}));
+        let capabilities = version["structuredContent"]["capabilities"].to_string();
+        assert!(capabilities.contains("\"jev\""), "{capabilities}");
+
+        let result = agent.tool("jev_status", json!({}));
+        let status = &result["structuredContent"];
+        assert_eq!(status["keySource"], "environment", "{result}");
+        assert_eq!(status["model"], "jev-1.14.0", "{result}");
+        match key {
+            None => {
+                assert_eq!(status["state"], "disabled", "{result}");
+                assert_eq!(status["reason"], "no_key", "{result}");
+            }
+            Some(_) => {
+                assert_eq!(status["state"], "enabled", "{result}");
+                assert!(status.get("reason").is_none(), "{result}");
+            }
+        }
+        assert!(!result.to_string().contains(KEY), "{result}");
+        agent.end();
+
+        let left = tree(scratch.path());
+        assert!(
+            !left.iter().any(|path| {
+                path.file_name()
+                    .is_some_and(|name| name == "secrets.json" || name == "jev-usage")
+            }),
+            "{left:?}"
+        );
+    }
 }

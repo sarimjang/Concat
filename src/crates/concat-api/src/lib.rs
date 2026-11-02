@@ -28,6 +28,7 @@
 //! once and the job reports through the [`EventSink`] the API was made
 //! with, from that thread, which is why the sink must be `Send + Sync`.
 
+mod jev;
 mod job;
 pub mod message;
 pub mod rpc;
@@ -77,7 +78,7 @@ const DEFAULT_PRESET: &str = "medium";
 
 /// What every build of the API serves, before what is decided by the
 /// build or the embedder is added; see [`VersionInfo::capabilities`].
-const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time"];
+const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time", "jev"];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
 /// object its params are with `method` naming it, and every type a request
@@ -260,6 +261,9 @@ pub struct Api {
     capabilities: Vec<String>,
     /// The transcriber the embedder lent, if any, and its jobs.
     transcriptions: transcription::Transcriptions,
+    /// Where Jev's key is read from: the environment unless the embedder
+    /// says otherwise ([`Api::read_jev_key_from`]).
+    jev_keys: concat_host::jev::KeySource,
     /// An export to this output fails to start, as a thread that cannot
     /// be spawned would: how a test reaches that road.
     #[cfg(test)]
@@ -334,6 +338,7 @@ impl Api {
             dirs,
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
             transcriptions: transcription::Transcriptions::default(),
+            jev_keys: concat_host::jev::KeySource::default(),
             #[cfg(test)]
             refuse_launch: None,
         }
@@ -584,6 +589,7 @@ impl Api {
             Request::TranscriptionCancel { job } => Ok(Reply::Transcription(
                 self.transcription_cancel(job.as_deref())?,
             )),
+            Request::JevStatus => Ok(Reply::JevStatus(self.jev_status())),
         }
     }
 
@@ -1710,7 +1716,8 @@ mod tests {
             vec![
                 "events".to_owned(),
                 "export-queue".to_owned(),
-                "source-time".to_owned()
+                "source-time".to_owned(),
+                "jev".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -1721,7 +1728,14 @@ mod tests {
         let served = serde_json::to_value(ok(api.dispatch(Request::Version))).expect("JSON");
         assert_eq!(
             served["capabilities"],
-            json!(["events", "export-queue", "source-time", "json-rpc", "grpc"]),
+            json!([
+                "events",
+                "export-queue",
+                "source-time",
+                "jev",
+                "json-rpc",
+                "grpc"
+            ]),
             "each name once, in the order added"
         );
     }

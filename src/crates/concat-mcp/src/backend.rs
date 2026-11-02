@@ -69,6 +69,10 @@ pub const SOURCE_TIME: &str = "source-time";
 /// - as ones it cannot serve.
 pub const TRANSCRIPTION: &str = "transcription";
 
+/// The capability a Concat lists when it answers `jev.status`. An older
+/// one refuses the method as unknown.
+pub const JEV: &str = "jev";
+
 /// Whether a request is sent again on a fresh connection when the first
 /// dropped mid-call. Not one that starts an export: it may have been
 /// queued before the connection went, and a second would render twice.
