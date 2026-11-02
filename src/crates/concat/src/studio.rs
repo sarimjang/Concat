@@ -49,6 +49,7 @@ mod consolidate;
 use consolidate::MergeJob;
 mod masking;
 use masking::{MaskFrame, MaskGrip};
+mod shelf_search;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::dock::{
@@ -1002,6 +1003,8 @@ pub struct Studio {
     /// What the catalogue shelves were last built from; while nothing in
     /// it changes the shelves are not rebuilt.
     shelf_stamp: std::cell::RefCell<Option<ShelfStamp>>,
+    /// What Jev answered to the tabs' searches; see `shelf_search`.
+    search: shelf_search::ShelfSearch,
     /// Every card still on the shelves, by package id, loaded once - an
     /// author's own `preview.png`, else the card drawn for the package -
     /// and kept: the shelves are rebuilt on every publish and a picture
@@ -1303,10 +1306,14 @@ fn shelves(
     look_art: &std::cell::RefCell<HashMap<String, slint::Image>>,
     card_paths: &HashMap<String, std::path::PathBuf>,
     keep: impl Fn(&concat_effects::catalogue::Package) -> bool,
+    ranking: Option<&concat_host::jev::search::Ranking>,
 ) -> (Vec<SharedString>, Vec<CatalogueEntryData>) {
     let mut groups: Vec<String> = Vec::new();
     let mut entries = Vec::new();
     let query = view.query.trim().to_lowercase();
+    // What Jev made of the query, read and never asked for here: this
+    // runs on every sync (see `shelf_search`).
+    let picks = ranking.map(|ranking| ranking.picks()).unwrap_or_default();
     for package in Catalogue::builtin().of_kind(kind) {
         let meta = &package.manifest.effect;
         // The colour panel's own package: every picture clip can carry it,
@@ -1340,7 +1347,8 @@ fn shelves(
             // Across every shelf while a query is live. Someone typing
             // "echo" wants the echo, not the echo that happens to be filed
             // where they were already looking.
-            name.to_lowercase().contains(&query) || description.to_lowercase().contains(&query)
+            concat_host::jev::search::substring(&query, &name, &description)
+                || picks.contains(&meta.id.as_str())
         } else if !view.category.is_empty() {
             package.matches_category(&view.category)
         } else if view.group >= 0 {
@@ -1360,6 +1368,15 @@ fn shelves(
             description: description.into(),
             favourite: starred,
             art,
+        });
+    }
+    if !view.favourites && !query.is_empty() && !picks.is_empty() {
+        // Jev's picks first, best first; the rest as they were.
+        entries.sort_by_key(|entry| {
+            picks
+                .iter()
+                .position(|id| *id == entry.id.as_str())
+                .unwrap_or(picks.len())
         });
     }
     (
@@ -1461,6 +1478,8 @@ struct ShelfStamp {
     lang: String,
     views: Vec<(String, i32, bool, String)>,
     favourites: Vec<String>,
+    /// Moves on when Jev's answer to a tab's search arrives.
+    searches: u64,
 }
 
 /// The built-in colour package's id; see `adjust_rows` and `Studio::adjust_set`.
@@ -2491,6 +2510,7 @@ impl Studio {
             words: None,
             commit_timer: slint::Timer::default(),
             shelf_stamp: std::cell::RefCell::new(None),
+            search: shelf_search::ShelfSearch::default(),
             look_art: std::cell::RefCell::new(HashMap::new()),
             card_paths: HashMap::new(),
             cards_drawn: 0,
@@ -10074,6 +10094,7 @@ impl Studio {
     pub fn library_query(&mut self, shelf: i32, text: &str) {
         if let Some(view) = self.library_at(shelf) {
             view.query = text.to_owned();
+            self.search_after_pause();
         }
     }
 
@@ -11590,6 +11611,7 @@ impl Studio {
                 })
                 .collect(),
             favourites: starred.clone(),
+            searches: self.search.version(),
         };
         if self.shelf_stamp.borrow().as_ref() != Some(&stamp) {
             // The looks made from tables are the Adjustments page's, not
@@ -11601,6 +11623,7 @@ impl Studio {
                 &self.look_art,
                 &self.card_paths,
                 |package| !is_lut(package),
+                self.search.ranking(SHELF_KINDS[0], &self.library[0].query),
             );
             sync(&models.filter_groups, groups);
             sync(&models.catalogue_filters, entries);
@@ -11617,6 +11640,7 @@ impl Studio {
                 &self.look_art,
                 &self.card_paths,
                 is_lut,
+                None,
             );
             sync(&models.catalogue_luts, entries);
             app.global::<Editor>().set_adjustment_art(
@@ -11632,6 +11656,7 @@ impl Studio {
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.search.ranking(SHELF_KINDS[1], &self.library[1].query),
             );
             sync(&models.effect_groups, groups);
             sync(&models.catalogue_effects, entries);
@@ -11642,6 +11667,7 @@ impl Studio {
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.search.ranking(SHELF_KINDS[2], &self.library[2].query),
             );
             sync(&models.audio_groups, groups);
             sync(&models.catalogue_audio, entries);
@@ -11652,6 +11678,7 @@ impl Studio {
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.search.ranking(SHELF_KINDS[3], &self.library[3].query),
             );
             sync(&models.transition_groups, groups);
             sync(&models.catalogue_transitions, entries);
@@ -13807,5 +13834,72 @@ mod tests {
         let (source, key) = super::freeze_still(&ramp("c2", 0.0), f64::from(22.0_f32 / 30.0));
         assert!((source - 1.002_222).abs() < 1e-5, "{source}");
         assert_eq!(key, "freeze-c2-1002.jpg");
+    }
+
+    /// The tabs' search reads Jev's answer and never asks for it: without
+    /// one it is the substring search; with one Jev's picks come first,
+    /// none when nothing fits; and the tabs list what Jev is offered.
+    #[test]
+    fn a_tab_search_puts_jevs_picks_first_and_reads_only_what_is_kept() {
+        use super::{LibraryView, PackageKind, SHELF_KINDS, ShelfStamp, is_lut, shelves};
+        use concat_host::jev::search::{Ranking, candidates};
+
+        let look_art = std::cell::RefCell::new(std::collections::HashMap::new());
+        let cards = std::collections::HashMap::new();
+        let listed = |kind: PackageKind, query: &str, ranking: Option<&Ranking>| {
+            let view = LibraryView {
+                query: query.to_owned(),
+                ..LibraryView::default()
+            };
+            let keep = |package: &concat_effects::catalogue::Package| !is_lut(package);
+            let (_, entries) = shelves(kind, &view, &[], &look_art, &cards, keep, ranking);
+            entries
+                .iter()
+                .map(|entry| entry.id.to_string())
+                .collect::<Vec<_>>()
+        };
+        let ranking = |ranked: &[(&str, f64)], no_match: f64| Ranking {
+            model: "jev-1.14.0".to_owned(),
+            ranked: ranked
+                .iter()
+                .map(|(id, p)| ((*id).to_owned(), *p))
+                .collect(),
+            no_match,
+        };
+
+        assert!(listed(PackageKind::Effect, "馬賽克", None).is_empty());
+        let pixelate = ranking(&[("concat.pixelate", 0.99), ("concat.zoom-blur", 0.004)], 0.006);
+        assert_eq!(
+            listed(PackageKind::Effect, "馬賽克", Some(&pixelate)),
+            ["concat.pixelate"]
+        );
+        let nothing = ranking(&[("concat.motion-blur", 0.42)], 0.54);
+        assert!(listed(PackageKind::Effect, "畫面晃動", Some(&nothing)).is_empty());
+
+        let plain = listed(PackageKind::Effect, "pixel", None);
+        assert_eq!(plain.len(), 2, "{plain:?}");
+        let saturation_first = ranking(&[("concat.saturation", 0.6), ("concat.pixelate", 0.3)], 0.1);
+        assert_eq!(
+            listed(PackageKind::Effect, "pixel", Some(&saturation_first)),
+            ["concat.saturation", "concat.pixelate"]
+        );
+
+        for kind in SHELF_KINDS {
+            let offered: Vec<String> = candidates(concat_effects::Catalogue::builtin(), Some(kind))
+                .into_iter()
+                .map(|candidate| candidate.id)
+                .collect();
+            assert_eq!(listed(kind, "", None), offered, "{kind:?}");
+        }
+
+        let stamp = |searches| ShelfStamp {
+            catalogue: 1,
+            cards: 0,
+            lang: "en".to_owned(),
+            views: Vec::new(),
+            favourites: Vec::new(),
+            searches,
+        };
+        assert!(stamp(1) != stamp(0), "an arrival rebuilds the shelves");
     }
 }
