@@ -81,6 +81,13 @@ impl Hub {
                     }
                 };
                 for task in queue {
+                    // A search that has to ask Jev answers from a thread of
+                    // its own, so the callers behind it do not wait on Jev.
+                    let Some((request, respond)) = api.search_later(task.request, task.respond)
+                    else {
+                        continue;
+                    };
+                    let task = Task { request, respond };
                     // A panic in one method is that caller's error, not the
                     // end of the thread every later caller waits on. The
                     // documents a method had half-edited stay as they are,
@@ -171,5 +178,74 @@ impl Hub {
         if let Ok(mut tasks) = self.tasks.lock() {
             tasks.take();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    use concat_api::{AppDirs, Reply, Searched};
+    use concat_host::jev::KeySource;
+    use concat_host::secrets::{Secret, save_jev_key};
+
+    use super::*;
+
+    /// One client searches while Jev takes the connection and never
+    /// answers; another asks for the version meanwhile, and is not kept
+    /// waiting for Jev.
+    #[test]
+    fn a_search_waiting_on_jev_holds_up_no_other_request() {
+        let silent = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let url = format!("http://{}", silent.local_addr().expect("an address"));
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dirs = AppDirs::under(scratch.path());
+        save_jev_key(&dirs, &Secret::new("ts_hub_secret").expect("a key")).expect("saved");
+        let (hub, thread, _stopper) = Hub::start(move |events| {
+            let mut api = Api::with_dirs(dirs, events);
+            api.read_jev_key_from(KeySource::Saved);
+            api.ask_jev_at(&url).map_err(|refused| refused.to_string())?;
+            Ok(api)
+        })
+        .expect("starts");
+
+        let began = Instant::now();
+        let searching = {
+            let hub = hub.clone();
+            std::thread::spawn(move || {
+                let response = hub.call(Request::CatalogueList {
+                    kind: Some("effect".to_owned()),
+                    query: Some("馬賽克".to_owned()),
+                });
+                (response, began.elapsed())
+            })
+        };
+        // The search is in the hub's hands before the version is asked.
+        std::thread::sleep(Duration::from_millis(200));
+        let Response::Result(Reply::Version(_)) = hub.call(Request::Version) else {
+            panic!("no version");
+        };
+        let version_took = began.elapsed();
+        let (response, search_took) = searching.join().expect("the search");
+        let Response::Result(Reply::Search(found)) = response else {
+            panic!("not a search");
+        };
+        assert_eq!(
+            found.jev,
+            Searched::Fallback {
+                reason: "timeout".to_owned()
+            }
+        );
+        assert!(found.packages.is_empty());
+        assert!(
+            version_took < Duration::from_millis(1000),
+            "the version waited {version_took:?}"
+        );
+        assert!(version_took < search_took, "{version_took:?} {search_took:?}");
+        assert!(search_took < Duration::from_secs(4), "{search_took:?}");
+        drop(silent);
+        hub.close();
+        thread.join().expect("the API's thread");
     }
 }

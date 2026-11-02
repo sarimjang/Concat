@@ -10,7 +10,7 @@ As-is baseline of who may hold a project folder open: the in-process register (`
 
 The system SHALL identify an in-process holder as `Holder::Window` ("the window") or `Holder::Api` ("the API"), and SHALL express a failed claim as `Refusal::Here(holder)` (the other side of this process holds it) or `Refusal::Elsewhere(owner)` (another process holds it, `owner` read from its lock file). `Refusal` displays as "open in the window" / "open in the API", or "open in a Concat window" / "open in another Concat process" with "(process PID)" appended when the lock file names a pid.
 
-Evidence: concat-api/src/lib.rs:105-153
+Evidence: concat-api/src/lib.rs:108-156
 
 #### Scenario: Refusal text for another window
 
@@ -22,7 +22,7 @@ Evidence: concat-api/src/lib.rs:105-153
 
 The system SHALL key every claim by the canonicalized folder path, falling back to the path as given when it cannot be canonicalized. `OpenProjects` is a cheaply cloned `Arc<Mutex<BTreeMap<..>>>`; every clone is the same register.
 
-Evidence: concat-api/src/lib.rs:170-172, concat-api/src/lib.rs:1180-1184
+Evidence: concat-api/src/lib.rs:173-175, concat-api/src/lib.rs:1192-1196
 
 #### Scenario: Same folder through a symlink
 
@@ -34,7 +34,7 @@ Evidence: concat-api/src/lib.rs:170-172, concat-api/src/lib.rs:1180-1184
 
 The system SHALL, when claiming a folder for a holder: return Ok if the same holder already holds it; return `Refusal::Here(other)` if the other in-process holder holds it; otherwise take `concat.lock` with role "window" or "api" and register the claim. A lock held by another process yields `Refusal::Elsewhere(owner)`; so does contention that outlasts the lock's retry attempts (another process kept taking and letting go of `concat.lock`), which `acquire` reports as `LockError::Held` with an unknown owner (no pid, empty role), and which registers no claim. Only a lock that fails with an I/O error (folder not writable, no locking support) still registers the claim, without a lock.
 
-Evidence: concat-api/src/lib.rs:175-210, concat-host/src/lock.rs:135-143
+Evidence: concat-api/src/lib.rs:178-213, concat-host/src/lock.rs:135-143
 
 #### Scenario: Claim the same folder twice as the same holder
 
@@ -56,7 +56,7 @@ Evidence: concat-api/src/lib.rs:175-210, concat-host/src/lock.rs:135-143
 
 The system SHALL let `OpenProjects::release(path)` remove the claim for that folder whoever holds it, dropping its lock, and `OpenProjects::holder(path)` report the in-process holder or `None`.
 
-Evidence: concat-api/src/lib.rs:211-229
+Evidence: concat-api/src/lib.rs:214-232
 
 #### Scenario: Release by either side
 
@@ -97,7 +97,7 @@ Evidence: concat-host/src/lock.rs:49-56, concat-host/src/lock.rs:143-158, concat
 
 The system SHALL, on `project.open`, return the existing session's view when the canonical folder is already open in this API; otherwise read the project and claim it as `Holder::Api`. A refusal fails with `ErrorCode::Refused` "<path> is <refusal>", suffixed with how to go through the window (`concat --mcp window`, Settings > Automation) when the holder is another process with role "window", or ". Close it there first" for another non-window process. If the session then fails to open, the claim is released. On success the project is remembered in recents (failure ignored).
 
-Evidence: concat-api/src/lib.rs:554-625
+Evidence: concat-api/src/lib.rs:562-637
 
 #### Scenario: Window in the same process holds the folder
 
@@ -114,7 +114,7 @@ Evidence: concat-api/src/lib.rs:554-625
 
 The system SHALL, on `project.close{path, save}`, save first when `save` is true (a failed save aborts the close and keeps the claim), then drop the session and release the claim; a folder not open in this API fails with `ErrorCode::NotOpen` "<path> is not open - open it first". `save` defaults to false, dropping unsaved edits. The close does not consult running export jobs.
 
-Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:627-642, concat-api/src/lib.rs:1186-1191
+Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:639-654, concat-api/src/lib.rs:1198-1203
 
 #### Scenario: Close without saving
 
@@ -131,7 +131,7 @@ Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:627-642, concat
 
 The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
 
-Evidence: concat/src/studio.rs:8730-8772, concat/src/studio.rs:8983-9001, concat/src/studio.rs:9448-9452, concat/src/panes/start.rs:323-326, concat/src/lib.rs:2547-2558, concat/locales/en.json:744-745
+Evidence: concat/src/studio.rs:8750-8792, concat/src/studio.rs:9003-9021, concat/src/studio.rs:9468-9472, concat/src/panes/start.rs:323-326, concat/src/lib.rs:2547-2558, concat/locales/en.json:744-745
 
 #### Scenario: Recent project held by the embedded API
 
@@ -143,7 +143,7 @@ Evidence: concat/src/studio.rs:8730-8772, concat/src/studio.rs:8983-9001, concat
 
 The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
 
-Evidence: concat/src/studio.rs:9011-9039
+Evidence: concat/src/studio.rs:9031-9059
 
 #### Scenario: Switching projects
 
@@ -155,7 +155,7 @@ Evidence: concat/src/studio.rs:9011-9039
 
 The system SHALL give the window's API server the window's own `OpenProjects` register and `Exporter` slot (`share_open_projects`, `share_exporter`) when the Automation server starts, so within one process a folder is held by at most one of window/API and one export runs at a time. A standalone `Api` (headless MCP, tests) starts with its own empty register and slot.
 
-Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:801-846, concat-api/src/lib.rs:299-321, concat-api/src/lib.rs:365-377
+Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:801-846, concat-api/src/lib.rs:304-326, concat-api/src/lib.rs:371-383
 
 #### Scenario: Embedded server
 
@@ -187,7 +187,7 @@ Whether a session has unsaved edits is decided by an edit revision kept per API 
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
-Evidence: concat-api/src/lib.rs:775-786, concat-api/src/job.rs:216-222, concat-host/src/session.rs:309-323, concat-api/src/lib.rs:216
+Evidence: concat-api/src/lib.rs:787-798, concat-api/src/job.rs:216-222, concat-host/src/session.rs:309-323, concat-api/src/lib.rs:219
 
 #### Scenario: Released after submit
 

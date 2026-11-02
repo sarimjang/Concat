@@ -10,7 +10,7 @@
 
 The API SHALL answer the method `jev.status`, which takes no parameters, with an object holding `state`, `keySource`, `model`, and, when this month's usage file can be read, `usage`. `state` SHALL be `enabled` or `disabled`; a `disabled` status SHALL carry `reason`, and an `enabled` one SHALL NOT. `keySource` SHALL be `saved` when the key is read from `secrets.json` and `environment` when it is read from `CONCAT_JEV_API_KEY`. `model` SHALL be the model a Jev request names by default (`jev-1.14.0`). `usage` SHALL hold `month` (the UTC month as `YYYY-MM`), `inputTokens`, `usd` and `budgetUsd`, as jev-client prices them. The API SHALL list `jev` among the `capabilities` of its `version` reply. The MCP tool `jev_status` SHALL forward `jev.status` and return its reply.
 
-Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:393-405, concat-api/src/message.rs:354-360, concat-api/src/message.rs:480-481, concat-api/src/lib.rs:81, concat-api/src/lib.rs:592, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:998-1008
+Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:394-406, concat-api/src/message.rs:359-365, concat-api/src/message.rs:485-486, concat-api/src/lib.rs:84, concat-api/src/lib.rs:600, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:998-1008
 
 #### Scenario: Nothing set up
 
@@ -32,7 +32,7 @@ Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:393-40
 
 The status SHALL be decided in this order, and the first that applies SHALL be the result: the key source cannot be read → `disabled` with `key_unreadable`; it holds no key → `disabled` with `no_key`; this month's usage file exists but cannot be read → `disabled` with `budget_unknown`; this month's spend is at least the monthly budget, compared as jev-client compares it before sending → `disabled` with `budget_exceeded`; otherwise `enabled`. A key source that cannot be read SHALL NOT make the call fail, and the reply SHALL NOT carry the error's text. `usage` SHALL be reported whatever the state, and SHALL be left out only when the usage file cannot be read.
 
-Evidence: concat-host/src/jev/status.rs:88-108, concat-host/src/jev/mod.rs:415-437
+Evidence: concat-host/src/jev/status.rs:88-108, concat-host/src/jev/mod.rs:416-438
 
 #### Scenario: Each reason
 
@@ -55,7 +55,7 @@ Evidence: concat-host/src/jev/status.rs:88-108, concat-host/src/jev/mod.rs:415-4
 
 An API SHALL read the key only from `CONCAT_JEV_API_KEY` unless the program that builds it says otherwise, and SHALL then ignore `secrets.json`. The API that the Concat window serves SHALL read the key from `secrets.json` in the app's config folder. `concat --mcp headless`, the standalone `concat-mcp` binary and `concat-cli` SHALL read it only from `CONCAT_JEV_API_KEY`.
 
-Evidence: concat-host/src/jev/status.rs:21-40, concat-api/src/lib.rs:264-266, concat-api/src/lib.rs:341, concat-api/src/jev.rs:18-20, concat/src/panes/settings.rs:839-841
+Evidence: concat-host/src/jev/status.rs:21-40, concat-api/src/lib.rs:267-269, concat-api/src/lib.rs:346, concat-api/src/jev.rs:18-20, concat/src/panes/settings.rs:839-841
 
 #### Scenario: A headless API ignores a saved key
 

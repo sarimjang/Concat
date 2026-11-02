@@ -509,7 +509,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "effects_list",
             "List effects",
-            "Every effect package this build has - id, name, kind (\"effect\", \"filter\", \"audio\", \"transition\" or \"generator\"), category and each parameter's key, range, default and unit - so an effect chain, a layer or a transition can be built correctly. `kind` narrows the list.",
+            "Every effect package this build has - id, name, kind (\"effect\", \"filter\", \"audio\", \"transition\" or \"generator\"), category and each parameter's key, range, default and unit - so an effect chain, a layer or a transition can be built correctly. `kind` narrows the list. `query` searches it by what an effect does, in any language (\"馬賽克\" finds Pixelate): the reply is then `{packages, jev}`, with Jev's picks first and every package whose name or description holds the query after; `jev` is `{state: \"ranked\", model, judgement: {decision, jevConfidence, jevBand}}`, or `{state: \"fallback\", reason}` (no_key, timeout, busy, enough_matches...) with the substring matches alone. An older Concat window ignores `query` and returns the plain list.",
             "catalogue.list",
             Raw,
         )
@@ -1504,6 +1504,18 @@ mod tests {
             "{job}"
         );
         assert_eq!(schema["properties"]["release"]["default"], json!(true));
+    }
+
+    #[test]
+    fn effects_list_takes_a_query() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "effects_list")
+            .expect("effects_list");
+        let properties = &tool["inputSchema"]["properties"];
+        assert_eq!(properties["query"]["type"], json!(["string", "null"]), "{properties}");
+        assert!(properties.get("kind").is_some());
     }
 
     #[test]

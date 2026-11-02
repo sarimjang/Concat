@@ -41,6 +41,8 @@ tonic-prost-build = { version = "0.14", optional = true }
 protox = { version = "0.9", optional = true }
 
 [dev-dependencies]
+# A saved Jev key, for the test of a search that waits on Jev.
+concat-host.workspace = true
 tempfile = "3"
 
 [lints]

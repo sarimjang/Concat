@@ -542,4 +542,58 @@ mod tests {
             json!({ "state": "enabled", "keySource": "environment", "model": "jev-1.14.0" })
         );
     }
+
+    #[test]
+    fn a_catalogue_search_has_its_shape_on_the_wire() {
+        use crate::{Search, Searched};
+        use concat_host::jev::{JevBand, JevJudgement};
+
+        assert_eq!(
+            Call::parse(r#"{"method":"catalogue.list","kind":"effect"}"#)
+                .expect("a call")
+                .request,
+            Request::CatalogueList {
+                kind: Some("effect".to_owned()),
+                query: None
+            }
+        );
+        assert_eq!(
+            Call::parse(r#"{"jsonrpc":"2.0","id":5,"method":"catalogue.list","params":{"query":"馬賽克"}}"#)
+                .expect("a call")
+                .request,
+            Request::CatalogueList {
+                kind: None,
+                query: Some("馬賽克".to_owned())
+            }
+        );
+        let result = |jev: Searched| {
+            Message::Reply {
+                id: Some(json!(5)),
+                response: Response::Result(Reply::Search(Search {
+                    packages: Vec::new(),
+                    jev,
+                })),
+            }
+            .to_value()["result"]
+                .clone()
+        };
+        assert_eq!(
+            result(Searched::Ranked {
+                model: "jev-1.14.0".to_owned(),
+                judgement: JevJudgement {
+                    decision: "no_match".to_owned(),
+                    jev_confidence: 0.54,
+                    jev_band: JevBand::Review,
+                },
+            }),
+            json!({"packages": [], "jev": {"state": "ranked", "model": "jev-1.14.0",
+                   "judgement": {"decision": "no_match", "jevConfidence": 0.54, "jevBand": "review"}}})
+        );
+        assert_eq!(
+            result(Searched::Fallback {
+                reason: "no_key".to_owned()
+            }),
+            json!({"packages": [], "jev": {"state": "fallback", "reason": "no_key"}})
+        );
+    }
 }

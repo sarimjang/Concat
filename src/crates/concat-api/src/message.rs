@@ -171,6 +171,11 @@ pub enum Request {
         /// or "generator".
         #[serde(default)]
         kind: Option<String>,
+        /// Search the packages by what they do, in any language: the
+        /// substring matches, with Jev's semantic picks first where Jev is
+        /// in use. With it the reply is a [`Search`], not the plain list.
+        #[serde(default)]
+        query: Option<String>,
     },
 
     /// The template library.
@@ -479,6 +484,8 @@ pub enum Reply {
     Transcription(TranscriptionStatus),
     /// [`Request::JevStatus`].
     JevStatus(concat_host::jev::JevStatus),
+    /// [`Request::CatalogueList`] with a `query`.
+    Search(Search),
 }
 
 /// The build and the contract it speaks.
@@ -1119,4 +1126,36 @@ pub struct SourceSegment {
     pub source_end: f64,
     /// What was said.
     pub text: String,
+}
+
+/// A search of the catalogue: what was found, and how.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Search {
+    /// Jev's picks, best first, then every other package whose name or
+    /// description holds the query, in id order.
+    pub packages: Vec<PackageInfo>,
+    /// Whether Jev ranked them, or why not.
+    pub jev: Searched,
+}
+
+/// Whether Jev took part in a [`Search`].
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Searched {
+    /// Jev answered: the model, and its winning choice as a judgement,
+    /// a package id or `no_match`.
+    Ranked {
+        /// The model that answered.
+        model: String,
+        /// The winner, its `jevConfidence` and its `jevBand`.
+        judgement: concat_host::jev::JevJudgement<String>,
+    },
+    /// The substring matches alone.
+    Fallback {
+        /// Jev's client's reason (`no_key`, `timeout`, ...), or
+        /// `key_unreadable`, `enough_matches` (not asked: the substring
+        /// search found enough) or `no_candidates` (no tab of that kind).
+        reason: String,
+    },
 }

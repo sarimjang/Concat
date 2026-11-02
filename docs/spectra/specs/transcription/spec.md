@@ -27,7 +27,7 @@ Evidence: concat-api/src/transcription.rs:179-182, concat-api/src/transcription.
 
 `transcription.models` SHALL return every model of the transcription model table in table order, each with `id`, `label`, `bytes`, `englishOnly` and `installed`, together with `default`, the id a start uses when it names no model (`large-v3-turbo-q8_0`). A model SHALL count as installed when its model file is on disk; a download writes that file only once the whole file has arrived and passed its digest check, so a partial download SHALL NOT count. Listing SHALL change no model; it creates the models folder when that is missing. MCP `transcription_models` SHALL forward it.
 
-Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:112-125, concat-api/src/transcription.rs:185-191, concat-api/src/message.rs:1003-1011, concat/src/transcription.rs:411-423, concat-speech/src/transcribe.rs:137-142, concat-speech/src/transcribe.rs:438-454, concat-speech/src/transcribe.rs:462-495, concat-host/src/models.rs:306-310, concat-mcp/src/tools.rs:595-605
+Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:112-125, concat-api/src/transcription.rs:185-191, concat-api/src/message.rs:1010-1018, concat/src/transcription.rs:411-423, concat-speech/src/transcribe.rs:137-142, concat-speech/src/transcribe.rs:438-454, concat-speech/src/transcribe.rs:462-495, concat-host/src/models.rs:306-310, concat-mcp/src/tools.rs:595-605
 
 #### Scenario: Nothing installed
 
@@ -39,7 +39,7 @@ Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:11
 
 The transcription model table SHALL offer `large-v3-turbo-q8_0` after `small`: whisper.cpp's q8_0 conversion of OpenAI's whisper large-v3-turbo, file `ggml-large-v3-turbo-q8_0.bin`, 874,188,075 bytes, SHA-256 `317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1`, multilingual. It SHALL be downloaded, checked and loaded like the other models, so a file whose digest differs is refused. The settings sheet SHALL list it among the transcriber models with the highest accuracy rating of the list, and the captions panel SHALL offer it once it is installed.
 
-Evidence: concat-speech/src/transcribe.rs:108-115, concat-speech/src/transcribe.rs:462-495, concat-speech/src/transcribe.rs:592-607, concat-host/src/models.rs:306-310, concat-host/src/models.rs:593-608, concat/src/panes/settings.rs:893-914, concat/src/panes/settings.rs:228-238, concat/src/studio.rs:11842-11849
+Evidence: concat-speech/src/transcribe.rs:108-115, concat-speech/src/transcribe.rs:462-495, concat-speech/src/transcribe.rs:592-607, concat-host/src/models.rs:306-310, concat-host/src/models.rs:593-608, concat/src/panes/settings.rs:893-914, concat/src/panes/settings.rs:228-238, concat/src/studio.rs:11869-11876
 
 #### Scenario: The settings sheet lists turbo
 
@@ -61,7 +61,7 @@ Evidence: concat-speech/src/transcribe.rs:108-115, concat-speech/src/transcribe.
 - `Invalid` when the media has no sound; when `audioStream` is not the stream index of an audio track the media lists; when `sourceStart` is negative, not finite, or not before the media's end; when `duration` is not finite or not above 0, or is omitted for a media whose length is unknown; when `model` is not an id of the table, with a message that lists the ids; when `language` is neither `auto` nor a whisper language code; or when an English-only model is asked for a language other than `en`;
 - `Busy` when a transcription of this API is fetching a model or running.
 
-Evidence: concat-api/src/message.rs:305-330, concat-api/src/transcription.rs:197-228, concat-api/src/transcription.rs:265-362, concat-api/src/transcription.rs:407-434, concat-api/src/transcription.rs:462-467, concat-api/src/message.rs:1015-1031, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:571-583
+Evidence: concat-api/src/message.rs:310-335, concat-api/src/transcription.rs:197-228, concat-api/src/transcription.rs:265-362, concat-api/src/transcription.rs:407-434, concat-api/src/transcription.rs:462-467, concat-api/src/message.rs:1022-1038, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:571-583
 
 #### Scenario: A start answers at once
 
@@ -167,7 +167,7 @@ Evidence: concat-api/src/transcription.rs:517-540, concat/src/transcription.rs:5
 
 Segments SHALL exist only once a job has finished. A job that this API never started, or has forgotten, SHALL be `NotFound`, and so SHALL an omitted `job` when this API has started none.
 
-Evidence: concat-api/src/message.rs:335-343, concat-api/src/message.rs:1065-1109, concat-api/src/transcription.rs:231-239, concat-api/src/transcription.rs:694-747, concat-api/src/transcription.rs:751-766, concat/src/transcription.rs:458-466, concat-speech/src/transcribe.rs:648-659
+Evidence: concat-api/src/message.rs:340-348, concat-api/src/message.rs:1072-1116, concat-api/src/transcription.rs:231-239, concat-api/src/transcription.rs:694-747, concat-api/src/transcription.rs:751-766, concat/src/transcription.rs:458-466, concat-speech/src/transcribe.rs:648-659
 
 #### Scenario: Progress while running
 
@@ -184,7 +184,7 @@ Evidence: concat-api/src/message.rs:335-343, concat-api/src/message.rs:1065-1109
 
 A finished job's segments SHALL be `{sourceStart, sourceEnd, text}` in the order whisper produced them, the shape MCP `captions_add` takes for captions in source seconds. `sourceStart` and `sourceEnd` SHALL be `sourceTime` seconds of the media: the window's start plus whisper's time, drawn in to the speech the Silero VAD detects as the GUI's segments are, and rounded to the millisecond. Segments with no text, segments wholly in square brackets such as `[BLANK_AUDIO]`, and segments that end at or before their start SHALL be left out, as they are for the GUI. `transcription.status` SHALL return the segments a page at a time: from the index `from` (default 0), as many segments as keep the page within 100 segments and its text within 4,000 UTF-8 bytes, and at least one, with `count`, the number of segments in all, and `next`, the index of the first segment not returned, present only when segments remain. A `from` at or past `count` SHALL return an empty page. The API SHALL keep the segments of the four jobs that ended most recently and forget older ones.
 
-Evidence: concat-api/src/message.rs:1113-1122, concat-api/src/transcription.rs:54-60, concat-api/src/transcription.rs:573-595, concat-api/src/transcription.rs:601-616, concat-api/src/transcription.rs:733-739, concat-api/src/transcription.rs:858-867, concat-speech/src/transcribe.rs:285-296, concat-speech/src/transcribe.rs:679-689
+Evidence: concat-api/src/message.rs:1120-1129, concat-api/src/transcription.rs:54-60, concat-api/src/transcription.rs:573-595, concat-api/src/transcription.rs:601-616, concat-api/src/transcription.rs:733-739, concat-api/src/transcription.rs:858-867, concat-speech/src/transcribe.rs:285-296, concat-speech/src/transcribe.rs:679-689
 
 #### Scenario: Paging through a long transcript
 
@@ -228,7 +228,7 @@ Evidence: concat-api/src/transcription.rs:832-842, concat-api/src/transcription.
 
 When the API is stopped, by a server's `Stopper::cancel_all` or at the end of an MCP session, a running transcription SHALL be cancelled as `transcription.cancel` does, and `Api::finish` SHALL wait for its thread. The transcriber, and the model it loaded, SHALL be released before the process ends, so that `concat --mcp headless` exits with status 0 after transcribing on a Mac, where a model still loaded at exit makes whisper's GPU teardown abort the process.
 
-Evidence: concat-api/src/lib.rs:291-300, concat-api/src/transcription.rs:845-854, concat-mcp/src/backend.rs:321-324, concat-mcp/src/protocol.rs:139-142, concat-api/src/lib.rs:468-471, concat-api/src/transcription.rs:398-403, concat-api/src/transcription.rs:510-565, concat-api/src/transcription.rs:804-814
+Evidence: concat-api/src/lib.rs:296-305, concat-api/src/transcription.rs:845-854, concat-mcp/src/backend.rs:321-324, concat-mcp/src/protocol.rs:139-142, concat-api/src/lib.rs:474-477, concat-api/src/transcription.rs:398-403, concat-api/src/transcription.rs:510-565, concat-api/src/transcription.rs:804-814
 
 #### Scenario: Headless exits after a transcription
 
