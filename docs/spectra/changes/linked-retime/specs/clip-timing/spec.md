@@ -4,7 +4,7 @@
 
 After a speed or speed-curve change the system SHALL compute `moved = new_end - old_end` for the retimed clip and SHALL shift every other clip on the same `track_id` whose `start >= old_end - TOUCH` (TOUCH = 1e-6) by `moved`, flooring each new start at 0, when either (a) `ripple` is true and `moved != 0` (both directions: shrinking pulls later clips left, growing pushes them right), or (b) the clip grew (`moved > 0`) and now covers another clip on its lane (`pushed`), regardless of `ripple`. Whenever (a) or (b) moves the lane, the other lanes SHALL follow as "Linked lanes follow the main lane" describes: the clips on other lanes wholly inside the retimed clip's old span are carried with its footage, and the rest follow a speed-up as the removal of the span `[old_end + moved, old_end]` and a slow-down as the insertion of `moved` seconds at `old_end`; so a slow-down that pushes moves the linked lanes even with `ripple` false. When neither condition holds (ripple false and the clip shrank, or grew into free space), later clips SHALL stay put, no other lane SHALL move, and a gap may remain. `make_room` SHALL receive the retimed clip as it was before the change, from which it takes `old_end` and the old time map.
 
-Evidence: concat-project/src/commands/properties.rs:492, concat-project/src/commands/properties.rs:497, concat-project/src/commands/properties.rs:498, concat-project/src/commands/properties.rs:499, concat-project/src/commands/properties.rs:503, concat-project/src/commands/properties.rs:506, concat-project/src/commands/properties.rs:508-518, concat-project/src/placement.rs:19
+Evidence: concat-project/src/commands/properties.rs:157, concat-project/src/commands/properties.rs:166, concat-project/src/commands/properties.rs:359, concat-project/src/commands/properties.rs:371, concat-project/src/commands/properties.rs:493-532, concat-project/src/commands/properties.rs:498, concat-project/src/commands/properties.rs:502-503, concat-project/src/commands/properties.rs:507-509, concat-project/src/commands/properties.rs:511-517, concat-project/src/commands/properties.rs:520-531, concat-project/src/placement.rs:19; tests concat-project/src/commands/linked_retime.rs `a_plain_speed_up_carries_nothing`, `a_retime_off_the_main_lane_carries_nothing`, `with_linkage_off_the_other_lanes_stay`
 
 #### Scenario: Magnetic speed-up closes the gap on the lane
 
@@ -42,7 +42,7 @@ Each timeline SHALL carry `linkage`, on unless turned off: the document SHALL ho
 
 A ripple on any lane other than the main lane, and any edit while `linkage` is off, SHALL move only its own lane. MCP SHALL expose `timeline_linkage { path, timelineId, on }` as a forward of `setTimelineLinkage`, and the descriptions of `clip_trim`, `clips_remove` and `clip_speed` SHALL say that on the main lane the other lanes follow while linkage is on.
 
-Evidence: concat-project/src/model.rs:2595, concat-project/src/model.rs:3026-3035, concat-project/src/commands/timelines.rs:93-103, concat-project/src/commands/mod.rs:848, concat-project/src/commands/clips.rs:842-864, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/clips.rs:784-801, concat-project/src/commands/clips.rs:363-385, concat-project/src/commands/clips.rs:647-661, concat-project/src/commands/clips.rs:960-975, concat-project/src/commands/properties.rs:499-518, concat-mcp/src/tools.rs:376-380, concat-mcp/src/tools.rs:394-398, concat-mcp/src/tools.rs:434-438; upstream tests concat-project/src/lib.rs `ripple_delete_on_the_main_lane_pulls_the_linked_lanes`, `a_ripple_on_another_lane_leads_nothing`, `a_freeze_on_the_main_lane_moves_the_linked_lanes_along`
+Evidence: concat-project/src/model.rs:2595, concat-project/src/model.rs:3026-3035, concat-project/src/commands/timelines.rs:93-103, concat-project/src/commands/mod.rs:849, concat-project/src/commands/clips.rs:842-864, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/clips.rs:784-801, concat-project/src/commands/clips.rs:363-385, concat-project/src/commands/clips.rs:647-661, concat-project/src/commands/clips.rs:960-975, concat-project/src/commands/properties.rs:503-531, concat-project/src/commands/linked_retime.rs:16-107, concat-project/src/commands/linked_retime.rs:114-127, concat-mcp/src/tools.rs:376-380, concat-mcp/src/tools.rs:394-398, concat-mcp/src/tools.rs:434-438, concat-mcp/src/tools.rs:445-450; upstream tests concat-project/src/lib.rs `ripple_delete_on_the_main_lane_pulls_the_linked_lanes`, `a_ripple_on_another_lane_leads_nothing`, `a_freeze_on_the_main_lane_moves_the_linked_lanes_along`; tests concat-project/src/commands/linked_retime.rs `a_speed_up_carries_the_captions_over_the_footage`, `a_slow_down_stretches_what_lies_over_the_clip`, `a_curve_carries_through_the_engine_map`, `detached_sound_is_retimed_with_its_picture`, `footage_past_the_fastest_rate_is_left_to_the_upstream_rule`, `a_clip_across_the_edit_keeps_the_upstream_rule`
 
 #### Scenario: A ripple delete on the main lane pulls the linked lanes
 
@@ -80,14 +80,14 @@ Evidence: concat-project/src/model.rs:2595, concat-project/src/model.rs:3026-303
 
 #### Scenario: A clip that runs across the edit stays
 
-- **WHEN** a caption runs from 3 s to 5 s across the end of a 4 s main-lane clip sped up ×2 with `ripple: true`
-- **THEN** the caption keeps its `start` of 3 s and its `duration`
+- **WHEN** a caption runs from 1 s to 5 s across the end of a 4 s main-lane clip at 0 s sped up ×2 with `ripple: true`, and another runs from 3 s to 5 s
+- **THEN** the first keeps its `start` of 1 s and its `duration` (it starts before the removed span `[2, 4]`), and the second lands on the cut at 2 s with its `duration` (it starts inside the removed span), as before this change
 
 ### Requirement: MCP clip_speed forwards to setClipSpeed
 
 The system SHALL expose the MCP tool `clip_speed` as a direct forward of the `setClipSpeed` edit command, with its input schema cut from the API's generated command schema (so the `ripple` field and its doc comment appear in the schema). The tool's description SHALL state `speed` (0.0625–16), that the timeline length changes, and what `ripple: true` does to the later clips on the lane, as `clip_trim` and `clips_remove` state theirs. It SHALL also say that on the main lane the other lanes follow while linkage is on (`timeline_linkage`), and that clips wholly inside the retimed clip's span on other lanes are remapped with its footage rather than deleted.
 
-Evidence: concat-mcp/src/tools.rs:445-450, concat-mcp/src/schema.rs:4
+Evidence: concat-mcp/src/tools.rs:445-450, concat-mcp/src/tools.rs:1839-1855, concat-mcp/src/schema.rs:4
 
 #### Scenario: Reading the tool list
 

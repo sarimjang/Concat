@@ -69,7 +69,7 @@ Evidence: concat-host/src/templates.rs:272-363, concat-api/src/message.rs:179-19
 
 The system SHALL, for `Command::FillSlot`, fail with `SlotGone` when the media id is unknown and `NotASlot` when the media is not a placeholder; otherwise it SHALL replace the media's identity (path, name, duration, kind, dimensions, rates, codecs, audio, color space) under the same id, clear `placeholder`, and on every timeline that uses the id reset each clip's `source_start` to 0, set its kind and name from the new file, and clear its `audio_stream`, while keeping each clip's timeline `start`, `duration` and speed.
 
-Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/commands/mod.rs:938-943, concat-project/src/commands/media.rs:86-146
+Evidence: concat-project/src/commands/mod.rs:285-294, concat-project/src/commands/mod.rs:939-944, concat-project/src/commands/media.rs:86-146
 
 #### Scenario: Filling a slot keeps template timing
 
@@ -85,7 +85,7 @@ Evidence: concat-project/src/commands/mod.rs:284-293, concat-project/src/command
 
 The system SHALL map MCP `title_add` to `Command::AddTextClip`, which places one Text clip at `start` timeline seconds (floored at 0) for `duration` seconds (4 s when absent, floored at the minimum clip duration) with a `TextStyle` (default when absent) and `offset_y` as a frame-height fraction clamped like a transform offset; with no `trackId` and `above: true` it SHALL land on the first free lane above the occupied ones, minting a new top lane when none is free; the start SHALL be moved to the nearest free start on the chosen lane; the new clip id SHALL be returned as `createdId`.
 
-Evidence: concat-mcp/src/tools.rs:374-379, concat-project/src/commands/mod.rs:35, concat-project/src/commands/mod.rs:349-375, concat-project/src/commands/clips.rs:122-163, concat-project/src/placement.rs:42-49
+Evidence: concat-mcp/src/tools.rs:374-379, concat-project/src/commands/mod.rs:36, concat-project/src/commands/mod.rs:350-376, concat-project/src/commands/clips.rs:122-163, concat-project/src/placement.rs:42-49
 
 #### Scenario: Title without duration
 

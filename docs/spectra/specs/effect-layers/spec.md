@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:61-66
 
 The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`). When `sound` is false or absent it SHALL create a clip of kind `Layer` whose `video_effects` is exactly the one named package at its defaults; when `sound` is true it SHALL create a clip of kind `SoundLayer` whose `filters` holds that package and whose `video_effects` is empty. In both cases the duration is 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane. `effect_id` is not validated against the package kind.
 
-Evidence: concat-project/src/commands/mod.rs:37, concat-project/src/commands/mod.rs:402-424, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:403-407
+Evidence: concat-project/src/commands/mod.rs:38, concat-project/src/commands/mod.rs:403-425, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:403-407
 
 #### Scenario: Layer added without lane or duration
 

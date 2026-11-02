@@ -21,7 +21,7 @@
 
 - 每個指令的 `rippleScope`（作廢；linkage 就是開關）。
 - 改上游 ripple delete、trim、freeze、加 clip 的 linkage 規則；`follow_main` 本身不改。
-- 跨越變更點的 clip 的處理（沿用上游的「不動」），以及它與重映射後的 clip 在同一 lane 上可能重疊（見 Risks）。
+- 跨越變更點的 clip 的處理（沿用上游規則，見 Risks），以及它與重映射後的 clip 在同一 lane 上可能重疊（見 Risks）。
 - marker 位移（→ timeline-markers-chapters #8）；`moveClips` 語意。
 - `timeline_read` 摘要回報 linkage 狀態（不在 BOUNDARIES b 表 clip-timing ② 的範圍；列為回報的未解事項）。
 - 改 `at` 的語意或 `KEY_EPSILON`（keyframe-time-precision #7）。
@@ -141,7 +141,7 @@ clip 被重映射，當且僅當：linkage 開、被改速 clip 的 lane 是主�
 
 ## Risks / Trade-offs
 
-- 跨越變更點的 clip 不動（上游規則、D-3），重映射後的 clip 可能與它在同一 lane 上重疊：加速時範圍內的 clip 往起點壓縮，可能壓到一條從範圍前開始、在範圍內結束的 clip；減速時往後拉長，可能壓到一條在範圍內開始、跨過 `old_end` 的 clip。上游 `Removed` 本來也會造成同類重疊；本 change 不處理，列入回報。
+- 跨越被改速 clip 起點或舊 end 的 clip 沿用上游規則（加速時起點在被移除範圍之前的不動、在範圍內的落到剪點；減速時起點在 `old_end` 之前的不動），重映射後的 clip 可能與它在同一 lane 上重疊：加速時範圍內的 clip 往起點壓縮，可能壓到一條從範圍前開始、在範圍內結束的 clip；減速時往後拉長，可能壓到一條在範圍內開始、跨過 `old_end` 的 clip。上游 `Removed` 本來也會造成同類重疊；本 change 不處理，列入回報。
 - 曲線對應下 `Video`／`Audio` 只得到平均倍率，中段與畫面不完全同步。
 - `ripple: false` 的加速與平均不變的曲線改形不重映射（觸發條件的代價）。
 - `make_room` 的簽名改變（`old_end` 換成快照），日後上游若改動同一函式會有合併衝突；改動集中在一個函式與兩個呼叫點。

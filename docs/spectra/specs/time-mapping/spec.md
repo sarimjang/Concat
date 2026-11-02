@@ -51,7 +51,7 @@ Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, co
 
 The system SHALL represent a caption as an ordinary `ClipKind::Text` clip whose only timing is `start` and `duration` on the timeline and whose words are `text.content`; a text clip SHALL have an empty `media_id` and no field linking it to a media item, a source time or another clip. Edits to video clips (trim, split, move, speed) SHALL NOT move or remove caption clips except through the ripple rules that apply to any clip: a ripple on the caption's own lane, and, while the timeline's `linkage` is on, a ripple on the main lane, which moves the captions after it, leaves those that run across it, and removes a caption wholly inside footage the edit takes out (clip-timing "Linked lanes follow the main lane").
 
-Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, concat-project/src/model.rs:1935, concat-project/src/model.rs:2042, concat-project/src/model.rs:2058, concat-project/src/model.rs:2588-2595, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/properties.rs:508-518
+Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, concat-project/src/model.rs:1935, concat-project/src/model.rs:2042, concat-project/src/model.rs:2058, concat-project/src/model.rs:2588-2595, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/properties.rs:517-527
 
 #### Scenario: Video clip sped up after captions were placed
 
@@ -63,7 +63,7 @@ Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, co
 
 The system SHALL apply `AddTextClip { track_id: None, above: true, start, duration, style, offset_y }` by choosing the first free lane above the highest lane occupied over `[start, start + duration)` (minting a new top lane when none is free), placing the clip at the nearest free start on that lane, defaulting `duration` to 4 s, flooring it at `MIN_CLIP_DURATION`, and clamping `offset_y` to ±`MAX_OFFSET`.
 
-Evidence: concat-project/src/commands/mod.rs:349, concat-project/src/commands/mod.rs:35, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:1018
+Evidence: concat-project/src/commands/mod.rs:350, concat-project/src/commands/mod.rs:36, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:1018
 
 #### Scenario: Caption over a busy picture lane
 

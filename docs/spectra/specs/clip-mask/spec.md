@@ -59,7 +59,7 @@ Evidence: concat-project/src/model.rs:941-948, concat-project/src/model.rs:973-9
 
 The system SHALL set a clip's mask only through the `updateClip` command's `patch.mask` (absent = unchanged, `null` = remove, value = replace after `ClipMask::tidy`), SHALL refuse the whole command with `NotANumber` when any mask number is non-finite, and SHALL keep the clip's mask keys when the mask is removed.
 
-Evidence: concat-project/src/commands/mod.rs:127-139, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1174-1184, concat-project/src/commands/mod.rs:1254-1256
+Evidence: concat-project/src/commands/mod.rs:128-140, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1175-1185, concat-project/src/commands/mod.rs:1255-1257
 
 #### Scenario: Removing the mask keeps its keys
 
