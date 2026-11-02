@@ -43,4 +43,4 @@
 - `src/crates/concat-api/src/search.rs`（新）：`Api::search_later`、`Api::ask_jev_at` 與搜尋處理。`message.rs`（只新增，e5）：`CatalogueList.query`、`Reply::Search`、`Search`、`Searched`。`lib.rs`（只新增）：模組宣告、`Api` 欄位、`run` 的一個分支。
 - `src/crates/concat-server/src/hub.rs`：搜尋交給 `Api::search_later`，其他照舊。
 - `src/crates/concat-mcp/src/tools.rs`：`effects_list` 說明加上 `query`（不改名稱、位置與分派）。`docs/MCP.md` 同步。
-- 不新增 crate 依賴。預估 diff 900–1,500 行（含文件），實際值在收尾時記入 tasks。
+- 正式依賴不變；只有 `src/crates/concat-server/Cargo.toml` 的 `[dev-dependencies]` 多了 `concat-host`，給測試用。預估 diff 900–1,500 行（含文件），實際值在收尾時記入 tasks。

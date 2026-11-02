@@ -26,15 +26,30 @@ pub type Respond = Box<dyn FnOnce(Response) + Send>;
 /// from it.
 type Waiter = Box<dyn FnOnce(&Result<Ranking, Unavailable>) + Send>;
 
+/// How a search thread asks Jev: `search::ask`, and another in a test.
+type Ask = fn(&JevClient, &SearchKey, &[Candidate]) -> Result<Ranking, Unavailable>;
+
 /// The Api's searches: what Jev answered, shared with the threads that
 /// ask it, and the client they ask with.
-#[derive(Default)]
 pub(crate) struct Searches {
     cache: Arc<Mutex<SearchCache<Waiter>>>,
     client: Option<Arc<JevClient>>,
     endpoint: Option<String>,
     /// The searches asking Jev now, at most `search::MOST_ASKING`.
     asking: search::Asking,
+    ask: Ask,
+}
+
+impl Default for Searches {
+    fn default() -> Searches {
+        Searches {
+            cache: Arc::default(),
+            client: None,
+            endpoint: None,
+            asking: search::Asking::default(),
+            ask: search::ask,
+        }
+    }
 }
 
 impl Api {
@@ -144,12 +159,13 @@ impl Api {
         };
         let asking = Arc::clone(&cache);
         let ask_key = key.clone();
+        let ask = self.searches.ask;
         let spawned = std::thread::Builder::new()
             .name("concat search".to_owned())
             .spawn(move || {
-                let answer = search::ask(&client, &ask_key, &candidates);
+                let answer = search::caught(|| ask(&client, &ask_key, &candidates));
                 // Given back before anyone hears, so a search they make
-                // next finds it free; a panic in `ask` gives it back too.
+                // next finds it free.
                 drop(place);
                 answered(&asking, &ask_key, answer);
             });
@@ -262,10 +278,22 @@ mod tests {
     /// every other option none; without, it reads the request and never
     /// answers.
     fn stand_in(answer: Option<&'static [(&'static str, f64)]>) -> String {
+        stand_in_spending(answer, 2563).0
+    }
+
+    /// [`stand_in`], whose answers each cost `tokens` input tokens, and
+    /// the count of connections made to it.
+    fn stand_in_spending(
+        answer: Option<&'static [(&'static str, f64)]>,
+        tokens: u64,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
         let url = format!("http://{}", listener.local_addr().expect("an address"));
+        let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&connections);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 std::thread::spawn(move || {
                     let mut reader = BufReader::new(&stream);
                     let mut length = 0;
@@ -303,7 +331,7 @@ mod tests {
                                      "probabilities": probabilities},
                             "exists": {"type": "noul", "noul": 0.5}
                         },
-                        "usage": {"input_tokens": 2563}
+                        "usage": {"input_tokens": tokens}
                     })
                     .to_string();
                     let _ = write!(
@@ -314,7 +342,7 @@ mod tests {
                 });
             }
         });
-        url
+        (url, connections)
     }
 
     /// An Api with a saved key it reads, asking the stand-in at `url`.
@@ -441,6 +469,49 @@ mod tests {
         // Their threads have ended: a new search asks Jev again.
         let again = searched(&mut api.lock().expect("the api"), Some("effect"), "馬賽克 again");
         assert_eq!(again["jev"]["reason"], "timeout");
+    }
+
+    #[test]
+    fn a_search_whose_ask_panics_falls_back_and_is_asked_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        let url = stand_in(None);
+        let (mut api, _scratch) = api_asking(Some(&url));
+        api.searches.ask = |_, _, _| {
+            ASKED.fetch_add(1, Ordering::SeqCst);
+            panic!("a search's ask that panics");
+        };
+        let (sent, answers) = mpsc::channel();
+        for _ in 0..2 {
+            let sent = sent.clone();
+            api.search_later(
+                Request::CatalogueList {
+                    kind: Some("effect".to_owned()),
+                    query: Some("馬賽克".to_owned()),
+                },
+                Box::new(move |response| {
+                    let _ = sent.send(response);
+                }),
+            );
+            let response = answers.recv_timeout(Duration::from_secs(5)).expect("an answer, not a hang");
+            let Response::Result(reply) = response else { panic!("refused") };
+            assert_eq!(
+                serde_json::to_value(reply).expect("JSON"),
+                json!({"packages": [], "jev": {"state": "fallback", "reason": "busy"}})
+            );
+        }
+        assert_eq!(ASKED.load(Ordering::SeqCst), 2, "asked again after the panic");
+    }
+
+    #[test]
+    fn past_the_budget_a_chinese_search_falls_back_and_sends_nothing() {
+        // Thirty million tokens, US$1.26: past the search's dollar a month.
+        let (url, connections) = stand_in_spending(Some(&[("pixelate", 0.99), ("no_match", 0.01)]), 30_000_000);
+        let (mut api, _scratch) = api_asking(Some(&url));
+        assert_eq!(searched(&mut api, Some("effect"), "馬賽克")["jev"]["state"], "ranked");
+        let found = searched(&mut api, Some("effect"), "畫面晃動");
+        assert_eq!(found, json!({"packages": [], "jev": {"state": "fallback", "reason": "budget_exceeded"}}));
+        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 1, "nothing sent past the budget");
     }
 
     #[test]

@@ -38,7 +38,7 @@ Evidence: concat-host/src/jev/search.rs:200, concat-host/src/jev/search.rs:208
 
 When Jev answers, the effects it picks SHALL be those whose probability is higher than that of `no_match`, highest first, at most 5. The results SHALL be Jev's picks followed by every substring match not among them, in the order the substring search gives them. When `no_match` has the highest probability, Jev SHALL add no result.
 
-Evidence: concat-host/src/jev/search.rs:349, concat-api/src/search.rs:211, concat/src/studio.rs:1309
+Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, concat/src/studio.rs:1309
 
 #### Scenario: A Chinese search finds Pixelate
 
@@ -70,7 +70,7 @@ Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.r
 
 `catalogue.list`, and the MCP tool `effects_list` that forwards it, SHALL take an optional `query`. Without `query` the reply SHALL be the package list as before. With `query` the reply SHALL be an object holding `packages`, the results as the requirement above orders them (substring matches alone when Jev is not used), and `jev`, which is either `{"state": "ranked", "model", "judgement"}` or `{"state": "fallback", "reason"}`. `judgement` SHALL be a Jev judgement in the shared shape `{decision, jevConfidence, jevBand}`, whose `decision` is the Choice's winning package id or `no_match` and whose `jevConfidence` is that option's probability, banded with thresholds `rejectAtMost` 0.2 and `autoAtLeast` 0.5 against the substring rule: for a winning package, `yes` when its name or description contains the query, `no` when it does not and the query is ASCII, `unsure` otherwise; for `no_match`, `yes` when no candidate matches and the query is ASCII, `no` when one matches, `unsure` otherwise. `reason` SHALL be the code Jev's client gave (`no_key`, `budget_exceeded`, `budget_unknown`, `busy`, `offline`, `timeout` and the rest), `key_unreadable`, `enough_matches` when Jev was not asked, or `no_candidates` when the kind has no tab. No failure to use Jev SHALL make the call fail.
 
-Evidence: concat-api/src/message.rs:178, concat-api/src/message.rs:488, concat-api/src/message.rs:1134, concat-api/src/message.rs:1145, concat-host/src/jev/search.rs:295, concat-host/src/jev/search.rs:361, concat-host/src/jev/search.rs:386
+Evidence: concat-api/src/message.rs:178, concat-api/src/message.rs:488, concat-api/src/message.rs:1134, concat-api/src/message.rs:1145, concat-host/src/jev/search.rs:295, concat-host/src/jev/search.rs:371, concat-host/src/jev/search.rs:396
 
 #### Scenario: No key
 
@@ -84,14 +84,21 @@ Evidence: concat-api/src/message.rs:178, concat-api/src/message.rs:488, concat-a
 
 ### Requirement: A search waiting on Jev holds up no other request
 
-A `catalogue.list` that asks Jev SHALL be answered from a thread of its own, so the Api's hub goes on to the requests behind it. Its Jev call SHALL give up after about 3 seconds and answer with the substring matches and the reason. Searches for the same kind and query that arrive while one is asked SHALL wait for that answer rather than ask again. At most 4 searches SHALL be asking Jev at once, in the Api and in the library tabs each; a search past that SHALL start no thread and SHALL answer at once with the substring matches and `reason` `busy`, and a search SHALL give its place back when its thread ends, a panic included.
+A `catalogue.list` that asks Jev SHALL be answered from a thread of its own, so the Api's hub goes on to the requests behind it. Its Jev call SHALL give up after about 3 seconds and answer with the substring matches and the reason. Searches for the same kind and query that arrive while one is asked SHALL wait for that answer rather than ask again. At most 4 searches SHALL be asking Jev at once, in the Api and in the library tabs each; a search past that SHALL start no thread and SHALL answer at once with the substring matches and `reason` `busy`, and a search SHALL give its place back when its thread ends, a panic included. A search whose Jev call panics SHALL answer everyone waiting on it with the substring matches and `reason` `busy`, and a later search for the same kind and query SHALL ask Jev again.
 
 #### Scenario: Too many searches at once
 
 - **WHEN** six different queries are searched while Jev accepts every connection and never answers
 - **THEN** two answer at once with `jev.state` `fallback` and `reason` `busy`, four answer with `reason` `timeout`, and a search made after them asks Jev again
 
-Evidence: concat-api/src/search.rs:45, concat-api/src/search.rs:142, concat-server/src/hub.rs:86, concat-host/src/jev/search.rs:46, concat-host/src/jev/search.rs:431, concat/src/studio/shelf_search.rs:81
+Evidence: concat-api/src/search.rs:60, concat-api/src/search.rs:157, concat-server/src/hub.rs:86, concat-host/src/jev/search.rs:46, concat-host/src/jev/search.rs:441, concat/src/studio/shelf_search.rs:81
+
+#### Scenario: A search's Jev call panics
+
+- **WHEN** `馬賽克` is searched in the effects tab and the call that asks Jev panics, and then `馬賽克` is searched again
+- **THEN** both answer at once with `jev.state` `fallback` and `reason` `busy`, and the second search asks Jev again
+
+Evidence: concat-host/src/jev/search.rs:313, concat-api/src/search.rs:166, concat/src/studio/shelf_search.rs:88
 
 #### Scenario: Jev does not answer
 

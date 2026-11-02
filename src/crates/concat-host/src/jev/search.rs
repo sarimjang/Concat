@@ -307,6 +307,16 @@ pub fn ask(
     Ranking::read(&reply, candidates).ok_or(Unavailable::Malformed)
 }
 
+/// What `ask` returns, and `busy` when it panics instead: a search
+/// thread runs its ask through this, so that whoever waits on the search
+/// hears either way and a later search asks again.
+pub fn caught(ask: impl FnOnce() -> Result<Ranking, Unavailable>) -> Result<Ranking, Unavailable> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).unwrap_or_else(|_| {
+        log::warn!("search: asking Jev panicked; answered as busy");
+        Err(Unavailable::Busy)
+    })
+}
+
 /// What Jev answered for one search.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ranking {

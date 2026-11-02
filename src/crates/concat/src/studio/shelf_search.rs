@@ -85,7 +85,7 @@ impl Studio {
             let spawned = std::thread::Builder::new()
                 .name("concat search".to_owned())
                 .spawn(move || {
-                    let answer = search::ask(&client, &key, &candidates);
+                    let answer = search::caught(|| search::ask(&client, &key, &candidates));
                     drop(place);
                     crate::host::on_ui(move |studio, _, _| studio.searched(&key, answer));
                 });

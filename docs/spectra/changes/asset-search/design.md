@@ -97,6 +97,7 @@
 - 不採「hub 執行緒上短逾時等待」：逾時期間所有其他 client 都排在後面。
 - 不採「回 `pending`、由 MCP 輪詢」：多一個線上狀態、一個 MCP 迴圈、一次多餘的呼叫，JSON-RPC client 也得自己輪詢；從自己的執行緒回覆則每個 client 都是「問一次、得到答案」。
 - 同時在問 Jev 的搜尋最多 `MOST_ASKING` = 4 個（`search::Asking`，UI 與 API 各一份）：等於 client 同時能送出的請求數（`max_in_flight`），超過的請求本來也只能排隊後回 `busy`，所以不再開執行緒、立刻回 `fallback`/`busy`。名額在執行緒結束前（含 panic 時的 drop）歸還。UI 雖有 400 ms 防抖，停頓後換個查詢仍會開新的執行緒，所以套同一個上限。
+- 問 Jev 的執行緒一律經 `search::caught`（`catch_unwind`）呼叫 `ask`：`ask` panic 時當作 `busy`，照常回覆所有等待者並移除該鍵，之後同鍵會再問。不採 drop guard：API 與 UI 交還結果的方式不同（`answered` 與 `host::on_ui`），guard 得寫兩份，且要在 unwinding 中呼叫 `on_ui`；`catch_unwind` 把 panic 變成一般結果，兩邊原本的交還路徑不必改。原因碼用既有的 `busy`（與執行緒開不起來時相同，意思是「這次沒問成，之後再試」），不新增：jev-client 的原因碼是封閉集合。`app` profile 是 `panic = "abort"`，那裡 panic 仍會結束 App，這條只影響會 unwind 的建置（CLI 的 server、測試）。
 - `Api::ask_jev_at(url)` 讓 Api 的搜尋改問本機 loopback 上的替身（經 `JevClient::with_endpoint`，非 loopback 拒絕）。只有測試呼叫；不加任何環境變數。
 
 ### 熱點檔案只新增
