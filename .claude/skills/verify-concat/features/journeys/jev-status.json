@@ -1,0 +1,19 @@
+{
+  "name": "jev-status: Jev is off without a key, and asking leaves no trace",
+  "engine": {"exit": 0, "logLacks": ["panicked"]},
+  "steps": [
+    {"tool": "concat_version", "as": "version",
+     "expect": [{"path": "mcp.mode", "eq": "headless"}, {"path": "capabilities", "contains": "\"jev\""}]},
+    {"tool": "jev_status", "as": "status",
+     "expect": [
+       {"path": "state", "eq": "disabled"},
+       {"path": "reason", "eq": "no_key"},
+       {"path": "keySource", "eq": "environment"},
+       {"path": "model", "eq": "jev-1.14.0"},
+       {"path": "usage.inputTokens", "eq": 0},
+       {"path": "usage.budgetUsd", "approx": 1.0}
+     ]},
+    {"tool": "jev_status", "as": "again",
+     "expect": [{"path": "state", "eq": "disabled"}, {"path": "reason", "eq": "no_key"}]}
+  ]
+}

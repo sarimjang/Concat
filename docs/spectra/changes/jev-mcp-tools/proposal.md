@@ -52,7 +52,10 @@ BOUNDARIES D-7（已決）把 v1 的 MCP 範圍限定為只新增 `jev_status`�
 - `concat-api`：key 來源依嵌入程式而定、`version` 列出 `jev`、JSON-RPC 線上形狀。
 - `concat-mcp`：工具清單與 schema、舊版視窗不送出請求；e2e 如上。
 - verify-concat：新增 journey，在 `concat --mcp headless`（scratch HOME、沒有 key）實際呼叫 `jev_status`，確認回 disabled，且 scratch home 沒有 `secrets.json` 與 `jev-usage/`。
-- 預估 diff（估計，含 spec 文件）：600–900 行；完工時以 `git diff --numstat main` 實測取代。
+- 實際 diff（2026-11-02 量，`git diff --numstat 1b908317`，含尚未 commit 的收尾檔案）：37 個檔案 +1,334／−80 行，原估計 600–900 行。
+  - Rust 11 個檔案 +790／−20 行，其中測試約 470 行（三個新檔 `#[cfg(test)]` 之後的 315 行、`rpc.rs` 55 行、`tests/e2e.rs` 62 行、`tools.rs` 測試模組 29 行、`lib.rs` 既有測試的預期清單 10 行），程式約 320 行。
+  - 本 change 的 artifact（proposal、design、spec delta、tasks）約 420 行；行號更新（主 spec 13 份與 BOUNDARIES）+63／−63 行；verify-concat 5 個檔案 +57／−3 行；`docs/MCP.md` +10 行。
+  - 超出估計的主因是測試與文件；程式本身約 320 行。
 
 ### 文件與規範
 

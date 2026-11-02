@@ -75,7 +75,7 @@ Evidence: concat-project/src/commands/mod.rs:127-139, concat-project/src/command
 
 The system SHALL expose MCP tool `clip_mask` with exactly the arguments `path`, `clipId`, `mask` (the `ClipMask` schema or `null`), SHALL reject any other argument as unknown, and SHALL translate the call into an `updateClip` edit whose patch contains only `mask`, without converting any coordinates.
 
-Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:333-343, concat-mcp/src/tools.rs:687-701, concat-mcp/src/tools.rs:803-825
+Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:335-345, concat-mcp/src/tools.rs:698-712, concat-mcp/src/tools.rs:814-836
 
 #### Scenario: Extra argument rejected
 

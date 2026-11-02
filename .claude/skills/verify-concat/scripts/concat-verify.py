@@ -20,7 +20,8 @@ Isolation (why this never touches the user's running Concat):
     for a build before 2026-10-26). A newer build moves an old-named folder
     to the new name on first start, so it must never start with the real HOME.
   * CONCAT_MCP_ROOTS=<run>/work:<run>/evidence: the engine refuses writes anywhere else.
-  * CONCAT_API_ADDRESS / CONCAT_API_TOKEN / CONCAT_MCP_MODE are removed.
+  * CONCAT_API_ADDRESS / CONCAT_API_TOKEN / CONCAT_MCP_MODE are removed, and so is
+    CONCAT_JEV_API_KEY: a run never spends the caller's Jev key.
 """
 
 import argparse
@@ -57,7 +58,7 @@ DEFAULT_ROOT = Path(
 APP_FOLDERS = ("org.standalones.concat", "app.concat.editor")
 REAL_LISTINGS = tuple(Path.home() / "Library" / "Application Support" / name / "automation.json"
                       for name in APP_FOLDERS)
-STRIPPED_ENV = ("CONCAT_API_ADDRESS", "CONCAT_API_TOKEN", "CONCAT_MCP_MODE", "CONCAT_MCP_ROOTS")
+STRIPPED_ENV = ("CONCAT_API_ADDRESS", "CONCAT_API_TOKEN", "CONCAT_MCP_MODE", "CONCAT_MCP_ROOTS", "CONCAT_JEV_API_KEY")
 MANIFEST = REPO / "models" / "manifest.toml"
 # `fixtures --whisper NAME` downloads only these (manifest id `whisper-NAME`); add
 # "large-v3-turbo-q8_0" to allow that one. Nothing else is ever fetched.
