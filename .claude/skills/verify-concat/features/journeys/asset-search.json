@@ -1,0 +1,22 @@
+{
+  "name": "asset-search: without a key, effects_list with a query is the substring search, never an error",
+  "engine": {"exit": 0, "logLacks": ["panicked"]},
+  "steps": [
+    {"tool": "concat_version", "as": "version",
+     "expect": [{"path": "mcp.mode", "eq": "headless"}]},
+    {"tool": "effects_list", "args": {"kind": "effect", "query": "馬賽克"}, "as": "chinese",
+     "expect": [
+       {"path": "jev.state", "eq": "fallback"},
+       {"path": "jev.reason", "eq": "no_key"},
+       {"path": "packages", "eq": []}
+     ]},
+    {"tool": "effects_list", "args": {"query": "blur"}, "as": "english",
+     "expect": [
+       {"path": "jev.state", "eq": "fallback"},
+       {"path": "jev.reason", "eq": "enough_matches"},
+       {"path": "packages", "contains": "concat.gaussian-blur"}
+     ]},
+    {"tool": "effects_list", "args": {"kind": "transition"}, "as": "plain",
+     "expect": [{"path": "", "contains": "concat.dissolve"}]}
+  ]
+}
