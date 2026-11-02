@@ -33,11 +33,15 @@ use crate::dirs::AppDirs;
 use crate::secrets::Secret;
 use ledger::Ledger;
 
+mod band;
 #[cfg(test)]
 mod fake;
 mod ledger;
+mod status;
 mod wire;
 
+pub use band::{BandThresholds, JevBand, JevJudgement, RuleVerdict};
+pub use status::{Disabled, JevState, JevStatus, KeySource, status};
 pub use wire::{Answer, JevReply, JevRequest, NoulCriteria, Question};
 
 /// Where calls go, unless a test points a client at a stand-in.
@@ -194,20 +198,7 @@ impl JevClient {
     /// [`Unavailable::BudgetUnknown`] when the file is there but cannot be
     /// read.
     pub fn spend(&self) -> Result<Spend, Unavailable> {
-        let now = SystemTime::now();
-        let input_tokens = self.ledger.tokens(now).map_err(|error| {
-            log::warn!(
-                "jev: {} could not be read, so the budget cannot be checked: {error}",
-                self.ledger.file(now).display()
-            );
-            Unavailable::BudgetUnknown
-        })?;
-        Ok(Spend {
-            month: ledger::month(now),
-            input_tokens,
-            usd: usd(ledger::nano_usd(input_tokens)),
-            budget_usd: usd(ledger::budget_nano_usd(self.config.monthly_budget_usd)),
-        })
+        month_spend(&self.ledger, self.config.monthly_budget_usd)
     }
 
     /// A place among the calls in flight, waiting for one as long as the
@@ -223,8 +214,7 @@ impl JevClient {
     /// reached the budget, or cannot be known.
     fn within_budget(&self) -> Result<(), Unavailable> {
         let spend = self.spend()?;
-        let budget = ledger::budget_nano_usd(self.config.monthly_budget_usd);
-        if ledger::nano_usd(spend.input_tokens) >= budget {
+        if exhausted(&spend, self.config.monthly_budget_usd) {
             log::debug!("jev: not sent: budget_exceeded");
             return Err(Unavailable::BudgetExceeded {
                 spent_usd: spend.usd,
@@ -400,7 +390,8 @@ impl Drop for Slot<'_> {
 }
 
 /// This month's spend on Jev, as the usage file records it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Spend {
     /// The UTC month, as `YYYY-MM`.
     pub month: String,
@@ -416,6 +407,33 @@ pub struct Spend {
 /// `nano` billionths of a US dollar, in dollars.
 fn usd(nano: u64) -> f64 {
     nano as f64 / 1e9
+}
+
+/// This month's spend as `ledger` has it, against `budget_usd`, without a
+/// connection; [`Unavailable::BudgetUnknown`] when the file is there but
+/// cannot be read.
+fn month_spend(ledger: &Ledger, budget_usd: f64) -> Result<Spend, Unavailable> {
+    let now = SystemTime::now();
+    let input_tokens = ledger.tokens(now).map_err(|error| {
+        log::warn!(
+            "jev: {} could not be read, so the budget cannot be checked: {error}",
+            ledger.file(now).display()
+        );
+        Unavailable::BudgetUnknown
+    })?;
+    Ok(Spend {
+        month: ledger::month(now),
+        input_tokens,
+        usd: usd(ledger::nano_usd(input_tokens)),
+        budget_usd: usd(ledger::budget_nano_usd(budget_usd)),
+    })
+}
+
+/// Whether `spend` has reached `budget_usd`, so nothing more is sent this
+/// month. Compared in billionths of a dollar, as recorded, not in the
+/// rounded dollars [`Spend`] reports.
+fn exhausted(spend: &Spend, budget_usd: f64) -> bool {
+    ledger::nano_usd(spend.input_tokens) >= ledger::budget_nano_usd(budget_usd)
 }
 
 /// An endpoint a client would not take: not on this machine's loopback.
