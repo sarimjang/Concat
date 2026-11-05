@@ -363,6 +363,21 @@ pub enum Request {
     /// Served when `version` lists `jev`.
     #[serde(rename = "jev.status")]
     JevStatus,
+
+    /// The YouTube chapter text of one timeline of an open project,
+    /// `timelineId`'s or else the active one: its chapter markers in time
+    /// order, one `M:SS label` line each (`H:MM:SS` from an hour), as
+    /// `text`, and the same as `chapters`. Refused when it has no chapter
+    /// marker, or none at 0:00. Reads only; writing the text to a file is
+    /// the caller's, and no export writes one.
+    #[serde(rename = "timeline.chapters")]
+    TimelineChapters {
+        /// The project folder.
+        path: String,
+        /// The timeline; the active one when absent.
+        #[serde(default)]
+        timeline_id: Option<String>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -486,6 +501,8 @@ pub enum Reply {
     JevStatus(concat_host::jev::JevStatus),
     /// [`Request::CatalogueList`] with a `query`.
     Search(Search),
+    /// [`Request::TimelineChapters`].
+    Chapters(concat_project::commands::Chapters),
 }
 
 /// The build and the contract it speaks.
