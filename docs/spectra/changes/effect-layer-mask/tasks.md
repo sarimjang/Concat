@@ -21,7 +21,9 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 4. 端到端：輸出與預覽
 
-- [ ] 4.1 依 spec「Preview and export agree」：在 src/crates/concat-host/tests/export.rs 新增測試，一個填滿畫面的影片加一個帶 pixelate 與矩形遮罩的 Layer，同一時間點各取輸出一格與 `preview_frame` 一格，沿一列與一行找出與無遮罩輸出不同的範圍，兩邊的邊界相差 ≤ 1 px，且邊界與要求的框相差 ≤ 1 px；遮罩外的像素與刪掉 Layer 的輸出相同（容差依有損編碼）。驗證：`cargo test -p concat-host --test export layer_mask` 通過。 [after: 2.1, 3.1]
+- [x] 4.1 依 spec「Preview and export agree」：在 src/crates/concat-host/tests/export.rs 新增測試，一個填滿畫面的影片加一個帶 pixelate 與矩形遮罩的 Layer，同一時間點各取輸出一格與 `preview_frame` 一格，沿一列與一行找出與無遮罩輸出不同的範圍，兩邊的邊界相差 ≤ 1 px，且邊界與要求的框相差 ≤ 1 px；遮罩外的像素與刪掉 Layer 的輸出相同（容差依有損編碼）。驗證：`cargo test -p concat-host --test export layer_mask` 通過。 [after: 2.1, 3.1]
+  - 測試 `a_layer_mask_limits_the_layer_in_the_export_and_the_monitor` 用 `concat.mono`（pixelate 在四色塊素材上只改色塊交界，邊界讀不出；pixelate 的遮罩行為由 2.1 的合成測試涵蓋）。160×90，遮罩 0.4×0.4 置中，要求的框 x 62..98、y 27..63；輸出與 `preview_frame` 在第 35 列與第 70 行的改變範圍與框相差 ≤ 1 px，兩者彼此相差 ≤ 1 px；框外四點與無 Layer 相同；空遮罩時預覽逐位元組等於無 Layer、輸出每個像素差 ≤ 40。
+  - 突變確認：flatten 的 `mask: clip.mask` 改成 `mask: None` 時 FAILED（`file across: the layer changed (0, 160), the box is (62, 98)`）；還原後 1 passed。
 
 ## 5. 真機驗證、文件與收尾
 

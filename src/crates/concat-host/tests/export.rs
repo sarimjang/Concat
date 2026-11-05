@@ -2596,3 +2596,151 @@ fn consolidation_keeps_the_global_frame_grid_at_fractional_starts() {
         );
     }
 }
+
+/// A layer's mask limits its effect to a box of the output frame, and the
+/// monitor draws the box where the export does: along a row and a column
+/// through it, the pixels the layer changed start and stop at the box's
+/// edges in both, to within a pixel. Outside the box, and with an empty
+/// mask everywhere, the file is the one the timeline gives without the
+/// layer.
+#[test]
+fn a_layer_mask_limits_the_layer_in_the_export_and_the_monitor() {
+    use concat_project::model::{ClipMask, MaskShape};
+    let scratch = Scratch::new("layer-mask");
+    let path = scratch.path().join("quadrants.mp4");
+    quadrants(&path);
+    let mut studio = Studio::new(scratch.path(), "LayerMask", video(WIDTH, HEIGHT, 30, 1));
+    let media = studio.import(&path);
+    studio.apply(Command::AddClipAtFirstFree {
+        media_id: media,
+        start: 0.0,
+    });
+    let monitor = |studio: &Studio| {
+        let request = concat_export::PreviewFrameRequest {
+            canvas: [0, 0, 0, 255],
+            time: 1.0,
+            width: WIDTH,
+            height: HEIGHT,
+            rate_num: 30,
+            rate_den: 1,
+            clips: studio.session.flattened_clips(),
+            color_space: Default::default(),
+        };
+        let pixels =
+            concat_export::preview_frame(&concat_media::ReaderPool::with_defaults(), &request)
+                .expect("the monitor draws the frame");
+        Frame::from_rgba(WIDTH, HEIGHT, pixels).expect("a whole frame")
+    };
+    let exported = |studio: &mut Studio, label: &str| {
+        let file = studio.export(label);
+        let index = (1.0 * file.fps).floor() as usize;
+        file.frames[index].clone()
+    };
+    let plain_file = exported(&mut studio, "no layer");
+    let plain_shown = monitor(&studio);
+
+    let layer = studio
+        .apply(Command::AddLayerClip {
+            track_id: None,
+            start: 0.0,
+            duration: Some(2.0),
+            effect_id: "concat.mono".into(),
+            name: "Mono".into(),
+            sound: false,
+        })
+        .expect("the layer has an id");
+    let set_mask = |studio: &mut Studio, mask: ClipMask| {
+        studio.apply(Command::UpdateClip {
+            clip_id: layer.clone(),
+            patch: ClipPatch {
+                mask: Some(Some(mask)),
+                ..Default::default()
+            },
+        });
+    };
+    // 0.4 of the 90 px short side, centred: x 62..98, y 27..63.
+    set_mask(
+        &mut studio,
+        ClipMask {
+            x: 0.0,
+            y: 0.0,
+            width: 0.4,
+            height: 0.4,
+            ..ClipMask::of(MaskShape::Rectangle)
+        },
+    );
+    let file = exported(&mut studio, "masked layer");
+    let shown = monitor(&studio);
+
+    let changed = |frame: &Frame, plain: &Frame, x: u32, y: u32| {
+        let a = frame.pixel(x, y).expect("inside");
+        let b = plain.pixel(x, y).expect("inside");
+        (0..3).any(|c| a[c].abs_diff(b[c]) > 40)
+    };
+    // The first changed pixel and one past the last along a line.
+    let span = |marks: Vec<bool>| {
+        let first = marks
+            .iter()
+            .position(|&m| m)
+            .expect("the layer changed the line");
+        let last = marks
+            .iter()
+            .rposition(|&m| m)
+            .expect("the layer changed the line");
+        (first as i64, last as i64 + 1)
+    };
+    let row = |frame: &Frame, plain: &Frame| {
+        span((0..WIDTH).map(|x| changed(frame, plain, x, 35)).collect())
+    };
+    let column = |frame: &Frame, plain: &Frame| {
+        span((0..HEIGHT).map(|y| changed(frame, plain, 70, y)).collect())
+    };
+    for (label, (got, want)) in [
+        ("file across", (row(&file, &plain_file), (62, 98))),
+        ("monitor across", (row(&shown, &plain_shown), (62, 98))),
+        ("file down", (column(&file, &plain_file), (27, 63))),
+        ("monitor down", (column(&shown, &plain_shown), (27, 63))),
+    ] {
+        assert!(
+            (got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1,
+            "{label}: the layer changed {got:?}, the box is {want:?}"
+        );
+    }
+    assert!(
+        (row(&file, &plain_file).0 - row(&shown, &plain_shown).0).abs() <= 1
+            && (column(&file, &plain_file).1 - column(&shown, &plain_shown).1).abs() <= 1,
+        "the monitor and the file agree on the box"
+    );
+    // Outside the box both are the frame without the layer.
+    for (x, y) in [(10, 10), (150, 80), (40, 45), (120, 45)] {
+        assert!(!changed(&file, &plain_file, x, y), "file at ({x}, {y})");
+        assert!(
+            !changed(&shown, &plain_shown, x, y),
+            "monitor at ({x}, {y})"
+        );
+    }
+
+    // An empty mask, wholly off the frame: the layer touches nothing.
+    set_mask(
+        &mut studio,
+        ClipMask {
+            x: 2.0,
+            y: 2.0,
+            width: 0.01,
+            height: 0.01,
+            ..ClipMask::of(MaskShape::Rectangle)
+        },
+    );
+    let file = exported(&mut studio, "empty mask");
+    let shown = monitor(&studio);
+    assert_eq!(
+        shown.pixels(),
+        plain_shown.pixels(),
+        "the monitor is as without the layer"
+    );
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            assert!(!changed(&file, &plain_file, x, y), "file at ({x}, {y})");
+        }
+    }
+}
