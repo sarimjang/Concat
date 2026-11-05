@@ -7,8 +7,8 @@ AI 經 MCP 剪 YouTube 時，章節時間目前由外部腳本從 editmap 重算
 - `Timeline` 新增 `markers`：每個 marker 是 `{id, time, label, kind}`，`time` 是 `timelineTime` 秒，`kind` 是 `chapter` 或 `note`。沒有 marker 的時間軸在文件中不寫這個欄位；壞的項目讀檔時只丟掉那一項。
 - 三個可 undo 的編輯指令：`addMarker`、`updateMarker`（移動、改名、改種類）、`removeMarkers`。
 - marker 依 D-2 跟著主軌的 `linkage` 移動：主軌插入時，插入點之後的順移；主軌移除時，範圍之後的回移，落在範圍內的落到剪點，不刪除；其他 lane 的 ripple 或 `linkage` 關閉時不動。主軌改速時，落在被改速 clip 舊範圍內的 marker 跟 linked-retime 的 clip 一樣，依舊→新時間對應重映射。
-- 唯讀 RPC `timeline.chapters`，以及 MCP `timeline_chapters`：回傳 YouTube 章節文字，每行 `時間 標題`，第一行是 `0:00`。檔案由呼叫者寫。
-- MCP 新增 `marker_add`、`marker_update`、`markers_remove`；`timeline_read` 的摘要在有 marker 時列出 marker。
+- 唯讀 RPC `timeline.chapters`（MCP `timeline_chapters`）：回傳 YouTube 章節文字，每行 `時間 標題`，第一行是 `0:00`。檔案由呼叫者寫。
+- MCP 新增 `marker_add` 與 `timeline_chapters`；移動與刪除走 `edit_apply` 的 `updateMarker`／`removeMarkers`（工具清單有大小上限，見 design）。`timeline_read` 的摘要在有 marker 時列出 marker。
 - templates 的「Timeline data model carries no markers」移除，改由新 capability `timeline-markers` 定義。
 
 ## Owns

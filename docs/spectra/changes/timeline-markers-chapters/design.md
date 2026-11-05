@@ -68,7 +68,7 @@
 
 D-2 只寫了插入與移除，但它也說 marker 與其他 lane 的 clip 用同一套規則；而 D-3（linked-retime）已讓其他 lane 上完全落在被改速 clip 舊範圍內的 clip 依舊→新時間對應重映射。marker 是放在某個畫面上的點（「這裡開始講法則 01」），所以採用相同處理：`time` 在 `[start - TOUCH, old_end + TOUCH]` 內的 marker，經 `Retime` 的對應移到新位置。若只套上游的「加速等同移除舊範圍尾端」，加速 ×2 時 2 s 的 marker 會留在 2 s，對不上原本的畫面（應在 1 s）。
 
-- 掛點：`linked_retime::carry` 的守門之後加一行 `markers::carry(timeline, retime)`。`Retime` 新增一個 `pub(super) fn time_at(&self, t)` 轉呼叫私有的 `at`，不改 `at` 本身。
+- 掛點：`linked_retime::carry` 的守門之後加一行 `markers::carry(timeline, retime)`。`Retime` 新增一個 `pub(super) fn carried_time(&self, t) -> Option<f64>`：`t` 在舊範圍內（含 `TOUCH` 容差）時回傳私有 `at(t)` 的結果，否則 `None`。`at` 本身不改。
 - 順序沿用 `make_room`：加速先 `carry` 再 `follow_main`，減速先 `follow_main` 再 `carry`，所以同一個 marker 不會被移兩次（重映射後的 marker 落在新範圍內，不會再被 ripple 的範圍碰到；減速時被 ripple 順移的 marker 已在舊範圍之外）。
 - 舊範圍終點上的 marker（也是下一段的起點）：加速時被 `carry` 移到新終點，之後 ripple 的移除範圍從新終點開始（嚴格大於才移），不再移動；減速時先被 ripple 順移到新終點，已在範圍外，`carry` 不碰。兩者都落在新終點。
 - 替代方案：改速時 marker 只跟上游的插入／移除走。被否決，理由如上。
@@ -86,19 +86,20 @@ D-2 只寫了插入與移除，但它也說 marker 與其他 lane 的 clip 用�
 
 ### MCP 工具與摘要
 
-- `marker_add`、`marker_update`、`markers_remove` 是 `command(...)` 工具，`timeline_chapters` 是 `method(..., Raw).reading()`。全部加在 `catalogue()` 的最後（e5：熱點檔只新增）。
-- `summary::view` 在作用中的時間軸有 marker 時，於 `timeline.markers` 列出 `{id, time, label, kind}`（依時間排序）；沒有時不出現，既有摘要不變。agent 才看得到剛加的 marker，journey 也才能斷言位置。
-- 不新增 `version` 的 capability 名稱：舊視窗會以「未知的 method／op」拒絕，訊息已足夠；改 `CAPABILITIES` 常數會改到既有行。
+- `marker_add` 是 `command(...)` 工具，`timeline_chapters` 是 `method(..., Raw).reading()`，都加在 `catalogue()` 的最後（e5：熱點檔只新增）。
+- 移動與刪除不另開工具，走 `edit_apply` 的 `updateMarker`／`removeMarkers`，並在 `marker_add` 的說明中寫明。原因：既有測試 `the_tool_list_fits_an_agents_context` 把所有工具 schema 的總長限制在 170,000 bytes 以下。四個工具時總長 171,659（實測），超出上限；拿掉 `marker_update` 與 `markers_remove`、縮短指令說明後通過。這個上限是保護 agent 的 context，不改它的斷言。代價：agent 移動 marker 時要用 `edit_apply` 的 op 名稱，而不是專用工具。
+- `summary::view` 在作用中的時間軸有 marker 時，於 `timeline.markers` 列出 `{id, time, label, kind}`（依時間排序，`time` 取 4 位小數，與 clip 相同）；沒有時不出現，既有摘要不變。agent 才看得到剛加的 marker，journey 也才能斷言位置。
+- 不新增 `version` 的 capability 名稱：舊視窗會以「未知的 method／op」拒絕，訊息已足夠；改 `CAPABILITIES` 常數會改到既有行，且既有測試 `version_names_what_the_build_serves` 斷言整個列表。
 
 ### 熱點檔只新增
 
-`commands/mod.rs`：新 `mod markers;`、`Command` 尾端三個 variant、`apply` 的一個路由分支、`has_non_finite` 的一個分支、`adopt_project` 的一個迴圈。`message.rs`：`Request` 與 `Reply` 尾端各一個 variant、新的回覆型別。`tools.rs`：`catalogue()` 尾端四個工具、測試樣本四筆、`run` 不需改（走既有的 `Method`／`Command` 分支）。收尾以 `git diff main -- <三個熱點檔>` 檢查沒有 `-` 行。
+`commands/mod.rs`：新 `mod markers;`、`Command` 尾端三個 variant、`apply` 的一個路由分支、`has_non_finite` 的一個分支、`adopt_project` 的一個迴圈。`message.rs`：`Request` 與 `Reply` 尾端各一個 variant、新的回覆型別。`tools.rs`：`catalogue()` 尾端兩個工具、測試樣本兩筆、一個新測試，`run` 不需改（走既有的 `Method`／`Command` 分支）。收尾以 `git diff main -- <三個熱點檔>` 檢查沒有 `-` 行。
 
 ## Implementation Contract
 
 **Behavior：**
 
-- agent 呼叫 `marker_add { path, time, label, kind? , timelineId? }` 得到 `createdId`，`timeline_read` 的摘要多出 `markers`。`marker_update` 移動／改名，`markers_remove` 刪除；`edit_undo`／`edit_redo` 各一步。
+- agent 呼叫 `marker_add { path, time, label, kind?, timelineId? }` 得到 `createdId`，`timeline_read` 的摘要多出 `markers`。`edit_apply` 的 `updateMarker` 移動／改名，`removeMarkers` 刪除；`edit_undo`／`edit_redo` 各一步。
 - linkage 開時，主軌的 ripple delete、rippled trim、freeze、加 clip 讓位、改速會移動 marker（規則見 spec）；其他情況 marker 不動。
 - `timeline_chapters { path, timelineId? }` 回 `{text, chapters}`；不改專案、不改 undo、不改未存狀態。
 
@@ -107,7 +108,7 @@ D-2 只寫了插入與移除，但它也說 marker 與其他 lane 的 clip 用�
 - 文件：`timelines[].markers: [{id: "mk7", time: 65.4, label: "法則 01", kind: "chapter"}]`，空時不寫。
 - 指令（`edit.apply` 的 `command`）：`{"op":"addMarker","timelineId"?,"time","label","kind"?}`、`{"op":"updateMarker","markerId","time"?,"label"?,"kind"?}`、`{"op":"removeMarkers","markerIds":[...]}`。
 - RPC：`{"method":"timeline.chapters","path","timelineId"?}` → `{"text": "0:00 Intro\n1:05 法則 01", "chapters": [{"markerId","time","stamp","label"}]}`。
-- Rust：`concat_project::model::{Marker, MarkerKind}`；`concat_project::markers_chapters(&Timeline) -> Result<Chapters, ChaptersError>`（名稱以實作為準，記入 spec 的 Evidence）。
+- Rust：`concat_project::model::{Marker, MarkerKind}`；`concat_project::commands::chapters(&Timeline) -> Result<Chapters, ChaptersError>`。
 
 **Failure modes：**
 
@@ -126,7 +127,7 @@ D-2 只寫了插入與移除，但它也說 marker 與其他 lane 的 clip 用�
 
 **Scope：**
 
-- In：`model.rs` 的型別與欄位、`commands/markers.rs`（新）、`follow_main` 與 `carry` 各一個呼叫、`removed_before`／`JOIN_EPSILON` 的可見性、`Retime::time_at`、`AddTimeline`、`timeline.chapters`、四個 MCP 工具、摘要、`docs/MCP.md`、templates spec 的 Known Gaps、新 journey。
+- In：`model.rs` 的型別與欄位、`commands/markers.rs`（新）、`follow_main` 與 `carry` 各一個呼叫、`removed_before`／`JOIN_EPSILON` 的可見性、`Retime::carried_time`、`AddTimeline`、`timeline.chapters`、兩個 MCP 工具、摘要、`docs/MCP.md`、templates spec 的 Known Gaps、新 journey。
 - Out：GUI（slint、尺規、`concat/src`）、`export.run`、clip-timing spec、BOUNDARIES、5.4 的 overlay。
 
 ## Risks / Trade-offs
