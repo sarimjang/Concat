@@ -56,6 +56,13 @@ impl Retime {
             .clamp(self.start, self.new_end)
     }
 
+    /// Where a point at `t` over the old span is now, by [`Retime::at`];
+    /// None for one outside the span (within [`TOUCH`] of it counts as
+    /// in), which the ripple moves instead.
+    pub(super) fn carried_time(&self, t: f64) -> Option<f64> {
+        (t >= self.start - TOUCH && t <= self.old_end + TOUCH).then(|| self.at(t))
+    }
+
     fn constant(&self) -> bool {
         self.before.retime.is_none() && self.after.retime.is_none()
     }
@@ -118,6 +125,7 @@ pub(super) fn carry(timeline: &mut Timeline, main: Option<&str>, lane: &str, ret
     if !timeline.linkage || main != Some(lane) {
         return;
     }
+    super::markers::carry(timeline, retime);
     for clip in timeline.clips_where(|clip| {
         clip.track_id != lane
             && clip.start >= retime.start - TOUCH

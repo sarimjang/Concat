@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::MarkerKind;
 use crate::model::{
     AppliedFilter, AudioTrack, Background, Clip, ClipKind, ClipMask, ColorRange, ColorSpace, Crop,
     CustomFont, Cutout, CutoutMode, Enhanced, Framing, KeyEase, KeyProperty, MediaItem, MediaKind,
@@ -23,6 +24,8 @@ mod audio;
 mod clips;
 pub use clips::{PlayheadSide, consolidation_clips, delete_to_playhead, why_not_merge};
 mod linked_retime;
+mod markers;
+pub use markers::{Chapter, Chapters, ChaptersError, chapters};
 mod media;
 mod properties;
 mod timelines;
@@ -910,6 +913,44 @@ pub enum Command {
         /// own tag.
         range: Option<ColorRange>,
     },
+    /// Puts a marker on a timeline: a chapter's start, or a note. It
+    /// follows the main lane as the clips on the other lanes do. The new
+    /// marker's id is the outcome's `created_id`.
+    AddMarker {
+        /// The timeline; the active one when absent. An unknown id is a
+        /// no-op.
+        #[serde(default)]
+        timeline_id: Option<String>,
+        /// Seconds on the timeline, floored at 0.
+        time: f64,
+        /// What it is called: a chapter's title.
+        label: String,
+        /// `chapter` (when absent) or `note`.
+        #[serde(default)]
+        kind: Option<MarkerKind>,
+    },
+    /// Moves, renames or re-kinds a marker, on whichever timeline holds
+    /// it: only the fields given change. An unknown id, or fields equal to
+    /// the marker's own, is a no-op.
+    UpdateMarker {
+        /// The marker.
+        marker_id: String,
+        /// New seconds on the timeline, floored at 0.
+        #[serde(default)]
+        time: Option<f64>,
+        /// New name.
+        #[serde(default)]
+        label: Option<String>,
+        /// New kind.
+        #[serde(default)]
+        kind: Option<MarkerKind>,
+    },
+    /// Takes markers off, on whichever timelines hold them. Unknown ids
+    /// are skipped; when none is known it is a no-op.
+    RemoveMarkers {
+        /// The markers.
+        marker_ids: Vec<String>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1014,6 +1055,9 @@ impl IdMint {
             }
             for clip in &timeline.clips {
                 self.adopt(&clip.id);
+            }
+            for marker in &timeline.markers {
+                self.adopt(&marker.id);
             }
         }
     }
@@ -1208,6 +1252,8 @@ impl Command {
                     })
             }
             Command::SetClipSpeed { speed, .. } => bad([*speed]),
+            Command::AddMarker { time, .. } => bad([*time]),
+            Command::UpdateMarker { time, .. } => bad(time.iter().copied()),
             Command::FrameClip { at, .. } => bad([*at]),
             Command::SetTimelineBackground {
                 background: Background::Blur { amount },
@@ -1331,5 +1377,8 @@ pub fn apply(
         | Command::RenameTimeline { .. }
         | Command::SelectTimeline { .. }
         | Command::MoveTimeline { .. }) => timelines::apply(project, mint, command),
+        command @ (Command::AddMarker { .. }
+        | Command::UpdateMarker { .. }
+        | Command::RemoveMarkers { .. }) => markers::apply(project, mint, command),
     }
 }

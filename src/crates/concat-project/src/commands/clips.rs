@@ -811,7 +811,7 @@ pub(super) fn apply(
 }
 
 /// How far apart two clips may sit and still count as touching, in seconds.
-const JOIN_EPSILON: f64 = 1e-6;
+pub(super) const JOIN_EPSILON: f64 = 1e-6;
 
 /// The ripple of a delete: pulls every clip that sits after a removed
 /// span left by the length of the removed spans before it, on that clip's
@@ -839,7 +839,7 @@ fn close_gaps(timeline: &mut Timeline, removed: &[(String, f64, f64)]) {
 
 /// How much of `spans` lies before `at`, counting what they share once: a
 /// span reaching past `at` counts only up to it.
-fn removed_before(spans: &[(f64, f64)], at: f64) -> f64 {
+pub(super) fn removed_before(spans: &[(f64, f64)], at: f64) -> f64 {
     let mut before: Vec<(f64, f64)> = spans
         .iter()
         .filter(|(start, _)| *start < at)
@@ -885,6 +885,7 @@ pub(crate) fn follow_main(timeline: &mut Timeline, main: Option<&str>, lane: &st
     if !timeline.linkage || main != Some(lane) {
         return;
     }
+    super::markers::follow(timeline, &ripple);
     match ripple {
         Ripple::Inserted { at, length } => {
             if length <= 0.0 {
