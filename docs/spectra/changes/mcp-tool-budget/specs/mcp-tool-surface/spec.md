@@ -34,7 +34,7 @@ Evidence: concat-mcp/src/tools.rs:344-350, concat-mcp/src/tools.rs:1007-1018, co
 
 The MCP server SHALL offer the read-only, idempotent tool `edit_schema` taking `op`, one of the names in `edit_apply`'s index. It SHALL return the JSON Schema of `edit_apply`'s `command` object for that `op`: `op` as a constant, every other field with its type, range, default and the API's full description, and every type it refers to carried once under `$defs` as the API writes it, with the type's own description beside the field's. For `batch`, the nested commands SHALL refer to `$defs.Command`, carried with the same `properties` as the index `edit_apply` lists. Every `$ref` in a result SHALL resolve within that result. An `op` the API does not have SHALL be refused with a message that names `edit_apply`'s index and lists every `op` the API has, and nothing SHALL be changed.
 
-Evidence: concat-mcp/src/tools.rs:926-945, concat-mcp/src/schema.rs:98-152
+Evidence: concat-mcp/src/tools.rs:928-945, concat-mcp/src/schema.rs:98-152
 
 #### Scenario: Looking up a command
 
@@ -50,7 +50,7 @@ Evidence: concat-mcp/src/tools.rs:926-945, concat-mcp/src/schema.rs:98-152
 
 For every alternative of `Command` in the full edit vocabulary schema (`edit.apply`'s parameters with every type, as cut before this change), the `edit_schema` result for the same `op` SHALL hold, along each path of property names with references followed on both sides, the same properties, every type the vocabulary allowed there, the same requirement, and each of its descriptions, after whitespace is collapsed, within a description at that path. A field of another command with the same name SHALL NOT count. `edit_apply`'s `path` SHALL be unchanged. The descriptions of `command` and of `Command` themselves are exempt: the server writes them in its own words.
 
-Evidence: concat-mcp/src/schema.rs:812-835, concat-mcp/src/schema.rs:839-867
+Evidence: concat-mcp/src/schema.rs:812-835, concat-mcp/src/schema.rs:839-866
 
 #### Scenario: Coverage of the vocabulary
 
