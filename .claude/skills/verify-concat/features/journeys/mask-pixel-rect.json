@@ -1,0 +1,580 @@
+{
+ "name": "mask-pixel-rect: a pixel box set with setClipMaskRect is where preview_frame draws the masked picture, to 1 px",
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "plate",
+   "args": {
+    "location": "${WORK}",
+    "name": "Plate",
+    "video": {
+     "width": 400,
+     "height": 300,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "white",
+   "args": {
+    "path": "${WORK}/Plate",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 5.0,
+     "name": "white",
+     "style": {
+      "kind": "square",
+      "width": 2.0,
+      "height": 2.0,
+      "fill": "#ffffff"
+     }
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Plate",
+    "time": 1.0,
+    "width": 400,
+    "height": 300,
+    "output": "${EVIDENCE}/plate.png"
+   }
+  },
+  {
+   "tool": "project_create",
+   "as": "dark",
+   "args": {
+    "location": "${WORK}",
+    "name": "Dark",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "args": {
+    "path": "${WORK}/Dark",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 5.0,
+     "name": "black",
+     "style": {
+      "kind": "square",
+      "width": 2.0,
+      "height": 2.0,
+      "fill": "#000000"
+     }
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Dark",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/black.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/plate.png"
+   ],
+   "as": "plateIsWhite",
+   "expect": [
+    {
+     "path": "outsideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "project_create",
+   "as": "box",
+   "args": {
+    "location": "${WORK}",
+    "name": "Box",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/Box",
+    "file": "${EVIDENCE}/plate.png"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "c",
+   "args": {
+    "path": "${WORK}/Box",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.box.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/unmasked.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/unmasked.png"
+   ],
+   "as": "pillarbox",
+   "box": [
+    0.123438,
+    -0.002778,
+    0.753125,
+    1.005556
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/unmasked.png"
+   ],
+   "as": "pillarboxCore",
+   "box": [
+    0.126563,
+    0.002778,
+    0.746875,
+    0.994444
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "edit_apply",
+   "as": "fit",
+   "args": {
+    "path": "${WORK}/Box",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 150,
+      "y0": 60,
+      "x1": 330,
+      "y1": 200
+     },
+     "space": "output-frame",
+     "unit": "px"
+    }
+   },
+   "expect": [
+    {
+     "path": "timeline.clips[id=${steps.c.createdId}]",
+     "contains": "rectangle"
+    }
+   ]
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/fit.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/fit.png"
+   ],
+   "as": "fitBox",
+   "box": [
+    0.232813,
+    0.163889,
+    0.284375,
+    0.394444
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/fit.png"
+   ],
+   "as": "fitBoxCore",
+   "box": [
+    0.235938,
+    0.169445,
+    0.278125,
+    0.383333
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "clip_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "clipId": "${steps.c.createdId}",
+    "framing": "fill"
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/Box",
+    "clipId": "${steps.c.createdId}",
+    "offsetX": 0.05,
+    "offsetY": -0.05
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "fill",
+   "args": {
+    "path": "${WORK}/Box",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 0.15625,
+      "y0": 0.1,
+      "x1": 0.65625,
+      "y1": 0.8
+     },
+     "space": "output-frame",
+     "unit": "fraction"
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/fill.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/fill.png"
+   ],
+   "as": "fillBox",
+   "box": [
+    0.154688,
+    0.097223,
+    0.503125,
+    0.705556
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/fill.png"
+   ],
+   "as": "fillBoxCore",
+   "box": [
+    0.157813,
+    0.102778,
+    0.496875,
+    0.694444
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/Box",
+    "clipId": "${steps.c.createdId}",
+    "scale": 1.6,
+    "offsetX": 0.0,
+    "offsetY": 0.0,
+    "rotation": 30.0
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "turned",
+   "args": {
+    "path": "${WORK}/Box",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 200,
+      "y0": 100,
+      "x1": 440,
+      "y1": 260
+     },
+     "space": "output-frame",
+     "unit": "px"
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/turned.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/turned.png"
+   ],
+   "as": "turnedBox",
+   "box": [
+    0.310938,
+    0.275,
+    0.378125,
+    0.45
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/turned.png"
+   ],
+   "as": "turnedBoxCore",
+   "box": [
+    0.314063,
+    0.280556,
+    0.371875,
+    0.438889
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "project_get",
+   "as": "afterTurned",
+   "args": {
+    "path": "${WORK}/Box"
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/Box",
+    "clipId": "${steps.c.createdId}",
+    "scale": 1.0,
+    "rotation": 0.0
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/Box",
+    "clipId": "${steps.c.createdId}",
+    "patch": {
+     "flipH": true
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "source",
+   "args": {
+    "path": "${WORK}/Box",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 0,
+      "y0": 0,
+      "x1": 100,
+      "y1": 100
+     },
+     "space": "media-source",
+     "unit": "px"
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Box",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/source.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/source.png"
+   ],
+   "as": "sourceBox",
+   "box": [
+    0.685938,
+    -0.002778,
+    0.190625,
+    0.338889
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/source.png"
+   ],
+   "as": "sourceBoxCore",
+   "box": [
+    0.689063,
+    0.002778,
+    0.184375,
+    0.327778
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 254.5
+    }
+   ]
+  },
+  {
+   "tool": "edit_undo",
+   "args": {
+    "path": "${WORK}/Box"
+   }
+  },
+  {
+   "tool": "project_get",
+   "as": "undone",
+   "args": {
+    "path": "${WORK}/Box"
+   },
+   "expect": [
+    {
+     "path": "project.timelines.0.clips.0.mask.rotation",
+     "eq": -30.0
+    },
+    {
+     "path": "canRedo",
+     "eq": true
+    }
+   ]
+  },
+  {
+   "tool": "edit_apply",
+   "as": "refused",
+   "allowError": true,
+   "args": {
+    "path": "${WORK}/Box",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 10,
+      "y0": 10,
+      "x1": 5,
+      "y1": 20
+     },
+     "space": "output-frame",
+     "unit": "px"
+    }
+   },
+   "expect": [
+    {
+     "path": "isError",
+     "eq": true
+    },
+    {
+     "path": "result.error.message",
+     "contains": "x0 < x1"
+    }
+   ]
+  },
+  {
+   "tool": "project_save",
+   "args": {
+    "path": "${WORK}/Box"
+   }
+  },
+  {
+   "copy": "${WORK}/Box/concat.json",
+   "to": "concat.json",
+   "expect": [
+    {
+     "path": "json",
+     "contains": "rectangle"
+    }
+   ]
+  }
+ ]
+}
