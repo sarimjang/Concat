@@ -26,6 +26,7 @@ pub mod chapter_overlay;
 pub mod commands;
 pub mod doc;
 pub mod editor;
+pub mod mask_rect;
 pub mod model;
 pub mod placement;
 pub mod runs;

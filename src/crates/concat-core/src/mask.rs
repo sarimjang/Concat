@@ -312,6 +312,46 @@ fn star(x: f32, y: f32) -> f32 {
     length([p[0] - ba[0] * h, p[1] - ba[1] * h]) * sign(p[1] * ba[0] - p[0] * ba[1])
 }
 
+/// Where a source's picture sits in an output frame before its placement:
+/// what [`fitted_picture`] works out.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FittedPicture {
+    /// The source pixels the picture is made of: x, y, width, height.
+    pub source_rect: [f32; 4],
+    /// The picture's size once contain-fitted into the frame: the size a
+    /// mask's units are fractions of.
+    pub fitted: (u32, u32),
+    /// The picture's top-left corner in the frame, centred by whole pixels.
+    pub corner: (i64, i64),
+}
+
+/// The picture a `source` width by height, cut by `crop` (fractions off the
+/// left, top, right and bottom, as a document stores them), makes in an
+/// `output` frame: the arithmetic the compositor's geometry does for a
+/// picture of overscan one, kept here so the commands that place a mask by
+/// a pixel box reach the same numbers without the renderer.
+pub fn fitted_picture(source: (u32, u32), crop: [f64; 4], output: (u32, u32)) -> FittedPicture {
+    let [left, top, right, bottom] = crop.map(|edge| edge.clamp(0.0, 1.0) as f32);
+    let (w, h) = (source.0 as f32, source.1 as f32);
+    let x = (left * w).min(w - 1.0).max(0.0);
+    let y = (top * h).min(h - 1.0).max(0.0);
+    let cw = ((1.0 - left - right).max(0.1) * w).max(1.0).min(w - x);
+    let ch = ((1.0 - top - bottom).max(0.1) * h).max(1.0).min(h - y);
+    let fit = (output.0 as f32 / cw).min(output.1 as f32 / ch);
+    let fitted = (
+        ((cw * fit).round() as u32).max(1),
+        ((ch * fit).round() as u32).max(1),
+    );
+    FittedPicture {
+        source_rect: [x, y, cw, ch],
+        fitted,
+        corner: (
+            (i64::from(output.0) - i64::from(fitted.0)) / 2,
+            (i64::from(output.1) - i64::from(fitted.1)) / 2,
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -10,7 +10,7 @@
 
 Each timeline SHALL carry `markers`, a list of markers in insertion order (readers sort by `time` where order matters). A marker SHALL hold `id` (minted by the editor with the prefix `mk`, unique in the project), `time` (`timelineTime` seconds, finite and at least 0), `label` (a string) and `kind` (`chapter` or `note`), plus a flattened map of fields this build does not model, written back unchanged. The document SHALL leave `markers` out while the list is empty, so a document without markers is written as it was before this capability. Reading a document SHALL NOT fail because of markers: a `markers` value that is not a list SHALL read as no markers; an entry that does not parse (no `id`, a `time` that is not a number, a negative `time`) SHALL be dropped and the other entries kept; a `kind` this build does not know SHALL read as `note`. A timeline made by `addTimeline` SHALL start with no markers. A document's marker ids SHALL be adopted by the editor's id mint, so a later minted id never repeats one.
 
-Evidence: concat-project/src/model.rs:2957-2963, concat-project/src/model.rs:2974-3001, concat-project/src/model.rs:2093-2111, concat-project/src/commands/timelines.rs:52-54, concat-project/src/commands/mod.rs:1107-1109; tests concat-project/src/commands/markers.rs `a_document_without_markers_opens_and_saves_without_them`, `a_bad_marker_is_dropped_alone`, `markers_that_are_not_a_list_read_as_none`, `an_unknown_kind_reads_as_a_note_and_unknown_fields_round_trip`, `a_documents_marker_ids_are_never_minted_again`, `a_new_timeline_starts_without_markers`
+Evidence: concat-project/src/model.rs:2957-2963, concat-project/src/model.rs:2974-3001, concat-project/src/model.rs:2093-2111, concat-project/src/commands/timelines.rs:52-54, concat-project/src/commands/mod.rs:1140-1142; tests concat-project/src/commands/markers.rs `a_document_without_markers_opens_and_saves_without_them`, `a_bad_marker_is_dropped_alone`, `markers_that_are_not_a_list_read_as_none`, `an_unknown_kind_reads_as_a_note_and_unknown_fields_round_trip`, `a_documents_marker_ids_are_never_minted_again`, `a_new_timeline_starts_without_markers`
 
 #### Scenario: Older document opens without markers
 
@@ -55,7 +55,7 @@ The editor SHALL offer three edit commands, each one undo step:
 
 A no-op SHALL report not applied and SHALL record no undo step. A `time` that is NaN or infinite SHALL be refused as not finite, as every other edit refuses one.
 
-Evidence: concat-project/src/commands/mod.rs:950-1002, concat-project/src/commands/mod.rs:1301-1302, concat-project/src/commands/mod.rs:1433-1435, concat-project/src/commands/markers.rs:12-103; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
+Evidence: concat-project/src/commands/mod.rs:951-1029, concat-project/src/commands/mod.rs:1334-1335, concat-project/src/commands/mod.rs:1469-1471, concat-project/src/commands/markers.rs:12-103; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
 
 #### Scenario: Adding, moving and removing undo and redo
 

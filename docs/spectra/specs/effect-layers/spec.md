@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:62-67
 
 The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`). When `sound` is false or absent it SHALL create a clip of kind `Layer` whose `video_effects` is exactly the one named package at its defaults; when `sound` is true it SHALL create a clip of kind `SoundLayer` whose `filters` holds that package and whose `video_effects` is empty. In both cases the duration is 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane. `effect_id` is not validated against the package kind.
 
-Evidence: concat-project/src/commands/mod.rs:42, concat-project/src/commands/mod.rs:418-440, concat-project/src/commands/clips.rs:202-294, concat-mcp/src/tools.rs:403-407
+Evidence: concat-project/src/commands/mod.rs:43, concat-project/src/commands/mod.rs:419-441, concat-project/src/commands/clips.rs:202-294, concat-mcp/src/tools.rs:403-407
 
 #### Scenario: Layer added without lane or duration
 
@@ -167,7 +167,7 @@ Evidence: concat-effects/packages/concat.pixelate/effect.toml:1-25, concat-effec
 
 The system SHALL represent a placed transition as a clip of kind `Transition` (wire `"transition"`) with no media, whose package and knobs are the one link of its `video_effects`. `addTransitionClip` SHALL create one at the named package's defaults, lasting 1 s when no duration is given and never less than `MIN_TRANSITION` (0.1 s), on the named lane (`TrackGone` when it does not exist) or else on the first free lane above the highest lane occupied over its span (a new lane on top when every lane above is taken), at the nearest free start. Flattening SHALL make it a silent `Transition` export clip, hidden when its lane is hidden or its link is disabled. At render it SHALL carry the outgoing picture into the incoming one across a cut beneath its lane within its span, each side extended into the span by a silent stand-in, or play over the single shot when there is no cut. A transition still stored on a clip's `transitionIn` SHALL be drawn as a transition clip centred on that cut on a lane of its own just above.
 
-Evidence: concat-project/src/model.rs:84-93, concat-project/src/commands/mod.rs:441-462, concat-project/src/commands/clips.rs:251-292, concat-project/src/model.rs:2250, concat-export/src/flatten.rs:83-100, concat-export/src/lib.rs:654-679, concat-export/src/lib.rs:845-872
+Evidence: concat-project/src/model.rs:84-93, concat-project/src/commands/mod.rs:442-463, concat-project/src/commands/clips.rs:251-292, concat-project/src/model.rs:2250, concat-export/src/flatten.rs:83-100, concat-export/src/lib.rs:654-679, concat-export/src/lib.rs:845-872
 
 #### Scenario: A transition laid with no lane
 
