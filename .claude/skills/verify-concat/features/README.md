@@ -40,3 +40,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Captions by the footage's own seconds](./source-time-captions.md) — find source seconds on a cut, reused and ramped timeline, and caption them there. Journey `journeys/source-time-captions.json`.
 - [Transcribing speech into captions](./transcription.md) — whisper tiny on Chinese and English speech, a time window, paging, captions placed where the footage plays, and a close on a running job. Journey `journeys/transcription-tiny.json`.
 - [Jev status without a key](./jev-status.md) — `jev_status` says Jev is off for want of a key, never shows one, and leaves no keys file or usage folder. Journey `journeys/jev-status.json`.
+- [Chapter overlay](./chapter-overlay.md) — the chapter bar and badge drawn from markers, preview against export frame for frame, a moved marker redrawn. Journey `journeys/chapter-overlay.json`.
