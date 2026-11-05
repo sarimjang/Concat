@@ -49,6 +49,9 @@ pub(super) fn apply(
                 tracks,
                 clips: Vec::new(),
                 linkage,
+                // But not with its markers: chapters are what one cut says,
+                // not how its frame is set up.
+                markers: Vec::new(),
                 extra: Default::default(),
             }));
             project.active_timeline_id = id.clone();

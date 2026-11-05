@@ -151,7 +151,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:782-793, concat-api/src/lib.rs:991-1002, concat-api/src/lib.rs:1023-1047, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:785-796, concat-api/src/lib.rs:994-1005, concat-api/src/lib.rs:1026-1050, concat-api/src/job.rs:63-72
 
 #### Scenario: Export with an un-analysed cutout
 
@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:782-793, concat-api/src/lib.rs:991-1002, concat-
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:536-553, concat-project/src/commands/properties.rs:173-199
+Evidence: concat-project/src/commands/mod.rs:539-556, concat-project/src/commands/properties.rs:173-199
 
 #### Scenario: Stabilize on an image
 

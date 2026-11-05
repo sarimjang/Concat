@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::MarkerKind;
 use crate::model::{
     AppliedFilter, AudioTrack, Background, Clip, ClipKind, ClipMask, ColorRange, ColorSpace, Crop,
     CustomFont, Cutout, CutoutMode, Enhanced, Framing, KeyEase, KeyProperty, MediaItem, MediaKind,
@@ -23,6 +24,8 @@ mod audio;
 mod clips;
 pub use clips::{PlayheadSide, consolidation_clips, delete_to_playhead, why_not_merge};
 mod linked_retime;
+mod markers;
+pub use markers::{Chapter, Chapters, ChaptersError, chapters};
 mod media;
 mod properties;
 mod timelines;
@@ -910,6 +913,38 @@ pub enum Command {
         /// own tag.
         range: Option<ColorRange>,
     },
+    /// Adds a marker; `created_id` is its id.
+    AddMarker {
+        /// Active timeline when absent.
+        #[serde(default)]
+        timeline_id: Option<String>,
+        /// Timeline seconds, floored at 0.
+        time: f64,
+        /// A chapter's title.
+        label: String,
+        /// `chapter` when absent.
+        #[serde(default)]
+        kind: Option<MarkerKind>,
+    },
+    /// Changes the given fields of a marker.
+    UpdateMarker {
+        /// The marker.
+        marker_id: String,
+        /// Floored at 0.
+        #[serde(default)]
+        time: Option<f64>,
+        /// New label.
+        #[serde(default)]
+        label: Option<String>,
+        /// New kind.
+        #[serde(default)]
+        kind: Option<MarkerKind>,
+    },
+    /// Removes markers; unknown ids are skipped.
+    RemoveMarkers {
+        /// The markers.
+        marker_ids: Vec<String>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1014,6 +1049,9 @@ impl IdMint {
             }
             for clip in &timeline.clips {
                 self.adopt(&clip.id);
+            }
+            for marker in &timeline.markers {
+                self.adopt(&marker.id);
             }
         }
     }
@@ -1208,6 +1246,8 @@ impl Command {
                     })
             }
             Command::SetClipSpeed { speed, .. } => bad([*speed]),
+            Command::AddMarker { time, .. } => bad([*time]),
+            Command::UpdateMarker { time, .. } => bad(time.iter().copied()),
             Command::FrameClip { at, .. } => bad([*at]),
             Command::SetTimelineBackground {
                 background: Background::Blur { amount },
@@ -1331,5 +1371,8 @@ pub fn apply(
         | Command::RenameTimeline { .. }
         | Command::SelectTimeline { .. }
         | Command::MoveTimeline { .. }) => timelines::apply(project, mint, command),
+        command @ (Command::AddMarker { .. }
+        | Command::UpdateMarker { .. }
+        | Command::RemoveMarkers { .. }) => markers::apply(project, mint, command),
     }
 }

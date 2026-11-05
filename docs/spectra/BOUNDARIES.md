@@ -36,7 +36,7 @@ Concat 現有**四個**座標空間，不是兩個。報告 B/C 把「畫面」�
 
 | 標準名稱 | 現況定義 | 原點 / 軸向 | 單位 | 證據 |
 | --- | --- | --- | --- | --- |
-| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2540-2543；concat-api/src/lib.rs:909-910 |
+| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2540-2543；concat-api/src/lib.rs:912-913 |
 | `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:898-933；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:349-359、:621-635 |
 | `media-source` | 素材原始畫面（as shot），crop/flip 之前 | 左上 (0,0)，x 右、y 下 | `fraction`（cutout 遮罩用）；`px` = 解碼後的素材像素 | spec vision-analysis:9-14、:68-73；concat-vision/src/lib.rs:39-45；concat-vision/src/apply.rs:10-43（`Mapping` 反做 flip 再反做 crop） |
 | `stabilize-space` | 穩定化追蹤內部座標 | 中心原點，y 下 | frame 高 = 1 | spec vision-analysis:172-177；concat-vision/src/stabilize/mod.rs:25-28；stabilize/track.rs:498-503 |
@@ -54,8 +54,8 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 | 標準名稱 | 現況定義 | 單位 | 證據 |
 | --- | --- | --- | --- |
-| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:1932-1935；concat-export/src/resolve.rs:227-229、:286-313 |
-| `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:1937；concat-core/src/timeline.rs:63-74 |
+| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:1953-1956；concat-export/src/resolve.rs:227-229、:286-313 |
+| `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:1958；concat-core/src/timeline.rs:63-74 |
 | `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1288-1289、:1310；concat-core/src/timeline.rs:240-248；effect：concat-export/src/lib.rs:2118-2132 |
 | `maskCacheTime` | cutout 遮罩快取的時間 = `sourceTime` 的毫秒值，落在 100 ms 格（MASK_RATE = 10）上，檔名 `<millis:09>.png` | ms | spec vision-analysis:20-25、:36-41；concat-vision/src/lib.rs:74-77；store.rs:64-67、:153-171 |
 | `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:63-68；resolve.rs:286-313 |
@@ -72,7 +72,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 | 項目 | 現況定義 | 證據 |
 | --- | --- | --- |
-| 範圍 | 2026-10-24 盤點時是 **lane**：只影響同一 `track_id`。上游 1385c36b（2026-10-26 同步）加入 **linkage**：時間軸層級的開關，預設開，關閉時文件存 `linkage: false`。開著時，主軌（最低一條有影片或靜態圖的 lane）的 ripple 會帶動其他 lane：<br>• 變更點之後的 clip 跟著移。<br>• 跨越變更點的 clip 不動。<br>• 完全落在被移除範圍內的字幕／標題被刪除。<br>• 主軌加速被當成移除舊範圍的尾端（concat-egy.3.16；linked-retime 已 archive 2026-11-02，改為重映射）。<br>其他 lane 的 ripple 仍只動自己那條 | spec clip-timing「Linked lanes follow the main lane」；properties.rs:502-527；clips.rs:866-920 |
+| 範圍 | 2026-10-24 盤點時是 **lane**：只影響同一 `track_id`。上游 1385c36b（2026-10-26 同步）加入 **linkage**：時間軸層級的開關，預設開，關閉時文件存 `linkage: false`。開著時，主軌（最低一條有影片或靜態圖的 lane）的 ripple 會帶動其他 lane：<br>• 變更點之後的 clip 跟著移。<br>• 跨越變更點的 clip 不動。<br>• 完全落在被移除範圍內的字幕／標題被刪除。<br>• 主軌加速被當成移除舊範圍的尾端（concat-egy.3.16；linked-retime 已 archive 2026-11-02，改為重映射）。<br>其他 lane 的 ripple 仍只動自己那條 | spec clip-timing「Linked lanes follow the main lane」；properties.rs:502-527；clips.rs:866-921 |
 | 旗標 | 每個指令各自帶的 wire 旗標 `ripple`（serde 預設 false），**不存進專案**。GUI 由 `prefs.magnetic` 決定 | spec clip-timing:82-87；commands/mod.rs:431、:581、:673、:697；concat/src/prefs.rs:94、:282 |
 | 觸發 | (a) `ripple && moved≠0`（雙向）；(b) clip 變長後蓋到後面的 clip（pushed），與 ripple 無關 | spec clip-timing:50-55；properties.rs:500-502 |
 | 相接容差 | 兩個同值常數：`placement::TOUCH = 1e-6` 與 `JOIN_EPSILON = 1e-6` | placement.rs:19；commands/clips.rs:754 |
@@ -114,8 +114,8 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 | 項目 | 現況 | 證據 |
 | --- | --- | --- |
 | key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1288-1289 |
-| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1297-1303、:321-331、:2335-2344 |
-| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2437-2504；properties.rs:95-170 |
+| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1297-1303、:321-331、:2356-2365 |
+| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2458-2525；properties.rs:95-170 |
 | 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:232-253 |
 | 插值 | cubic-bezier，沒有 hold/step | spec keyframes:53-58 |
 
@@ -159,8 +159,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | effect-layers | baseline | **effect-layer-mask** | linked-retime、keyframe-time-precision、region-matte、ocr-redaction、mask-tracking |
 | vision-analysis | baseline | **region-matte**（條件式，D-5 = B）；否則凍結 | export-timeline-and-queue（cutout/stabilize stage）、mask-pixel-rect（沿用 `Mapping`）、effect-layer-mask（cutout 不上 Layer）、project-ownership-handoff（快取併發）、ocr-redaction（沿用 ort runtime）、mask-tracking（沿用 LK tracker） |
 | preview-rendering | baseline | ① W0（4.1 若選 a）→ ② **preview-auto-quality** | mask-pixel-rect（`output-frame` 定義）、chapter-overlay-clip |
-| templates | baseline | **timeline-markers-chapters**（只 REMOVE/MODIFY「Timeline data model carries no markers」，templates:100-105） | — |
-| timeline-markers | 新 | **timeline-markers-chapters** | chapter-overlay-clip |
+| templates | baseline | **timeline-markers-chapters**（已 archive，2026-11-05；REMOVED「Timeline data model carries no markers」與其 Known Gap） | — |
+| timeline-markers | 新（已建立，2026-11-05） | ① **timeline-markers-chapters**（已 archive）→ ② marker 旗標 UI（concat-egy.5.3，另開 change） | chapter-overlay-clip |
 | chapter-overlays | 新 | **chapter-overlay-clip** | — |
 | transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | model-location（模型的下載與載入） |
 | model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
@@ -198,7 +198,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 5 | **media-frames-api** | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
 | 6 | **effect-layer-mask** | 2 | effect-layers（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入） | clip-mask（`ClipMask` 型別、`mask-units`、#4 的像素矩形 API）、keyframes（mask key 在 Layer 上的評估）、vision-analysis（cutout 不上 Layer） | concat-egy.6.2 | #4 archive | raster region-matte；OCR；CPU compositor（只在 cfg(test) 中使用，spec effect-layers:139）；驗證未知 effect id |
 | 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
-| 8 | **timeline-markers-chapters** | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2、5.3 | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
+| 8 | **timeline-markers-chapters**（已 archive 2026-11-05） | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2（5.3 的 ruler UI 移到後續 change：只能在視窗驗證） | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
 | 9 | **preview-auto-quality** | 2 | preview-rendering | export-pipeline（preview.frame 與 export 共用 flatten） | concat-egy.4.2 | **D-1**（4.1） | 改 headless `preview.frame` / MCP `preview_frame` 的尺寸規則 |
 | 10 | **project-ownership-handoff** | 2 | project-ownership | export-pipeline、vision-analysis（快取併發） | concat-egy.2.4 | 2.5（W0）；#1 archive | 改 export.run 語意（API 端送出後釋放已由 #1 的 2.7 提供） |
 | 11 | **region-matte**（條件式） | 3 | vision-analysis | effect-layers、clip-mask | concat-egy.6.4 | **D-5 = B**；#6 archive | OCR；改 cutout 語意 |
@@ -263,7 +263,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 5. **熱點檔案**：任何 change（不限 W1）修改 `tools.rs`、`commands/mod.rs`、`message.rs` 時，只能**新增**（新增 variant、tool、欄位），不得重排或改名既有項目；每個 apply session 開始前先 rebase。
 6. **bd 只當索引**：進度以 change 的 `tasks.md` 為準。bd task 只記 `change:<name>` / `wave:<n>` 標籤、前置依賴與決策結果；不得在 bd 描述中寫規格細節，有寫的以 spec 為準。
 7. **Archive 時交接**：archive 後才能 propose owner 序列中的下一個 change。archive 時檢查本檔 b 表的 Known Gaps 對應是否已移除。
-8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:773-798）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1029-1050）。
+8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:786-811）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1043-1064）。
 
 ---
 
@@ -307,7 +307,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 改速在極短 clip 上會被 MIN_CLIP_DURATION 打破「source covered 不變」（properties.rs:163、:369）。
 - `moveClips` 以移到最近的空隙解決碰撞，自身重疊時不動作；以大量 move 手動重排時間很脆弱（concat-project/src/placement.rs:74）。（原 clip-timing spec 的 Observations）
 - GUI 改速傳 `prefs.magnetic` 欄位，刪除用含手機預設的 `prefs.magnetic()` 方法；手機上從未設定的使用者，刪除會 ripple、改速不會（concat/src/studio.rs:5929 vs concat/src/prefs.rs:282）。是否刻意未明。bd id 待建：bd-plan.json new_tasks[4]（W0 確認 task）；建立後移入 clip-timing Known Gaps。（原 clip-timing spec 的 Observations）
-- 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1922）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
+- 字幕不綁定素材；重剪或改速後字幕留在原本的時間軸時間（concat-project/src/model.rs:1943）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal「字幕綁定素材」）
 - 轉錄與 SRT 匯入/匯出只在 GUI，API/MCP/server 沒有入口（`rg -il "transcri|srt::" concat-api concat-mcp concat-server` 無結果）。（原 time-mapping spec 的 Observations；source-time-mapping 的 Non-goal）
 - GUI 遮罩把手在 stretch_x≠stretch_y 時位置偏移（concat/src/studio/masking.rs:13-16）。
 
@@ -356,3 +356,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-10-27：D-3 已決 (A)（user）：#2 `timeline-wide-ripple` 縮小並更名為 `linked-retime`，只做 linkage 下主軌改速時範圍內 clip 的重映射；作廢 `rippleScope`（e2 詞彙改為 `linkage`）；D-2 依 linkage 改寫；#8 不再等 #2 archive。
 - 2026-10-27：#19 transcription-api 的決定（user）：背景 job；轉錄模型表加 whisper large-v3-turbo q8_0，並設為 MCP 轉錄的預設；缺模型時自動下載並顯示在設定頁（#19 的 non-goal「GUI 改動」改為「GUI 的其他改動」，留這個例外）；逐字稿不轉換繁簡。新增 #20 model-location 與 capability model-location（設定頁的模型資料夾、讀 Hugging Face 快取），等 #19 archive。
 - 2026-11-02：jev-mcp-tools（#17）、asset-search（#18）、linked-retime（#2）已 archive（docs/spectra/changes/archive/2026-11-02-*）。linked-retime 的預設（user 可改）：`ripple:false` 的加速與平均速度不變的曲線改形不重映射，因 GUI 貼上會先放進主軌空位再以 `ripple:false` 改速；`touchEpsilon` 不合併。asset-search 的真實 Jev 驗收需 user 的 key。Follow-up：concat-egy.9.13（asset-search 真實 Jev 驗收）、concat-egy.3.17（sound-layers spec 的 Known Gap 過期）、concat-egy.3.18（`timeline_read` 摘要回報 linkage）、concat-mw6（archive 後自動檢查 spec 互引行號）。
+- 2026-11-05：timeline-markers-chapters（#8）已 archive（docs/spectra/changes/archive/2026-11-05-timeline-markers-chapters），只做 concat-egy.5.2；5.3（ruler UI）另開 change。預設（user 可改）：主軌改速時，舊範圍內的 marker 依 `Retime` 重映射（與 linked-retime 一致，D-2 未涵蓋改速）；章節時間戳 floor(t+1e-6)，不滿一小時 `M:SS`；第一章不在 0:00 時 `timeline.chapters` 回 `invalid`，不自動補；`addMarker` 的 `kind` 預設 `chapter`；移動與刪除走 `edit_apply`（`updateMarker`／`removeMarkers`），因 MCP 工具清單只剩約 104 bytes 預算。templates 的 Known Gap 直接在主 spec 刪除（delta 無法表達，沿用 linked-retime 前例）。

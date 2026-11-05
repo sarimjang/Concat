@@ -51,7 +51,7 @@ Evidence: concat-export/src/flatten.rs:113, concat-export/src/flatten.rs:120, co
 
 The system SHALL represent a caption as an ordinary `ClipKind::Text` clip whose only timing is `start` and `duration` on the timeline and whose words are `text.content`; a text clip SHALL have an empty `media_id` and no field linking it to a media item, a source time or another clip. Edits to video clips (trim, split, move, speed) SHALL NOT move or remove caption clips except through the ripple rules that apply to any clip: a ripple on the caption's own lane, and, while the timeline's `linkage` is on, a ripple on the main lane, which moves the captions after it, leaves those that run across it, and removes a caption wholly inside footage the edit takes out (clip-timing "Linked lanes follow the main lane").
 
-Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, concat-project/src/model.rs:1935, concat-project/src/model.rs:2042, concat-project/src/model.rs:2058, concat-project/src/model.rs:2588-2595, concat-project/src/commands/clips.rs:866-920, concat-project/src/commands/properties.rs:517-527
+Evidence: concat-project/src/model.rs:1943, concat-project/src/model.rs:1953, concat-project/src/model.rs:1956, concat-project/src/model.rs:2063, concat-project/src/model.rs:2079, concat-project/src/model.rs:2609-2616, concat-project/src/commands/clips.rs:866-921, concat-project/src/commands/properties.rs:517-527
 
 #### Scenario: Video clip sped up after captions were placed
 
@@ -63,7 +63,7 @@ Evidence: concat-project/src/model.rs:1922, concat-project/src/model.rs:1932, co
 
 The system SHALL apply `AddTextClip { track_id: None, above: true, start, duration, style, offset_y }` by choosing the first free lane above the highest lane occupied over `[start, start + duration)` (minting a new top lane when none is free), placing the clip at the nearest free start on that lane, defaulting `duration` to 4 s, flooring it at `MIN_CLIP_DURATION`, and clamping `offset_y` to ±`MAX_OFFSET`.
 
-Evidence: concat-project/src/commands/mod.rs:350, concat-project/src/commands/mod.rs:36, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:1018
+Evidence: concat-project/src/commands/mod.rs:353, concat-project/src/commands/mod.rs:39, concat-project/src/commands/clips.rs:122, concat-project/src/commands/clips.rs:140, concat-project/src/commands/clips.rs:145, concat-project/src/commands/clips.rs:1019
 
 #### Scenario: Caption over a busy picture lane
 
@@ -87,7 +87,7 @@ Evidence: concat-project/src/srt.rs:37, concat-project/src/srt.rs:159, concat-pr
 
 The MCP `timeline_read` summary SHALL report per clip `start`, `duration`, `end`, `sourceStart` (media clips only), `speed` when it differs from 1, and `speedCurve` (the clip's curve points as the document holds them) when the clip has a curve (alongside non-timing fields such as volume, opacity, transform and mask).
 
-Evidence: concat-mcp/src/summary.rs:96, concat-mcp/src/summary.rs:103, concat-mcp/src/summary.rs:112, concat-mcp/src/summary.rs:131, concat-mcp/src/summary.rs:177
+Evidence: concat-mcp/src/summary.rs:107, concat-mcp/src/summary.rs:114, concat-mcp/src/summary.rs:123, concat-mcp/src/summary.rs:142, concat-mcp/src/summary.rs:188
 
 #### Scenario: Curved clip in the summary
 
@@ -207,7 +207,7 @@ Evidence: concat-project/src/source_map.rs:31-40, concat-project/src/source_map.
 
 The system SHALL answer the read-only RPC `timeline.mapSourceTime { path, mediaId, sourceTimes, timelineId? }` with `{ times: [{ sourceTime, hits: [{ clipId, trackId, timelineTime, clipStart, clipEnd, hidden }] }] }`, one entry per asked source time in the order asked, `sourceTime` repeating the value as asked, each mapped as in "Mapping a media item's source time onto a timeline" on the timeline `timelineId` names, or the project's active timeline when it is absent. A source time past 6 120 000 s, beyond the reach of any clip (a source start of at most 360000 s plus 360000 s played at speed 16), SHALL have no hits. It SHALL fail without effect when the project is not open (`NotOpen`), when `mediaId` is not in the project's bin (`NotFound`, naming the id), when `timelineId` names no timeline (`NotFound`, naming the id), when `sourceTimes` is empty or holds more than 10000 values (`Invalid`), or when a source time is negative or not finite (`Invalid`, naming its index). It SHALL NOT change the project, its undo history or its unsaved state. The MCP tool `timeline_map_source` SHALL wrap it with the same arguments and reply.
 
-Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:282-298, concat-api/src/message.rs:761-799, concat-api/src/lib.rs:561-571, concat-api/src/lib.rs:1146-1213, concat-mcp/src/tools.rs:311-317
+Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:282-298, concat-api/src/message.rs:774-812, concat-api/src/lib.rs:561-571, concat-api/src/lib.rs:1174-1241, concat-mcp/src/tools.rs:311-317
 
 #### Scenario: Two times asked at once
 
@@ -229,7 +229,7 @@ Evidence: concat-api/src/message.rs:46, concat-api/src/message.rs:282-298, conca
 
 The system SHALL expose MCP `captions_add { path, captions, mediaId?, style?, offsetY? }` where each caption is either `{start, end, text}` in timeline seconds or `{sourceStart, sourceEnd, text}` in source seconds of the media item `mediaId`; a key whose value is `null`, `mediaId` included, SHALL count as absent. It SHALL check the whole call before applying anything, and fail with "invalid arguments" and change nothing when a top-level field is unknown; when an entry lacks a string `text`; when an entry carries a key other than `start`, `end`, `sourceStart`, `sourceEnd` and `text` (naming the key and the entry's index); when an entry does not carry exactly one complete pair, `start` with `end` or `sourceStart` with `sourceEnd` (naming the entry's index); when a pair is not numeric or breaks `start >= 0` and `end > start`, or `sourceStart >= 0` and `sourceEnd > sourceStart` (naming the entry's index); when an entry uses source seconds and `mediaId` is absent; or when `mediaId` is present and no entry uses source seconds. Source-timed entries SHALL be placed through `timeline.mapSourceTime` on the project's active timeline, asked in as many requests as its 10000-value limit needs: the caption starts at the first hit of `sourceStart` whose lane is not hidden, or at its first hit when every hit is on a hidden lane, and ends at the hit of `sourceEnd` in that same clip, or at that clip's end when `sourceEnd` is not inside that clip's source span; its duration is floored at 0.2 s. When `mediaId` is not in the bin the call SHALL fail with `NotFound` naming it, and when `sourceStart` of any entry has no hit the call SHALL fail with `NotFound` naming the entry's index and that source time; in both cases nothing SHALL be applied. All entries SHALL then be added as before: one `edit.apply` of a `batch` of `addTextClip { trackId: null, above: true, start, duration: end - start, style, offsetY }` commands (one undo step), with `offsetY` defaulting to 0.35 and the style to Hanken Grotesk weight 600 size 0.04; a given style's `runs` (some words' own looks, which belong to one title's characters) SHALL NOT carry over to the captions.
 
-Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:825-870, concat-mcp/src/tools.rs:950-954, concat-mcp/src/tools.rs:1041-1059
+Evidence: concat-mcp/src/captions.rs:86-328, concat-mcp/src/tools.rs:839-884, concat-mcp/src/tools.rs:964-968, concat-mcp/src/tools.rs:1055-1073
 
 #### Scenario: Invalid caption range
 
@@ -325,7 +325,7 @@ Evidence: concat/src/studio.rs:11445-11450, concat/src/studio.rs:13057-13066, co
 
 The system SHALL list the capability `source-time` in the `version` reply (MCP `concat_version`) of every build that answers `timeline.mapSourceTime`. When the MCP server goes through a Concat window whose `version` lacks `source-time`, `timeline_map_source` and a `captions_add` call with any source-timed entry SHALL fail with `Invalid`, whose message says the window is an older build without `source-time` and suggests updating Concat (and, for `captions_add`, giving timeline seconds instead), and no mapping or edit request SHALL be sent to the window; a `captions_add` call with timeline-timed entries only SHALL work as before.
 
-Evidence: concat-api/src/lib.rs:84, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:103-112, concat-mcp/src/tools.rs:928-930, concat-mcp/src/tools.rs:1045-1047
+Evidence: concat-api/src/lib.rs:84, concat-mcp/src/backend.rs:62-64, concat-mcp/src/tools.rs:103-112, concat-mcp/src/tools.rs:942-944, concat-mcp/src/tools.rs:1059-1061
 
 #### Scenario: Checking before mapping
 

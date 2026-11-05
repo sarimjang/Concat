@@ -598,6 +598,9 @@ impl Api {
                 self.transcription_cancel(job.as_deref())?,
             )),
             Request::JevStatus => Ok(Reply::JevStatus(self.jev_status())),
+            Request::TimelineChapters { path, timeline_id } => Ok(Reply::Chapters(
+                self.chapters(&path, timeline_id.as_deref())?,
+            )),
             Request::CatalogueList {
                 kind,
                 query: Some(query),
@@ -1139,6 +1142,31 @@ impl Api {
         self.sessions
             .get_mut(&key_of(path))
             .ok_or_else(|| not_open(path))
+    }
+
+    /// [`Request::TimelineChapters`]: the project layer writes them; this
+    /// only finds the timeline, and touches nothing.
+    fn chapters(
+        &self,
+        path: &str,
+        timeline_id: Option<&str>,
+    ) -> Result<concat_project::commands::Chapters, ApiError> {
+        let project = self.session(path)?.project();
+        let timeline = match timeline_id {
+            Some(id) => project
+                .timelines
+                .iter()
+                .find(|timeline| timeline.id == id)
+                .ok_or_else(|| {
+                    ApiError::new(
+                        ErrorCode::NotFound,
+                        format!("no timeline {id:?} in this project"),
+                    )
+                })?,
+            None => project.active(),
+        };
+        concat_project::commands::chapters(timeline)
+            .map_err(|why| ApiError::invalid(why.to_string()))
     }
 
     /// [`Request::TimelineMapSourceTime`]: asks the project layer, which
@@ -3295,5 +3323,73 @@ mod tests {
             serde_json::to_value(document(&mut api)).expect("JSON"),
             before
         );
+    }
+
+    fn chapters(api: &mut Api, path: &str, timeline_id: Option<&str>) -> Response {
+        api.dispatch(Request::TimelineChapters {
+            path: path.to_owned(),
+            timeline_id: timeline_id.map(str::to_owned),
+        })
+    }
+
+    fn marker(time: f64, label: &str, kind: concat_project::model::MarkerKind) -> Command {
+        Command::AddMarker {
+            timeline_id: None,
+            time,
+            label: label.to_owned(),
+            kind: Some(kind),
+        }
+    }
+
+    #[test]
+    fn chapters_are_the_text_youtube_reads_and_change_nothing() {
+        use concat_project::model::MarkerKind::{Chapter, Note};
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Chapters");
+        edit(&mut api, &path, marker(65.4, "法則 01", Chapter));
+        let intro = edit(&mut api, &path, marker(0.0, "Intro", Chapter))
+            .created_id
+            .expect("an id");
+        edit(&mut api, &path, marker(30.0, "check", Note));
+        let unsaved_before = api.session(&path).expect("open").unsaved();
+        let undo_before =
+            view(ok(api.dispatch(Request::ProjectGet { path: path.clone() }))).can_undo;
+        let Reply::Chapters(found) = ok(chapters(&mut api, &path, None)) else {
+            panic!("not chapters");
+        };
+        assert_eq!(found.text, "0:00 Intro\n1:05 法則 01");
+        assert_eq!(found.chapters.len(), 2);
+        assert_eq!(found.chapters[1].stamp, "1:05");
+        let wire = serde_json::to_value(Reply::Chapters(found)).expect("JSON");
+        assert_eq!(wire["chapters"][0]["markerId"], json!(intro), "{wire}");
+        assert_eq!(wire["chapters"][1]["time"], json!(65.4), "{wire}");
+        let after = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })));
+        assert_eq!(after.can_undo, undo_before);
+        assert_eq!(api.session(&path).expect("open").unsaved(), unsaved_before);
+    }
+
+    #[test]
+    fn chapters_are_refused_without_a_chapter_at_zero_or_a_timeline() {
+        use concat_project::model::MarkerKind::{Chapter, Note};
+        let (mut api, scratch, _) = api();
+        let path = project(&mut api, &scratch, "Chapters");
+        let none = err(chapters(&mut api, &path, None));
+        assert_eq!(none.code, ErrorCode::Invalid, "{}", none.message);
+        edit(&mut api, &path, marker(0.0, "a note", Note));
+        edit(&mut api, &path, marker(4.0, "Intro", Chapter));
+        let late = err(chapters(&mut api, &path, None));
+        assert_eq!(late.code, ErrorCode::Invalid);
+        assert!(late.message.contains("0:04"), "{}", late.message);
+        let elsewhere = err(chapters(&mut api, &path, Some("tl404")));
+        assert_eq!(elsewhere.code, ErrorCode::NotFound);
+        let active = view(ok(api.dispatch(Request::ProjectGet { path: path.clone() })))
+            .project
+            .active_timeline_id
+            .clone();
+        edit(&mut api, &path, marker(0.0, "Start", Chapter));
+        let Reply::Chapters(named) = ok(chapters(&mut api, &path, Some(&active))) else {
+            panic!("not chapters");
+        };
+        assert_eq!(named.text, "0:00 Start\n0:04 Intro");
     }
 }

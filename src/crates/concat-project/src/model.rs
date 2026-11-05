@@ -1759,6 +1759,27 @@ pub(crate) mod wire {
     use super::{
         Background, ClipKind, ColorSpace, MaskShape, MediaKind, ParamKey, ShapeKind, TextAlign,
     };
+    use super::{Marker, MarkerKind};
+
+    /// A timeline's markers: the entries that parse and have a time of 0
+    /// or more, as [`list`] reads any list.
+    pub fn markers<'de, D>(deserializer: D) -> Result<Vec<Marker>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let mut markers: Vec<Marker> = list(deserializer)?;
+        markers.retain(|marker| marker.time.is_finite() && marker.time >= 0.0);
+        Ok(markers)
+    }
+
+    /// A marker's kind, or a note when it names one this build does not know.
+    pub fn marker_kind<'de, D>(deserializer: D) -> Result<MarkerKind, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        Ok(serde_json::from_value(value).unwrap_or_default())
+    }
 
     /// The entries of a list that parse, in order; not a list at all is
     /// an empty one.
@@ -2593,9 +2614,49 @@ pub struct Timeline {
     /// while on.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub linkage: bool,
+    /// Points on this timeline's time - chapters and notes - in insertion
+    /// order, not time order. They follow the main lane as the clips on
+    /// the other lanes do (`commands::markers`). Left out of the document
+    /// while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "wire::markers")]
+    pub markers: Vec<Marker>,
     /// Fields this build does not know, kept so they round-trip.
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Map<String, Value>,
+}
+
+/// A point on a timeline, in `timelineTime` seconds: where a chapter
+/// begins, or a note to come back to.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Marker {
+    /// Minted by the editor ("mk7", ...); unique in the project.
+    pub id: String,
+    /// Seconds on the timeline, 0 or more.
+    pub time: f64,
+    /// What it is called: a chapter's title.
+    #[serde(default)]
+    pub label: String,
+    /// What it marks.
+    #[serde(default, deserialize_with = "wire::marker_kind")]
+    pub kind: MarkerKind,
+    /// Fields this build does not know, kept so they round-trip.
+    #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
+    pub extra: Map<String, Value>,
+}
+
+/// What a [`Marker`] marks.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkerKind {
+    /// A chapter's start.
+    Chapter,
+    // A kind this build does not know reads as a note.
+    /// Anything else.
+    #[default]
+    Note,
 }
 
 impl Default for Timeline {
@@ -2608,6 +2669,7 @@ impl Default for Timeline {
             tracks: Vec::new(),
             clips: Vec::new(),
             linkage: true,
+            markers: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -2898,6 +2960,7 @@ impl Project {
                     .collect(),
                 clips: Vec::new(),
                 linkage: true,
+                markers: Vec::new(),
                 extra: Map::new(),
             })],
             active_timeline_id: "TL1".to_owned(),

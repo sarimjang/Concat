@@ -596,4 +596,27 @@ mod tests {
             json!({"packages": [], "jev": {"state": "fallback", "reason": "no_key"}})
         );
     }
+
+    #[test]
+    fn timeline_chapters_has_its_shape_on_the_wire() {
+        let call = Call::parse(
+            r#"{"jsonrpc":"2.0","id":5,"method":"timeline.chapters","params":{"path":"/p","timelineId":"tl2"}}"#,
+        )
+        .expect("a call");
+        assert_eq!(
+            call.request,
+            Request::TimelineChapters {
+                path: "/p".to_owned(),
+                timeline_id: Some("tl2".to_owned()),
+            }
+        );
+        let bare = Call::parse(r#"{"method":"timeline.chapters","path":"/p"}"#).expect("a call");
+        assert_eq!(
+            bare.request,
+            Request::TimelineChapters {
+                path: "/p".to_owned(),
+                timeline_id: None,
+            }
+        );
+    }
 }

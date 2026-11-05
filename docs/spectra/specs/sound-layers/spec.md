@@ -10,7 +10,7 @@ As-is baseline of how Concat treats the soundtrack with sound layers: clips of `
 
 The system SHALL represent a sound layer as a clip of kind `SoundLayer` (serialised as `"soundLayer"`) with no media behind it, whose audio chain lives in `filters`, whose wet/dry strength is the clip's `opacity`, and whose ramps are the clip's `fade_in` / `fade_out`. On load, a `SoundLayer` clip SHALL keep no `media_id` (it is cleared) and is dropped only when its lane is gone. The document round-trips the kind unchanged.
 
-Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1941-1943, concat-project/src/model.rs:1960, concat-project/src/model.rs:2007-2011, concat-project/src/doc.rs:253-268, concat-project/src/lib.rs:4347-4431
+Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1962-1964, concat-project/src/model.rs:1981, concat-project/src/model.rs:2028-2032, concat-project/src/doc.rs:253-268, concat-project/src/lib.rs:4347-4431
 
 #### Scenario: Sound layer carries chain, strength and ramps
 
@@ -26,7 +26,7 @@ Evidence: concat-project/src/model.rs:67-78, concat-project/src/model.rs:1941-19
 
 The system SHALL create a sound layer through `Command::AddLayerClip` (command `addLayerClip`, MCP tool `effect_layer_add`) with `sound = true`: a clip of kind `SoundLayer` whose `filters` is exactly `[effect_id]` at its default params and whose `video_effects` is empty. Duration defaults to 5 seconds and is floored at the minimum clip duration; with no `trackId` it goes on the first free lane above the highest lane occupied over its span (a new top lane when none is free), the same placement as a picture layer; a named lane that does not exist fails with `TrackGone`; the start is moved to the nearest free start on the lane; an empty name becomes `effect_id`. `effect_id` is not checked to exist or to be an audio package. The MCP tool forwards its arguments to `addLayerClip` unchanged.
 
-Evidence: concat-project/src/commands/mod.rs:38, concat-project/src/commands/mod.rs:399-425, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1018-1039, concat-mcp/src/tools.rs:402-407
+Evidence: concat-project/src/commands/mod.rs:41, concat-project/src/commands/mod.rs:402-428, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1019-1040, concat-mcp/src/tools.rs:402-407
 
 #### Scenario: Sound layer added with defaults
 
@@ -139,7 +139,7 @@ Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/flatten.rs:82-85
 
 The system SHALL move, trim, split and remove a `SoundLayer` through the same kind-agnostic code as any clip: `moveClips` places it in the nearest gap on its target lane; `splitClips` clones it (the tail keeps `filters`; the head loses `fade_out`, the tail `fade_in`); a ripple trim or ripple delete moves later clips on that clip's own lane and, when that lane is the timeline's main lane and its `linkage` is on, the clips on the other lanes as clip-timing "Linked lanes follow the main lane" describes, sound layers included: one after the edit moves with it, one that runs across the edit stays, and one that starts inside what was removed lands at the cut (a sound layer is never removed with the footage, as a caption wholly inside it is). A ripple on any other lane, or any ripple with `linkage` off, moves only its own lane. A head trim cannot extend a sound layer earlier than its start because the extension is clamped by `source_start` (0 for a sound layer).
 
-Evidence: concat-project/src/commands/clips.rs:251-269, concat-project/src/placement.rs:67-80, concat-project/src/commands/clips.rs:393-433, concat-project/src/commands/clips.rs:314-386, concat-project/src/commands/clips.rs:767-805, concat-project/src/commands/clips.rs:815-829, concat-project/src/commands/clips.rs:866-920, concat-project/src/model.rs:2588-2595
+Evidence: concat-project/src/commands/clips.rs:251-269, concat-project/src/placement.rs:67-80, concat-project/src/commands/clips.rs:393-433, concat-project/src/commands/clips.rs:314-386, concat-project/src/commands/clips.rs:767-805, concat-project/src/commands/clips.rs:815-829, concat-project/src/commands/clips.rs:866-921, concat-project/src/model.rs:2609-2616
 
 #### Scenario: Ripple delete on the picture lane
 
@@ -171,8 +171,8 @@ Evidence: concat-project/src/commands/properties.rs:65-66, concat-export/src/fla
 
 - A sound layer counts toward the export's length: `timeline_extent` takes the end of every resolved clip, including hidden and muted `SoundLayer` clips, so a sound layer past the last picture or sound extends the file with the bare canvas (the timeline's canvas colour, laid over black unless the codec keeps alpha; see export-pipeline "Alpha codecs and the canvas") and silence (concat-export/src/lib.rs:1385-1392).
 - `AddLayerClip` does not check that `effect_id` exists or that it is an audio package when `sound = true`; a picture package composes to an empty chain, so the layer is a silent no-op with no error (concat-project/src/commands/clips.rs:202-249, concat-effects/src/catalogue.rs:1239-1247). Already listed in BOUNDARIES.
-- Sound-layer chain parameters cannot be keyframed: the audio chain is composed from each entry's static `params`, and `setEffectKey` addresses `video_effects` only (concat-effects/src/catalogue.rs:1248, concat-project/src/commands/mod.rs:502).
-- A sound layer can still drift from the material it treats: with `linkage` off, or when a lane other than the main lane is rippled, the ripple moves only that lane; with `linkage` on, a sound layer that runs across a ripple on the main lane stays where it was, and one over a main-lane clip whose speed changes is not remapped to the new speed (concat-project/src/commands/clips.rs:884-920, concat-project/src/commands/properties.rs:517-527; concat-egy.3.2, BOUNDARIES D-3).
+- Sound-layer chain parameters cannot be keyframed: the audio chain is composed from each entry's static `params`, and `setEffectKey` addresses `video_effects` only (concat-effects/src/catalogue.rs:1248, concat-project/src/commands/mod.rs:505).
+- A sound layer can still drift from the material it treats: with `linkage` off, or when a lane other than the main lane is rippled, the ripple moves only that lane; with `linkage` on, a sound layer that runs across a ripple on the main lane stays where it was, and one over a main-lane clip whose speed changes is not remapped to the new speed (concat-project/src/commands/clips.rs:884-921, concat-project/src/commands/properties.rs:517-527; concat-egy.3.2, BOUNDARIES D-3).
 - A head trim cannot lengthen a sound layer (or any media-less clip) because the clamp `-source_start / speed` is 0 for it (concat-project/src/commands/clips.rs:325-327).
 - A `mask` can be written on a sound layer and is silently ignored (concat-project/src/commands/properties.rs:65-66).
-- Clip `muted` on a sound layer reuses the field documented as "a video clip's embedded audio is detached" (concat-project/src/model.rs:2022-2024); the meaning differs per kind.
+- Clip `muted` on a sound layer reuses the field documented as "a video clip's embedded audio is detached" (concat-project/src/model.rs:2043-2045); the meaning differs per kind.

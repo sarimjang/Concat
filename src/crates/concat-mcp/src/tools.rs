@@ -641,6 +641,20 @@ pub fn catalogue() -> Vec<Tool> {
             idempotent: true,
             action: Action::JevStatus,
         },
+        command(
+            "marker_add",
+            "Add a marker",
+            "Adds a marker at `time` s: `kind` \"chapter\" (default) or \"note\". Listed in `timeline.markers`; move, rename or remove one with edit_apply's `updateMarker` and `removeMarkers`. Under linkage, markers follow main-lane ripples and speed changes like clips on other lanes.",
+            "addMarker",
+        ),
+        method(
+            "timeline_chapters",
+            "Get YouTube chapters",
+            "YouTube chapter text from the timeline's chapter markers: `text`, one `M:SS title` line each (`H:MM:SS` past an hour), and `chapters`. Refused without a chapter at 0:00. Writes no file.",
+            "timeline.chapters",
+            Raw,
+        )
+        .reading(),
     ]
 }
 
@@ -1485,6 +1499,14 @@ mod tests {
             ),
             ("transcription_cancel", json!({ "job": "t1" })),
             ("jev_status", json!({})),
+            (
+                "marker_add",
+                json!({ "path": "/tmp/Cut", "time": 65.4, "label": "法則 01", "kind": "chapter", "timelineId": "tl1" }),
+            ),
+            (
+                "timeline_chapters",
+                json!({ "path": "/tmp/Cut", "timelineId": "tl1" }),
+            ),
         ]
     }
 
@@ -2445,5 +2467,22 @@ mod tests {
         assert_eq!(status["state"], "disabled", "{status}");
         assert_eq!(status["reason"], "no_key", "{status}");
         assert_eq!(status["keySource"], "environment", "{status}");
+    }
+
+    #[test]
+    fn marker_add_edits_and_timeline_chapters_only_reads() {
+        let listed = Toolbox::new().list();
+        let hints = |name: &str| {
+            let tool = listed
+                .iter()
+                .find(|tool| tool["name"] == name)
+                .unwrap_or_else(|| panic!("{name}"));
+            (
+                tool["annotations"]["readOnlyHint"].as_bool(),
+                tool["annotations"]["destructiveHint"].as_bool(),
+            )
+        };
+        assert_eq!(hints("timeline_chapters"), (Some(true), Some(false)));
+        assert_eq!(hints("marker_add"), (Some(false), Some(false)));
     }
 }

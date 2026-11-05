@@ -363,6 +363,17 @@ pub enum Request {
     /// Served when `version` lists `jev`.
     #[serde(rename = "jev.status")]
     JevStatus,
+
+    /// The YouTube chapter text of a timeline's chapter markers. Reads
+    /// only.
+    #[serde(rename = "timeline.chapters")]
+    TimelineChapters {
+        /// The project folder.
+        path: String,
+        /// The timeline; the active one when absent.
+        #[serde(default)]
+        timeline_id: Option<String>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -486,6 +497,8 @@ pub enum Reply {
     JevStatus(concat_host::jev::JevStatus),
     /// [`Request::CatalogueList`] with a `query`.
     Search(Search),
+    /// [`Request::TimelineChapters`].
+    Chapters(concat_project::commands::Chapters),
 }
 
 /// The build and the contract it speaks.

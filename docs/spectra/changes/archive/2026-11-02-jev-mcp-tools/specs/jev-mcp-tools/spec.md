@@ -8,7 +8,7 @@
 
 The API SHALL answer the method `jev.status`, which takes no parameters, with an object holding `state`, `keySource`, `model`, and, when this month's usage file can be read, `usage`. `state` SHALL be `enabled` or `disabled`; a `disabled` status SHALL carry `reason`, and an `enabled` one SHALL NOT. `keySource` SHALL be `saved` when the key is read from `secrets.json` and `environment` when it is read from `CONCAT_JEV_API_KEY`. `model` SHALL be the model a Jev request names by default (`jev-1.14.0`). `usage` SHALL hold `month` (the UTC month as `YYYY-MM`), `inputTokens`, `usd` and `budgetUsd`, as jev-client prices them. The API SHALL list `jev` among the `capabilities` of its `version` reply. The MCP tool `jev_status` SHALL forward `jev.status` and return its reply.
 
-Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:393-405, concat-api/src/message.rs:354-360, concat-api/src/message.rs:480-481, concat-api/src/lib.rs:81, concat-api/src/lib.rs:592, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:998-1008
+Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:393-405, concat-api/src/message.rs:354-360, concat-api/src/message.rs:491-492, concat-api/src/lib.rs:81, concat-api/src/lib.rs:592, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:1012-1022
 
 #### Scenario: Nothing set up
 
@@ -89,7 +89,7 @@ Evidence: concat-host/src/jev/status.rs:88-108 (reads the key only to see whethe
 
 Before sending `jev.status`, the MCP tool `jev_status` SHALL ask the backend whether it serves `jev`. When the backend is a window whose `version` does not list `jev`, the tool SHALL refuse with `Invalid`, naming `jev` and saying to update Concat, and SHALL send no `jev.status` request.
 
-Evidence: concat-mcp/src/backend.rs:72-74, concat-mcp/src/tools.rs:998-1008
+Evidence: concat-mcp/src/backend.rs:72-74, concat-mcp/src/tools.rs:1012-1022
 
 #### Scenario: An older window
 
