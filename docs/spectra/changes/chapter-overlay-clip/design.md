@@ -152,3 +152,4 @@ B_i 疊在 A_i 上（同一條 lane；見下一節「同一條 lane 上疊兩張
 - [大量章節時第一次預覽變慢] → 每章 2 張圖、每張畫 N 個標籤；10 章約 20 張整格圖。只在外觀、章節結構或畫面大小改變時重畫；拖曳 marker 時 monitor 會重畫全部（v1 接受）。
 - [罕用繁體字缺字] → 見「文字與缺字 fallback」，與 title 相同的缺口。
 - [MCP schema 變大] → 量測後回報；超過上限即停下。
+- [transition 選錯剪點] → concat-export 的 `cut_under` 在 transition 下方的 lane 找「最接近中點」的兩張圖相接處，同樣近時取較高的 lane。overlay 的 still 在每個 marker 相接，而 overlay 在主軌之上；所以主軌剪點剛好在章節 marker 上、transition 置中於該點時，transition 會作用在兩張進度條之間，主軌變硬切（推論自程式碼，未實跑）。上方 lane 連續的 title 今天就有同樣行為。transition 解析屬 export-pipeline，本 change 只 reference，留給後續 change。
