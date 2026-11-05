@@ -2,7 +2,7 @@
 
 ## 結論
 
-選 (b)。`edit_apply` 的 schema 只列 59 個指令的 `op` 與一句摘要，指令的欄位由新的唯讀工具 `edit_schema {op}` 回傳。實測 `tools/list` 由 187,808 降到 131,586 bytes（約 53,700 降到 37,600 token，估計值），比目標 150,000 少 18,414。`the_tool_list_fits_an_agents_context` 的上限由 190,000 / 72,000 調低到 150,000 / 36,000。數字與重現方式見 `measure.md`。
+選 (b)。`edit_apply` 的 schema 只列 59 個指令的 `op` 與一句摘要，指令的欄位由新的唯讀工具 `edit_schema {op}` 回傳。實測 `tools/list` 由 187,808 降到 131,586 bytes（約 53,700 降到 37,600 token，估計值），比目標 150,000 少 18,414；驗收後的修正再降到 131,383。`the_tool_list_fits_an_agents_context` 的上限由 190,000 / 72,000 調低到 150,000 / 36,000。數字與重現方式見 `measure.md`。
 
 ## 選擇標準
 
@@ -40,7 +40,7 @@
 ## 被拒絕的做法
 
 - 刪減或縮短說明：上游實測只省 7%，且丟掉 agent 需要的資訊（`schema.rs` 測試註解）。
-- 出錯時在回應附上該指令的 schema：要改 `run()` 既有的錯誤路徑（`tools.rs` 熱點檔的既有行），而 `edit_apply` 的說明與 `command` 的說明已指向 `edit_schema`，agent 可以自己查。
+- 出錯時在回應附上該指令的整份 schema：一個 `updateClip` 就有 27 KB，錯一次就塞進 context。驗收後改成只附一句指引（`call edit_schema {"op":"<op>"} for its fields`），以 `run()` 新增的 `edit.apply` 分支做到，既有的錯誤路徑不變（design「驗收後的修正」）。
 
 ## 給使用者的預設
 

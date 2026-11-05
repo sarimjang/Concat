@@ -577,8 +577,9 @@ mod tests {
         // 63 KB of it edit_apply's. On 2026-11-06, at 187,808 bytes over 55
         // tools (67,046 edit_apply's), edit_apply became an index of the
         // commands and edit_schema gives one command's fields: 131,586 over
-        // 56, edit_apply 9,155, the largest clip_update at 27,756. The caps
-        // leave about 18 KB for media-frames-api and the tools after it
+        // 56, edit_apply 9,155, the largest clip_update at 27,756; with
+        // command described in this server's words, 131,383 and edit_apply
+        // 8,952. The caps leave about 18 KB for media-frames-api and the tools after it
         // (docs/research/2026-11-06-mcp-tool-budget). A type that grows past
         // these is worth a look before it ships.
         let toolbox = crate::tools::Toolbox::new();

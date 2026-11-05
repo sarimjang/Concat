@@ -176,7 +176,7 @@ Command has 59 ops. Largest:
 
 | tool | before | after | change |
 |---|---:|---:|---:|
-| edit_apply | 67,046 | 9,155 | -57,891 |
+| edit_apply | 67,046 | 8,952 | -58,094 |
 | clip_update | 27,756 | 27,756 | +0 |
 | captions_add | 9,901 | 9,901 | +0 |
 | title_add | 9,901 | 9,901 | +0 |
@@ -232,19 +232,27 @@ Command has 59 ops. Largest:
 | edit_undo | 418 | 418 | +0 |
 | template_list | 403 | 403 | +0 |
 | edit_redo | 402 | 402 | +0 |
-| **total** | 187,808 | 131,586 | -56,222 |
+| **total** | 187,808 | 131,383 | -56,425 |
 
-其餘 54 個工具的長度與改動前逐一相同（上表 change 為 +0）。`edit_apply` 實測 9,155 bytes，比原型估的多約 500 bytes：實作把 API 對 `Command` 型別的說明也放進 `command` 的說明裡，讓它不會從清單上消失。
+其餘 54 個工具的長度與改動前逐一相同（上表 change 為 +0）。`edit_apply` 第一版實測 9,155 bytes（總長 131,586），`command` 的說明照抄 API 對該欄位與 `Command` 型別的說明。驗收後的修正（design「驗收後的修正」）把 `command` 的說明換成本 server 自己的一句、在 `edit_apply` 的第二句指向 `edit_schema`，`edit_apply` 變成 8,952 bytes，總長 131,383。
 
-`edit_schema` 的回傳（按需，不在清單裡）：最大的是 `updateClip` 27,458 bytes、`addTextClip` 9,652、`batch` 8,466、`addShapeClip` 7,776，最小的是 `addTimeline` 234；59 個合計 134,570。一個 session 只會查它用到的指令。
+`edit_schema` 的回傳（按需，不在清單裡）：最大的是 `updateClip` 27,458 bytes、`addTextClip` 9,652、`batch` 8,246、`addShapeClip` 7,776，最小的是 `addTimeline` 234；59 個合計 134,350（第一版 `batch` 8,466、合計 134,570）。一個 session 只會查它用到的指令。
 
 ## 資訊有沒有流失
 
-`coverage.py` 比對改動前 `edit_apply` 與 `clip_update` schema 裡的每個 property 名稱與每段說明（空白壓成一個空格），在改動後的 `tools/list` 或 59 個 `edit_schema` 回傳裡是否找得到（名稱比對 property 名稱，說明比對是否為某段說明的子字串）：
+`coverage.py` 逐個指令比對：改動前 `edit_apply` 的 `$defs.Command` 每個變體，沿著每條 property 名稱路徑（兩邊都展開 `$ref`，`batch` 的 `Command` 只記名稱），比對同名 `op` 的 `edit_schema` 回傳裡同一條路徑上的 property、type、required，以及說明（空白壓成一個空格後，舊說明須為該路徑某段新說明的子字串）。別的指令有同名欄位不算數。`edit_apply` 的 `path` 須不變。`command` 本身與 `$defs.Command` 的說明不比對：它們改由本 server 自己寫（design「驗收後的修正」）。`clip_update` 照舊，名稱與說明在改動後任何地方找得到即可：
 
 ```text
-edit_apply: 174 property names, 474 descriptions; missing 0 names, 0 descriptions
+edit_apply: 59 ops, 643 paths, 838 descriptions compared op by op; missing 0
 clip_update: 94 property names, 166 descriptions; missing 0 names, 0 descriptions
 ```
 
-改動前 `edit_apply` 的說明是截成第一句的版本，`edit_schema` 回傳的是 API 的完整說明，所以舊字串是新字串的子字串。Rust 測試 `no_name_or_description_of_the_whole_vocabulary_is_lost`（`schema.rs`）在每次 `cargo test` 做同一項比對，對象是 `Schemas::method("edit.apply")` 產生的整套詞彙。
+故意改壞一份：從 `edit-schemas.json` 的 `setClipSpeed` 刪掉 `clipId`（另有 22 個指令也有 `clipId`），逐 op 的比對失敗（exit 1）：
+
+```text
+edit_apply: 59 ops, 643 paths, 838 descriptions compared op by op; missing 1
+  MISSING setClipSpeed /clipId: gone
+clip_update: 94 property names, 166 descriptions; missing 0 names, 0 descriptions
+```
+
+同一份資料給第一版混在一起比的 `coverage.py`（commit 7cb28fd3），它只報出被刻意改寫的兩段 `command`／`Command` 說明，沒有抓到 `clipId`。改動前 `edit_apply` 的說明是截成第一句的版本，`edit_schema` 回傳的是 API 的完整說明，所以舊字串是新字串的子字串。Rust 測試 `no_name_or_description_of_the_whole_vocabulary_is_lost`（`schema.rs`）在每次 `cargo test` 逐個指令做同一項比對，對象是 `Schemas::method("edit.apply")` 產生的整套詞彙；`a_field_one_command_lost_is_caught_though_others_have_it` 證明它抓得到只在一個指令消失的欄位。
