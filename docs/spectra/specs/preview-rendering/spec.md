@@ -131,7 +131,7 @@ Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:555-565, conc
 
 The system SHALL, when the MCP `preview_frame` tool is called without both `width` and `height` and without `output`, read the project's settings and fit the frame within 1280 pixels on the long side (never scaling up), defaulting to 1920×1080 when settings lack a size, then forward to `preview.frame`; with `output` or with both sizes it SHALL forward them unchanged.
 
-Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:493-505, concat-mcp/src/tools.rs:1034-1080
+Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:495-507, concat-mcp/src/tools.rs:1116-1162
 
 #### Scenario: 4K timeline via MCP
 
