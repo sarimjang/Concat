@@ -10,7 +10,7 @@ Transcription turns the speech of a media item in an open project into text segm
 
 The API SHALL serve the `transcription.*` methods only when the program that builds it provides a transcriber, and SHALL then list `transcription` among the `capabilities` of its `version` reply; without one it SHALL answer every `transcription.*` request with `Failed` and a message saying that this Concat cannot transcribe. The `concat` program SHALL provide one to the API its window serves and to the API of `concat --mcp headless`; `concat-cli` and the standalone `concat-mcp` binary provide none. Before sending any transcription request, the MCP transcription tools SHALL ask the backend whether it serves `transcription` — a window through its `version` reply, a headless backend through the `version` of its own API — and when it does not, SHALL refuse with `Invalid`, naming `transcription` and how to get it: a newer Concat for a window, `concat --mcp headless` for a server built without a transcriber. A refused call SHALL send no transcription request.
 
-Evidence: concat-api/src/transcription.rs:179-182, concat-api/src/transcription.rs:382-384, concat/src/panes/settings.rs:834-838, concat/src/main.rs:53, concat-mcp/src/lib.rs:33-35, concat-mcp/src/bin/concat-mcp.rs:20, concat-mcp/src/tools.rs:1000-1011, concat-mcp/src/tools.rs:1207-1219, concat-mcp/src/backend.rs:239-258, concat-mcp/src/backend.rs:329-337
+Evidence: concat-api/src/transcription.rs:180-183, concat-api/src/transcription.rs:383-385, concat/src/panes/settings.rs:861-865, concat/src/main.rs:62, concat-mcp/src/lib.rs:33-35, concat-mcp/src/bin/concat-mcp.rs:20, concat-mcp/src/tools.rs:1000-1011, concat-mcp/src/tools.rs:1207-1219, concat-mcp/src/backend.rs:239-258, concat-mcp/src/backend.rs:329-337
 
 #### Scenario: A program without a transcriber
 
@@ -27,7 +27,7 @@ Evidence: concat-api/src/transcription.rs:179-182, concat-api/src/transcription.
 
 `transcription.models` SHALL return every model of the transcription model table in table order, each with `id`, `label`, `bytes`, `englishOnly` and `installed`, together with `default`, the id a start uses when it names no model (`large-v3-turbo-q8_0`). A model SHALL count as installed when its model file is on disk; a download writes that file only once the whole file has arrived and passed its digest check, so a partial download SHALL NOT count. Listing SHALL change no model; it creates the models folder when that is missing. MCP `transcription_models` SHALL forward it.
 
-Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:112-125, concat-api/src/transcription.rs:185-191, concat-api/src/message.rs:1023-1031, concat/src/transcription.rs:411-423, concat-speech/src/transcribe.rs:137-142, concat-speech/src/transcribe.rs:438-454, concat-speech/src/transcribe.rs:462-495, concat-host/src/models.rs:306-310, concat-mcp/src/tools.rs:595-605
+Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:113-126, concat-api/src/transcription.rs:186-192, concat-api/src/message.rs:1044-1052, concat/src/transcription.rs:411-423, concat-speech/src/transcribe.rs:259-264, concat-speech/src/transcribe.rs:726-742, concat-speech/src/transcribe.rs:750-783, concat-host/src/models.rs:306-310, concat-mcp/src/tools.rs:595-605
 
 #### Scenario: Nothing installed
 
@@ -39,7 +39,7 @@ Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:11
 
 The transcription model table SHALL offer `large-v3-turbo-q8_0` after `small`: whisper.cpp's q8_0 conversion of OpenAI's whisper large-v3-turbo, file `ggml-large-v3-turbo-q8_0.bin`, 874,188,075 bytes, SHA-256 `317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1`, multilingual. It SHALL be downloaded, checked and loaded like the other models, so a file whose digest differs is refused. The settings sheet SHALL list it among the transcriber models with the highest accuracy rating of the list, and the captions panel SHALL offer it once it is installed.
 
-Evidence: concat-speech/src/transcribe.rs:108-115, concat-speech/src/transcribe.rs:462-495, concat-speech/src/transcribe.rs:592-607, concat-host/src/models.rs:306-310, concat-host/src/models.rs:593-608, concat/src/panes/settings.rs:893-914, concat/src/panes/settings.rs:228-238, concat/src/studio.rs:11869-11876
+Evidence: concat-speech/src/transcribe.rs:230-237, concat-speech/src/transcribe.rs:750-783, concat-speech/src/transcribe.rs:919-941, concat-host/src/models.rs:306-310, concat-host/src/models.rs:593-608, concat/src/panes/settings.rs:920-941, concat/src/panes/settings.rs:231-241, concat/src/studio/keyframes.rs:1790-1797
 
 #### Scenario: The settings sheet lists turbo
 
@@ -61,7 +61,7 @@ Evidence: concat-speech/src/transcribe.rs:108-115, concat-speech/src/transcribe.
 - `Invalid` when the media has no sound; when `audioStream` is not the stream index of an audio track the media lists; when `sourceStart` is negative, not finite, or not before the media's end; when `duration` is not finite or not above 0, or is omitted for a media whose length is unknown; when `model` is not an id of the table, with a message that lists the ids; when `language` is neither `auto` nor a whisper language code; or when an English-only model is asked for a language other than `en`;
 - `Busy` when a transcription of this API is fetching a model or running.
 
-Evidence: concat-api/src/message.rs:310-335, concat-api/src/transcription.rs:197-228, concat-api/src/transcription.rs:265-362, concat-api/src/transcription.rs:407-434, concat-api/src/transcription.rs:462-467, concat-api/src/message.rs:1035-1051, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:571-583
+Evidence: concat-api/src/message.rs:310-335, concat-api/src/transcription.rs:198-229, concat-api/src/transcription.rs:266-363, concat-api/src/transcription.rs:408-435, concat-api/src/transcription.rs:463-468, concat-api/src/message.rs:1057-1073, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:864-876
 
 #### Scenario: A start answers at once
 
@@ -93,7 +93,7 @@ Evidence: concat-api/src/message.rs:310-335, concat-api/src/transcription.rs:197
 
 A start that names no model SHALL use `large-v3-turbo-q8_0`. A start that names no language, or `auto`, SHALL leave the language to whisper, which detects it once, from the start of the window, and keeps it for the whole window; its reply SHALL give the language as `auto`. With a language code, whisper SHALL transcribe in that language. An English-only model SHALL always transcribe English, and its reply SHALL give `en`. The text SHALL be whisper's own, with no conversion between Simplified and Traditional Chinese.
 
-Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:327, concat-api/src/transcription.rs:335-350, concat-api/src/transcription.rs:427-434, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:396-404, concat-speech/src/transcribe.rs:623-626, concat-api/src/transcription.rs:573-590
+Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:328, concat-api/src/transcription.rs:336-351, concat-api/src/transcription.rs:428-435, concat/src/transcription.rs:435-442, concat-speech/src/transcribe.rs:627-635, concat-speech/src/transcribe.rs:962-986, concat-api/src/transcription.rs:574-591
 
 #### Scenario: Neither model nor language named
 
@@ -112,7 +112,7 @@ When the model a job uses is not installed, the job SHALL first download it, rep
 
 In a window, a job cancelled while it waits on a download SHALL stop waiting at once and report `cancelled`, as "Cancelling a transcription" says of a job that has stopped, even when the download goes on for a while: a download stops at its next check between reads, which a stalled connection delays until it times out. A cancel SHALL stop only a download that the job started, and SHALL stop none while the settings sheet shows a download of another transcription model as well, so that it never stops a download of another model. A cancel that reaches the settings sheet after it has started the download, but before the transcriber has begun it, finds nothing to stop; the settings sheet SHALL then stop that download once it reports progress, unless the sheet shows a download of another transcription model as well at that moment, so that the download does not run to completion. Once a cancel has told a download to stop, and until that download has ended, the settings sheet SHALL hold the request of any later job for a model that is not installed, whichever model it names, and SHALL then start a download of the model or join one under way, as for any request; a request for an installed model SHALL be answered at once. A later job SHALL therefore neither end with the stopped download's error nor fail because the stopped download is still running. Only a download that a cancel stopped holds requests: while the settings sheet downloads one model, a job that needs another model that is not installed SHALL end `failed` with the reason "a model download is already running - wait for it or cancel it first", since the transcriber downloads one model at a time.
 
-Evidence: concat-api/src/transcription.rs:517-540, concat/src/transcription.rs:58-71, concat/src/transcription.rs:132-161, concat/src/transcription.rs:305-401, concat/src/panes/settings.rs:294-331, concat/src/panes/settings.rs:549-612, concat-host/src/models.rs:492-510, concat-host/src/models.rs:551-554, concat-host/src/jobs.rs:75-90, concat-speech/src/transcribe.rs:462-495
+Evidence: concat-api/src/transcription.rs:518-541, concat/src/transcription.rs:58-71, concat/src/transcription.rs:132-161, concat/src/transcription.rs:305-401, concat/src/panes/settings.rs:297-334, concat/src/panes/settings.rs:566-629, concat-host/src/models.rs:492-510, concat-host/src/models.rs:551-554, concat-host/src/jobs.rs:75-90, concat-speech/src/transcribe.rs:750-783
 
 #### Scenario: Headless with no model installed
 
@@ -167,7 +167,7 @@ Evidence: concat-api/src/transcription.rs:517-540, concat/src/transcription.rs:5
 
 Segments SHALL exist only once a job has finished. A job that this API never started, or has forgotten, SHALL be `NotFound`, and so SHALL an omitted `job` when this API has started none.
 
-Evidence: concat-api/src/message.rs:340-348, concat-api/src/message.rs:1085-1129, concat-api/src/transcription.rs:231-239, concat-api/src/transcription.rs:694-747, concat-api/src/transcription.rs:751-766, concat/src/transcription.rs:458-466, concat-speech/src/transcribe.rs:648-659
+Evidence: concat-api/src/message.rs:340-348, concat-api/src/message.rs:1109-1153, concat-api/src/transcription.rs:232-240, concat-api/src/transcription.rs:695-748, concat-api/src/transcription.rs:752-767, concat/src/transcription.rs:458-466, concat-speech/src/transcribe.rs:948-952, concat-speech/src/transcribe.rs:1024-1030
 
 #### Scenario: Progress while running
 
@@ -184,7 +184,7 @@ Evidence: concat-api/src/message.rs:340-348, concat-api/src/message.rs:1085-1129
 
 A finished job's segments SHALL be `{sourceStart, sourceEnd, text}` in the order whisper produced them, the shape MCP `captions_add` takes for captions in source seconds. `sourceStart` and `sourceEnd` SHALL be `sourceTime` seconds of the media: the window's start plus whisper's time, drawn in to the speech the Silero VAD detects as the GUI's segments are, and rounded to the millisecond. Segments with no text, segments wholly in square brackets such as `[BLANK_AUDIO]`, and segments that end at or before their start SHALL be left out, as they are for the GUI. `transcription.status` SHALL return the segments a page at a time: from the index `from` (default 0), as many segments as keep the page within 100 segments and its text within 4,000 UTF-8 bytes, and at least one, with `count`, the number of segments in all, and `next`, the index of the first segment not returned, present only when segments remain. A `from` at or past `count` SHALL return an empty page. The API SHALL keep the segments of the four jobs that ended most recently and forget older ones.
 
-Evidence: concat-api/src/message.rs:1133-1142, concat-api/src/transcription.rs:54-60, concat-api/src/transcription.rs:573-595, concat-api/src/transcription.rs:601-616, concat-api/src/transcription.rs:733-739, concat-api/src/transcription.rs:858-867, concat-speech/src/transcribe.rs:285-296, concat-speech/src/transcribe.rs:679-689
+Evidence: concat-api/src/message.rs:1158-1167, concat-api/src/transcription.rs:54-60, concat-api/src/transcription.rs:574-596, concat-api/src/transcription.rs:602-617, concat-api/src/transcription.rs:734-740, concat-api/src/transcription.rs:859-868, concat-speech/src/transcribe.rs:516-527, concat-speech/src/transcribe.rs:1047-1071
 
 #### Scenario: Paging through a long transcript
 
@@ -216,7 +216,7 @@ Evidence: concat-api/src/message.rs:1133-1142, concat-api/src/transcription.rs:5
 
 `transcription.cancel` SHALL stop the job it names, or the one started last when `job` is omitted: a fetching job as the requirement "Fetching a missing model" says, and a running job at whisper's next check. Once the job has stopped it SHALL report `cancelled`, with no segments; until then it reports the state it is stopping from, and a new start is refused as busy, as while any job runs. Reading the sound in, loading the model and voice detection SHALL each run to their end before a cancel takes effect, because none of them can be interrupted. Cancelling a job that has already ended SHALL change nothing and return its status.
 
-Evidence: concat-api/src/transcription.rs:832-842, concat-api/src/transcription.rs:415-422, concat-api/src/transcription.rs:660-690, concat-speech/src/transcribe.rs:693-695, concat-speech/src/transcribe.rs:642-645, concat-speech/src/transcribe.rs:146-150, concat-api/src/transcription.rs:494-508, concat-speech/src/transcribe.rs:570-607, concat-speech/src/transcribe.rs:663-677
+Evidence: concat-api/src/transcription.rs:833-843, concat-api/src/transcription.rs:416-423, concat-api/src/transcription.rs:661-691, concat-speech/src/transcribe.rs:1074-1076, concat-speech/src/transcribe.rs:1020-1023, concat-speech/src/transcribe.rs:268-272, concat-api/src/transcription.rs:495-509, concat-speech/src/transcribe.rs:863-941, concat-speech/src/transcribe.rs:897, concat-speech/src/transcribe.rs:1032-1045
 
 #### Scenario: Cancelling a running job
 
@@ -228,7 +228,7 @@ Evidence: concat-api/src/transcription.rs:832-842, concat-api/src/transcription.
 
 When the API is stopped, by a server's `Stopper::cancel_all` or at the end of an MCP session, a running transcription SHALL be cancelled as `transcription.cancel` does, and `Api::finish` SHALL wait for its thread. The transcriber, and the model it loaded, SHALL be released before the process ends, so that `concat --mcp headless` exits with status 0 after transcribing on a Mac, where a model still loaded at exit makes whisper's GPU teardown abort the process.
 
-Evidence: concat-api/src/lib.rs:296-305, concat-api/src/transcription.rs:845-854, concat-mcp/src/backend.rs:321-324, concat-mcp/src/protocol.rs:139-142, concat-api/src/lib.rs:474-477, concat-api/src/transcription.rs:398-403, concat-api/src/transcription.rs:510-565, concat-api/src/transcription.rs:804-814
+Evidence: concat-api/src/lib.rs:303-312, concat-api/src/transcription.rs:846-855, concat-mcp/src/backend.rs:321-324, concat-mcp/src/protocol.rs:139-142, concat-api/src/lib.rs:481-484, concat-api/src/transcription.rs:399-404, concat-api/src/transcription.rs:511-566, concat-api/src/transcription.rs:805-815
 
 #### Scenario: Headless exits after a transcription
 
@@ -257,7 +257,7 @@ Evidence: concat-mcp/src/tools.rs:35-36, concat-mcp/src/tools.rs:595-634, concat
 
 Through a window, a transcription SHALL run in the window's process on a transcriber of the API's own, separate from the one the captions panel uses, so a captions run in the window and an MCP transcription can go on at the same time. A `transcription.start` whose connection drops before its reply SHALL NOT be sent again on the new connection; MCP SHALL report that whether the job started is unknown, and that `transcription_wait` with no job reports the last one started. The other transcription requests SHALL be sent again.
 
-Evidence: concat/src/transcription.rs:92-100, concat/src/panes/settings.rs:828-843, concat/src/panes/captions.rs:504-505, concat-speech/src/transcribe.rs:429-435, concat-mcp/src/backend.rs:81-88, concat-mcp/src/backend.rs:93-102, concat-mcp/src/backend.rs:212-237
+Evidence: concat/src/transcription.rs:92-100, concat/src/panes/settings.rs:855-870, concat/src/panes/captions.rs:571-572, concat-speech/src/transcribe.rs:717-723, concat-mcp/src/backend.rs:81-88, concat-mcp/src/backend.rs:93-102, concat-mcp/src/backend.rs:212-237
 
 #### Scenario: A dropped connection during a start
 

@@ -42,7 +42,7 @@ Evidence: concat-host/src/jev/search.rs:200, concat-host/src/jev/search.rs:208
 
 When Jev answers, the effects it picks SHALL be those whose probability is higher than that of `no_match`, highest first, at most 5. The results SHALL be Jev's picks followed by every substring match not among them, in the order the substring search gives them. When `no_match` has the highest probability, Jev SHALL add no result.
 
-Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, concat/src/studio.rs:1309
+Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, concat/src/studio.rs:1416
 
 #### Scenario: A Chinese search finds Pixelate
 
@@ -59,7 +59,7 @@ Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, conca
 
 The library tab SHALL NOT call Jev while building its shelves. A query SHALL be sent to Jev only after typing has paused for 400 ms, from a thread other than the event loop's, and at most once per kind and query while an answer is awaited or held. Each ranking SHALL be kept under its kind and query, the shelves SHALL read only what is kept, and the stamp that decides whether the shelves are rebuilt SHALL include a version that changes whenever a ranking arrives. Without a key, offline, past the budget or on any other failure, the tab SHALL show what the substring search shows.
 
-Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.rs:59, concat/src/studio/shelf_search.rs:101, concat/src/studio.rs:1482, concat/src/studio.rs:10097, concat/src/studio.rs:11614
+Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.rs:59, concat/src/studio/shelf_search.rs:101, concat/src/studio.rs:1589, concat/src/studio/chains.rs:647, concat/src/studio/keyframes.rs:1534
 
 #### Scenario: A ranking arrives
 
@@ -76,7 +76,7 @@ Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.r
 
 `catalogue.list`, and the MCP tool `effects_list` that forwards it, SHALL take an optional `query`. Without `query` the reply SHALL be the package list as before. With `query` the reply SHALL be an object holding `packages`, the results as the requirement above orders them (substring matches alone when Jev is not used), and `jev`, which is either `{"state": "ranked", "model", "judgement"}` or `{"state": "fallback", "reason"}`. `judgement` SHALL be a Jev judgement in the shared shape `{decision, jevConfidence, jevBand}`, whose `decision` is the Choice's winning package id or `no_match` and whose `jevConfidence` is that option's probability, banded with thresholds `rejectAtMost` 0.2 and `autoAtLeast` 0.5 against the substring rule: for a winning package, `yes` when its name or description contains the query, `no` when it does not and the query is ASCII, `unsure` otherwise; for `no_match`, `yes` when no candidate matches and the query is ASCII, `no` when one matches, `unsure` otherwise. `reason` SHALL be the code Jev's client gave (`no_key`, `budget_exceeded`, `budget_unknown`, `busy`, `offline`, `timeout` and the rest), `key_unreadable`, `enough_matches` when Jev was not asked, or `no_candidates` when the kind has no tab. No failure to use Jev SHALL make the call fail.
 
-Evidence: concat-api/src/message.rs:178, concat-api/src/message.rs:499, concat-api/src/message.rs:1147, concat-api/src/message.rs:1158, concat-host/src/jev/search.rs:295, concat-host/src/jev/search.rs:371, concat-host/src/jev/search.rs:396
+Evidence: concat-api/src/message.rs:178, concat-api/src/message.rs:500, concat-api/src/message.rs:1173, concat-api/src/message.rs:1185, concat-host/src/jev/search.rs:295, concat-host/src/jev/search.rs:371, concat-host/src/jev/search.rs:396
 
 #### Scenario: No key
 

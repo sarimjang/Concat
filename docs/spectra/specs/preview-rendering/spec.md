@@ -10,7 +10,7 @@ Describes how Concat composites preview frames as-is: the desktop monitor pane's
 
 The system SHALL keep the monitor pane's quality tier as an index (0 Full, 1 Half, 2 Quarter) keyed by timeline id in window memory only, SHALL return Half (1) for a timeline whose tier has not been chosen, and SHALL clamp a chosen index into 0..=2.
 
-Evidence: concat/src/panes/monitor.rs:84-89, concat/src/panes/monitor.rs:203-210, concat/src/panes/monitor.rs:193-197, concat/src/panes/monitor.rs:336-346
+Evidence: concat/src/panes/monitor.rs:122-127, concat/src/panes/monitor.rs:288-295, concat/src/panes/monitor.rs:239-243, concat/src/panes/monitor.rs:455-465
 
 #### Scenario: Unchosen timeline previews at Half
 
@@ -31,7 +31,7 @@ Evidence: concat/src/panes/monitor.rs:84-89, concat/src/panes/monitor.rs:203-210
 
 The system SHALL offer the tier in the preview pane as a Select with options Full, Half, Quarter and details "1:1", "1:2", "1:4", SHALL route its change to `MonitorMsg::QualityChanged`, and SHALL reflect the active timeline's tier back into the picker.
 
-Evidence: concat/ui/workspace/preview-pane.slint:1332-1341, concat/src/lib.rs:1450-1452, concat/src/studio.rs:11728
+Evidence: concat/ui/workspace/preview-pane.slint:1338-1347, concat/src/lib.rs:1515-1517, concat/src/studio/keyframes.rs:1752
 
 #### Scenario: Picking a tier
 
@@ -42,7 +42,7 @@ Evidence: concat/ui/workspace/preview-pane.slint:1332-1341, concat/src/lib.rs:14
 
 The system SHALL size the monitor's composited frame as the active timeline's output size (`video.width` × `video.height`) scaled by 1.0 (Full), 0.5 (Half) or 0.25 (any other tier), each side rounded, floored at 2 and forced even; the pane's on-screen size and display scale factor SHALL NOT take part in this size.
 
-Evidence: concat/src/panes/monitor.rs:212-222, concat/src/panes/monitor.rs:234-235, concat/src/studio.rs:2540-2543
+Evidence: concat/src/panes/monitor.rs:297-307, concat/src/panes/monitor.rs:345-346, concat/src/studio.rs:2769-2773
 
 #### Scenario: 1080p timeline at default tier
 
@@ -54,13 +54,13 @@ Evidence: concat/src/panes/monitor.rs:212-222, concat/src/panes/monitor.rs:234-2
 - **WHEN** a composited frame arrives
 - **THEN** the preview pane draws it at the stage's width and height with `image-fit: contain`
 
-Evidence: concat/ui/workspace/preview-pane.slint:1062-1072
+Evidence: concat/ui/workspace/preview-pane.slint:1067-1077
 
 ### Requirement: Monitor FrameSpec request
 
 The system SHALL request each monitor frame with a `FrameSpec` holding `time` (timeline seconds at the preview time), `width`/`height` from the tier frame size, `moving` (true while the timeline or the source viewer is playing), `proxy`, the active timeline's `color_space`, and its `canvas` colour (straight `[r, g, b, a]`, opaque black unless the project sets another); only one request SHALL be outstanding at a time, with a further request deferred until the current frame returns. The engine SHALL clear the frame to the canvas colour, premultiplied by its alpha, under the bottom layer; when the canvas alpha is below 255 it SHALL resolve the frame to straight alpha and return the alpha of what covers each pixel, and otherwise it SHALL return every pixel opaque. Under a frame whose canvas alpha is below 255 the preview pane SHALL draw a tiled checker image while a picture is on the stage.
 
-Evidence: concat-host/src/preview.rs:31-56, concat/src/panes/monitor.rs:226-262, concat/src/panes/monitor.rs:147-148, concat/src/panes/monitor.rs:189-191, concat-host/src/preview.rs:273-290, concat-render/src/plan.rs:752-756, concat-render/src/plan.rs:781-786, concat-render/src/gpu.rs:2457-2481, concat-render/src/gpu.rs:3572-3580, concat-render/src/gpu.rs:3587-3600
+Evidence: concat-host/src/preview.rs:31-60, concat/src/panes/monitor.rs:324-376, concat/src/panes/monitor.rs:211-212, concat/src/panes/monitor.rs:222-223, concat-host/src/preview.rs:277-294, concat-render/src/plan.rs:752-756, concat-render/src/plan.rs:781-786, concat-render/src/gpu.rs:2573-2597, concat-render/src/gpu.rs:3967-3980, concat-render/src/gpu.rs:3999-4012
 
 #### Scenario: Request while busy
 
@@ -77,13 +77,13 @@ Evidence: concat-host/src/preview.rs:31-56, concat/src/panes/monitor.rs:226-262,
 - **WHEN** the active timeline's canvas is `[0, 0, 0, 0]` and a picture covers only part of the frame
 - **THEN** the returned frame is transparent where nothing covers it, and the preview pane shows its tiled checker there through the frame
 
-Evidence: concat/src/studio.rs:9795, concat/ui/workspace/preview-pane.slint:1050-1060
+Evidence: concat/src/studio/publish.rs:295, concat/ui/workspace/preview-pane.slint:1055-1065
 
 ### Requirement: Proxy use is limited to playback below Full
 
 The system SHALL set `FrameSpec.proxy` only when the `proxies` preference is on AND the timeline or source viewer is playing AND the tier is not Full; the `proxies` preference SHALL default to off. When proxies are on, the system SHALL schedule a proxy only for video media (not placeholders) with more pixels than 1920×1080, sized to a quarter of the long side but not under 960 nor over the original, even-sided.
 
-Evidence: concat/src/panes/monitor.rs:245-252, concat/src/prefs.rs:23-25, concat/src/prefs.rs:64-70, concat/src/studio.rs:3459-3476, concat-host/src/proxy.rs:27-49
+Evidence: concat/src/panes/monitor.rs:356-363, concat/src/prefs.rs:38-40, concat/src/prefs.rs:86-92, concat/src/studio/bin.rs:27-67, concat-host/src/proxy.rs:27-49
 
 #### Scenario: Default preferences never read proxies
 
@@ -99,7 +99,7 @@ Evidence: concat/src/panes/monitor.rs:245-252, concat/src/prefs.rs:23-25, concat
 
 The system SHALL, while a title change is in flight, paint titles in memory at the tier frame size computed from the output size, and SHALL scale the reported title blocks and offsets back up to output-size terms by the ratio of tier width to output width.
 
-Evidence: concat/src/studio.rs:3073-3102
+Evidence: concat/src/studio/monitor.rs:58-89
 
 #### Scenario: Editing a title at Half
 
@@ -110,7 +110,7 @@ Evidence: concat/src/studio.rs:3073-3102
 
 The system SHALL composite `preview.frame` (RPC) at the requested `width`×`height`, or at the timeline's output size when either is absent, with `moving: false` and `proxy: false`, titles included, refusing a zero side or any side over 8192 (`MAX_SIDE`); it SHALL write a PNG to `output` when given and otherwise return the PNG inline as base64. The PNG SHALL be eight-bit RGBA: when the active timeline's canvas alpha is below 255 it carries the frame's alpha (the canvas's where nothing covers it), and otherwise every pixel is opaque.
 
-Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:548-558, concat-api/src/lib.rs:1066-1133, concat-api/src/lib.rs:1571-1581, concat-api/src/lib.rs:1641-1670, concat-core/src/frame.rs:32
+Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:555-565, concat-api/src/lib.rs:1075-1143, concat-api/src/lib.rs:1581-1591, concat-api/src/lib.rs:1651-1680, concat-core/src/frame.rs:32
 
 #### Scenario: Explicit size
 

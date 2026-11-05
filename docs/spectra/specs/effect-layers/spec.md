@@ -10,7 +10,7 @@ As-is baseline of how Concat applies video effects: per-clip effect chains (`vid
 
 The system SHALL represent an adjustment layer as a clip of kind `Layer` that has no media behind it, whose effect chain lives in `video_effects`, whose strength is the clip's `opacity`, and whose ramps are the clip's `fade_in` / `fade_out`.
 
-Evidence: concat-project/src/model.rs:61-66
+Evidence: concat-project/src/model.rs:62-67
 
 #### Scenario: Layer carries chain, strength and ramps
 
@@ -21,7 +21,7 @@ Evidence: concat-project/src/model.rs:61-66
 
 The system SHALL place a new layer through `Command::AddLayerClip` (MCP tool `effect_layer_add`, command `addLayerClip`). When `sound` is false or absent it SHALL create a clip of kind `Layer` whose `video_effects` is exactly the one named package at its defaults; when `sound` is true it SHALL create a clip of kind `SoundLayer` whose `filters` holds that package and whose `video_effects` is empty. In both cases the duration is 5 seconds when none is given (floored at the minimum clip duration), and, when no lane is named, on the first free lane above the highest lane occupied over its span, minting a new top lane when none is free. The start is moved to the nearest free start on that lane. `effect_id` is not validated against the package kind.
 
-Evidence: concat-project/src/commands/mod.rs:41, concat-project/src/commands/mod.rs:406-428, concat-project/src/commands/clips.rs:202-251, concat-mcp/src/tools.rs:403-407
+Evidence: concat-project/src/commands/mod.rs:41, concat-project/src/commands/mod.rs:413-435, concat-project/src/commands/clips.rs:202-294, concat-mcp/src/tools.rs:403-407
 
 #### Scenario: Layer added without lane or duration
 
@@ -42,7 +42,7 @@ Evidence: concat-project/src/commands/mod.rs:41, concat-project/src/commands/mod
 
 The system SHALL flatten a `Layer` clip into an `ExportClip` of kind `Layer` that is muted, has no audio, no media path, is `hidden` when its lane is not visible, and carries only `fade_in`, `fade_out`, `effects` (the clip's `video_effects`), `opacity`, and its lane index; every other field (including `mask`, `cutout`, `mask_dir`) takes the blank default (`None` / empty).
 
-Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/lib.rs:362-364
+Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/lib.rs:380-382
 
 #### Scenario: Mask on a layer is not carried
 
@@ -53,7 +53,7 @@ Evidence: concat-export/src/flatten.rs:65-76, concat-export/src/lib.rs:362-364
 
 The system SHALL resolve each flattened `Layer` clip into a `Treatment { start, end, track, effects, strength, ramp_in, ramp_out }` kept beside the engine timeline (not inside it), where `start`/`end` are quantised to the output frame grid, `effects` are the enabled chain entries whose package has a shader, `strength = opacity` clamped to 0..1, and ramps are the fades floored at 0. A layer whose filtered chain is empty SHALL produce no treatment. Resolution SHALL NOT read any mask field for a layer.
 
-Evidence: concat-export/src/resolve.rs:215-225, concat-export/src/resolve.rs:286-313, concat-export/src/resolve.rs:453-465
+Evidence: concat-export/src/resolve.rs:221-231, concat-export/src/resolve.rs:292-319, concat-export/src/resolve.rs:469-481
 
 #### Scenario: Layer with only non-shader or disabled effects
 
@@ -69,7 +69,7 @@ Evidence: concat-export/src/resolve.rs:215-225, concat-export/src/resolve.rs:286
 
 The system SHALL resolve a treatment's shader passes at a time `t` with keyed parameters evaluated at the fraction `(t - start) / (end - start)` clamped to 0..1, and SHALL compute strength at `t` as `strength × min(1, (t - start)/ramp_in, (end - t)/ramp_out)` (each ramp term applied only when that ramp is > 0 and `t` is inside it), clamped to 0..1. A treatment covers `t` when `start <= t < end`.
 
-Evidence: concat-export/src/resolve.rs:227-258
+Evidence: concat-export/src/resolve.rs:233-264
 
 #### Scenario: Ramp in
 
@@ -80,7 +80,7 @@ Evidence: concat-export/src/resolve.rs:227-258
 
 The system SHALL, for each output frame, take the treatments that cover the frame time, sort them by ascending track, convert each to a `PlannedTreatment { track, effects, strength }` (passes and strength resolved at that time), and attach them to the `FramePlan` before the compositor renders it. The paused-preview path SHALL build `PlannedTreatment`s from the same `Treatment` list.
 
-Evidence: concat-export/src/lib.rs:2180-2216, concat-export/src/lib.rs:2359-2362, concat-export/src/lib.rs:2587-2594, concat-render/src/plan.rs:733-742
+Evidence: concat-export/src/lib.rs:2278-2314, concat-export/src/lib.rs:2645-2648, concat-export/src/lib.rs:2881-2888, concat-render/src/plan.rs:733-742
 
 #### Scenario: Two overlapping layers
 
@@ -91,7 +91,7 @@ Evidence: concat-export/src/lib.rs:2180-2216, concat-export/src/lib.rs:2359-2362
 
 The system SHALL, in the GPU compositor, for each planned treatment in ascending track order: draw the previous ground plus every layer whose track is strictly lower than the treatment's track into a pooled texture; when strength <= 0 or the treatment has no effects, use that texture as the new ground unchanged; otherwise run the treatment's passes over the whole-frame texture (with clip start 0, so a shader's `clip_time` reads the timeline clock) and, when strength < 1, blend the treated texture over the untreated by the strength. Layers on the treatment's track or above SHALL be drawn over the result untreated. "Beneath" means every lower track index, not only the same lane.
 
-Evidence: concat-render/src/gpu.rs:1531-1595, concat-render/src/plan.rs:246-249
+Evidence: concat-render/src/gpu.rs:1647-1711, concat-render/src/plan.rs:246-249
 
 #### Scenario: Layer above two lanes
 
@@ -107,7 +107,7 @@ Evidence: concat-render/src/gpu.rs:1531-1595, concat-render/src/plan.rs:246-249
 
 The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those with track below the transition's incoming track (applied to both the outgoing and incoming stages before they are combined) and the rest (applied over the combined picture).
 
-Evidence: concat-export/src/lib.rs:2198-2208, concat-export/src/lib.rs:2277-2287
+Evidence: concat-export/src/lib.rs:2296-2306, concat-export/src/lib.rs:2387-2396
 
 #### Scenario: Layer under the incoming lane
 
@@ -118,7 +118,7 @@ Evidence: concat-export/src/lib.rs:2198-2208, concat-export/src/lib.rs:2277-2287
 
 The system SHALL resolve a non-layer clip's effect chain to the enabled entries of `effects` whose package has a shader, in their applied order, and SHALL evaluate keyed parameters at the clip's own fraction of time (`engine_clip.fraction_at(time)`) each frame. Unknown package ids SHALL contribute no pass.
 
-Evidence: concat-export/src/resolve.rs:382-385, concat-export/src/resolve.rs:453-465, concat-export/src/lib.rs:2118-2132, concat-effects/src/catalogue.rs:1211-1225
+Evidence: concat-export/src/resolve.rs:398-401, concat-export/src/resolve.rs:469-481, concat-export/src/lib.rs:2001-2045, concat-effects/src/catalogue.rs:1249-1263
 
 #### Scenario: Disabled entry in chain
 
@@ -129,7 +129,7 @@ Evidence: concat-export/src/resolve.rs:382-385, concat-export/src/resolve.rs:453
 
 The system SHALL render a picture layer in this order: the cutout matte is multiplied into the decoded frame's alpha before the layer is planned (see vision-analysis); then crop/flips/fit (when the plan draws them) and the clip's effect passes run over the picture; then the shape mask (`clip.mask`, as `PlannedLayer.shape`), fades and wipes weigh it in the placed quad; then placement and blend. The export and preview paths SHALL NOT populate `PlannedLayer.mask`; a cutout reaches the compositor only as frame alpha.
 
-Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1612-1671, concat-export/src/lib.rs:1894-1906, concat-export/src/lib.rs:1959-1973, concat-export/src/lib.rs:1494-1519, concat-render/src/plan.rs:854
+Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1728-1787, concat-export/src/lib.rs:1893-1902, concat-export/src/lib.rs:1825-1839, concat-export/src/lib.rs:1331-1356, concat-render/src/plan.rs:854
 
 #### Scenario: Pixelate on a clip with a shape mask
 
@@ -145,7 +145,7 @@ Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1612-1671, c
 
 The system SHALL render exports and previews with `WgpuCompositor` (on the machine's GPU or its software adapter); the CPU compositor (`reference`) SHALL exist only under `cfg(test)` as a parity oracle and does not apply effects or treatments. When no GPU and no software adapter is available the export SHALL fail with the `NO_RENDERER` message.
 
-Evidence: concat-render/src/lib.rs:18-29, concat-render/src/reference.rs:46-57, concat-export/src/lib.rs:1626-1631
+Evidence: concat-render/src/lib.rs:18-28, concat-render/src/reference.rs:46-57, concat-export/src/lib.rs:1463-1468
 
 #### Scenario: No renderer
 
@@ -165,6 +165,6 @@ Evidence: concat-effects/packages/concat.pixelate/effect.toml:1-25, concat-effec
 
 ## Known Gaps
 
-- The desktop GUI no longer adds picture effects to a clip's own `videoEffects`: the Effects shelf lays a `Layer` (concat/ui/workspace/media-pane.slint:2678-2690), and the inspector shows a clip's Effects tab only when a chain already exists (concat/ui/workspace/config-pane.slint:264-274). Per-clip picture chains are created only through API/MCP `clip_update`, templates or older projects.
+- The desktop GUI no longer adds picture effects to a clip's own `videoEffects`: the Effects shelf lays a `Layer` (concat/ui/workspace/media-pane.slint:2765-2777), and the inspector shows a clip's Effects tab only when a chain already exists (concat/ui/workspace/config-pane.slint:273-283). Per-clip picture chains are created only through API/MCP `clip_update`, templates or older projects.
 
 - A layer/treatment has no mask or region channel: `Treatment`, `PlannedTreatment` and the flattened layer carry no mask, so an adjustment layer always treats the full frame beneath it. Tracked by concat-egy.6.2.

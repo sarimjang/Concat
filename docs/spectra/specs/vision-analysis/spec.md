@@ -21,7 +21,7 @@ Evidence: concat-vision/src/lib.rs:39-45, concat-vision/src/mask.rs:10-19, conca
 
 The system SHALL store a media file's masks under `<project>/cache/masks/<fnv1a64(media path) as 16 hex>-<subject key>/`, one grayscale PNG per analysed source instant named `<millis:09>.png`, plus a `model` file naming the model that made them; smart-stroke regions SHALL live under `<mask dir>/strokes/<stroke key 16 hex>/`. Recording a different model on a store that already names one SHALL clear the store first.
 
-Evidence: concat-vision/src/store.rs:42-67, concat-vision/src/store.rs:128-141, concat-project/src/model.rs:483-491
+Evidence: concat-vision/src/store.rs:42-67, concat-vision/src/store.rs:128-141, concat-project/src/model.rs:496-504
 
 #### Scenario: Person and object masks kept apart
 
@@ -53,7 +53,7 @@ Evidence: concat-vision/src/store.rs:26-29, concat-vision/src/store.rs:153-171
 
 The system SHALL resolve the mask to cut with at a source time as: none when no mask is within reach; none when the cutout is not corrected (not `Custom` with strokes) and the model's mask is blank; otherwise the model's mask with the cutout's strokes painted on in order (custom mode), softened by box blurs of radius `feather × mask width`. A resolved `None` SHALL leave the frame whole (shown as shot), in export and preview alike.
 
-Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1959-1967, concat-export/src/lib.rs:2536-2545
+Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1825-1833, concat-export/src/lib.rs:2825-2834
 
 #### Scenario: Model found nothing
 
@@ -69,7 +69,7 @@ Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74
 
 The system SHALL apply a mask by multiplying each pixel's straight alpha by the mask sampled at that pixel's source fraction, mapping frame fractions back through flips then crop (`Mapping::source_of`); colour is left unchanged. Work SHALL be split across up to 8 threads for frames of at least 400,000 pixels. A cutout job SHALL exist only for a clip with a cutout and a non-empty mask directory, and its mapping SHALL include the clip's crop and flips only when the decoder already applied them. In export and preview the cut SHALL be applied to the decoded frame, keyed by the layer's source time, before the layer is planned and before its effects run.
 
-Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:389-391, concat-export/src/lib.rs:1894-1906
+Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:405-407, concat-export/src/lib.rs:1893-1902
 
 #### Scenario: Flipped clip
 
@@ -102,7 +102,7 @@ Evidence: concat-host/src/cutout.rs:155-200, concat-host/src/cutout.rs:212-234
 
 The system SHALL segment with one of three models: the compiled-in MediaPipe selfie model (`selfie-256`, 256×256), the downloaded RVM MobileNetV3 person matting model (long edge up to 512, recurrent state across a run), or the downloaded IS-Net object model (1024×1024, stored at half size). Subject `person` SHALL use the person model, falling back to the compiled-in model when the download fails for a reason other than cancellation; subject `object` SHALL use the object model; subject `auto` SHALL use whatever model the store records, or else try the person model on the first frame of the run and switch to the object model for the whole run when that mask is blank, recording the choice in the store.
 
-Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:79-84, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:466-481
+Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:79-84, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:479-494
 
 #### Scenario: Auto with no person
 
@@ -129,7 +129,7 @@ Evidence: concat-vision/src/models.rs:22-105, concat-vision/src/models.rs:127-14
 
 The system SHALL run models through ONNX Runtime (`ort`) only when the `infer` feature is enabled (the renderer reads masks without it), registering CoreML ahead of CPU on Apple targets, NNAPI ahead of CPU on Android, and the CPU provider only on every other target (including Windows), with intra-op threads set to available parallelism clamped to 1..8. On an Intel Mac the runtime SHALL be loaded dynamically at first use and refused when this macOS cannot run it. Enhance SHALL run on whichever of two engines answers a window faster in the running app, each warmed on one window and timed as the better of the next two: the network read from the model file and run by Concat's own wgpu compute shaders (`concat_vision::compact`, `concat_render::upscale`), or ONNX Runtime. ONNX Runtime SHALL be raced only on Apple targets or when no GPU opens, and SHALL load Enhance with its height and width fixed to the window side (`Model::from_file_fixed`), on Apple asking CoreML for an ML Program with static input shapes and fast-prediction specialization on the CPU and GPU, then the CPU; when neither engine loads, Enhance fails.
 
-Evidence: concat-vision/Cargo.toml:10-14, concat-vision/Cargo.toml:26-60, concat-vision/src/lib.rs:47-70, concat-vision/src/runtime.rs:56-139, concat-vision/src/runtime.rs:191-238, concat-host/src/enhance.rs:564-609, concat-host/src/enhance.rs:611-677, concat-vision/src/enhance.rs:385-394, concat-vision/src/runtime.rs:99-109, concat-vision/src/runtime.rs:203-225, concat-render/src/upscale.rs:221-259
+Evidence: concat-vision/Cargo.toml:10-14, concat-vision/Cargo.toml:26-60, concat-vision/src/lib.rs:47-70, concat-vision/src/runtime.rs:56-139, concat-vision/src/runtime.rs:191-238, concat-host/src/enhance.rs:581-626, concat-host/src/enhance.rs:628-698, concat-vision/src/enhance.rs:485-494, concat-vision/src/runtime.rs:99-109, concat-vision/src/runtime.rs:203-225, concat-render/src/upscale.rs:227-265
 
 #### Scenario: Windows session
 
@@ -151,7 +151,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:785-796, concat-api/src/lib.rs:994-1005, concat-api/src/lib.rs:1026-1050, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:792-803, concat-api/src/lib.rs:1003-1014, concat-api/src/lib.rs:1035-1059, concat-api/src/job.rs:63-72
 
 #### Scenario: Export with an un-analysed cutout
 
@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:785-796, concat-api/src/lib.rs:994-1005, concat-
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:539-556, concat-project/src/commands/properties.rs:173-199
+Evidence: concat-project/src/commands/mod.rs:568-585, concat-project/src/commands/properties.rs:178-204
 
 #### Scenario: Stabilize on an image
 

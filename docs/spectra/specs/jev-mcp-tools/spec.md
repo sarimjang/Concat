@@ -10,7 +10,7 @@
 
 The API SHALL answer the method `jev.status`, which takes no parameters, with an object holding `state`, `keySource`, `model`, and, when this month's usage file can be read, `usage`. `state` SHALL be `enabled` or `disabled`; a `disabled` status SHALL carry `reason`, and an `enabled` one SHALL NOT. `keySource` SHALL be `saved` when the key is read from `secrets.json` and `environment` when it is read from `CONCAT_JEV_API_KEY`. `model` SHALL be the model a Jev request names by default (`jev-1.14.0`). `usage` SHALL hold `month` (the UTC month as `YYYY-MM`), `inputTokens`, `usd` and `budgetUsd`, as jev-client prices them. The API SHALL list `jev` among the `capabilities` of its `version` reply. The MCP tool `jev_status` SHALL forward `jev.status` and return its reply.
 
-Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:394-406, concat-api/src/message.rs:359-365, concat-api/src/message.rs:496-497, concat-api/src/lib.rs:84, concat-api/src/lib.rs:600, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:1012-1022
+Evidence: concat-host/src/jev/status.rs:45-58, concat-host/src/jev/mod.rs:395-407, concat-api/src/message.rs:359-365, concat-api/src/message.rs:497-498, concat-api/src/lib.rs:86, concat-api/src/lib.rs:607, concat-api/src/jev.rs:23-25, concat-mcp/src/tools.rs:635-643, concat-mcp/src/tools.rs:1012-1022
 
 #### Scenario: Nothing set up
 
@@ -32,7 +32,7 @@ Evidence: concat-host/src/jev/status.rs:43-56, concat-host/src/jev/mod.rs:394-40
 
 The status SHALL be decided in this order, and the first that applies SHALL be the result: the key source cannot be read → `disabled` with `key_unreadable`; it holds no key → `disabled` with `no_key`; this month's usage file exists but cannot be read → `disabled` with `budget_unknown`; this month's spend is at least the monthly budget, compared as jev-client compares it before sending → `disabled` with `budget_exceeded`; otherwise `enabled`. A key source that cannot be read SHALL NOT make the call fail, and the reply SHALL NOT carry the error's text. `usage` SHALL be reported whatever the state, and SHALL be left out only when the usage file cannot be read.
 
-Evidence: concat-host/src/jev/status.rs:88-108, concat-host/src/jev/mod.rs:416-438
+Evidence: concat-host/src/jev/status.rs:92-112, concat-host/src/jev/mod.rs:417-439
 
 #### Scenario: Each reason
 
@@ -55,7 +55,7 @@ Evidence: concat-host/src/jev/status.rs:88-108, concat-host/src/jev/mod.rs:416-4
 
 An API SHALL read the key only from `CONCAT_JEV_API_KEY` unless the program that builds it says otherwise, and SHALL then ignore `secrets.json`. The API that the Concat window serves SHALL read the key from `secrets.json` in the app's config folder. `concat --mcp headless`, the standalone `concat-mcp` binary and `concat-cli` SHALL read it only from `CONCAT_JEV_API_KEY`.
 
-Evidence: concat-host/src/jev/status.rs:21-40, concat-api/src/lib.rs:267-269, concat-api/src/lib.rs:346, concat-api/src/jev.rs:18-20, concat/src/panes/settings.rs:839-841
+Evidence: concat-host/src/jev/status.rs:21-41, concat-api/src/lib.rs:274-276, concat-api/src/lib.rs:353, concat-api/src/jev.rs:18-20, concat/src/panes/settings.rs:866-868
 
 #### Scenario: A headless API ignores a saved key
 
@@ -77,7 +77,7 @@ Evidence: concat-host/src/jev/status.rs:21-40, concat-api/src/lib.rs:267-269, co
 
 `jev.status` SHALL NOT include the key's text, or any text of `secrets.json`, in its reply. It SHALL NOT open a network connection or build a Jev client, and SHALL NOT create, change or remove any file or folder: it reads the key source and this month's usage file and nothing else. It SHALL therefore be answered on the API's own thread, not as a job.
 
-Evidence: concat-host/src/jev/status.rs:88-108 (reads the key only to see whether there is one, and builds no client), concat-mcp/tests/e2e.rs:716-758
+Evidence: concat-host/src/jev/status.rs:92-112 (reads the key only to see whether there is one, and builds no client), concat-mcp/tests/e2e.rs:716-758
 
 #### Scenario: The key is not in the reply
 
@@ -108,7 +108,7 @@ Evidence: concat-mcp/src/backend.rs:72-74, concat-mcp/src/tools.rs:1012-1022
 
 A tool or feature that embeds Jev SHALL return each judgement as an object with exactly the fields `decision`, `jevConfidence` and `jevBand`, where `decision` is what the feature decided, `jevConfidence` is the probability Jev returned (BOUNDARIES a6), and `jevBand` is `auto`, `review` or `reject`. The band SHALL be computed by code from thresholds the feature supplies: a lower threshold `rejectAtMost` and an upper threshold `autoAtLeast`, both finite, with `0 ≤ rejectAtMost < autoAtLeast ≤ 1`; thresholds outside these bounds SHALL be refused when they are made. Given the feature's own rule verdict (`yes`, `no` or `unsure`) for the same question, the band SHALL be `auto` when the rule says `yes` and `jevConfidence ≥ autoAtLeast`, `reject` when the rule says `no` and `jevConfidence ≤ rejectAtMost`, and `review` otherwise, including when `jevConfidence` is not a finite number in `0..1`. No field named `needs_review`, `band` or `confidence` SHALL be used in its place.
 
-Evidence: concat-host/src/jev/band.rs:18-97
+Evidence: concat-host/src/jev/band.rs:19-99
 
 #### Scenario: Bands at and around the thresholds
 
