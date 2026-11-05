@@ -16,7 +16,8 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 3. flatten 帶上遮罩
 
-- [ ] 3.1 依 spec「Layer flattening for export」：Layer 的 `ExportClip` 帶 `Clip.mask` 與只含 `mask*` 屬性的 key；`build_timeline` 把它們放進 `Treatment`。先寫會失敗的測試。驗證：`cargo test -p concat-export flatten` 斷言 Layer 帶 mask 與 `maskX` key、不帶 `opacity` key；`MatchClip` 複製後的 Layer 帶同一個 mask；SoundLayer 不帶 mask。 [after: 1.1]
+- [x] 3.1 依 spec「Layer flattening for export」：Layer 的 `ExportClip` 帶 `Clip.mask` 與只含 `mask*` 屬性的 key；`build_timeline` 把它們放進 `Treatment`。先寫會失敗的測試。驗證：`cargo test -p concat-export flatten` 斷言 Layer 帶 mask 與 `maskX` key、不帶 `opacity` key；`MatchClip` 複製後的 Layer 帶同一個 mask；SoundLayer 不帶 mask。 [after: 1.1]
+  - 紅燈：`a_layer_carries_its_mask_and_only_the_mask_keys`、`a_duplicated_layer_keeps_its_mask` FAILED（`a_sound_layer_carries_no_mask` 本來就通過，SoundLayer 分支不動）；`test result: FAILED. 8 passed; 2 failed`。綠燈：`cargo test -p concat-export` 43 passed、0 failed。
 
 ## 4. 端到端：輸出與預覽
 
