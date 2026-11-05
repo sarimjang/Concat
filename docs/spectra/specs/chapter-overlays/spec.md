@@ -38,7 +38,7 @@ Evidence: concat-project/src/chapter_overlay.rs:20-68, concat-project/src/model.
 
 The editor SHALL offer `addChapterOverlayClip { trackId?, start?, duration?, style?, name? }` as one undo step that mints a `c` id and returns it as `createdId`. `start` SHALL default to 0 and be floored at 0. `duration` SHALL default to the latest end of the timeline's other clips minus `start`, or 5 s when that is under 1 s or the timeline has no other clip. With no `trackId` the clip SHALL go on the first lane free for its span above the highest lane occupied over it, and on a new lane at the top when every lane above is taken; a `trackId` that names no lane SHALL be refused as a gone track. `style` SHALL default to the default style and `name` to `"Chapters"`. A `start` or `duration` that is NaN or infinite SHALL be refused as not finite.
 
-Evidence: concat-project/src/commands/mod.rs:985-1001, concat-project/src/commands/mod.rs:1320-1325, concat-project/src/commands/mod.rs:1436-1438, concat-project/src/commands/chapter_overlay.rs:12-73; tests concat-project/src/chapter_overlay.rs `it_is_placed_over_the_picture_across_the_edit`, `on_an_empty_timeline_it_runs_five_seconds`, `a_gone_track_and_a_nan_are_refused`
+Evidence: concat-project/src/commands/mod.rs:986-1002, concat-project/src/commands/mod.rs:1353-1358, concat-project/src/commands/mod.rs:1472-1474, concat-project/src/commands/chapter_overlay.rs:12-73; tests concat-project/src/chapter_overlay.rs `it_is_placed_over_the_picture_across_the_edit`, `on_an_empty_timeline_it_runs_five_seconds`, `a_gone_track_and_a_nan_are_refused`
 
 #### Scenario: Placed over the picture across the edit
 
@@ -55,7 +55,7 @@ Evidence: concat-project/src/commands/mod.rs:985-1001, concat-project/src/comman
 
 `updateClip`'s `patch.chapterOverlay` SHALL replace a chapter overlay clip's style whole, held to its ranges, as one undo step. On a clip of any other kind it SHALL change nothing.
 
-Evidence: concat-project/src/commands/mod.rs:195-198, concat-project/src/commands/properties.rs:89-93; tests concat-project/src/chapter_overlay.rs `the_patch_replaces_an_overlays_look_and_no_other_clips`
+Evidence: concat-project/src/commands/mod.rs:196-199, concat-project/src/commands/properties.rs:89-93; tests concat-project/src/chapter_overlay.rs `the_patch_replaces_an_overlays_look_and_no_other_clips`
 
 #### Scenario: The badge prefix is changed
 
@@ -187,7 +187,7 @@ Evidence: concat-project/src/model.rs `ClipKind::is_visual`, concat-project/src/
 
 An agent SHALL add a chapter overlay with `edit_apply`'s `addChapterOverlayClip` and change its look with `clip_update`'s `patch.chapterOverlay`; no MCP tool SHALL be added for it, and the tool list SHALL stay within `the_tool_list_fits_an_agents_context`'s limits.
 
-Evidence: concat-project/src/commands/mod.rs:985-1001, concat-project/src/commands/mod.rs:195-198; tests concat-mcp/src/schema.rs `the_tool_list_fits_an_agents_context`; journey .claude/skills/verify-concat/features/journeys/chapter-overlay.json (`edit_apply` `addChapterOverlayClip`)
+Evidence: concat-project/src/commands/mod.rs:986-1002, concat-project/src/commands/mod.rs:196-199; tests concat-mcp/src/schema.rs `the_tool_list_fits_an_agents_context`; journey .claude/skills/verify-concat/features/journeys/chapter-overlay.json (`edit_apply` `addChapterOverlayClip`)
 
 #### Scenario: Added through edit_apply
 
