@@ -55,7 +55,7 @@ The editor SHALL offer three edit commands, each one undo step:
 
 A no-op SHALL report not applied and SHALL record no undo step. A `time` that is NaN or infinite SHALL be refused as not finite, as every other edit refuses one.
 
-Evidence: concat-project/src/commands/mod.rs:980-1011, concat-project/src/commands/mod.rs:1316-1317, concat-project/src/commands/mod.rs:1445-1447, concat-project/src/commands/markers.rs:1059-1151; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
+Evidence: concat-project/src/commands/mod.rs:980-1011, concat-project/src/commands/mod.rs:1316-1317, concat-project/src/commands/mod.rs:1445-1447, concat-project/src/commands/markers.rs:1085-1177; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
 
 #### Scenario: Adding, moving and removing undo and redo
 
@@ -83,7 +83,7 @@ While a timeline's `linkage` is on, an edit that closes up or opens its main lan
 
 A ripple on any lane other than the main lane, an edit while `linkage` is off, and an edit that moves no lane (`moveClips`, a split, a removal or trim without `ripple`) SHALL leave every marker where it is.
 
-Evidence: concat-project/src/commands/clips.rs:932, concat-project/src/commands/markers.rs:1152-1180; tests concat-project/src/commands/markers.rs `markers_follow_a_ripple_delete_on_the_main_lane`, `a_marker_inside_a_removed_span_lands_on_the_cut_whatever_its_kind`, `markers_follow_an_insertion_on_the_main_lane`, `markers_follow_a_rippled_trim_and_a_freeze`, `a_ripple_on_another_lane_moves_no_marker`, `with_linkage_off_a_main_lane_ripple_moves_no_marker`, `edits_that_move_no_lane_move_no_marker`
+Evidence: concat-project/src/commands/clips.rs:932, concat-project/src/commands/markers.rs:1178-1206; tests concat-project/src/commands/markers.rs `markers_follow_a_ripple_delete_on_the_main_lane`, `a_marker_inside_a_removed_span_lands_on_the_cut_whatever_its_kind`, `markers_follow_an_insertion_on_the_main_lane`, `markers_follow_a_rippled_trim_and_a_freeze`, `a_ripple_on_another_lane_moves_no_marker`, `with_linkage_off_a_main_lane_ripple_moves_no_marker`, `edits_that_move_no_lane_move_no_marker`
 
 #### Scenario: Markers across a ripple delete
 
@@ -105,7 +105,7 @@ Evidence: concat-project/src/commands/clips.rs:932, concat-project/src/commands/
 
 While `linkage` is on, a speed or speed-curve change of a main-lane clip that moves its lane (clip-timing's "Lane follows a retimed clip (make_room)") SHALL carry every marker whose `time` lies inside the clip's old span (`time >= start - TOUCH` and `time <= old_end + TOUCH`) through the same old-to-new time map that carries clips on other lanes: in proportion at a constant rate, through the engine's source map under a curve. A marker at the old end SHALL end at the new end. Markers after the old span SHALL follow the ripple as "Markers follow the main lane under linkage" describes, and no marker SHALL be moved twice by one edit. A speed change that moves no lane SHALL move no marker.
 
-Evidence: concat-project/src/commands/linked_retime.rs:66-71, concat-project/src/commands/linked_retime.rs:136, concat-project/src/commands/markers.rs:1182-1192; tests concat-project/src/commands/markers.rs `a_speed_up_carries_the_markers_over_the_clip`, `a_slow_down_carries_the_markers_over_the_clip`, `a_marker_on_the_old_end_ends_on_the_new_one`, `a_speed_up_that_moves_no_lane_moves_no_marker`, `a_curve_carries_the_markers_through_the_engine_map`
+Evidence: concat-project/src/commands/linked_retime.rs:66-71, concat-project/src/commands/linked_retime.rs:136, concat-project/src/commands/markers.rs:1208-1218; tests concat-project/src/commands/markers.rs `a_speed_up_carries_the_markers_over_the_clip`, `a_slow_down_carries_the_markers_over_the_clip`, `a_marker_on_the_old_end_ends_on_the_new_one`, `a_speed_up_that_moves_no_lane_moves_no_marker`, `a_curve_carries_the_markers_through_the_engine_map`
 
 #### Scenario: Speed-up and slow-down
 
@@ -117,7 +117,7 @@ Evidence: concat-project/src/commands/linked_retime.rs:66-71, concat-project/src
 
 The API SHALL answer `timeline.chapters { path, timelineId? }` for an open project with `{text, chapters}` and SHALL change nothing: not the project, its undo history or its unsaved state. It SHALL read the timeline `timelineId` names, or the active one, and SHALL refuse an unknown `timelineId` as not found. It SHALL take only the markers of kind `chapter`, ordered by `time` (equal times in insertion order). Each chapter's stamp SHALL be its `time` floored to whole seconds (after adding 1e-6, so float drift does not lose a second), written `M:SS` below one hour and `H:MM:SS` from one hour. `text` SHALL be one line per chapter, `<stamp> <label>`, with the label's runs of whitespace (newlines included) collapsed to single spaces and trimmed, lines joined by `\n` with no trailing newline. `chapters` SHALL list, in the same order, `{markerId, time, stamp, label}`. A timeline with no chapter marker SHALL be refused as invalid, and so SHALL one whose first chapter's stamp is not `0:00`, with a message naming that chapter's stamp, because YouTube reads chapters only when the first starts at 0:00. Writing the text to a file SHALL be left to the caller; `export.run` SHALL NOT write chapter files. The MCP tool `timeline_chapters` SHALL forward `timeline.chapters` and return its reply as it is.
 
-Evidence: concat-project/src/commands/markers.rs:1194-1292, concat-api/src/message.rs:378-387, concat-api/src/lib.rs:611-613, concat-api/src/lib.rs:1185-1208; tests concat-project/src/commands/markers.rs `chapters_are_the_chapter_markers_in_time_order`, `stamps_floor_to_the_second`, `no_chapter_at_the_start_or_none_at_all_is_refused`; concat-api/src/lib.rs `chapters_are_the_text_youtube_reads_and_change_nothing`, `chapters_are_refused_without_a_chapter_at_zero_or_a_timeline`; concat-api/src/rpc.rs `timeline_chapters_has_its_shape_on_the_wire`
+Evidence: concat-project/src/commands/markers.rs:1220-1318, concat-api/src/message.rs:378-387, concat-api/src/lib.rs:611-613, concat-api/src/lib.rs:1185-1208; tests concat-project/src/commands/markers.rs `chapters_are_the_chapter_markers_in_time_order`, `stamps_floor_to_the_second`, `no_chapter_at_the_start_or_none_at_all_is_refused`; concat-api/src/lib.rs `chapters_are_the_text_youtube_reads_and_change_nothing`, `chapters_are_refused_without_a_chapter_at_zero_or_a_timeline`; concat-api/src/rpc.rs `timeline_chapters_has_its_shape_on_the_wire`
 
 #### Scenario: Chapters in order
 
