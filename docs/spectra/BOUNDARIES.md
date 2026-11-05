@@ -159,8 +159,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | effect-layers | baseline | **effect-layer-mask** | linked-retime、keyframe-time-precision、region-matte、ocr-redaction、mask-tracking |
 | vision-analysis | baseline | **region-matte**（條件式，D-5 = B）；否則凍結 | export-timeline-and-queue（cutout/stabilize stage）、mask-pixel-rect（沿用 `Mapping`）、effect-layer-mask（cutout 不上 Layer）、project-ownership-handoff（快取併發）、ocr-redaction（沿用 ort runtime）、mask-tracking（沿用 LK tracker） |
 | preview-rendering | baseline | ① W0（4.1 若選 a）→ ② **preview-auto-quality** | mask-pixel-rect（`output-frame` 定義）、chapter-overlay-clip |
-| templates | baseline | **timeline-markers-chapters**（只 REMOVE/MODIFY「Timeline data model carries no markers」，templates:100-105） | — |
-| timeline-markers | 新 | **timeline-markers-chapters** | chapter-overlay-clip |
+| templates | baseline | **timeline-markers-chapters**（已 archive，2026-11-05；REMOVED「Timeline data model carries no markers」與其 Known Gap） | — |
+| timeline-markers | 新（已建立，2026-11-05） | ① **timeline-markers-chapters**（已 archive）→ ② marker 旗標 UI（concat-egy.5.3，另開 change） | chapter-overlay-clip |
 | chapter-overlays | 新 | **chapter-overlay-clip** | — |
 | transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | model-location（模型的下載與載入） |
 | model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
@@ -198,7 +198,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 5 | **media-frames-api** | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
 | 6 | **effect-layer-mask** | 2 | effect-layers（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入） | clip-mask（`ClipMask` 型別、`mask-units`、#4 的像素矩形 API）、keyframes（mask key 在 Layer 上的評估）、vision-analysis（cutout 不上 Layer） | concat-egy.6.2 | #4 archive | raster region-matte；OCR；CPU compositor（只在 cfg(test) 中使用，spec effect-layers:139）；驗證未知 effect id |
 | 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
-| 8 | **timeline-markers-chapters** | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2、5.3 | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
+| 8 | **timeline-markers-chapters**（已 archive 2026-11-05） | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2（5.3 的 ruler UI 移到後續 change：只能在視窗驗證） | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
 | 9 | **preview-auto-quality** | 2 | preview-rendering | export-pipeline（preview.frame 與 export 共用 flatten） | concat-egy.4.2 | **D-1**（4.1） | 改 headless `preview.frame` / MCP `preview_frame` 的尺寸規則 |
 | 10 | **project-ownership-handoff** | 2 | project-ownership | export-pipeline、vision-analysis（快取併發） | concat-egy.2.4 | 2.5（W0）；#1 archive | 改 export.run 語意（API 端送出後釋放已由 #1 的 2.7 提供） |
 | 11 | **region-matte**（條件式） | 3 | vision-analysis | effect-layers、clip-mask | concat-egy.6.4 | **D-5 = B**；#6 archive | OCR；改 cutout 語意 |
@@ -356,3 +356,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-10-27：D-3 已決 (A)（user）：#2 `timeline-wide-ripple` 縮小並更名為 `linked-retime`，只做 linkage 下主軌改速時範圍內 clip 的重映射；作廢 `rippleScope`（e2 詞彙改為 `linkage`）；D-2 依 linkage 改寫；#8 不再等 #2 archive。
 - 2026-10-27：#19 transcription-api 的決定（user）：背景 job；轉錄模型表加 whisper large-v3-turbo q8_0，並設為 MCP 轉錄的預設；缺模型時自動下載並顯示在設定頁（#19 的 non-goal「GUI 改動」改為「GUI 的其他改動」，留這個例外）；逐字稿不轉換繁簡。新增 #20 model-location 與 capability model-location（設定頁的模型資料夾、讀 Hugging Face 快取），等 #19 archive。
 - 2026-11-02：jev-mcp-tools（#17）、asset-search（#18）、linked-retime（#2）已 archive（docs/spectra/changes/archive/2026-11-02-*）。linked-retime 的預設（user 可改）：`ripple:false` 的加速與平均速度不變的曲線改形不重映射，因 GUI 貼上會先放進主軌空位再以 `ripple:false` 改速；`touchEpsilon` 不合併。asset-search 的真實 Jev 驗收需 user 的 key。Follow-up：concat-egy.9.13（asset-search 真實 Jev 驗收）、concat-egy.3.17（sound-layers spec 的 Known Gap 過期）、concat-egy.3.18（`timeline_read` 摘要回報 linkage）、concat-mw6（archive 後自動檢查 spec 互引行號）。
+- 2026-11-05：timeline-markers-chapters（#8）已 archive（docs/spectra/changes/archive/2026-11-05-timeline-markers-chapters），只做 concat-egy.5.2；5.3（ruler UI）另開 change。預設（user 可改）：主軌改速時，舊範圍內的 marker 依 `Retime` 重映射（與 linked-retime 一致，D-2 未涵蓋改速）；章節時間戳 floor(t+1e-6)，不滿一小時 `M:SS`；第一章不在 0:00 時 `timeline.chapters` 回 `invalid`，不自動補；`addMarker` 的 `kind` 預設 `chapter`；移動與刪除走 `edit_apply`（`updateMarker`／`removeMarkers`），因 MCP 工具清單只剩約 104 bytes 預算。templates 的 Known Gap 直接在主 spec 刪除（delta 無法表達，沿用 linked-retime 前例）。
