@@ -5,11 +5,14 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 1. 資料形狀：Treatment 與 PlannedTreatment 帶遮罩
 
-- [ ] 1.1 依 design「合成：效果之後以覆蓋率混合」「遮罩的 key 與時間」「預覽與輸出共用 planned_at」「程式放在哪裡」與 spec「Layer resolution to Treatment」「Live treatments per frame」：`PlannedTreatment` 新增 `mask: Option<ShapeMask>` 與 `shape_uniform(width, height)`；`Treatment` 新增 `mask`、`mask_keys`、`mask_at`、`planned_at`；`live_treatments` 與 `preview_sources_of` 改用 `planned_at`，刪掉兩份手寫的 `PlannedTreatment`。沒有遮罩的 treatment 行為不變。驗證：`cargo test -p concat-export` 與 `cargo test -p concat-render` 既有測試不改斷言且全綠。
+- [x] 1.1 依 design「合成：效果之後以覆蓋率混合」「遮罩的 key 與時間」「預覽與輸出共用 planned_at」「程式放在哪裡」與 spec「Layer resolution to Treatment」「Live treatments per frame」：`PlannedTreatment` 新增 `mask: Option<ShapeMask>` 與 `shape_uniform(width, height)`；`Treatment` 新增 `mask`、`mask_keys`、`mask_at`、`planned_at`；`live_treatments` 與 `preview_sources_of` 改用 `planned_at`，刪掉兩份手寫的 `PlannedTreatment`。沒有遮罩的 treatment 行為不變。驗證：`cargo test -p concat-export` 與 `cargo test -p concat-render` 既有測試不改斷言且全綠。
+  - 既有測試只補 `mask: None`／`mask_keys` 欄位（`reference.rs`、`gpu/tests.rs`、`lib.rs` 的三個 `Treatment` 字面值），斷言未改。`cargo test -p concat-export -p concat-render`：40 passed、108 passed，0 failed。
 
 ## 2. GPU 以覆蓋率混合
 
-- [ ] 2.1 依 spec「Layer mask space and states」與「GPU treatment application over the stack beneath」：`WgpuCompositor::prepare` 對有遮罩的 treatment 走兩張 quad 路徑並帶遮罩 uniform；`push_pooled` 收遮罩 uniform。先寫會失敗的測試（新檔 src/crates/concat-export/src/layer_mask_tests.rs）。驗證：`cargo test -p concat-export layer_mask` 斷言：遮罩內改變、遮罩外逐位元組等於沒有 treatment；沒有 mask 全畫面改變；空遮罩（`x = 2, y = 2`、寬高 0.01）整格逐位元組相同；`invert` 反過來；`feather` 0.5 的邊緣帶有介於兩者之間的值；`maskX` key 在 clip 頭尾的遮罩中心不同。 [after: 1.1]
+- [x] 2.1 依 spec「Layer mask space and states」與「GPU treatment application over the stack beneath」：`WgpuCompositor::prepare` 對有遮罩的 treatment 走兩張 quad 路徑並帶遮罩 uniform；`push_pooled` 收遮罩 uniform。先寫會失敗的測試（新檔 src/crates/concat-export/src/layer_mask_tests.rs）。驗證：`cargo test -p concat-export layer_mask` 斷言：遮罩內改變、遮罩外逐位元組等於沒有 treatment；沒有 mask 全畫面改變；空遮罩（`x = 2, y = 2`、寬高 0.01）整格逐位元組相同；`invert` 反過來；`feather` 0.5 的邊緣帶有介於兩者之間的值；`maskX` key 在 clip 頭尾的遮罩中心不同。 [after: 1.1]
+  - 紅燈（GPU 改動前）：`test result: FAILED. 1 passed; 5 failed`（五個合成測試失敗，`the_preview_and_the_export_plan_one_mask` 因 1.1 已通過）。綠燈：`cargo test -p concat-export layer_mask` 6 passed。
+  - 改動前的探針：64×36 漸層經 pooled texture 再畫出、以及 strength 1e-6 的混合路徑，與直接畫出逐位元組相同（差異像素 0），因此遮罩外的斷言用 `assert_eq!`。
 
 ## 3. flatten 帶上遮罩
 

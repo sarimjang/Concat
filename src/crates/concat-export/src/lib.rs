@@ -2413,11 +2413,7 @@ fn live_treatments(treatments: &[Treatment], time: Rational) -> Vec<PlannedTreat
         .collect();
     live.sort_by_key(|treatment| treatment.track);
     live.iter()
-        .map(|treatment| PlannedTreatment {
-            track: treatment.track,
-            effects: treatment.passes_at(time),
-            strength: treatment.strength_at(time),
-        })
+        .map(|treatment| treatment.planned_at(time))
         .collect()
 }
 
@@ -2979,11 +2975,7 @@ pub fn preview_sources_of(
     frame_plan.treatments = treatments
         .iter()
         .filter(|treatment| treatment.covers(time))
-        .map(|treatment| PlannedTreatment {
-            track: treatment.track,
-            effects: treatment.passes_at(time),
-            strength: treatment.strength_at(time),
-        })
+        .map(|treatment| treatment.planned_at(time))
         .collect();
     frame_plan
         .treatments
@@ -3221,6 +3213,8 @@ mod tests {
             strength: 1.0,
             ramp_in: 0.0,
             ramp_out: 0.0,
+            mask: None,
+            mask_keys: Default::default(),
         };
         let Some(mut compositor) = WgpuCompositor::new() else {
             return; // no renderer here
@@ -3336,6 +3330,8 @@ mod tests {
             strength: 1.0,
             ramp_in: 0.0,
             ramp_out: 0.0,
+            mask: None,
+            mask_keys: Default::default(),
         };
         let Some(mut gpu) = WgpuCompositor::new() else {
             return; // no renderer here
@@ -4953,3 +4949,6 @@ mod sublane_tests {
         assert_eq!(drawn(&clips).len(), 2);
     }
 }
+
+#[cfg(test)]
+mod layer_mask_tests;

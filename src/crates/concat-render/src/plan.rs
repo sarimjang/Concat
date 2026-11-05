@@ -738,6 +738,23 @@ pub struct PlannedTreatment {
     pub effects: Vec<ShaderPass>,
     /// How much of the treated stack to keep over the untreated, `0..=1`.
     pub strength: f32,
+    /// The layer's mask at this frame, over the output frame: where it
+    /// keeps nothing the stack beneath shows through untreated. None
+    /// treats the whole frame.
+    pub mask: Option<ShapeMask>,
+}
+
+impl PlannedTreatment {
+    /// The mask packed for the compositor over a `width` by `height`
+    /// output: a layer's picture is the frame itself, so one output pixel
+    /// is the narrowest edge, as for a picture that fills the frame.
+    pub fn shape_uniform(&self, width: u32, height: u32) -> MaskUniform {
+        let Some(mask) = &self.mask else {
+            return MaskUniform::NONE;
+        };
+        let (width, height) = (width as f32, height as f32);
+        mask.uniform(width, height, 1.0 / width.min(height).max(1.0))
+    }
 }
 
 /// Everything needed to draw one output frame.

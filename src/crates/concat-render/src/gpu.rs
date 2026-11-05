@@ -1691,13 +1691,24 @@ impl WgpuCompositor {
             // to the timeline's own clock, exactly what a package read
             // before this existed.
             let treated = self.run_passes(width, height, below, &treatment.effects, seconds, 0.0);
-            ground = Some(if strength >= 1.0 {
+            ground = Some(if strength >= 1.0 && treatment.mask.is_none() {
                 treated
             } else {
+                // The treated stack over the untreated by the strength, and
+                // by the layer-mask where there is one: outside it the
+                // stack beneath shows through as it was.
+                let shape = treatment.shape_uniform(width, height);
                 let mut draws = Vec::new();
                 let mut vertices = Vec::new();
                 self.push_pooled(&mut draws, &mut vertices, width, height, below, 1.0);
-                self.push_pooled(&mut draws, &mut vertices, width, height, treated, strength);
+                self.push_shaped(
+                    &mut draws,
+                    &mut vertices,
+                    (width, height),
+                    treated,
+                    strength,
+                    shape,
+                );
                 self.render_pooled(width, height, &draws, &vertices, clear_of(plan.canvas))
             });
         }
@@ -1869,6 +1880,26 @@ impl WgpuCompositor {
         index: usize,
         opacity: f32,
     ) {
+        self.push_shaped(
+            draws,
+            vertices,
+            (width, height),
+            index,
+            opacity,
+            MaskUniform::NONE,
+        );
+    }
+
+    /// [`Self::push_pooled`], weighed by a shape mask over the whole frame.
+    fn push_shaped(
+        &mut self,
+        draws: &mut Vec<Draw>,
+        vertices: &mut Vec<Vertex>,
+        (width, height): (u32, u32),
+        index: usize,
+        opacity: f32,
+        shape: MaskUniform,
+    ) {
         let mask = self.mask_of(None);
         draws.push(Draw {
             size: (width, height),
@@ -1885,9 +1916,9 @@ impl WgpuCompositor {
             offset: [0.0; 3],
             edges: [2.0, -1.0],
             pic: [u, v],
-            shape_a: MaskUniform::NONE.a,
-            shape_b: MaskUniform::NONE.b,
-            shape_c: MaskUniform::NONE.c,
+            shape_a: shape.a,
+            shape_b: shape.b,
+            shape_c: shape.c,
         };
         vertices.extend_from_slice(&[
             corner(-1.0, 1.0, 0.0, 0.0),
