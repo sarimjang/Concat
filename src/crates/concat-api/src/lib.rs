@@ -28,6 +28,8 @@
 //! once and the job reports through the [`EventSink`] the API was made
 //! with, from that thread, which is why the sink must be `Send + Sync`.
 
+#[cfg(feature = "schema")]
+mod contract;
 mod jev;
 mod job;
 pub mod message;
@@ -90,6 +92,11 @@ const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time", "jev"];
 /// what a caller is told about a field is what its maintainer wrote next
 /// to it. Generated, never written by hand: a method or a command field
 /// added to the types is in the schema on the next build.
+#[cfg(feature = "schema")]
+pub use contract::contract_schema;
+
+/// The JSON Schema of [`Request`] alone; see [`contract_schema`] for the
+/// whole contract.
 #[cfg(feature = "schema")]
 pub fn request_schema() -> serde_json::Value {
     serde_json::to_value(schemars::schema_for!(Request)).unwrap_or_default()
@@ -917,7 +924,9 @@ impl Api {
             None if hdr => export::VideoCodec::Hevc,
             None => export::VideoCodec::H264,
             Some(name) => export::VideoCodec::parse(name).ok_or_else(|| {
-                ApiError::invalid(format!("unknown codec {name:?}: h264, hevc, av1, prores-4444 or vp9-alpha"))
+                ApiError::invalid(format!(
+                    "unknown codec {name:?}: h264, hevc, av1, prores-4444 or vp9-alpha"
+                ))
             })?,
         };
         if hdr && codec == export::VideoCodec::H264 {
@@ -1126,6 +1135,7 @@ impl Api {
                     proxy: false,
                     color_space: session.video().color_space,
                     canvas: session.video().canvas,
+                    nearest: false,
                 },
             )
             .map_err(ApiError::failed)?;

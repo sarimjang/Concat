@@ -77,3 +77,6 @@ desktop.ini
 .claude/.last_context_update
 .deviation/
 docs/spectra/.vector-search.db*
+
+# Audits are working notes for whoever runs them, not part of the source
+audit/

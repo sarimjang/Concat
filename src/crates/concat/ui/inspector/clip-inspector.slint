@@ -11,7 +11,7 @@ import {
     SectionBody,
     SectionHeader,
 } from "../primitives/panel.slint";
-import { Button } from "../primitives/modal.slint";
+import { Button, Progress } from "../primitives/modal.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { Select } from "../primitives/select.slint";
 import { SpeedGraph, SpeedRamp } from "speed-ramp.slint";
@@ -178,6 +178,27 @@ export struct ColourKnobData {
     key: string,
     label: string,
     value: color,
+    /// The colour is the package's to find - the knob at its default of no
+    /// colour at all - and whether it can be.
+    automatic: bool,
+    can-automatic: bool,
+    /// The colour can be taken off the clip's own picture, and the monitor
+    /// is waiting for the press that takes it.
+    pickable: bool,
+    picking: bool,
+}
+
+/// One knob of one link that is a choice among a few - a key's view of
+/// its matte - drawn as segments, as a transition's choices are.
+export struct ChainChoiceData {
+    /// Which link, as an index into the applied list.
+    entry: int,
+    key: string,
+    label: string,
+    options: [string],
+    /// The value each option stores, in the same order.
+    values: [float],
+    current: int,
 }
 
 /// The favourites chip: a star that filters the shelf down to what is on it.
@@ -211,6 +232,34 @@ component StarChip inherits Rectangle {
     }
 }
 
+/// One choice of a link, labelled, as segments. The segments are set again
+/// whenever the document's value changes: a press assigns `current` inside
+/// the control and ends a plain binding (#250).
+component ChainChoice inherits VerticalLayout {
+    in property <ChainChoiceData> data;
+
+    callback picked(value: float);
+
+    padding-left: Theme.pad;
+    padding-right: Theme.pad;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    spacing: 4px;
+
+    Text {
+        text: root.data.label;
+        color: Theme.fg-muted;
+        font-size: Theme.fs-sm;
+    }
+    SegmentedControl {
+        options: root.data.options;
+        property <int> shown: root.data.current;
+        current: self.shown;
+        changed shown => { self.current = self.shown; }
+        changed(index) => { root.picked(root.data.values[index]); }
+    }
+}
+
 /// A chain and its library: the links applied to the selected clip, each
 /// with a control per parameter its package declares, and under it the
 /// shelves of packages that can be added. One component serves effects,
@@ -230,6 +279,8 @@ export component PresetStack inherits VerticalLayout {
     in property <[CurveGroupData]> curve-groups;
     /// The links' colour knobs, a row each.
     in property <[ColourKnobData]> colours;
+    /// The links' choices, a row of segments each.
+    in property <[ChainChoiceData]> choices;
 
     /// Which of the three libraries this is: 0 filters, 1 effects, 2 audio.
     /// The index its view state and its callbacks are keyed by.
@@ -253,6 +304,10 @@ export component PresetStack inherits VerticalLayout {
     callback set-param(index: int, key: string, value: float);
     /// A colour knob picked, likewise.
     callback set-colour(index: int, key: string, value: color);
+    /// A colour knob's eyedropper pressed, and its way back to the colour
+    /// found by itself; each is a whole edit, with no commit to follow.
+    callback pick-colour(index: int, key: string);
+    callback auto-colour(index: int, key: string);
     /// A curve's point moved, or put down when `point` is -1, or taken off.
     callback curve-point(index: int, key: string, point: int, x: float, y: float);
     callback curve-remove(index: int, key: string, point: int);
@@ -474,8 +529,29 @@ export component PresetStack inherits VerticalLayout {
                                 label: c.label;
                                 value: c.value;
                                 alpha: false;
+                                automatic: c.automatic;
+                                can-automatic: c.can-automatic;
+                                pickable: c.pickable;
+                                picking: c.picking;
                                 changed(colour) => {
                                     root.set-colour(index, c.key, colour);
+                                    root.commit();
+                                }
+                                pick => { root.pick-colour(index, c.key); }
+                                automate => { root.auto-colour(index, c.key); }
+                            }
+                        }
+
+                        // The link's choices, as segments.
+                        for ch in root.choices: Rectangle {
+                            visible: link.open && ch.entry == index;
+                            height: link.open && ch.entry == index ? segments.preferred-height : 0;
+                            opacity: item.on ? 1.0 : 0.5;
+
+                            segments := ChainChoice {
+                                data: ch;
+                                picked(value) => {
+                                    root.set-param(index, ch.key, value);
                                     root.commit();
                                 }
                             }
@@ -1046,18 +1122,64 @@ component StabilizeRow inherits Row {
 }
 
 /// Enhance at work on the clip's media: the model on its way, then the
-/// frames, one by one, into the copy the clip will show.
-component EnhanceRow inherits Row {
+/// frames, one by one, into the copy the clip will show. What it is doing
+/// and how far, over a bar that fills as it goes.
+component EnhanceRow inherits VerticalLayout {
     in property <float> progress;
     in property <bool> fetching;
 
-    label: I18n.t("common.enhance");
+    padding-left: Theme.pad;
+    padding-right: Theme.pad;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    spacing: 6px;
+
+    HorizontalLayout {
+        Text {
+            horizontal-stretch: 1;
+            text: root.fetching
+                ? I18n.t("clipInspector.enhanceFetchingModel")
+                : I18n.t("clipInspector.enhanceWorking");
+            color: Theme.fg;
+            font-size: Theme.fs;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "\{Math.floor(bar.shown * 100)}%";
+            color: Theme.fg-muted;
+            font-family: Theme.font-technical;
+            font-size: Theme.fs;
+            vertical-alignment: center;
+        }
+    }
+    bar := Progress {
+        value: root.progress;
+        live: true;
+    }
+}
+
+/// One fact of a run's estimate: its name at the left, its value at the
+/// right, the row's width between them.
+component StatRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+
+    padding-left: Theme.pad;
+    padding-right: Theme.pad;
+    height: 22px;
+
     Text {
-        text: root.fetching
-            ? I18n.t1("clipInspector.fetchingTheModel", "\{Math.round(root.progress * 100)}")
-            : I18n.t1("clipInspector.enhancing", "\{Math.round(root.progress * 100)}");
+        horizontal-stretch: 1;
+        text: root.label;
         color: Theme.fg-muted;
-        font-size: Theme.fs;
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        color: Theme.fg;
+        font-family: Theme.font-technical;
+        font-size: Theme.fs-sm;
         vertical-alignment: center;
     }
 }
@@ -1173,6 +1295,8 @@ export component VideoPanel inherits VerticalLayout {
     in property <[AppliedParamData]> params;
     /// The chain's colour knobs: the key's screen colour among them.
     in property <[ColourKnobData]> colours;
+    /// The chain's choices: the key's view among them.
+    in property <[ChainChoiceData]> choices;
     /// Fit and Fill under Transform, and the clip's Background section:
     /// the desk's. A phone has them on a Canvas sheet of their own.
     in property <bool> canvas: true;
@@ -1191,6 +1315,10 @@ export component VideoPanel inherits VerticalLayout {
     callback chain-remove(index: int);
     callback chain-set-param(index: int, key: string, value: float);
     callback chain-set-colour(index: int, key: string, value: color);
+    /// A colour knob's eyedropper, and its way back to the colour found by
+    /// itself; see PresetStack.
+    callback chain-pick-colour(index: int, key: string);
+    callback chain-auto-colour(index: int, key: string);
     /// The cutout: its mode (0 off, 1 automatic, 2 custom), and the brush.
     callback cutout-mode(mode: int);
     callback cutout-tool(index: int);
@@ -1443,15 +1571,10 @@ export component VideoPanel inherits VerticalLayout {
         }
 
         if canvas.open: SectionBody {
+            // Several pictures selected together take what is picked
+            // here, every one of them: no Apply to all needed.
             BackgroundRows {
                 own: true;
-            }
-            // As in CapCut: this clip's background for every picture on
-            // the main lane, which is how the timeline's is set.
-            Button {
-                label: I18n.t("clipInspector.applyToAll");
-                block: true;
-                clicked => { Backdrop.apply-to-all(); }
             }
         }
     }
@@ -1743,8 +1866,9 @@ export component VideoPanel inherits VerticalLayout {
                 toggled(on) => { root.remove-by(on ? 3 : 0); }
             }
 
-            // The screen's colour: broadcast green to begin with, any
-            // colour at all from the picker.
+            // The screen's colour: found in the picture to begin with,
+            // picked off it with the eyedropper, or any colour at all from
+            // the picker.
             for c in root.colours: Rectangle {
                 visible: root.keyer-index >= 0 && c.entry == root.keyer-index;
                 height: root.keyer-index >= 0 && c.entry == root.keyer-index
@@ -1754,10 +1878,16 @@ export component VideoPanel inherits VerticalLayout {
                     label: I18n.t("common.color");
                     value: c.value;
                     alpha: false;
+                    automatic: c.automatic;
+                    can-automatic: c.can-automatic;
+                    pickable: c.pickable;
+                    picking: c.picking;
                     changed(colour) => {
                         root.chain-set-colour(root.keyer-index, c.key, colour);
                         root.commit();
                     }
+                    pick => { root.chain-pick-colour(root.keyer-index, c.key); }
+                    automate => { root.chain-auto-colour(root.keyer-index, c.key); }
                 }
             }
 
@@ -1785,10 +1915,25 @@ export component VideoPanel inherits VerticalLayout {
                     }
                 }
             }
+
+            // The keyer's choices: what the monitor shows of it.
+            for ch in root.choices: Rectangle {
+                visible: root.keyer-index >= 0 && ch.entry == root.keyer-index;
+                height: root.keyer-index >= 0 && ch.entry == root.keyer-index
+                    ? segments.preferred-height : 0;
+
+                segments := ChainChoice {
+                    data: ch;
+                    picked(value) => {
+                        root.chain-set-param(root.keyer-index, ch.key, value);
+                        root.commit();
+                    }
+                }
+            }
         }
     }
 
-    // The mask: a shape that keeps part of the picture, CapCut's Mask.
+    // The mask: a shape that keeps part of the picture.
     // The row of shapes picks one - the first, None, takes it off - and
     // the numbers below place, size, turn and soften it, each keyable.
     // Drawn on the picture as it is seen, so it moves with the clip; the
@@ -2032,34 +2177,97 @@ export component VideoPanel inherits VerticalLayout {
     }
 }
 
-/// One half of Enhance's before and after: a label over the picture,
-/// fitted whole into a fixed height so the pair reads the same on a phone
-/// as in the desktop inspector, and nothing in the layout leans on the
-/// picture's own size.
-component PreviewHalf inherits VerticalLayout {
-    in property <string> label;
-    in property <image> source;
+/// Enhance's before and after as one picture: the model's answer under a
+/// line that is dragged across it, the plain enlargement left of the line.
+/// One picture rather than two stacked, so the eye compares the same
+/// pixels in place, and the pair costs one height in the inspector, on a
+/// phone as on a desk.
+component Comparison inherits Rectangle {
+    in property <image> before;
+    in property <image> after;
+    in property <string> before-label;
+    in property <string> after-label;
+    /// Where the line is, 0 at the left edge to 1 at the right.
+    in-out property <float> split: 0.5;
 
-    padding-left: Theme.pad;
-    padding-right: Theme.pad;
-    spacing: 4px;
+    height: 180px;
+    background: Theme.well;
+    border-radius: Theme.r-sm;
+    clip: true;
 
-    Text {
-        text: root.label;
-        color: Theme.fg-muted;
-        font-size: Theme.fs-sm;
+    // The picture's own box inside the well, fitted whole.
+    property <float> aspect: root.after.width > 0 && root.after.height > 0
+        ? root.after.width / root.after.height : 16 / 9;
+    property <length> pw: Math.min(root.width, root.height * root.aspect);
+    property <length> ph: root.pw / root.aspect;
+    property <length> px: (root.width - root.pw) / 2;
+    property <length> py: (root.height - root.ph) / 2;
+    property <length> line: root.px + root.pw * root.split;
+
+    Image {
+        x: root.px; y: root.py;
+        width: root.pw; height: root.ph;
+        source: root.after;
+        image-fit: fill;
     }
     Rectangle {
-        height: 150px;
-        background: Theme.well;
-        border-radius: Theme.r-sm;
+        x: root.px; y: root.py;
+        width: Math.max(0px, root.line - root.px); height: root.ph;
         clip: true;
-
         Image {
-            width: parent.width;
-            height: parent.height;
-            source: root.source;
-            image-fit: contain;
+            x: 0; y: 0;
+            width: root.pw; height: root.ph;
+            source: root.before;
+            image-fit: fill;
+        }
+    }
+    // The line and its grip.
+    Rectangle {
+        x: root.line - 1px; y: root.py;
+        width: 2px; height: root.ph;
+        background: Theme.fg;
+    }
+    Rectangle {
+        x: root.line - 9px; y: root.py + root.ph / 2 - 9px;
+        width: 18px; height: 18px;
+        border-radius: 9px;
+        background: Theme.fg;
+        HorizontalLayout {
+            alignment: center;
+            Icon { glyph: Glyph.chevron-left; size: 9px; tint: Theme.well; y: (parent.height - self.height) / 2; }
+            Icon { glyph: Glyph.chevron-right; size: 9px; tint: Theme.well; y: (parent.height - self.height) / 2; }
+        }
+    }
+    // Each side says which it is, in its own corner.
+    Rectangle {
+        x: root.px + 6px; y: root.py + 6px;
+        width: before-text.preferred-width + 10px; height: 18px;
+        border-radius: 4px;
+        background: #000000a0;
+        before-text := Text { text: root.before-label; color: #ffffff; font-size: Theme.fs-sm; }
+    }
+    Rectangle {
+        x: root.px + root.pw - self.width - 6px; y: root.py + 6px;
+        width: after-text.preferred-width + 10px; height: 18px;
+        border-radius: 4px;
+        background: #000000a0;
+        after-text := Text { text: root.after-label; color: #ffffff; font-size: Theme.fs-sm; }
+    }
+
+    TouchArea {
+        mouse-cursor: ew-resize;
+        function follow(x: length) {
+            root.split = Math.clamp((x - root.px) / Math.max(1px, root.pw), 0, 1);
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.follow(self.mouse-x);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                self.follow(self.mouse-x);
+            }
         }
     }
 }
@@ -2074,19 +2282,22 @@ component PreviewHalf inherits VerticalLayout {
 /// Enhance, Enhance again once there is a copy, and Terminate while one is
 /// going.
 ///
-/// Below the tick, what the run is made with - Size and Strength - and a
-/// preview of the frame under the playhead at those settings, so the
-/// person judges the look, and what a whole run will cost, in seconds
-/// rather than after minutes of their machine. Strength is the answer to
-/// the waxen, "plastic" faces a full-strength enhancer is known for: it
-/// blends the model's answer back towards the original.
+/// Below the tick, what the run is made with. Scale is any size from the
+/// picture's own to as large as 2K allows, in hundredths: Auto picks
+/// twice, or what fits, and moving the slider makes it the person's own;
+/// the line under it says the copy's size in pixels, which is what anyone
+/// is choosing. Strength is the answer to the waxen, "plastic" faces a
+/// full-strength enhancer is known for: it blends the model's answer back
+/// towards the original. The preview runs the frame under the playhead at
+/// those settings and shows before and after as one picture split by a
+/// line, with what a whole run will cost.
 export component EnhancePanel inherits VerticalLayout {
     in property <SelectedClipData> selected;
 
     /// The tick: the section on or off, and the copy shown or not.
     callback enhance-set(on: bool);
-    /// 0 Auto, 1 once, 2 twice, 3 four times.
-    callback enhance-size(index: int);
+    /// Times larger, 1 to 4; zero is Auto.
+    callback enhance-scale(scale: float);
     callback enhance-strength(strength: float);
     callback enhance-preview();
     /// The button: a run with the settings as they are, or, while this
@@ -2097,17 +2308,22 @@ export component EnhancePanel inherits VerticalLayout {
     property <bool> running: root.selected.enhance-progress >= 0;
     /// The section is ticked: everything under the header answers.
     property <bool> live: root.selected.enhance-on;
+    /// There is room to enlarge: under 2K on both sides.
+    property <bool> can-grow: root.selected.enhance-max-scale > 1.001;
 
     property <float> strength;
+    property <float> scale;
 
     init => {
         root.strength = root.selected.enhance-strength;
+        root.scale = root.selected.enhance-scale;
     }
-    // Put back on every publish: a click on the row takes its binding, and
-    // the next clip's file may not take the size this one showed.
+    // Put back on every publish: a drag on the row takes its binding, and
+    // the next clip's file may not take the scale this one showed.
     changed selected => {
         root.strength = root.selected.enhance-strength;
-        sizes.current = root.selected.enhance-size;
+        root.scale = root.selected.enhance-scale;
+        mode.current = root.selected.enhance-auto ? 0 : 1;
     }
 
     Section {
@@ -2133,27 +2349,68 @@ export component EnhancePanel inherits VerticalLayout {
                     : I18n.t("clipInspector.enhanceShowingOriginal");
             }
 
-            // A dropdown, as the inspector's other choices of one are:
-            // the sizes past the longest side the model can take are
-            // listed greyed, and the note under the row says why.
+            // Auto or the person's own; the slider under it is the scale
+            // either way, and moving it makes it their own.
             Row {
-                label: I18n.t("clipInspector.enhanceSize");
-                sizes := Select {
+                label: I18n.t("clipInspector.enhanceScale");
+                mode := SegmentedControl {
                     options: [
-                        I18n.t1("clipInspector.enhanceAuto", "\{root.selected.enhance-auto}x"),
-                        "1x",
-                        "2x",
-                        "4x",
+                        I18n.t1("clipInspector.enhanceAuto",
+                            "\{Math.round(root.selected.enhance-auto-scale * 100) / 100}x"),
+                        I18n.t("clipInspector.enhanceCustom"),
                     ];
-                    disabled: [
-                        false,
-                        false,
-                        !root.selected.enhance-fits-2x,
-                        !root.selected.enhance-fits-4x,
-                    ];
-                    current: root.selected.enhance-size;
-                    enabled: root.live;
-                    changed(index) => { root.enhance-size(index); }
+                    current: root.selected.enhance-auto ? 0 : 1;
+                    enabled: root.live && root.can-grow;
+                    changed(index) => {
+                        root.enhance-scale(index == 0 ? 0 : root.scale);
+                    }
+                }
+            }
+            if root.can-grow: Param {
+                label: "";
+                value <=> root.scale;
+                minimum: 1;
+                maximum: root.selected.enhance-max-scale;
+                step: 0.05;
+                default-value: root.selected.enhance-auto-scale;
+                fmt: ParamFormat.rate;
+                enabled: root.live;
+                changed(v) => { root.enhance-scale(v); }
+            }
+            // What the choice comes to, in pixels: the file's size and the
+            // copy's, and that 2K is as far as it goes.
+            if root.selected.enhance-output-size != "": Row {
+                label: "";
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.selected.enhance-source-size;
+                        color: Theme.fg-muted;
+                        font-family: Theme.font-technical;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "→";
+                        color: Theme.fg-dim;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.selected.enhance-output-size;
+                        color: root.live ? Theme.fg : Theme.fg-muted;
+                        font-family: Theme.font-technical;
+                        font-size: Theme.fs-sm;
+                        font-weight: Theme.weight-title;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: I18n.t("clipInspector.enhanceUpTo2k");
+                        color: Theme.fg-dim;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
                 }
             }
             if root.selected.enhance-size-note != "": Note {
@@ -2171,15 +2428,28 @@ export component EnhancePanel inherits VerticalLayout {
                 unit: "%";
                 unit-scale: 100;
                 enabled: root.live;
+                help: I18n.t("clipInspector.enhanceStrengthExplain");
                 changed(v) => { root.enhance-strength(v); }
             }
-            Note {
-                text: I18n.t("clipInspector.enhanceStrengthExplain");
+
+            if root.selected.enhance-preview: Comparison {
+                before: root.selected.enhance-before;
+                after: root.selected.enhance-after;
+                before-label: I18n.t("clipInspector.enhanceBefore");
+                after-label: I18n.t1("clipInspector.enhanceAfter", "\{Math.round(root.strength * 100)}");
+            }
+            if root.selected.enhance-previewing: Note {
+                text: root.selected.enhance-preview-fetch >= 0
+                    ? I18n.t1("clipInspector.fetchingTheModel",
+                        "\{Math.round(root.selected.enhance-preview-fetch * 100)}")
+                    : I18n.t("clipInspector.enhancePreviewing");
             }
 
             Row {
                 Button {
-                    label: I18n.t("clipInspector.enhancePreview");
+                    label: root.selected.enhance-preview
+                        ? I18n.t("clipInspector.enhancePreviewAgain")
+                        : I18n.t("clipInspector.enhancePreview");
                     enabled: root.live && !root.selected.enhance-busy;
                     clicked => { root.enhance-preview(); }
                 }
@@ -2197,23 +2467,25 @@ export component EnhancePanel inherits VerticalLayout {
                     clicked => { root.enhance-run(); }
                 }
             }
-            if root.selected.enhance-previewing: Note {
-                text: root.selected.enhance-preview-fetch >= 0
-                    ? I18n.t1("clipInspector.fetchingTheModel",
-                        "\{Math.round(root.selected.enhance-preview-fetch * 100)}")
-                    : I18n.t("clipInspector.enhancePreviewing");
-            }
-
-            if root.selected.enhance-preview: PreviewHalf {
-                label: I18n.t("clipInspector.enhanceBefore");
-                source: root.selected.enhance-before;
-            }
-            if root.selected.enhance-preview: PreviewHalf {
-                label: I18n.t1("clipInspector.enhanceAfter", "\{Math.round(root.strength * 100)}");
-                source: root.selected.enhance-after;
-            }
-            if root.selected.enhance-preview: Note {
-                text: root.selected.enhance-estimate;
+            // What a run would take, at the speed the preview measured.
+            if root.selected.enhance-preview: VerticalLayout {
+                padding-top: 4px;
+                StatRow {
+                    label: I18n.t("clipInspector.enhanceEstimatedTime");
+                    value: root.selected.enhance-estimate-total;
+                }
+                if root.selected.enhance-estimate-frames != "": StatRow {
+                    label: I18n.t("clipInspector.enhanceFrames");
+                    value: root.selected.enhance-estimate-frames;
+                }
+                if root.selected.enhance-estimate-per-frame != "": StatRow {
+                    label: I18n.t("clipInspector.enhanceTimePerFrame");
+                    value: root.selected.enhance-estimate-per-frame;
+                }
+                if root.selected.enhance-output-size != "": StatRow {
+                    label: I18n.t("clipInspector.enhanceOutputSize");
+                    value: root.selected.enhance-output-size;
+                }
             }
         }
     }
