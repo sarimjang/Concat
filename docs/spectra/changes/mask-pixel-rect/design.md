@@ -68,6 +68,7 @@ setClipMaskRect {
    - `output-frame`：取 placement（見下節的時間），`C = base + fitted/2 + (offsetX·W, offsetY·H)`，`S = (scale·stretchX, scale·stretchY)`。矩形中心 `p` 轉成 `q = R(−rotation)(p − C) / S`。若 `Sx = Sy`：框 `(w/S, h/S)`，`r = −rotation`。若 stretch 讓兩軸不同但 `rotation` 是 90° 的倍數：偶數倍 `(w/Sx, h/Sy)`、奇數倍 `(w/Sy, h/Sx)`，`r = −rotation`。其他情形（兩軸不同又轉了非直角）在畫面上不是矩形，拒絕。
 3. `mask.x = q.x / fw`、`mask.y = q.y / fh`、`mask.width = bw / short`、`mask.height = bh / short`、`mask.rotation = r`，`short = min(fw, fh)`。`-0.0` 寫成 `0`。
 4. 結果超出 `ClipMask` 的範圍（`x`、`y` 在 ±2 之外，`width`、`height` 在 0.01..4 之外）就拒絕，不默默夾住：夾住後的遮罩不在使用者要的位置。
+   - 下限 0.01 是畫面（`fitted`）短邊的 1%：填滿 1080p 輸出的畫面約 10.8 px，clip 放大時換成輸出像素會更大。比這小的框（例如偵測到的小臉、小車牌）會被拒絕；agent 要先把框放大到這個尺寸再送。`MIN_SIZE` 本 change 不改，`docs/MCP.md`「Smallest box」寫明這個限制。
 
 - 為什麼遮罩轉角取 `−rotation`：clip 順時針轉 θ，遮罩在畫面內逆轉 θ，在輸出上就回到軸對齊；`coverage` 的轉角與 placement 都是 y 向下的順時針（`concat-core/src/mask.rs` 的 `coverage`）。
 - 為什麼 placement 只在 `output-frame` 需要：`clip-picture` 與 `media-source` 都在 placement 之前，遮罩本來就跟著 clip 移動。
@@ -87,6 +88,7 @@ setClipMaskRect {
 | clip 不是 Video 或 Image（Layer、SoundLayer、Transition、Audio、Text、Shape、章節 overlay） | a1.4：Layer 沒有 `clip-picture`；Text 的 still 會因字形外擴而變大（`overscan`），指令層算不出它的 `fitted` |
 | 素材沒有已知的寬高 | 算不出 `fitted` |
 | `x0 >= x1` 或 `y0 >= y1` | 空框 |
+| 框與該空間的畫面完全沒有重疊（DD-4） | 這樣的遮罩會把整個 clip 遮掉；多半是偵測錯位或空間用錯，agent 應拿到錯誤而不是看到畫面消失 |
 | 遮罩的 `maskX`、`maskY`、`maskWidth`、`maskHeight`、`maskRotation` 有 key | keyed property 的 key 取代常數（keyframes），寫進常數畫面不會變 |
 | `media-source` 用在 stabilize 的 clip | 穩定化在 crop 之前逐格重新取樣素材，素材上的點每格落在畫面不同位置 |
 | 非有限數值 | 與其他指令一樣回 `NotANumber` |
@@ -103,6 +105,15 @@ setClipMaskRect {
 ### DD-3：`clip_mask` 的 circle 預設照舊
 
 `clip_mask` 只帶 `shape` 時，缺的欄位一律取 `ClipMask::default()`（circle 的值），例如 rectangle 會是 0.66×0.66 而不是 0.8×0.5（clip-mask spec「Per-shape starting box and field defaults」）。本 change 不改它；`setClipMaskRect` 不經過這條路（它從 `ClipMask::of(shape)` 開始），所以不受影響。`docs/MCP.md` 的新段落寫明這一點，讓 agent 知道兩者的差別。
+
+### DD-4：框完全落在畫面外就拒絕，部分在外照收
+
+- 判斷在換算之前、在框自己的空間與單位裡做。「畫面」依空間而定：`output-frame` 是輸出畫面 `0..W × 0..H`；`clip-picture` 是 `Geometry.fitted`，中心原點，`−fw/2..fw/2 × −fh/2..fh/2`；`media-source` 是素材原始尺寸 `0..素材寬 × 0..素材高`（crop 之前）。`fraction` 時同一範圍除以該空間的寬高。
+- 兩軸都要有正寬度的交集才算重疊：`x0 < 右緣 且 x1 > 左緣`，y 同理。只貼著邊緣（交集寬度為 0）算**沒有**重疊，因為這樣的框保留不到任何像素，遮罩一樣把整段遮掉。
+- 部分在外的框照收，行為不變：打碼框常貼著畫面邊緣，換算後的遮罩只在畫面內有作用。
+- 錯誤訊息寫出畫面名稱、像素尺寸與框所用單位下的 x、y 範圍，agent 不必另外查尺寸就能改正。
+- 為什麼不改成只檢查換算後的遮罩範圍（±2）：那個範圍是為了讓遮罩數值可存，兩個畫面邊長內的框（例如 output-frame px `[3000,100,3200,300]`，`x = 1.1146`）都在範圍內，抓不到這種錯。
+- 已知限制：`media-source` 以整個素材為畫面，框落在素材內、但完全在 crop 掉的區域時不會被這條擋下。這是指令要求的定義；要擋需改用 crop 後的矩形，留待之後。
 
 ## Implementation Contract
 

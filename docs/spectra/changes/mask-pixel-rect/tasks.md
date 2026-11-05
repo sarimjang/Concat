@@ -36,3 +36,18 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   - `spectra validate mask-pixel-rect` valid；`spectra analyze mask-pixel-rect` 0 findings。
   - `git diff --shortstat main`：13 files changed, 2083 insertions(+)。比 proposal 的估計 900–1,300 行多，主要是 journey JSON（每個值一行）與兩個測試模組。
   - 最終建置重跑 journey：`PASS …/verify-evidence/mpr-final/evidence`；工具清單仍為總長 187,808、`edit_apply` 67,046。
+
+## 5. 驗收後修正（archive 前）
+
+- [x] 5.1 依 design「DD-4：框完全落在畫面外就拒絕，部分在外照收」實作 spec「Pixel rectangle refusals」的「A box wholly off the frame is refused, one over its edge is kept」：`to_mask` 在換算前，以框自己的空間與單位檢查與畫面（`output-frame` 輸出畫面、`clip-picture` 的 `fitted`、`media-source` 的素材尺寸）有沒有正寬度的交集，沒有就回錯並寫出畫面尺寸與範圍；只貼邊算沒有重疊，部分在外照收。先寫會失敗的測試。驗證：`cargo test -p concat-project mask_rect` 通過。
+  - 新測試 `mask_rect::tests::a_box_wholly_off_its_picture_is_refused_and_one_partly_off_is_kept`（三種空間 × px／fraction、貼邊、crop 後的 `fitted`、部分在外照收）與 `commands::mask_rect::tests::a_box_off_the_frame_is_refused_and_one_over_its_edge_is_kept`（`[3000,100,3200,300]` 被拒且專案不變；`[1900,100,2000,300]` 照收，`mask.x = 990/1920`）。
+  - 紅燈（修正前）：`a_box_wholly_off_its_picture_is_refused_and_one_partly_off_is_kept ... FAILED`（panicked at mask_rect.rs:468，`expect_err` 拿到 Ok）、`a_box_off_the_frame_is_refused_and_one_over_its_edge_is_kept ... FAILED`（panicked at commands/mask_rect.rs:471，`not refused`）；`test result: FAILED. 22 passed; 3 failed`。
+  - 綠燈（修正後）：`test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 283 filtered out`。
+  - 既有測試的斷言未改；`an_empty_or_unholdable_box_is_refused` 的 `[9000,0,9100,100]` 現在由新的檢查先擋下，訊息仍含 `outside`，斷言照舊通過。
+- [x] 5.2 Shape、Transition、chapterOverlay 的拒絕補測試；本 change 自己的拒絕訊息改為列出 transition 與 chapter overlay。驗證：`cargo test -p concat-project mask_rect` 通過。
+  - 新測試 `commands::mask_rect::tests::a_shape_a_transition_and_a_chapter_overlay_have_no_box`：三種 clip 各斷言 `kind`，`output-frame` 與 `clip-picture` 各被拒且專案不變，訊息含各自的名稱。
+  - 紅燈（修正前）：`a_shape_a_transition_and_a_chapter_overlay_have_no_box ... FAILED`，`"Only a video or a still has a picture a box can mask; a layer, a title, a shape or a sound has none." lacks "transition"`。Shape 與 Transition、overlay 本來就被 `is_visual()` 拒絕，缺的是訊息與測試。綠燈見 5.1 同一輪。
+- [x] 5.3 `docs/MCP.md`「Mask from a pixel box」補「Off the picture」與「Smallest box」（`MIN_SIZE` 0.01 是 `fitted` 短邊的 1%，1080p 填滿約 10.8 px，小框要先放大；`MIN_SIZE` 不改），拒絕清單補 transitions、chapter overlays；design 補 DD-4 與下限說明；delta spec 補 scenario 與 Evidence。驗證：Evidence 行號以 HEAD 的符號位置核對。
+- [x] 5.4 收尾：`cargo test --workspace` 全綠；重建 quick 後重跑 journey。驗證：passed／failed 數字與 journey 結果記在本任務下。 [after: 5.1, 5.2, 5.3]
+  - `cargo test --workspace`（scratch HOME、`CARGO_HOME="$HOME/.cargo"`、`nice -n 19`、`-j 4`，2026-11-06）：37 行 `test result`，加總 1558 passed、0 failed、14 ignored，exit 0（比 4.3 多 3 個，即本節新增的三個測試）。
+  - `cargo build --profile quick -j 4 -p concat` 後 journey `mask-pixel-rect.json`：`PASS /private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/ac3a6ced-2884-4db3-830a-c1fe55d58399/scratchpad/verify-evidence/mpr-offframe/evidence`。journey 只走被接受的框，確認的是既有路徑沒壞；拒絕由 5.1、5.2 的單元測試涵蓋。
