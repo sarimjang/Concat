@@ -91,12 +91,7 @@ impl Schemas {
             .iter()
             .find(|variant| tag_of(variant, "method") == Some("edit.apply"))?;
         let mut schema = without(variant.clone(), "method");
-        let said = schema
-            .pointer("/properties/command/description")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        schema["properties"]["command"] = self.index(&said);
+        schema["properties"]["command"] = self.index();
         Some(self.finish(schema))
     }
 
@@ -117,7 +112,7 @@ impl Schemas {
                 continue;
             }
             let body = if SHARED.contains(&name.as_str()) {
-                self.index("One edit command.")
+                self.index()
             } else {
                 let Some(def) = self.defs.get(&name) else {
                     continue;
@@ -149,7 +144,7 @@ impl Schemas {
     }
 
     /// Every edit command's name, in the API's order.
-    fn ops(&self) -> Vec<String> {
+    pub(crate) fn ops(&self) -> Vec<String> {
         self.commands()
             .iter()
             .filter_map(|variant| tag_of(variant, "op").map(str::to_owned))
@@ -158,8 +153,11 @@ impl Schemas {
 
     /// A command as its `op` and one line per command saying what it does;
     /// its other fields are allowed, and [`Schemas::command_fields`] says
-    /// what they are.
-    fn index(&self, said: &str) -> Value {
+    /// what they are. The description is this server's own: the API's, of
+    /// the request's field and of `Command`, says how Rust holds a command
+    /// and where the code gives it meaning, and nothing an agent can use
+    /// that the commands' own notes do not.
+    fn index(&self) -> Value {
         let lines: Vec<String> = self
             .commands()
             .iter()
@@ -173,17 +171,9 @@ impl Schemas {
                 Some(format!("{op}: {summary}"))
             })
             .collect();
-        let vocabulary = self
-            .defs
-            .get("Command")
-            .and_then(|command| command.get("description"))
-            .and_then(Value::as_str)
-            .unwrap_or_default();
         json!({
             "type": "object",
-            "description": format!(
-                "{said} {vocabulary} Its fields beside `op` are that command's own: `edit_schema` with the `op` gives them."
-            ),
+            "description": "One edit command: an `op` from this list and that command's own camelCase fields, which edit_schema {\"op\": \"<op>\"} gives with their types, ranges and limits.",
             "properties": {
                 "op": {
                     "type": "string",
@@ -542,6 +532,7 @@ pub(crate) fn check(schema: &Value, value: &Value, root: &Value, at: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     #[test]
     fn a_method_is_cut_out_without_its_tag_and_with_its_references_inlined() {
@@ -601,28 +592,6 @@ mod tests {
         for (name, size) in &sizes {
             assert!(*size < 36_000, "{name}: {size}");
         }
-    }
-
-    /// Every property name and description in `schema`, whitespace collapsed.
-    fn words(schema: &Value) -> (BTreeSet<String>, Vec<String>) {
-        let (mut names, mut said) = (BTreeSet::new(), Vec::new());
-        let mut stack = vec![schema];
-        while let Some(value) = stack.pop() {
-            match value {
-                Value::Object(object) => {
-                    if let Some(Value::Object(properties)) = object.get("properties") {
-                        names.extend(properties.keys().cloned());
-                    }
-                    if let Some(Value::String(text)) = object.get("description") {
-                        said.push(text.split_whitespace().collect::<Vec<_>>().join(" "));
-                    }
-                    stack.extend(object.values());
-                }
-                Value::Array(items) => stack.extend(items.iter()),
-                _ => {}
-            }
-        }
-        (names, said)
     }
 
     fn batch_sample() -> Value {
@@ -710,35 +679,211 @@ mod tests {
         check(&batch, &batch_sample(), &batch, "batch").expect("fits");
     }
 
+    /// What a schema says along one path of property names.
+    #[derive(Default, Debug)]
+    struct Said {
+        types: BTreeSet<String>,
+        required: BTreeSet<bool>,
+        described: Vec<String>,
+    }
+
+    /// What `schema` says along each path of property names (`/a/b`, `[]`
+    /// for an array's items, `{}` for a map's values), its references into
+    /// `defs` followed - a batch's `Command` stays a name: the types,
+    /// whether the property is required, and each description with its
+    /// whitespace collapsed.
+    fn said_along(schema: &Value, defs: &Value) -> BTreeMap<String, Said> {
+        fn walk(
+            node: &Value,
+            path: &str,
+            defs: &Value,
+            through: &mut Vec<String>,
+            out: &mut BTreeMap<String, Said>,
+        ) {
+            let Value::Object(object) = node else {
+                return;
+            };
+            let here = out.entry(path.to_owned()).or_default();
+            if let Some(Value::String(text)) = object.get("description") {
+                here.described
+                    .push(text.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+            match object.get("type") {
+                Some(Value::String(name)) => {
+                    here.types.insert(name.clone());
+                }
+                Some(Value::Array(names)) => here
+                    .types
+                    .extend(names.iter().filter_map(Value::as_str).map(str::to_owned)),
+                _ => {}
+            }
+            if let Some(Value::String(reference)) = object.get("$ref") {
+                let name = reference.trim_start_matches("#/$defs/").to_owned();
+                if SHARED.contains(&name.as_str()) || through.contains(&name) {
+                    here.types.insert(format!("$ref {name}"));
+                } else if let Some(def) = defs.get(&name) {
+                    through.push(name);
+                    walk(def, path, defs, through, out);
+                    through.pop();
+                }
+            }
+            let required: Vec<&str> = object
+                .get("required")
+                .and_then(Value::as_array)
+                .map(|names| names.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            if let Some(Value::Object(properties)) = object.get("properties") {
+                for (name, child) in properties {
+                    let at = format!("{path}/{name}");
+                    out.entry(at.clone())
+                        .or_default()
+                        .required
+                        .insert(required.contains(&name.as_str()));
+                    walk(child, &at, defs, through, out);
+                }
+            }
+            for key in ["anyOf", "oneOf", "allOf"] {
+                for part in object
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    walk(part, path, defs, through, out);
+                }
+            }
+            if let Some(items) = object.get("items") {
+                walk(items, &format!("{path}[]"), defs, through, out);
+            }
+            if let Some(values @ Value::Object(_)) = object.get("additionalProperties") {
+                walk(values, &format!("{path}{{}}"), defs, through, out);
+            }
+        }
+        let mut out = BTreeMap::new();
+        walk(schema, "", defs, &mut Vec::new(), &mut out);
+        out
+    }
+
+    /// What `before` says that `after` does not, path by path: a path
+    /// gone, a type it no longer allows, a property's requirement changed,
+    /// or a description no description at that path holds.
+    fn lost(before: &BTreeMap<String, Said>, after: &BTreeMap<String, Said>) -> Vec<String> {
+        let mut lost = Vec::new();
+        for (path, was) in before {
+            let Some(now) = after.get(path) else {
+                lost.push(format!("{path}: gone"));
+                continue;
+            };
+            if !was.types.is_subset(&now.types) {
+                lost.push(format!("{path}: types {:?} now {:?}", was.types, now.types));
+            }
+            if was.required != now.required {
+                lost.push(format!(
+                    "{path}: required {:?} now {:?}",
+                    was.required, now.required
+                ));
+            }
+            let all = now.described.join("\n");
+            lost.extend(
+                was.described
+                    .iter()
+                    .filter(|text| !all.contains(text.as_str()))
+                    .map(|text| format!("{path}: description {text:?}")),
+            );
+        }
+        lost
+    }
+
+    /// One command's alternative in the whole vocabulary, as `edit.apply`
+    /// was listed before it became an index, with the types it carried.
+    fn whole_vocabulary() -> (Vec<Value>, Value) {
+        let whole = Schemas::generate()
+            .method("edit.apply")
+            .expect("edit.apply");
+        let defs = whole["$defs"].clone();
+        (alternatives(&defs["Command"]), defs)
+    }
+
+    /// Command by command: whatever the whole vocabulary said of a
+    /// command's fields and the types they use, that command's own
+    /// `edit_schema` result says - another command's same-named field does
+    /// not count.
     #[test]
     fn no_name_or_description_of_the_whole_vocabulary_is_lost() {
         let schemas = Schemas::generate();
-        let whole = schemas.method("edit.apply").expect("edit.apply");
-        let (before_names, before_said) = words(&whole);
-        let mut after = vec![schemas.edit_index().expect("edit.apply")];
-        after.extend(
-            schemas
-                .commands()
-                .iter()
-                .filter_map(|variant| schemas.command_fields(tag_of(variant, "op")?)),
-        );
-        let (mut names, mut said) = (BTreeSet::new(), Vec::new());
-        for schema in &after {
-            let (more_names, more_said) = words(schema);
-            names.extend(more_names);
-            said.extend(more_said);
+        let (variants, defs) = whole_vocabulary();
+        assert_eq!(variants.len(), schemas.commands().len());
+        let mut descriptions = 0;
+        for variant in &variants {
+            let op = tag_of(variant, "op").expect("tagged");
+            let fields = schemas
+                .command_fields(op)
+                .unwrap_or_else(|| panic!("{op}: no edit_schema"));
+            let before = said_along(variant, &defs);
+            let missing = lost(&before, &said_along(&fields, &fields["$defs"]));
+            assert!(missing.is_empty(), "{op}: {missing:?}");
+            descriptions += before
+                .values()
+                .map(|said| said.described.len())
+                .sum::<usize>();
         }
-        let missing: Vec<&String> = before_names
+        assert!(descriptions > 300, "{descriptions}");
+        let whole = schemas.method("edit.apply").expect("edit.apply");
+        let index = schemas.edit_index().expect("edit.apply");
+        assert_eq!(index["properties"]["path"], whole["properties"]["path"]);
+    }
+
+    /// The check is per command: `clipId` gone from `setClipSpeed`'s
+    /// result is caught though many other commands have a `clipId`.
+    #[test]
+    fn a_field_one_command_lost_is_caught_though_others_have_it() {
+        let schemas = Schemas::generate();
+        let (variants, defs) = whole_vocabulary();
+        let variant = variants
             .iter()
-            .filter(|name| !names.contains(*name))
-            .collect();
-        assert!(missing.is_empty(), "names lost: {missing:?}");
-        let lost: Vec<&String> = before_said
+            .find(|variant| tag_of(variant, "op") == Some("setClipSpeed"))
+            .expect("setClipSpeed");
+        let mut fields = schemas.command_fields("setClipSpeed").expect("a command");
+        fields["properties"]
+            .as_object_mut()
+            .expect("properties")
+            .remove("clipId");
+        let missing = lost(
+            &said_along(variant, &defs),
+            &said_along(&fields, &fields["$defs"]),
+        );
+        assert!(
+            missing.iter().any(|why| why.starts_with("/clipId:")),
+            "{missing:?}"
+        );
+        let others = variants
             .iter()
-            .filter(|text| !said.iter().any(|other| other.contains(text.as_str())))
-            .collect();
-        assert!(lost.is_empty(), "descriptions lost: {lost:?}");
-        assert!(before_said.len() > 300, "{}", before_said.len());
+            .filter(|variant| tag_of(variant, "op") != Some("setClipSpeed"))
+            .filter(|variant| variant.pointer("/properties/clipId").is_some())
+            .count();
+        assert!(others > 5, "{others}");
+    }
+
+    /// `edit_apply`'s `command` opens with where a command's fields are,
+    /// and leaves out what the API's doc comments say of its Rust types.
+    #[test]
+    fn the_command_says_where_its_fields_are_and_not_how_rust_holds_it() {
+        let schemas = Schemas::generate();
+        let index = schemas.edit_index().expect("edit.apply");
+        let said = index["properties"]["command"]["description"]
+            .as_str()
+            .expect("described");
+        let opening = said.split_inclusive(". ").next().unwrap_or_default();
+        assert!(opening.contains("edit_schema"), "{said}");
+        let batch = schemas.command_fields("batch").expect("batch");
+        let nested = batch["$defs"]["Command"]["description"]
+            .as_str()
+            .expect("described");
+        for text in [said, nested] {
+            for internal in ["Boxed", "request carries", "[`apply`]"] {
+                assert!(!text.contains(internal), "{internal}: {text}");
+            }
+        }
     }
 
     #[test]
