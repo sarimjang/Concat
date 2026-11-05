@@ -6,7 +6,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 ## 1. concat-project：資料模型、讀檔相容與章節計算
 
 - [ ] 1.1 依 design「資料形狀：一個 clip kind，外觀存在 clip 上」與「檔案相容：不調高版本號」實作 spec「Chapter overlay clip in the document」：新檔 `src/crates/concat-project/src/chapter_overlay.rs` 的 `ChapterOverlayStyle`（預設、`tidy`）；`model.rs` 的 `ClipKind::ChapterOverlay` 與 `Clip.chapter_overlay`；`doc.rs settle_clip` 接受新 kind。先寫會失敗的測試。驗證：`cargo test -p concat-project chapter_overlay` 的新測試斷言沒有這種 kind 的文件存檔前後相同且不含 `chapterOverlay`；新 kind 與外觀 round-trip；kind 換成不認得的名字後只丟掉 overlay clip、其他 clip 與 marker 都在且能再存；其他 kind 的 `chapterOverlay` 欄位被丟掉；`height` 被限制在 0.02–0.2。
-- [ ] 1.2 依 design「章節區間與目前章節」實作 spec「Chapters come from the timeline's chapter markers」與「The current chapter and its progress」的純函式：`spans`、`state_at`、`badge_text`、分段位置。先寫會失敗的測試。驗證：`cargo test -p concat-project chapter_overlay` 斷言 spec 的 chapter spans 表逐列相符；note 不算；3 s 在第二章進度 0、6 s 進度 0.5、12 s 沒有；第一章之前沒有；`法則 01 / 10`、`Chapter 3 / 8`、`3 / 8`。 [after: 1.1]
+- [ ] 1.2 依 design「章節區間與目前章節」實作 spec「Chapters come from the timeline's chapter markers」與「The current chapter and its progress」的純函式：`Chapters::of`、`Chapters::at`、`Chapters::segment`、`badge_text`。先寫會失敗的測試。驗證：`cargo test -p concat-project chapter_overlay` 斷言 spec 的 chapter spans 表逐列相符；note 不算；3 s 在第二章進度 0、6 s 進度 0.5、12 s 沒有；第一章之前沒有；`法則 01 / 10`、`Chapter 3 / 8`、`3 / 8`。 [after: 1.1]
 
 ## 2. concat-project：指令
 
@@ -17,7 +17,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 ## 3. 繪製
 
 - [ ] 3.1 依 design「外觀：版面與徽章格式」與「文字與缺字 fallback」實作 spec「Drawing the bar and the badge」與「Labels in any script」：新檔 `src/crates/concat-text/src/chapters.rs` 的 `ChapterBar`、`render_chapter_bar`、`render_chapter_bar_frame`。先寫會失敗的測試。驗證：`cargo test -p concat-text chapter` 斷言已過段為填色、目前段為高亮（A）或填色（B）、之後的段為底色、段間有透明間隙、標籤與徽章有字、`badge: None` 時右上全透明、條以外全透明。 [after: 1.2]
-- [ ] 3.2 依 design「渲染：在 titles 展開成每章兩張 still，填色用 `maskX` key 揭露」實作 spec「Preview and export draw the same frames」：新檔 `src/crates/concat-host/src/chapter_overlay.rs` 與 `titles.rs` 的接線；`concat-export/src/flatten.rs` 跳過新 kind。先寫會失敗的測試。驗證：`cargo test -p concat-host chapter` 斷言每章兩個 Image clip、時間範圍等於章節與 clip 的交集、B 的 `maskX` key 值等於進度邊緣、沒有章節時沒有 clip、改 marker 後展開改變。 [after: 3.1, 2.1]
+- [ ] 3.2 依 design「渲染：在 titles 展開成每章兩張 still，填色用 `maskX` key 揭露」實作 spec「Preview and export draw the same frames」：新檔 `src/crates/concat-host/src/chapter_overlay.rs` 與 `titles.rs` 的接線；`concat-export/src/flatten.rs` 跳過新 kind；`ExportClip.sublane` 與 `resolve.rs build_timeline` 讓同一條 lane 疊兩張圖（design「同一條 lane 上疊兩張圖」）。先寫會失敗的測試。驗證：`cargo test -p concat-host chapter` 斷言每章兩個 Image clip、時間範圍等於章節與 clip 的交集、B 的 `maskX` key 值等於進度邊緣、沒有章節時沒有 clip、改 marker 後展開改變。 [after: 3.1, 2.1]
 
 ## 4. GUI 與其他窮舉
 

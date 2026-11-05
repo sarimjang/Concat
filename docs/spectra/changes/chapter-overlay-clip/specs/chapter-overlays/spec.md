@@ -163,5 +163,5 @@ An agent SHALL add a chapter overlay with `edit_apply`'s `addChapterOverlayClip`
 ## Known Gaps
 
 - A Concat build that reads version 2 documents but predates this capability (0.2.9 and the fork's builds before it) reads the kind as video with no media and drops the clip; its next save loses that one clip, while the markers and every other clip are kept.
-- The overlay clip does not shrink with a ripple; past the end of the other clips it draws nothing, but an export still runs to the clip's end.
+- The overlay clip does not shrink with a ripple; past the end of the other clips it draws nothing and adds no frames to an export, but the timeline's own length (`timeline_read`, the window) still runs to the clip's end.
 - On a machine with no Chinese system font, a rare Traditional Chinese character outside the Noto Sans CJK SC subset (beyond Big5 level 1) draws as a missing-glyph box, as it does in a title.

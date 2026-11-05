@@ -55,6 +55,7 @@
 - `src/crates/concat-text/src/chapters.rs`（新）：進度條與徽章的繪製
 - `src/crates/concat-host/src/chapter_overlay.rs`（新）與 `src/crates/concat-host/src/titles.rs`：展開與快取
 - `src/crates/concat-export/src/flatten.rs`：新 kind 跳過，與 text／shape 相同
+- `src/crates/concat-export/src/lib.rs`、`src/crates/concat-export/src/resolve.rs`：`ExportClip.sublane`，同一條 lane 上疊兩張圖（見 design）
 - `src/crates/concat/src/`：時間軸外觀與窮舉的 match 分支
 - `src/crates/concat-project/src/capcut.rs`：窮舉的 match 分支
 - `docs/MCP.md`

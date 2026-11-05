@@ -71,7 +71,7 @@ concat-host 的 `Titles::clips_with` 遇到章節 overlay clip 時，依上一�
 1. **A_i**：整格透明 still，畫出整條進度條：已過章節填滿 `fillColor`，第 i 段是 `barColor` 疊 `currentColor`，之後的章節是 `barColor`，所有標籤（第 i 章的標籤全不透明、粗一點），右上徽章「前綴 N / 總數」。
 2. **B_i**：同一張圖，但第 i 段也填滿 `fillColor`。它帶一個 `shape-mask`：`linear`、旋轉 270°（留下線的左側）、羽化 0，`maskX` 在 `at = 0` 與 `at = 1` 各一個線性 key，值是這段開始與結束時的填色邊緣：`x = (左緣 + 進度 × 段寬) / 寬 - 0.5`（`mask-units` 的 x 是 `clip-picture` 寬的比例，整格 still 的 `clip-picture` 就是 `output-frame`）。
 
-B_i 疊在 A_i 上，兩者除了第 i 段完全相同，所以 mask 只是把第 i 段從左揭露到目前進度；標籤畫在兩張圖的填色之上，被填到的標籤仍看得見。兩張圖靜態、依內容雜湊快取（與 title 相同），任何一格同時只有 2 張 still。
+B_i 疊在 A_i 上（同一條 lane；見下一節「同一條 lane 上疊兩張圖」），兩者除了第 i 段完全相同，所以 mask 只是把第 i 段從左揭露到目前進度；標籤畫在兩張圖的填色之上，被填到的標籤仍看得見。兩張圖靜態、依內容雜湊快取（與 title 相同），任何一格同時只有 2 張 still。
 
 - 預覽與輸出逐格一致：兩邊用的是同一份 `ExportClip` 列表與同一個 compositor，章內進度由 compositor 依 `clipFraction` 內插 key 算出，不是由 host 逐格算。
 - 剪接後自動正確：展開在每次 flatten 時從文件重算（monitor 每個 revision 重算一次，輸出在 job 開始時算一次），沒有任何存在文件裡的生成物。
@@ -80,6 +80,13 @@ B_i 疊在 A_i 上，兩者除了第 i 段完全相同，所以 mask 只是把�
 - 替代方案二：在 concat-render 加一種 GPU 繪製（矩形加字形貼圖）。被否決：要動 gpu.rs 與 plan.rs 的熱路徑，既有 golden 風險高；而 still 加 mask 已能逐格精確。
 - 替代方案三：A_i 加一張只有填色矩形的 still 疊在上面。被否決：填色會蓋掉目前章節的標籤。
 - 時間格對齊：輸出把每個 clip 的 `start`／`duration` 對齊幀格（BOUNDARIES a2.1）。A_i／B_i 的邊界是 marker 時間，對齊後與 marker 的差小於一格，與一般 clip 相同；half-open 規則讓剛好落在 marker 上的那一格屬於新的一章。
+
+### 同一條 lane 上疊兩張圖：`ExportClip.sublane`
+
+引擎的每條 track 在同一時間只畫一個 clip（concat-render 的 `plan_frame` 每條 track 取 `clip_on_track_at` 一個），而 export 的 `build_timeline` 是一條文件 lane 一條引擎 track。所以 A_i 與 B_i 不能都放在 overlay 的 lane 上。做法：`ExportClip` 新增 `sublane: u8`（`serde(skip)`，預設 0），`build_timeline` 對每條 lane 建 `1 + 該 lane 最大 sublane` 條引擎 track，依 (lane, sublane) 由下而上排列，畫面堆疊順序因此是「本 lane 的下層 → 本 lane 的上層 → 上一條 lane」；clip 的 `tracks_of`（effect layer 與 transition 用來判斷上下關係的 lane 編號）仍是文件 lane。沒有任何 clip 的 sublane 大於 0 時，引擎 timeline 與改動前完全相同（track 數、順序、名稱），所以既有場景的輸出不變。
+
+- 替代方案：B_i 放在所有 lane 之上的新 track，用 `stack_at` 標成 overlay 的 lane（transition 替身的做法）。被否決：一般合成不依 `stack_at` 重排，B_i 會蓋在更上層 lane 的字幕上。
+- 替代方案：B_i 放在 overlay 的上一條 lane。被否決：那條 lane 在同一時間可能有別的 clip。
 
 ### 外觀：版面與徽章格式
 
@@ -133,7 +140,7 @@ B_i 疊在 A_i 上，兩者除了第 i 段完全相同，所以 mask 只是把�
 ## Implementation Contract
 
 - **行為**：時間軸上有章節 overlay clip 且有章節 marker 時，clip 範圍內每一格的底部畫分段進度條、右上畫徽章；預覽（視窗、`preview_frame`）與輸出相同。沒有章節 marker、或在第一章之前、或在內容尾端之後，不畫。改 marker 或剪接後下一次預覽或輸出就反映新狀態。
-- **介面**：`ClipKind::ChapterOverlay`（線上 `"chapterOverlay"`）；`Clip.chapter_overlay: Option<ChapterOverlayStyle>`（線上 `chapterOverlay`）；`Command::AddChapterOverlayClip { track_id: Option<String>, start: Option<f64>, duration: Option<f64>, style: Option<ChapterOverlayStyle>, name: Option<String> }`（線上 op `addChapterOverlayClip`）；`ClipPatch.chapter_overlay: Option<ChapterOverlayStyle>`；concat-project 的純函式 `chapter_overlay::spans(timeline, clip)`、`state_at(spans, t)`、`badge_text(prefix, n, total)`；concat-text 的 `render_chapter_bar`／`render_chapter_bar_frame`。
+- **介面**：`ClipKind::ChapterOverlay`（線上 `"chapterOverlay"`）；`Clip.chapter_overlay: Option<ChapterOverlayStyle>`（線上 `chapterOverlay`）；`Command::AddChapterOverlayClip { track_id: Option<String>, start: Option<f64>, duration: Option<f64>, style: Option<ChapterOverlayStyle>, name: Option<String> }`（線上 op `addChapterOverlayClip`）；`ClipPatch.chapter_overlay: Option<ChapterOverlayStyle>`；concat-project 的純函式 `chapter_overlay::Chapters::of(timeline, clip)`、`Chapters::at(t) -> Option<ChapterState { index, total, progress }>`、`Chapters::segment(index)`、`badge_text(prefix, number, total)`；concat-text 的 `ChapterBar`、`render_chapter_bar`／`render_chapter_bar_frame`；concat-export 的 `ExportClip.sublane`。
 - **失敗模式**：不存在的 `trackId` → `TrackGone`；NaN／∞ 的 `start`／`duration` → 不是有限數拒絕；無法解析的顏色畫成透明；畫不出來的 overlay（字型問題）與 title 一樣記一次 warn、其餘照畫。
 - **驗收**：concat-project 的區間／目前章節／進度／徽章／沒有章節／note 不算的測試；改 marker 與 ripple 之後同一時間的狀態改變；round-trip 與舊版讀法的測試；concat-text 的像素測試；concat-host 的展開測試；新 journey `chapter-overlay.json` 在 headless 實跑 PASS（預覽與輸出逐格一致、中英文標籤），拿掉 titles 的接線後 FAIL；既有 golden 7 個場景對 sync-20261105 PASS；`the_tool_list_fits_an_agents_context` 通過且上限不動；熱點檔 `git diff main` 只有新增行。
 - **範圍**：只動 proposal Impact 列出的檔案；不改 BOUNDARIES、其他 spec 主檔、既有測試斷言、工具清單上限。
@@ -141,7 +148,7 @@ B_i 疊在 A_i 上，兩者除了第 i 段完全相同，所以 mask 只是把�
 ## Risks / Trade-offs
 
 - [舊版建置丟掉 overlay clip] → 影響限 1 個 clip，marker 不受影響，重加一個指令；在 spec Known Gaps 記錄。若要讓舊版拒開，需「含 overlay 時寫版本 3」並修改 `lib.rs` 與 `markers.rs` 的既有版本斷言，要指揮官／user 核可。
-- [overlay clip 比內容長] → 多出的尾巴不畫，但輸出長度仍算到 clip 尾端（輸出長度取最晚的 clip 尾端，推論自 `Timeline::duration`）；agent 剪完要修剪 overlay。記在 MCP.md。
+- [overlay clip 比內容長] → 多出的尾巴不畫，也不讓輸出變長：輸出長度取 render 輸入中最晚的 clip 尾端（concat-export 的 `timeline_extent`），而展開出的 still 止於其他 clip 的尾端。但時間軸本身的長度（`Timeline::duration`、`timeline_read`、視窗）仍算到 overlay 尾端；MCP.md 建議修剪。
 - [大量章節時第一次預覽變慢] → 每章 2 張圖、每張畫 N 個標籤；10 章約 20 張整格圖。只在外觀、章節結構或畫面大小改變時重畫；拖曳 marker 時 monitor 會重畫全部（v1 接受）。
 - [罕用繁體字缺字] → 見「文字與缺字 fallback」，與 title 相同的缺口。
 - [MCP schema 變大] → 量測後回報；超過上限即停下。
