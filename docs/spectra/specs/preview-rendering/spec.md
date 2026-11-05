@@ -42,7 +42,7 @@ Evidence: concat/ui/workspace/preview-pane.slint:1338-1347, concat/src/lib.rs:15
 
 The system SHALL size the monitor's composited frame as the active timeline's output size (`video.width` × `video.height`) scaled by 1.0 (Full), 0.5 (Half) or 0.25 (any other tier), each side rounded, floored at 2 and forced even; the pane's on-screen size and display scale factor SHALL NOT take part in this size.
 
-Evidence: concat/src/panes/monitor.rs:297-307, concat/src/panes/monitor.rs:345-346, concat/src/studio.rs:2769-2773
+Evidence: concat/src/panes/monitor.rs:297-307, concat/src/panes/monitor.rs:345-346, concat/src/studio.rs:2773-2777
 
 #### Scenario: 1080p timeline at default tier
 

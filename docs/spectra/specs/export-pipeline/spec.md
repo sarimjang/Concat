@@ -56,7 +56,7 @@ Evidence: concat-api/src/lib.rs:776-795, concat-api/src/lib.rs:898-976, concat-m
 
 The system SHALL expose `concat_export::flatten::flatten_timeline_in(project, timeline_id, project_dir)`, which flattens the timeline named by `timeline_id`, or the active one when `None`, falling back to the first timeline when the named one does not exist; text and shape clips are excluded (titles rejoin as stills), and clips whose track or media is missing are skipped. Only `project_dir: Some(..)` lets cutout masks and stabilization data render.
 
-Evidence: concat-export/src/flatten.rs:25-60, concat-export/src/flatten.rs:116, concat-export/src/flatten.rs:241-249
+Evidence: concat-export/src/flatten.rs:25-63, concat-export/src/flatten.rs:119, concat-export/src/flatten.rs:245-253
 
 #### Scenario: Unknown timeline id at engine level
 
@@ -156,7 +156,7 @@ Evidence: concat-api/src/message.rs:593-687, concat-api/src/lib.rs:1349
 
 The system SHALL render `total_frames = rate.frames_in(end)`, where `end` is the maximum over all flattened clips (audio and hidden ones included) of the clip's frame-grid-quantised start plus its quantised duration, not the f64 seconds' sum rounded. An export whose count is not positive fails with "the timeline is empty". The audio mix uses the same `end`, so the video and audio tracks have equal length.
 
-Evidence: concat-export/src/lib.rs:1075-1078, concat-export/src/lib.rs:1141, concat-export/src/lib.rs:1175-1182; test `the_exported_frame_count_is_the_timelines_own`
+Evidence: concat-export/src/lib.rs:1083-1086, concat-export/src/lib.rs:1149, concat-export/src/lib.rs:1183-1190; test `the_exported_frame_count_is_the_timelines_own`
 
 #### Scenario: Last frame drawn
 
@@ -238,7 +238,7 @@ Evidence: concat-mcp/src/tools.rs:70-99, concat-mcp/src/tools.rs:516-536, concat
 
 The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (SVT-AV1's starts at 1). H.264 and HEVC SHALL be the platform's encoders, with no x264 or x265 linked: on macOS `h264_videotoolbox` and `hevc_videotoolbox` alone; on Windows NVENC, Quick Sync and AMF (H.264 only with `hardware`), then Media Foundation, then `libopenh264` for H.264 or `libkvazaar` for HEVC; on Linux the GPU encoders (H.264 only with `hardware`), then `libopenh264` or `libkvazaar`. AV1 SHALL be SVT-AV1 then libaom on the CPU, with `hardware` moving the GPUs' AV1 encoders ahead of them except on macOS. The encoder SHALL run on a thread of its own behind a two-frame queue. On the one software retry after a hardware stall, `software_only` is set, which keeps only CPU encoders and asks VideoToolbox for Apple's software encoder (`require_sw`).
 
-Evidence: concat-export/src/lib.rs:1641-1655, concat-media/src/encode.rs:404-408, concat-media/src/encode.rs:939-948, concat-media/src/encode.rs:184-244, concat-media/src/encode.rs:857-871, concat-media/src/encode.rs:1239-1241, concat-export/src/lib.rs:2054, concat-export/src/lib.rs:2099-2103, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
+Evidence: concat-export/src/lib.rs:1649-1663, concat-media/src/encode.rs:404-408, concat-media/src/encode.rs:939-948, concat-media/src/encode.rs:184-244, concat-media/src/encode.rs:857-871, concat-media/src/encode.rs:1239-1241, concat-export/src/lib.rs:2062, concat-export/src/lib.rs:2107-2111, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 
@@ -340,7 +340,7 @@ Evidence: concat-api/src/lib.rs:1034-1061, concat-host/src/jobs.rs:135-150, conc
 
 The system SHALL accept `codec` as `h264`, `hevc`, `av1`, `prores-4444` or `vp9-alpha`, case-insensitive and with the other spellings `VideoCodec::parse` takes (such as `avc`, `h265`, `prores` and `vp9_alpha`; plain `vp9` is not one), and SHALL refuse any other name as `invalid` naming the five. `h264`, `hevc` and `av1` SHALL write an MP4 under whatever output name they are given; `prores-4444` SHALL be written to a `.mov` and `vp9-alpha` to a `.webm`, and an output whose extension is not the codec's container SHALL fail the job with `export.failed` when it runs, the call itself being accepted. `prores-4444` SHALL be ten-bit and limited-range whatever is asked, its quality set by the profile and not by `crf`; `vp9-alpha` SHALL be eight-bit, keep the asked range, and encode at constant quality `crf` + 12 (at most 63). Each SHALL be written by one CPU encoder (`prores_ks`, `libvpx-vp9`), with AAC sound in the `.mov` and Opus sound in the `.webm`. An HDR timeline SHALL be accepted with either, unlike H.264, and written SDR, tone-mapped by the compositor. Wherever no picture covers the frame the file SHALL show the exported timeline's `canvas` colour: `prores-4444` and `vp9-alpha` keep the frame's alpha, and for `h264`, `hevc` and `av1` a canvas with alpha below 255 SHALL be laid over black before the frame is drawn, so a soft edge or a glow is composited against black rather than left as a solid halo.
 
-Evidence: concat-media/src/encode.rs:35-144, concat-media/src/encode.rs:184-190, concat-media/src/encode.rs:1091-1133, concat-media/src/encode.rs:1259-1276, concat-api/src/lib.rs:922-936, concat-api/src/lib.rs:1442-1450, concat-export/src/lib.rs:1078-1096, concat-export/src/lib.rs:1160-1168, concat-media/src/audio.rs:607-639, concat-export/src/lib.rs:1704-1711, concat-export/src/lib.rs:1031-1049, concat-export/src/lib.rs:2695-2706, concat-host/src/export.rs:75-103, concat-render/src/gpu.rs:3967-3980
+Evidence: concat-media/src/encode.rs:35-144, concat-media/src/encode.rs:184-190, concat-media/src/encode.rs:1091-1133, concat-media/src/encode.rs:1259-1276, concat-api/src/lib.rs:922-936, concat-api/src/lib.rs:1442-1450, concat-export/src/lib.rs:1086-1104, concat-export/src/lib.rs:1168-1176, concat-media/src/audio.rs:607-639, concat-export/src/lib.rs:1712-1719, concat-export/src/lib.rs:1039-1057, concat-export/src/lib.rs:2703-2714, concat-host/src/export.rs:75-103, concat-render/src/gpu.rs:3967-3980
 
 #### Scenario: ProRes to an .mp4 name
 

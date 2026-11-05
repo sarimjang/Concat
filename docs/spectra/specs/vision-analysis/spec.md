@@ -21,7 +21,7 @@ Evidence: concat-vision/src/lib.rs:39-45, concat-vision/src/mask.rs:10-19, conca
 
 The system SHALL store a media file's masks under `<project>/cache/masks/<fnv1a64(media path) as 16 hex>-<subject key>/`, one grayscale PNG per analysed source instant named `<millis:09>.png`, plus a `model` file naming the model that made them; smart-stroke regions SHALL live under `<mask dir>/strokes/<stroke key 16 hex>/`. Recording a different model on a store that already names one SHALL clear the store first.
 
-Evidence: concat-vision/src/store.rs:42-67, concat-vision/src/store.rs:128-141, concat-project/src/model.rs:496-504
+Evidence: concat-vision/src/store.rs:42-67, concat-vision/src/store.rs:128-141, concat-project/src/model.rs:502-510
 
 #### Scenario: Person and object masks kept apart
 
@@ -53,7 +53,7 @@ Evidence: concat-vision/src/store.rs:26-29, concat-vision/src/store.rs:153-171
 
 The system SHALL resolve the mask to cut with at a source time as: none when no mask is within reach; none when the cutout is not corrected (not `Custom` with strokes) and the model's mask is blank; otherwise the model's mask with the cutout's strokes painted on in order (custom mode), softened by box blurs of radius `feather × mask width`. A resolved `None` SHALL leave the frame whole (shown as shot), in export and preview alike.
 
-Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1825-1833, concat-export/src/lib.rs:2825-2834
+Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1833-1841, concat-export/src/lib.rs:2833-2842
 
 #### Scenario: Model found nothing
 
@@ -69,7 +69,7 @@ Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74
 
 The system SHALL apply a mask by multiplying each pixel's straight alpha by the mask sampled at that pixel's source fraction, mapping frame fractions back through flips then crop (`Mapping::source_of`); colour is left unchanged. Work SHALL be split across up to 8 threads for frames of at least 400,000 pixels. A cutout job SHALL exist only for a clip with a cutout and a non-empty mask directory, and its mapping SHALL include the clip's crop and flips only when the decoder already applied them. In export and preview the cut SHALL be applied to the decoded frame, keyed by the layer's source time, before the layer is planned and before its effects run.
 
-Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:405-407, concat-export/src/lib.rs:1893-1902
+Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:424-426, concat-export/src/lib.rs:1901-1910
 
 #### Scenario: Flipped clip
 
@@ -102,7 +102,7 @@ Evidence: concat-host/src/cutout.rs:155-200, concat-host/src/cutout.rs:212-234
 
 The system SHALL segment with one of three models: the compiled-in MediaPipe selfie model (`selfie-256`, 256×256), the downloaded RVM MobileNetV3 person matting model (long edge up to 512, recurrent state across a run), or the downloaded IS-Net object model (1024×1024, stored at half size). Subject `person` SHALL use the person model, falling back to the compiled-in model when the download fails for a reason other than cancellation; subject `object` SHALL use the object model; subject `auto` SHALL use whatever model the store records, or else try the person model on the first frame of the run and switch to the object model for the whole run when that mask is blank, recording the choice in the store.
 
-Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:79-84, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:479-494
+Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:79-84, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:485-500
 
 #### Scenario: Auto with no person
 
@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:792-803, concat-api/src/lib.rs:1003-1014, concat
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:568-585, concat-project/src/commands/properties.rs:178-204
+Evidence: concat-project/src/commands/mod.rs:573-590, concat-project/src/commands/properties.rs:183-209
 
 #### Scenario: Stabilize on an image
 
