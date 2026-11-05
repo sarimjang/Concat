@@ -150,7 +150,7 @@ Evidence: concat-project/src/commands/markers.rs:153-246, concat-api/src/message
 
 The MCP server SHALL offer `marker_add`, the edit command `addMarker` beside the project's `path`, replying with the timeline summary as other edit tools do, and `timeline_chapters`, read-only. `updateMarker` and `removeMarkers` SHALL be reached through `edit_apply`, which takes any edit command, and `marker_add`'s description SHALL name them; they get no tool of their own, so the tool list stays within the size an agent's context is held to (`the_tool_list_fits_an_agents_context`). The timeline summary (`timeline_read` and every edit's reply) SHALL list the active timeline's markers as `markers: [{id, time, label, kind}]` ordered by `time`, `time` rounded to 4 decimals, when it has any, and SHALL leave `markers` out when it has none.
 
-Evidence: concat-mcp/src/tools.rs:644-657, concat-mcp/src/summary.rs:71-81, concat-mcp/src/summary.rs:200-208; tests concat-mcp/src/summary.rs `markers_are_listed_in_time_order_and_left_out_when_there_are_none`, concat-mcp/src/tools.rs `marker_add_edits_and_timeline_chapters_only_reads`; journey .claude/skills/verify-concat/features/journeys/markers-chapters.json
+Evidence: concat-mcp/src/tools.rs:646-659, concat-mcp/src/summary.rs:71-81, concat-mcp/src/summary.rs:200-208; tests concat-mcp/src/summary.rs `markers_are_listed_in_time_order_and_left_out_when_there_are_none`, concat-mcp/src/tools.rs `marker_add_edits_and_timeline_chapters_only_reads`; journey .claude/skills/verify-concat/features/journeys/markers-chapters.json
 
 #### Scenario: An agent sees what it added
 

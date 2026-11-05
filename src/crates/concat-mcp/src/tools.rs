@@ -156,6 +156,8 @@ pub enum Action {
     TranscriptionWait,
     /// `jev.status`, once the backend says it knows it.
     JevStatus,
+    /// One edit command's whole schema, from the API's own; no request.
+    EditSchema,
 }
 
 /// How a reply is shown to the agent.
@@ -342,7 +344,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "edit_apply",
             "Apply an edit",
-            "Applies any one edit command to an open project, as one undoable step. `command` is an object tagged by `op` - every edit the window can make is one, with the same limits and refusals; the typed tools below are the common ones. `{\"op\": \"batch\", \"commands\": [...]}` applies several commands as one atomic, undoable step: all land or none does, and `createdId` is the last id minted inside. A refusal comes back as the sentence the window would show, with nothing changed. Returns the project summary; a command that creates something puts its id in `createdId`.",
+            "Applies any one edit command to an open project, as one undoable step. Commands are listed by `op` and one sentence only: edit_schema {\"op\": \"<op>\"} gives a command's fields. `command` is an object tagged by `op` - every edit the window can make is one, with the same limits and refusals; the typed tools below are the common ones. `{\"op\": \"batch\", \"commands\": [...]}` applies several commands as one atomic, undoable step: all land or none does, and `createdId` is the last id minted inside. A refusal comes back as the sentence the window would show, with nothing changed. Returns the project summary; a command that creates something puts its id in `createdId`.",
             "edit.apply",
             Summary,
         ),
@@ -655,6 +657,15 @@ pub fn catalogue() -> Vec<Tool> {
             Raw,
         )
         .reading(),
+        Tool {
+            name: "edit_schema",
+            title: "Look up an edit command",
+            description: "The fields of one edit command for edit_apply's `command`: `op` from edit_apply's list, and its JSON Schema comes back with every field's type, range, default and the API's whole description, its types written out. Look a command up before its first use in a session; a batch's commands refer to edit_apply's list again. Changes nothing.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::EditSchema,
+        },
     ]
 }
 
@@ -783,6 +794,10 @@ impl Default for Toolbox {
 /// The schema a tool's arguments follow.
 fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
     match tool.action {
+        Action::Method {
+            method: "edit.apply",
+            ..
+        } => schemas.edit_index(),
         Action::Method { method, .. } => schemas.method(method),
         Action::Command { op } => schemas.command(op),
         Action::Version => schemas.method("version"),
@@ -906,7 +921,61 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             Some(schema)
         }
         Action::JevStatus => schemas.method("jev.status"),
+        Action::EditSchema => Some(schemas.edit_schema_input()),
     }
+}
+
+/// `edit_schema`'s answer: the schema of the command its `op` names.
+fn edit_schema(arguments: &Value) -> Result<Outcome, ApiError> {
+    let op = arguments
+        .get("op")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::invalid("`op` names the edit command"))?;
+    let schemas = Schemas::generate();
+    schemas
+        .command_fields(op)
+        .map(Outcome::json)
+        .ok_or_else(|| {
+            let ops: Vec<String> = schemas.ops().iter().map(|op| format!("`{op}`")).collect();
+            ApiError::invalid(format!(
+                "there is no edit command `{op}`: edit_apply's `command.op` is one of {}",
+                ops.join(", ")
+            ))
+        })
+}
+
+/// An `edit_apply` refusal of a command it could not read, with where
+/// that command's fields are: `edit_schema` by the command's `op` - the
+/// innermost one of a batch that fails - when the API has that command,
+/// and in general words when it does not or none is named. A refusal of
+/// anything beside the command is left as it is.
+fn where_fields_are(mut error: ApiError, arguments: &Value) -> ApiError {
+    let command = arguments.get("command").unwrap_or(&Value::Null);
+    let Some(op) = unreadable(command) else {
+        return error;
+    };
+    let known = op.filter(|op| Schemas::generate().command_fields(op).is_some());
+    let hint = match known {
+        Some(op) => format!("call edit_schema {{\"op\":\"{op}\"}} for its fields"),
+        None => "call edit_schema {\"op\":\"<op>\"} with an op from edit_apply's `command.op` for its fields".to_owned(),
+    };
+    error.message = format!("{}; {hint}", error.message);
+    error
+}
+
+/// `None` when `command` reads as an edit command; otherwise the `op` of
+/// the one that does not - inside a batch, the innermost - if it has one.
+fn unreadable(command: &Value) -> Option<Option<&str>> {
+    if request("edit.apply", json!({ "path": "", "command": command })).is_ok() {
+        return None;
+    }
+    let op = command.get("op").and_then(Value::as_str);
+    let inner = command
+        .get("commands")
+        .and_then(Value::as_array)
+        .filter(|_| op == Some("batch"))
+        .and_then(|commands| commands.iter().find_map(unreadable));
+    Some(inner.unwrap_or(op))
 }
 
 /// A request from a method's arguments.
@@ -935,6 +1004,18 @@ fn edit(op: &str, mut arguments: Value) -> Result<Request, ApiError> {
 fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, ApiError> {
     let backend = context.backend;
     match tool.action {
+        Action::Method {
+            method: "edit.apply",
+            reply,
+        } => {
+            let edit = request("edit.apply", arguments.clone())
+                .map_err(|error| where_fields_are(error, &arguments))?;
+            let result = backend.call(edit)?;
+            Ok(Outcome::json(match reply {
+                Reply::Raw => result,
+                Reply::Summary => summary::view(&result),
+            }))
+        }
         Action::Method { method, reply } => {
             if method == "export.list" && !backend.serves(EXPORT_QUEUE)? {
                 return Err(too_old("export_list"));
@@ -1020,6 +1101,7 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
                 backend.call(request("jev.status", arguments)?)?,
             ))
         }
+        Action::EditSchema => edit_schema(&arguments),
     }
 }
 
@@ -1499,6 +1581,7 @@ mod tests {
             ),
             ("transcription_cancel", json!({ "job": "t1" })),
             ("jev_status", json!({})),
+            ("edit_schema", json!({ "op": "updateClip" })),
             (
                 "marker_add",
                 json!({ "path": "/tmp/Cut", "time": 65.4, "label": "法則 01", "kind": "chapter", "timelineId": "tl1" }),
@@ -1605,6 +1688,7 @@ mod tests {
                     request(method, sample)
                 }
                 Action::JevStatus => request("jev.status", sample.clone()),
+                Action::EditSchema => continue,
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's
@@ -2484,5 +2568,172 @@ mod tests {
         };
         assert_eq!(hints("timeline_chapters"), (Some(true), Some(false)));
         assert_eq!(hints("marker_add"), (Some(false), Some(false)));
+    }
+
+    /// `edit_schema` answers from the API's schema alone, never asking the
+    /// backend, and names where the commands are listed when it cannot.
+    #[test]
+    fn edit_schema_gives_one_commands_fields_and_refuses_an_unknown_one() {
+        let found = call_tool(&mut Untouched, "edit_schema", json!({ "op": "updateClip" }));
+        assert!(!found.is_error, "{:?}", found.content);
+        let schema = found.structured.expect("structured");
+        assert_eq!(
+            schema.pointer("/properties/op/const"),
+            Some(&json!("updateClip"))
+        );
+        assert!(
+            schema
+                .pointer("/$defs/ClipPatch/properties/volume")
+                .is_some(),
+            "{schema}"
+        );
+        let (code, message) = refusal(&call_tool(
+            &mut Untouched,
+            "edit_schema",
+            json!({ "op": "doTheThing" }),
+        ));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("edit_apply"), "{message}");
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "edit_schema")
+            .expect("listed");
+        assert_eq!(tool["annotations"]["readOnlyHint"], json!(true));
+        let ops = &tool["inputSchema"]["properties"]["op"]["enum"];
+        let index = listed
+            .iter()
+            .find(|tool| tool["name"] == "edit_apply")
+            .expect("listed");
+        assert_eq!(
+            ops,
+            &index["inputSchema"]["properties"]["command"]["properties"]["op"]["enum"]
+        );
+    }
+
+    /// The calls agents made before `edit_apply` became an index fit what
+    /// it lists, and each fits its command's own schema from `edit_schema`.
+    #[test]
+    fn old_edit_apply_calls_fit_the_index_and_their_commands_schema() {
+        let toolbox = Toolbox::new();
+        let (_, schema) = toolbox.find("edit_apply").expect("edit_apply");
+        for command in [
+            json!({ "op": "addMedia", "item": { "path": "/nowhere/m.mp4", "name": "m.mp4", "duration": 30.0, "kind": "video", "hasAudio": false } }),
+            json!({ "op": "updateMarker", "markerId": "mk1", "time": 20.0, "label": "Two" }),
+            json!({ "op": "setClipMaskRect", "clipId": "c1", "rect": { "x0": 0.0, "y0": 0.0, "x1": 10.0, "y1": 10.0 }, "space": "output-frame", "unit": "px" }),
+            json!({ "op": "batch", "commands": [{ "op": "addTrack" }, { "op": "removeMarkers", "markerIds": ["mk1"] }] }),
+        ] {
+            let call = json!({ "path": "/tmp/Cut", "command": command });
+            check(schema, &call, schema, "edit_apply").unwrap_or_else(|why| panic!("{why}"));
+            request("edit.apply", call.clone()).unwrap_or_else(|error| panic!("{call}: {error}"));
+            let op = command["op"].as_str().expect("op");
+            let fields = toolbox.schemas().command_fields(op).expect("a command");
+            check(&fields, &command, &fields, op).unwrap_or_else(|why| panic!("{why}"));
+        }
+    }
+
+    /// An agent reading `edit_apply` learns in its first two sentences
+    /// that the commands' fields are looked up with `edit_schema`.
+    #[test]
+    fn edit_apply_says_first_where_the_commands_fields_are() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "edit_apply")
+            .expect("listed");
+        let description = tool["description"].as_str().expect("described");
+        let opening: String = description.split_inclusive(". ").take(2).collect();
+        assert!(opening.contains("edit_schema"), "{description}");
+    }
+
+    /// A command `edit_apply` cannot read is refused in the reader's words
+    /// first, then pointed at `edit_schema` for the command that failed,
+    /// the one inside a batch included; an argument outside the command
+    /// gets no such pointer. Nothing reaches the backend.
+    #[test]
+    fn a_command_edit_apply_cannot_read_points_at_edit_schema() {
+        let refused = |command: Value| {
+            refusal(&call_tool(
+                &mut Untouched,
+                "edit_apply",
+                json!({ "path": "/tmp/Cut", "command": command }),
+            ))
+        };
+        let speed = r#"call edit_schema {"op":"setClipSpeed"} for its fields"#;
+        for (command, said, hint) in [
+            (
+                json!({ "op": "setClipSpeed", "clipId": "c1" }),
+                "invalid arguments: missing field `speed`",
+                speed,
+            ),
+            (
+                json!({ "op": "setClipSpeed", "clipId": "c1", "sped": 2.0 }),
+                "invalid arguments: missing field `speed`",
+                speed,
+            ),
+            (
+                json!({ "op": "setClipSpeed", "clipId": "c1", "speed": "fast" }),
+                "invalid arguments: invalid type: string \"fast\", expected f64",
+                speed,
+            ),
+            (
+                json!({ "op": "batch", "commands": [{ "op": "addTrack" }, { "op": "setClipSpeed", "clipId": "c1" }] }),
+                "invalid arguments:",
+                speed,
+            ),
+            (
+                json!({ "clipId": "c1" }),
+                "invalid arguments: missing field `op`",
+                "call edit_schema {\"op\":",
+            ),
+            (
+                json!({ "op": "doTheThing" }),
+                "invalid arguments: unknown variant `doTheThing`",
+                "call edit_schema {\"op\":",
+            ),
+        ] {
+            let (code, message) = refused(command.clone());
+            assert_eq!(code, "invalid", "{command}");
+            assert!(message.starts_with(said), "{command}: {message}");
+            assert!(message.contains(hint), "{command}: {message}");
+        }
+        let (_, message) = refused(json!({ "op": "doTheThing" }));
+        assert!(!message.contains("doTheThing\"}"), "{message}");
+        let (code, message) = refusal(&call_tool(
+            &mut Untouched,
+            "edit_apply",
+            json!({ "command": { "op": "addTrack" } }),
+        ));
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            ("invalid", "invalid arguments: missing field `path`")
+        );
+    }
+
+    /// An `op` edit_schema does not know is answered with every one it does.
+    #[test]
+    fn edit_schema_lists_every_command_for_an_unknown_one() {
+        let (code, message) = refusal(&call_tool(
+            &mut Untouched,
+            "edit_schema",
+            json!({ "op": "doTheThing" }),
+        ));
+        assert_eq!(code, "invalid");
+        let listed = Toolbox::new().list();
+        let ops = listed
+            .iter()
+            .find(|tool| tool["name"] == "edit_schema")
+            .and_then(|tool| {
+                tool["inputSchema"]["properties"]["op"]["enum"]
+                    .as_array()
+                    .cloned()
+            })
+            .expect("ops");
+        let missing: Vec<&str> = ops
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|op| !message.contains(&format!("`{op}`")))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?} not in {message}");
     }
 }

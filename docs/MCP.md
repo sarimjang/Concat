@@ -61,7 +61,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Picture | `clip_mask`, `clip_stabilize`, `timeline_background` |
 | Titles and captions | `title_add`, `title_style_words` (some words in another colour, weight, size...), `title_clear_word_styles`, `captions_add` |
 | Keyframes and effects | `keyframe_set`, `keyframe_clear`, `effects_list`, `effect_layer_add`, `effect_key_set` |
-| Anything else | `edit_apply` (any edit command, or a batch of them as one undo step), `edit_undo`, `edit_redo` |
+| Anything else | `edit_apply` (any edit command, or a batch of them as one undo step), `edit_schema` (one edit command's fields), `edit_undo`, `edit_redo` |
 | Templates | `template_list`, `template_instantiate` |
 | Export | `export_start`, `export_queue`, `export_status`, `export_list`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image) |
@@ -70,6 +70,8 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Markers and chapters | `marker_add` (a chapter or a note at a time on the timeline), `timeline_chapters` (the YouTube chapter text); `edit_apply` with `updateMarker` and `removeMarkers` moves, renames and removes them |
 | Chapter overlay | `edit_apply` with `addChapterOverlayClip` (one clip that draws the chapter bar and badge from the markers); `clip_update` with `patch.chapterOverlay` changes its look |
 | Mask from a pixel box | `edit_apply` with `setClipMaskRect` (a box in `output-frame`, `clip-picture` or `media-source` pixels or fractions, converted to the clip's mask) |
+
+`edit_apply` lists every edit command by its `op` with a one-sentence summary, and leaves the commands' fields out of the tool list to keep it small in an agent's context. `edit_schema` with `{"op": "<name>"}` returns that command's whole JSON Schema: every field with its type, range and the API's full description, and each type it uses under `$defs`. Look a command up before its first use. A call made the old way still works: `edit_apply` accepts and refuses exactly the calls it did before. When it cannot read a command (a field missing, misnamed or of the wrong type), the refusal keeps the reader's sentence and adds which command to look up, for example `invalid arguments: missing field \`speed\`; call edit_schema {"op":"setClipSpeed"} for its fields`; inside a batch it names the command that failed. `edit_schema` answers an `op` it does not know with the list of every one.
 
 Edits that change how long a clip is (`clip_trim`, `clip_speed`) and `clips_remove` take `ripple: true` to move the rest of the lane with it, as the magnetic timeline does. On the main lane (the lowest lane with video or a still) the other lanes follow while the timeline's linkage is on (`timeline_linkage`); after a speed change, a clip on another lane that lies wholly over the retimed clip, such as a caption on its words, is remapped with that footage rather than deleted. Edits stay in memory until `project_save`, as in the window. Times are seconds; a keyframe's position is a fraction of its clip (0 to 1); sizes and offsets are fractions of the frame.
 

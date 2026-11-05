@@ -70,7 +70,7 @@ Evidence: concat-api/src/lib.rs:1304-1401, concat-host/src/jobs.rs:236-245
 
 The system SHALL answer `export.list` with this API's job statuses (the same `JobStatus` shape as `export.status`): queued and running jobs in job-number order first, then finished jobs newest first, at most the 32 finished ones the Book keeps. The MCP tool `export_list` returns the same list.
 
-Evidence: concat-api/src/lib.rs:396-407, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:536
+Evidence: concat-api/src/lib.rs:396-407, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:538
 
 #### Scenario: Mixed states
 
