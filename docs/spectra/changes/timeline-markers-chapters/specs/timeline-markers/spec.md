@@ -8,7 +8,7 @@
 
 Each timeline SHALL carry `markers`, a list of markers in insertion order (readers sort by `time` where order matters). A marker SHALL hold `id` (minted by the editor with the prefix `mk`, unique in the project), `time` (`timelineTime` seconds, finite and at least 0), `label` (a string) and `kind` (`chapter` or `note`), plus a flattened map of fields this build does not model, written back unchanged. The document SHALL leave `markers` out while the list is empty, so a document without markers is written as it was before this capability. Reading a document SHALL NOT fail because of markers: a `markers` value that is not a list SHALL read as no markers; an entry that does not parse (no `id`, a `time` that is not a number, a negative `time`) SHALL be dropped and the other entries kept; a `kind` this build does not know SHALL read as `note`. A timeline made by `addTimeline` SHALL start with no markers. A document's marker ids SHALL be adopted by the editor's id mint, so a later minted id never repeats one.
 
-Evidence: concat-project/src/model.rs:2617-2623, concat-project/src/model.rs:2631-2660, concat-project/src/model.rs:1764-1781, concat-project/src/commands/timelines.rs:51-54, concat-project/src/commands/mod.rs:1053-1055; tests concat-project/src/commands/markers.rs `a_document_without_markers_opens_and_saves_without_them`, `a_bad_marker_is_dropped_alone`, `markers_that_are_not_a_list_read_as_none`, `an_unknown_kind_reads_as_a_note_and_unknown_fields_round_trip`, `a_documents_marker_ids_are_never_minted_again`, `a_new_timeline_starts_without_markers`
+Evidence: concat-project/src/model.rs:2679-2685, concat-project/src/model.rs:2693-2722, concat-project/src/model.rs:1785-1802, concat-project/src/commands/timelines.rs:51-57, concat-project/src/commands/mod.rs:1091-1093; tests concat-project/src/commands/markers.rs `a_document_without_markers_opens_and_saves_without_them`, `a_bad_marker_is_dropped_alone`, `markers_that_are_not_a_list_read_as_none`, `an_unknown_kind_reads_as_a_note_and_unknown_fields_round_trip`, `a_documents_marker_ids_are_never_minted_again`, `a_new_timeline_starts_without_markers`
 
 #### Scenario: Older document opens without markers
 
@@ -40,7 +40,7 @@ The editor SHALL offer three edit commands, each one undo step:
 
 A no-op SHALL report not applied and SHALL record no undo step. A `time` that is NaN or infinite SHALL be refused as not finite, as every other edit refuses one.
 
-Evidence: concat-project/src/commands/mod.rs:916-947, concat-project/src/commands/mod.rs:1249-1250, concat-project/src/commands/mod.rs:1374-1376, concat-project/src/commands/markers.rs:12-104; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
+Evidence: concat-project/src/commands/mod.rs:951-982, concat-project/src/commands/mod.rs:1289-1290, concat-project/src/commands/mod.rs:1417-1419, concat-project/src/commands/markers.rs:1057-1149; tests concat-project/src/commands/markers.rs `adding_moving_and_removing_undo_and_redo`, `a_no_op_records_no_step`, `a_negative_time_lands_on_zero_and_a_nan_is_refused`, `a_marker_goes_on_the_timeline_named`
 
 #### Scenario: Adding, moving and removing undo and redo
 
@@ -67,7 +67,7 @@ While a timeline's `linkage` is on, an edit that closes up or opens its main lan
 
 A ripple on any lane other than the main lane, an edit while `linkage` is off, and an edit that moves no lane (`moveClips`, a split, a removal or trim without `ripple`) SHALL leave every marker where it is.
 
-Evidence: concat-project/src/commands/clips.rs:888, concat-project/src/commands/markers.rs:105-133; tests concat-project/src/commands/markers.rs `markers_follow_a_ripple_delete_on_the_main_lane`, `a_marker_inside_a_removed_span_lands_on_the_cut_whatever_its_kind`, `markers_follow_an_insertion_on_the_main_lane`, `markers_follow_a_rippled_trim_and_a_freeze`, `a_ripple_on_another_lane_moves_no_marker`, `with_linkage_off_a_main_lane_ripple_moves_no_marker`, `edits_that_move_no_lane_move_no_marker`
+Evidence: concat-project/src/commands/clips.rs:889, concat-project/src/commands/markers.rs:1150-1178; tests concat-project/src/commands/markers.rs `markers_follow_a_ripple_delete_on_the_main_lane`, `a_marker_inside_a_removed_span_lands_on_the_cut_whatever_its_kind`, `markers_follow_an_insertion_on_the_main_lane`, `markers_follow_a_rippled_trim_and_a_freeze`, `a_ripple_on_another_lane_moves_no_marker`, `with_linkage_off_a_main_lane_ripple_moves_no_marker`, `edits_that_move_no_lane_move_no_marker`
 
 #### Scenario: Markers across a ripple delete
 
@@ -88,7 +88,7 @@ Evidence: concat-project/src/commands/clips.rs:888, concat-project/src/commands/
 
 While `linkage` is on, a speed or speed-curve change of a main-lane clip that moves its lane (clip-timing's "Lane follows a retimed clip (make_room)") SHALL carry every marker whose `time` lies inside the clip's old span (`time >= start - TOUCH` and `time <= old_end + TOUCH`) through the same old-to-new time map that carries clips on other lanes: in proportion at a constant rate, through the engine's source map under a curve. A marker at the old end SHALL end at the new end. Markers after the old span SHALL follow the ripple as "Markers follow the main lane under linkage" describes, and no marker SHALL be moved twice by one edit. A speed change that moves no lane SHALL move no marker.
 
-Evidence: concat-project/src/commands/linked_retime.rs:59-64, concat-project/src/commands/linked_retime.rs:128, concat-project/src/commands/markers.rs:135-145; tests concat-project/src/commands/markers.rs `a_speed_up_carries_the_markers_over_the_clip`, `a_slow_down_carries_the_markers_over_the_clip`, `a_marker_on_the_old_end_ends_on_the_new_one`, `a_speed_up_that_moves_no_lane_moves_no_marker`, `a_curve_carries_the_markers_through_the_engine_map`
+Evidence: concat-project/src/commands/linked_retime.rs:66-71, concat-project/src/commands/linked_retime.rs:136, concat-project/src/commands/markers.rs:1180-1190; tests concat-project/src/commands/markers.rs `a_speed_up_carries_the_markers_over_the_clip`, `a_slow_down_carries_the_markers_over_the_clip`, `a_marker_on_the_old_end_ends_on_the_new_one`, `a_speed_up_that_moves_no_lane_moves_no_marker`, `a_curve_carries_the_markers_through_the_engine_map`
 
 #### Scenario: Speed-up and slow-down
 
@@ -99,7 +99,7 @@ Evidence: concat-project/src/commands/linked_retime.rs:59-64, concat-project/src
 
 The API SHALL answer `timeline.chapters { path, timelineId? }` for an open project with `{text, chapters}` and SHALL change nothing: not the project, its undo history or its unsaved state. It SHALL read the timeline `timelineId` names, or the active one, and SHALL refuse an unknown `timelineId` as not found. It SHALL take only the markers of kind `chapter`, ordered by `time` (equal times in insertion order). Each chapter's stamp SHALL be its `time` floored to whole seconds (after adding 1e-6, so float drift does not lose a second), written `M:SS` below one hour and `H:MM:SS` from one hour. `text` SHALL be one line per chapter, `<stamp> <label>`, with the label's runs of whitespace (newlines included) collapsed to single spaces and trimmed, lines joined by `\n` with no trailing newline. `chapters` SHALL list, in the same order, `{markerId, time, stamp, label}`. A timeline with no chapter marker SHALL be refused as invalid, and so SHALL one whose first chapter's stamp is not `0:00`, with a message naming that chapter's stamp, because YouTube reads chapters only when the first starts at 0:00. Writing the text to a file SHALL be left to the caller; `export.run` SHALL NOT write chapter files. The MCP tool `timeline_chapters` SHALL forward `timeline.chapters` and return its reply as it is.
 
-Evidence: concat-project/src/commands/markers.rs:147-245, concat-api/src/message.rs:367-376, concat-api/src/lib.rs:601-603, concat-api/src/lib.rs:1147-1170; tests concat-project/src/commands/markers.rs `chapters_are_the_chapter_markers_in_time_order`, `stamps_floor_to_the_second`, `no_chapter_at_the_start_or_none_at_all_is_refused`; concat-api/src/lib.rs `chapters_are_the_text_youtube_reads_and_change_nothing`, `chapters_are_refused_without_a_chapter_at_zero_or_a_timeline`; concat-api/src/rpc.rs `timeline_chapters_has_its_shape_on_the_wire`
+Evidence: concat-project/src/commands/markers.rs:1192-1290, concat-api/src/message.rs:378-387, concat-api/src/lib.rs:604-606, concat-api/src/lib.rs:1175-1198; tests concat-project/src/commands/markers.rs `chapters_are_the_chapter_markers_in_time_order`, `stamps_floor_to_the_second`, `no_chapter_at_the_start_or_none_at_all_is_refused`; concat-api/src/lib.rs `chapters_are_the_text_youtube_reads_and_change_nothing`, `chapters_are_refused_without_a_chapter_at_zero_or_a_timeline`; concat-api/src/rpc.rs `timeline_chapters_has_its_shape_on_the_wire`
 
 #### Scenario: Chapters in order
 
@@ -131,7 +131,7 @@ Evidence: concat-project/src/commands/markers.rs:147-245, concat-api/src/message
 
 The MCP server SHALL offer `marker_add`, the edit command `addMarker` beside the project's `path`, replying with the timeline summary as other edit tools do, and `timeline_chapters`, read-only. `updateMarker` and `removeMarkers` SHALL be reached through `edit_apply`, which takes any edit command, and `marker_add`'s description SHALL name them; they get no tool of their own, so the tool list stays within the size an agent's context is held to (`the_tool_list_fits_an_agents_context`). The timeline summary (`timeline_read` and every edit's reply) SHALL list the active timeline's markers as `markers: [{id, time, label, kind}]` ordered by `time`, `time` rounded to 4 decimals, when it has any, and SHALL leave `markers` out when it has none.
 
-Evidence: concat-mcp/src/tools.rs:644-657, concat-mcp/src/summary.rs:71-81, concat-mcp/src/summary.rs:200-208; tests concat-mcp/src/summary.rs `markers_are_listed_in_time_order_and_left_out_when_there_are_none`, concat-mcp/src/tools.rs `marker_add_edits_and_timeline_chapters_only_reads`; journey .claude/skills/verify-concat/features/journeys/markers-chapters.json
+Evidence: concat-mcp/src/tools.rs:658-671, concat-mcp/src/summary.rs:82-92, concat-mcp/src/summary.rs:221-229; tests concat-mcp/src/summary.rs `markers_are_listed_in_time_order_and_left_out_when_there_are_none`, concat-mcp/src/tools.rs `marker_add_edits_and_timeline_chapters_only_reads`; journey .claude/skills/verify-concat/features/journeys/markers-chapters.json
 
 #### Scenario: An agent sees what it added
 

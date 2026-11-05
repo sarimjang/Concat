@@ -10,7 +10,7 @@ Describes, as-is, a clip's shape mask (`ClipMask`): its stored fields and units,
 
 The system SHALL store a clip's mask as `Clip.mask: Option<ClipMask>` with fields `shape`, `x`, `y`, `width`, `height`, `rotation`, `roundness`, `feather`, `invert`, where `x` is the centre's offset from the picture's centre as a fraction of the picture's width (positive right), `y` is the offset as a fraction of the picture's height (positive down), `width` and `height` are fractions of the picture's shorter side, `rotation` is clockwise degrees about the mask centre, `roundness` and `feather` are `0..=1`, and `invert` keeps the outside of the shape.
 
-Evidence: concat-project/src/model.rs:898-933, concat-project/src/model.rs:1996-1999, concat-core/src/mask.rs:94-121
+Evidence: concat-project/src/model.rs:898-933, concat-project/src/model.rs:2017-2020, concat-core/src/mask.rs:94-121
 
 #### Scenario: Offset units differ per axis, size units share the short side
 
@@ -26,7 +26,7 @@ Evidence: concat-project/src/model.rs:898-933, concat-project/src/model.rs:1996-
 
 The system SHALL support exactly the shapes `linear`, `mirror`, `circle`, `rectangle`, `heart`, `star` (lowercase on the wire), SHALL default to `circle`, and SHALL read an unknown or unreadable shape value as `circle` rather than failing.
 
-Evidence: concat-project/src/model.rs:851-871, concat-project/src/model.rs:1866-1869, concat-core/src/mask.rs:19-37, concat-core/src/mask.rs:50-61
+Evidence: concat-project/src/model.rs:851-871, concat-project/src/model.rs:1887-1890, concat-core/src/mask.rs:19-37, concat-core/src/mask.rs:50-61
 
 #### Scenario: Unknown shape name in a document
 
@@ -48,7 +48,7 @@ Evidence: concat-project/src/model.rs:908, concat-project/src/model.rs:935-939, 
 
 The system SHALL clamp `x` and `y` to `[-2.0, 2.0]`, `width` and `height` to `[0.01, 4.0]`, and `roundness` and `feather` to `[0, 1]`, SHALL leave `rotation` unwrapped, and SHALL replace a non-finite number with the value of a fresh mask of the same shape when tidying (on `updateClip` and when a document is read).
 
-Evidence: concat-project/src/model.rs:941-948, concat-project/src/model.rs:973-988, concat-project/src/model.rs:1005-1035, concat-project/src/model.rs:2201
+Evidence: concat-project/src/model.rs:941-948, concat-project/src/model.rs:973-988, concat-project/src/model.rs:1005-1035, concat-project/src/model.rs:2222
 
 #### Scenario: Oversized box is clamped
 
@@ -59,7 +59,7 @@ Evidence: concat-project/src/model.rs:941-948, concat-project/src/model.rs:973-9
 
 The system SHALL set a clip's mask only through the `updateClip` command's `patch.mask` (absent = unchanged, `null` = remove, value = replace after `ClipMask::tidy`), SHALL refuse the whole command with `NotANumber` when any mask number is non-finite, and SHALL keep the clip's mask keys when the mask is removed.
 
-Evidence: concat-project/src/commands/mod.rs:128-140, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1175-1185, concat-project/src/commands/mod.rs:1255-1257
+Evidence: concat-project/src/commands/mod.rs:131-143, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1213-1223, concat-project/src/commands/mod.rs:1295-1297
 
 #### Scenario: Removing the mask keeps its keys
 
@@ -75,7 +75,7 @@ Evidence: concat-project/src/commands/mod.rs:128-140, concat-project/src/command
 
 The system SHALL expose MCP tool `clip_mask` with exactly the arguments `path`, `clipId`, `mask` (the `ClipMask` schema or `null`), SHALL reject any other argument as unknown, and SHALL translate the call into an `updateClip` edit whose patch contains only `mask`, without converting any coordinates.
 
-Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:335-345, concat-mcp/src/tools.rs:698-712, concat-mcp/src/tools.rs:814-836
+Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:335-345, concat-mcp/src/tools.rs:712-726, concat-mcp/src/tools.rs:828-850
 
 #### Scenario: Extra argument rejected
 

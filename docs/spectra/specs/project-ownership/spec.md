@@ -22,7 +22,7 @@ Evidence: concat-api/src/lib.rs:108-156
 
 The system SHALL key every claim by the canonicalized folder path, falling back to the path as given when it cannot be canonicalized. `OpenProjects` is a cheaply cloned `Arc<Mutex<BTreeMap<..>>>`; every clone is the same register.
 
-Evidence: concat-api/src/lib.rs:173-175, concat-api/src/lib.rs:1192-1196
+Evidence: concat-api/src/lib.rs:173-175, concat-api/src/lib.rs:1220-1224
 
 #### Scenario: Same folder through a symlink
 
@@ -97,7 +97,7 @@ Evidence: concat-host/src/lock.rs:49-56, concat-host/src/lock.rs:143-158, concat
 
 The system SHALL, on `project.open`, return the existing session's view when the canonical folder is already open in this API; otherwise read the project and claim it as `Holder::Api`. A refusal fails with `ErrorCode::Refused` "<path> is <refusal>", suffixed with how to go through the window (`concat --mcp window`, Settings > Automation) when the holder is another process with role "window", or ". Close it there first" for another non-window process. If the session then fails to open, the claim is released. On success the project is remembered in recents (failure ignored).
 
-Evidence: concat-api/src/lib.rs:562-637
+Evidence: concat-api/src/lib.rs:562-640
 
 #### Scenario: Window in the same process holds the folder
 
@@ -114,7 +114,7 @@ Evidence: concat-api/src/lib.rs:562-637
 
 The system SHALL, on `project.close{path, save}`, save first when `save` is true (a failed save aborts the close and keeps the claim), then drop the session and release the claim; a folder not open in this API fails with `ErrorCode::NotOpen` "<path> is not open - open it first". `save` defaults to false, dropping unsaved edits. The close does not consult running export jobs.
 
-Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:639-654, concat-api/src/lib.rs:1198-1203
+Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:642-657, concat-api/src/lib.rs:1226-1231
 
 #### Scenario: Close without saving
 
@@ -187,7 +187,7 @@ Whether a session has unsaved edits is decided by an edit revision kept per API 
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
-Evidence: concat-api/src/lib.rs:787-798, concat-api/src/job.rs:216-222, concat-host/src/session.rs:309-323, concat-api/src/lib.rs:219
+Evidence: concat-api/src/lib.rs:790-801, concat-api/src/job.rs:216-222, concat-host/src/session.rs:309-323, concat-api/src/lib.rs:219
 
 #### Scenario: Released after submit
 
