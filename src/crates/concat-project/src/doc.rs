@@ -284,7 +284,8 @@ fn settle_clip(
         | ClipKind::Layer
         | ClipKind::SoundLayer
         | ClipKind::Shape
-        | ClipKind::Transition => clip.media_id.clear(),
+        | ClipKind::Transition
+        | ClipKind::ChapterOverlay => clip.media_id.clear(),
         ClipKind::Video | ClipKind::Audio | ClipKind::Image => {
             if !media.iter().any(|item| item.id == clip.media_id) {
                 return None;
@@ -296,6 +297,9 @@ fn settle_clip(
     }
     if clip.kind != ClipKind::Shape {
         clip.shape = None;
+    }
+    if clip.kind != ClipKind::ChapterOverlay {
+        clip.chapter_overlay = None;
     }
     Some(clip.tidy())
 }

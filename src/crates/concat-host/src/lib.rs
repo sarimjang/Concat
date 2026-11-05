@@ -22,6 +22,7 @@
 pub mod brush;
 pub mod capcut;
 pub mod cards;
+mod chapter_overlay;
 pub mod consolidate;
 pub mod crash;
 pub mod cutout;

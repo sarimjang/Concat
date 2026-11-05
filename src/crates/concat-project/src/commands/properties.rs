@@ -86,6 +86,11 @@ pub(super) fn apply(
             {
                 applied |= assign(&mut clip.shape, Some(shape.tidy()));
             }
+            if let Some(look) = patch.chapter_overlay
+                && clip.kind == crate::model::ClipKind::ChapterOverlay
+            {
+                applied |= assign(&mut clip.chapter_overlay, Some(look.tidy()));
+            }
             if let Some(stream) = patch.audio_stream {
                 applied |= assign(&mut clip.audio_stream, stream);
             }

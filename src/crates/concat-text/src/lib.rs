@@ -38,7 +38,9 @@
 //! stores them, so a title looks the same at 720p and 4K. Everything here
 //! converts to pixels once, at the top.
 
+mod chapters;
 mod shape;
+pub use chapters::{ChapterBar, ChapterSegment, render_chapter_bar, render_chapter_bar_frame};
 pub use shape::{
     Align as StrokeAlign, Dash, Figure, Gradient, Head, Shadow, ShapeStyle, render_shape,
     render_shape_frame,

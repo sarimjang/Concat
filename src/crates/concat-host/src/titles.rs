@@ -59,6 +59,8 @@ pub struct TitleClip {
 enum Painting<'a> {
     Title(&'a TextStyle),
     Shape(&'a ShapeStyle),
+    /// One still of a chapter overlay; see `crate::chapter_overlay`.
+    Chapters(&'a concat_text::ChapterBar),
 }
 
 /// What one render left behind.
@@ -232,6 +234,10 @@ impl Titles {
         let timeline = project.active();
         let mut out = Vec::new();
         for clip in &timeline.clips {
+            if clip.kind == ModelClipKind::ChapterOverlay {
+                self.chapter_clips(project, clip, width, height, live, &mut out);
+                continue;
+            }
             let (text, shape);
             let painting = match clip.kind {
                 ModelClipKind::Text => {
@@ -295,11 +301,11 @@ impl Titles {
                     // A shape is pulled: that is how a square becomes
                     // the rectangle that was wanted.
                     stretch_x: match painting {
-                        Painting::Title(_) => 1.0,
+                        Painting::Title(_) | Painting::Chapters(_) => 1.0,
                         Painting::Shape(_) => clip.stretch_x,
                     },
                     stretch_y: match painting {
-                        Painting::Title(_) => 1.0,
+                        Painting::Title(_) | Painting::Chapters(_) => 1.0,
                         Painting::Shape(_) => clip.stretch_y,
                     },
                     // The style's own opacity multiplies the clip's: a
@@ -308,7 +314,7 @@ impl Titles {
                         Painting::Title(text) => {
                             (export_base(clip, KeyProperty::Opacity) * text.opacity).clamp(0.0, 1.0)
                         }
-                        Painting::Shape(_) => {
+                        Painting::Shape(_) | Painting::Chapters(_) => {
                             export_base(clip, KeyProperty::Opacity).clamp(0.0, 1.0)
                         }
                     },
@@ -324,7 +330,7 @@ impl Titles {
                     // A shape has no words to reveal one at a time.
                     reveal_map: match painting {
                         Painting::Title(_) => Some(Arc::clone(&art.reveal)),
-                        Painting::Shape(_) => None,
+                        Painting::Shape(_) | Painting::Chapters(_) => None,
                     },
                     // Over the painted frame, as over any still: a title
                     // wiped on by a keyed mask. It used to be left behind
@@ -364,6 +370,12 @@ impl Titles {
             }
             Painting::Shape(style) => {
                 concat_text::render_shape_frame(&shape_style(style), width, height)
+                    .map_err(|error| error.to_string())?
+            }
+            Painting::Chapters(bar) => {
+                let mut fonts = self.fonts.lock().unwrap_or_else(|e| e.into_inner());
+                let fonts = self.fonts_for(project, &mut fonts);
+                concat_text::render_chapter_bar_frame(fonts, bar, width, height)
                     .map_err(|error| error.to_string())?
             }
         };
@@ -427,6 +439,12 @@ impl Titles {
             }
             Painting::Shape(style) => concat_text::render_shape(&shape_style(style), width, height)
                 .map_err(|error| error.to_string())?,
+            Painting::Chapters(bar) => {
+                let mut fonts = self.fonts.lock().unwrap_or_else(|e| e.into_inner());
+                let fonts = self.fonts_for(project, &mut fonts);
+                concat_text::render_chapter_bar(fonts, bar, width, height)
+                    .map_err(|error| error.to_string())?
+            }
         };
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         std::fs::write(&png, &rendered.png).map_err(|error| error.to_string())?;
@@ -471,6 +489,73 @@ impl Titles {
         fonts
     }
 
+    /// A chapter overlay clip's stills, painted, onto `out`; see
+    /// `crate::chapter_overlay`. The filled picture of each chapter is
+    /// stacked over the other on the clip's lane.
+    fn chapter_clips(
+        &self,
+        project: &Project,
+        clip: &concat_project::model::Clip,
+        width: u32,
+        height: u32,
+        live: bool,
+        out: &mut Vec<TitleClip>,
+    ) {
+        let timeline = project.active();
+        let Some(index) = timeline
+            .tracks
+            .iter()
+            .position(|track| track.id == clip.track_id)
+        else {
+            return;
+        };
+        let visible = timeline.tracks[index].visible;
+        for piece in crate::chapter_overlay::pieces(timeline, clip) {
+            let painting = Painting::Chapters(&piece.bar);
+            let painted = if live {
+                self.painted_live(project, painting, width, height)
+                    .map(|(path, art, frame)| (path, art, Some(frame)))
+            } else {
+                self.painted(project, painting, width, height)
+                    .map(|(path, art)| (path, art, None))
+            };
+            let (path, art, frame) = match painted {
+                Ok(art) => art,
+                Err(error) => {
+                    log::warn!("chapter overlay {}: {error}", clip.id);
+                    return;
+                }
+            };
+            out.push(TitleClip {
+                clip_id: clip.id.clone(),
+                clip: ExportClip {
+                    path: path.to_string_lossy().into_owned(),
+                    hidden: !visible,
+                    muted: true,
+                    volume: 0.0,
+                    blend: clip.blend.clone(),
+                    opacity: clip.opacity.clamp(0.0, 1.0),
+                    media_width: Some(art.canvas.0),
+                    media_height: Some(art.canvas.1),
+                    overscan: overscan_of(art.canvas, width, height),
+                    has_audio: Some(false),
+                    mask: piece
+                        .reveal
+                        .map(|(from, _)| crate::chapter_overlay::reveal_mask(from)),
+                    animation: piece
+                        .reveal
+                        .map(crate::chapter_overlay::reveal_keys)
+                        .unwrap_or_default(),
+                    sublane: u8::from(piece.reveal.is_some()),
+                    ..ExportClip::blank(ClipKind::Image, piece.start, piece.duration, index)
+                },
+                block: art.block,
+                offset: art.offset,
+                frame,
+            });
+        }
+    }
+
     fn remember(&self, key: u64, art: Art) {
         self.memo
             .lock()
@@ -497,6 +582,10 @@ fn key_of(project: &Project, painting: Painting<'_>, width: u32, height: u32) ->
         Painting::Shape(style) => {
             bytes.extend_from_slice(b"shape:");
             bytes.extend_from_slice(serde_json::to_string(style).unwrap_or_default().as_bytes());
+        }
+        Painting::Chapters(bar) => {
+            bytes.extend_from_slice(b"chapters:");
+            bytes.extend_from_slice(format!("{bar:?}").as_bytes());
         }
     }
     bytes.push(0);

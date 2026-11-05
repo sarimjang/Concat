@@ -200,6 +200,13 @@ pub struct ExportClip {
     /// resolution, never by the UI.
     #[serde(skip)]
     pub stack_at: Option<usize>,
+    /// Which of its lane's stacked pictures this is, zero the lowest: a
+    /// host that draws one document clip as two pictures over each other
+    /// (a chapter overlay's bar and its fill) puts both on the clip's lane,
+    /// the upper one at one, and each is drawn over the lane's lower
+    /// pictures and under the next lane. Zero for every other clip.
+    #[serde(skip)]
+    pub sublane: u8,
     /// The transitions this clip is a side of, by span, and which: the
     /// incoming picture (`true`) or the outgoing one. Set by transition
     /// resolution, never by the UI; see `transition_stages`.
@@ -369,6 +376,7 @@ impl ExportClip {
             opacity: 1.0,
             transition: None,
             stack_at: None,
+            sublane: 0,
             roles: Vec::new(),
             video_fade_in: 0.0,
             hold: false,
@@ -4886,5 +4894,62 @@ mod tests {
             begun.elapsed().as_secs_f64(),
             std::fs::metadata(&written).map_or(0, |meta| meta.len())
         );
+    }
+}
+
+#[cfg(test)]
+mod sublane_tests {
+    use super::*;
+
+    fn still(path: &str, track: usize, sublane: u8) -> ExportClip {
+        ExportClip {
+            path: path.to_owned(),
+            sublane,
+            ..ExportClip::blank(ClipKind::Image, 0.0, 2.0, track)
+        }
+    }
+
+    /// The pictures on screen at 1 s, bottom up, with the lane each is
+    /// stacked on.
+    fn drawn(clips: &[ExportClip]) -> Vec<(String, usize)> {
+        let plan = preview_plan(clips, 320, 180, 30, 1, ColorSpace::Sdr, [0, 0, 0, 255]);
+        let frame = plan_frame(&plan.built.timeline, Rational::from_int(1));
+        frame
+            .layers
+            .iter()
+            .map(|layer| {
+                (
+                    layer.media.display().to_string(),
+                    plan.built.tracks.get(&layer.clip).copied().unwrap_or(99),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_lanes_upper_picture_is_drawn_over_its_lower_and_under_the_next_lane() {
+        let clips = [
+            still("/over.png", 2, 0),
+            still("/fill.png", 1, 1),
+            still("/bar.png", 1, 0),
+            still("/footage.png", 0, 0),
+        ];
+        assert_eq!(
+            drawn(&clips),
+            vec![
+                ("/footage.png".to_owned(), 0),
+                ("/bar.png".to_owned(), 1),
+                ("/fill.png".to_owned(), 1),
+                ("/over.png".to_owned(), 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_an_upper_picture_a_lane_is_one_track() {
+        let clips = [still("/a.png", 0, 0), still("/b.png", 1, 0)];
+        let plan = preview_plan(&clips, 320, 180, 30, 1, ColorSpace::Sdr, [0, 0, 0, 255]);
+        assert_eq!(plan.built.timeline.tracks().count(), 2);
+        assert_eq!(drawn(&clips).len(), 2);
     }
 }

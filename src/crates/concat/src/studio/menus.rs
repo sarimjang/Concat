@@ -688,6 +688,15 @@ impl Studio {
                     .unwrap_or_default(),
                 name: source.name.clone(),
             }),
+            // Laid as one with the source's look; the chapters are the
+            // timeline's, so the copy draws the same bar.
+            model::ClipKind::ChapterOverlay => Some(Command::AddChapterOverlayClip {
+                track_id: Some(track_id.to_owned()),
+                start: Some(start),
+                duration: Some(source.duration),
+                style: source.chapter_overlay.clone(),
+                name: Some(source.name.clone()),
+            }),
             _ => None,
         };
         if let Some(add) = drawn {

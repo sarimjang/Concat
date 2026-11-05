@@ -21,6 +21,7 @@ use crate::model::{
 };
 
 mod audio;
+mod chapter_overlay;
 mod clips;
 pub use clips::{PlayheadSide, consolidation_clips, delete_to_playhead, why_not_merge};
 mod linked_retime;
@@ -191,6 +192,10 @@ pub struct ClipPatch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<Background>"))]
     pub background: Option<Option<Background>>,
+    /// A chapter overlay's look, whole: absent leaves it alone. Only a
+    /// chapter overlay clip takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter_overlay: Option<crate::chapter_overlay::ChapterOverlayStyle>,
 }
 
 /// `Option<Option<T>>` over JSON: absent → None, null → Some(None).
@@ -974,6 +979,26 @@ pub enum Command {
         /// The markers.
         marker_ids: Vec<String>,
     },
+    /// Places a chapter overlay: the timeline's chapter markers drawn as a
+    /// bar along the bottom and a "N / total" badge at the top right, worked
+    /// out at render time, so cuts and marker edits need nothing redone.
+    AddChapterOverlayClip {
+        /// The lane; absent picks the first free one above the picture.
+        #[serde(default)]
+        track_id: Option<String>,
+        /// Timeline seconds; 0 when absent.
+        #[serde(default)]
+        start: Option<f64>,
+        /// Seconds; absent runs to the end of the other clips (5 s on an empty timeline).
+        #[serde(default)]
+        duration: Option<f64>,
+        /// The look; the defaults when absent.
+        #[serde(default)]
+        style: Option<crate::chapter_overlay::ChapterOverlayStyle>,
+        /// What the lane calls it; "Chapters" when absent.
+        #[serde(default)]
+        name: Option<String>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1292,6 +1317,12 @@ impl Command {
                 .into_iter()
                 .flatten()
                 .copied()),
+            Command::AddChapterOverlayClip {
+                start,
+                duration,
+                style,
+                ..
+            } => bad(*start) || bad(*duration) || style.iter().any(|style| bad([style.height])),
             _ => false,
         }
     }
@@ -1402,5 +1433,8 @@ pub fn apply(
         command @ (Command::AddMarker { .. }
         | Command::UpdateMarker { .. }
         | Command::RemoveMarkers { .. }) => markers::apply(project, mint, command),
+        command @ Command::AddChapterOverlayClip { .. } => {
+            chapter_overlay::apply(project, mint, command)
+        }
     }
 }

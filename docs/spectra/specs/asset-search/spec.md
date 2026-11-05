@@ -42,7 +42,7 @@ Evidence: concat-host/src/jev/search.rs:200, concat-host/src/jev/search.rs:208
 
 When Jev answers, the effects it picks SHALL be those whose probability is higher than that of `no_match`, highest first, at most 5. The results SHALL be Jev's picks followed by every substring match not among them, in the order the substring search gives them. When `no_match` has the highest probability, Jev SHALL add no result.
 
-Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, concat/src/studio.rs:1416
+Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, concat/src/studio.rs:1419
 
 #### Scenario: A Chinese search finds Pixelate
 
@@ -59,7 +59,7 @@ Evidence: concat-host/src/jev/search.rs:359, concat-api/src/search.rs:227, conca
 
 The library tab SHALL NOT call Jev while building its shelves. A query SHALL be sent to Jev only after typing has paused for 400 ms, from a thread other than the event loop's, and at most once per kind and query while an answer is awaited or held. Each ranking SHALL be kept under its kind and query, the shelves SHALL read only what is kept, and the stamp that decides whether the shelves are rebuilt SHALL include a version that changes whenever a ranking arrives. Without a key, offline, past the budget or on any other failure, the tab SHALL show what the substring search shows.
 
-Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.rs:59, concat/src/studio/shelf_search.rs:101, concat/src/studio.rs:1589, concat/src/studio/chains.rs:647, concat/src/studio/keyframes.rs:1534
+Evidence: concat/src/studio/shelf_search.rs:51, concat/src/studio/shelf_search.rs:59, concat/src/studio/shelf_search.rs:101, concat/src/studio.rs:1592, concat/src/studio/chains.rs:647, concat/src/studio/keyframes.rs:1534
 
 #### Scenario: A ranking arrives
 
