@@ -443,6 +443,32 @@ mod tests {
     }
 
     #[test]
+    fn markers_survive_a_save_and_reopen_as_a_version_two_document() {
+        let mut editor = Editor::new();
+        let intro = add(&mut editor, 0.0, "Intro");
+        let note = editor
+            .apply(Command::AddMarker {
+                timeline_id: None,
+                time: 4.25,
+                label: "check this".to_owned(),
+                kind: Some(MarkerKind::Note),
+            })
+            .expect("adds")
+            .created_id
+            .expect("a marker id");
+        let before = markers(&editor);
+
+        let written = serde_json::to_string(&editor.to_document(&settings())).expect("writes");
+        let on_disk: serde_json::Value = serde_json::from_str(&written).expect("parses");
+        assert_eq!(crate::document_version(&on_disk), 2, "{on_disk}");
+
+        let reopened = Editor::from_document(&on_disk).expect("a version 2 document opens");
+        assert_eq!(markers(&reopened), before);
+        let ids: Vec<&str> = before.iter().map(|(id, ..)| id.as_str()).collect();
+        assert!(ids.contains(&intro.as_str()) && ids.contains(&note.as_str()));
+    }
+
+    #[test]
     fn a_documents_marker_ids_are_never_minted_again() {
         let mut editor = Editor::from_document(&document(json!([
             { "id": "mk9", "time": 5, "label": "Intro", "kind": "chapter" },

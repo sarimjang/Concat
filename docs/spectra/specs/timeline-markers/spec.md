@@ -33,6 +33,18 @@ Evidence: concat-project/src/model.rs:3005-3011, concat-project/src/model.rs:301
 - **THEN** the field is kept in `extra` and written back on save, with no editing behaviour
 
 ---
+### Requirement: Markers are saved in a version 2 document
+
+The system SHALL write a project document at `version` 2 (upstream 0ddc8214), with each timeline's markers in it, and SHALL read a version 1 or version 2 document with its markers unchanged; a version 1 document needs no rewrite, because every field version 2 added defaults. A document whose `version` is above the build's SHALL be refused whole, so a build that reads only version 1 refuses a document with markers in it instead of opening it and dropping them on its next save.
+
+Evidence: concat-project/src/doc.rs:40-49, concat-project/src/doc.rs:156-167, concat-project/src/doc.rs:347; tests concat-project/src/commands/markers.rs `markers_survive_a_save_and_reopen_as_a_version_two_document`, concat-project/src/lib.rs `a_document_from_a_newer_build_is_refused`
+
+#### Scenario: Markers through a save and a reopen
+
+- **WHEN** a timeline with a chapter marker at 0 s and a note at 4.25 s is saved and the written document is opened again
+- **THEN** the written document's `version` is 2 and the reopened timeline has the same two markers, with the same ids, times, labels and kinds
+
+---
 ### Requirement: Marker edits are undoable commands
 
 The editor SHALL offer three edit commands, each one undo step:
