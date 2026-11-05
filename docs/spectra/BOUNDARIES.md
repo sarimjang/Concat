@@ -73,7 +73,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 | 項目 | 現況定義 | 證據 |
 | --- | --- | --- |
 | 範圍 | 2026-10-24 盤點時是 **lane**：只影響同一 `track_id`。上游 1385c36b（2026-10-26 同步）加入 **linkage**：時間軸層級的開關，預設開，關閉時文件存 `linkage: false`。開著時，主軌（最低一條有影片或靜態圖的 lane）的 ripple 會帶動其他 lane：<br>• 變更點之後的 clip 跟著移。<br>• 跨越變更點的 clip 不動。<br>• 完全落在被移除範圍內的字幕／標題被刪除。<br>• 主軌加速被當成移除舊範圍的尾端（concat-egy.3.16；linked-retime 已 archive 2026-11-02，改為重映射）。<br>其他 lane 的 ripple 仍只動自己那條 | spec clip-timing「Linked lanes follow the main lane」；properties.rs:507-532；clips.rs:909-964 |
-| 旗標 | 每個指令各自帶的 wire 旗標 `ripple`（serde 預設 false），**不存進專案**。GUI 由 `prefs.magnetic` 決定 | spec clip-timing:82-87；commands/mod.rs:431、:581、:673、:697；concat/src/prefs.rs:116、:310 |
+| 旗標 | 每個指令各自帶的 wire 旗標 `ripple`（serde 預設 false），**不存進專案**。GUI 由 `prefs.magnetic` 決定 | spec clip-timing:82-87；commands/mod.rs:460、:610、:702、:726；concat/src/prefs.rs:116、:310 |
 | 觸發 | (a) `ripple && moved≠0`（雙向）；(b) clip 變長後蓋到後面的 clip（pushed），與 ripple 無關 | spec clip-timing:50-55；properties.rs:505-507 |
 | 相接容差 | 兩個同值常數：`placement::TOUCH = 1e-6` 與 `JOIN_EPSILON = 1e-6` | placement.rs:19；commands/clips.rs:754 |
 
