@@ -913,40 +913,34 @@ pub enum Command {
         /// own tag.
         range: Option<ColorRange>,
     },
-    /// Puts a marker on a timeline: a chapter's start, or a note. It
-    /// follows the main lane as the clips on the other lanes do. The new
-    /// marker's id is the outcome's `created_id`.
+    /// Adds a marker; `created_id` is its id.
     AddMarker {
-        /// The timeline; the active one when absent. An unknown id is a
-        /// no-op.
+        /// Active timeline when absent.
         #[serde(default)]
         timeline_id: Option<String>,
-        /// Seconds on the timeline, floored at 0.
+        /// Timeline seconds, floored at 0.
         time: f64,
-        /// What it is called: a chapter's title.
+        /// A chapter's title.
         label: String,
-        /// `chapter` (when absent) or `note`.
+        /// `chapter` when absent.
         #[serde(default)]
         kind: Option<MarkerKind>,
     },
-    /// Moves, renames or re-kinds a marker, on whichever timeline holds
-    /// it: only the fields given change. An unknown id, or fields equal to
-    /// the marker's own, is a no-op.
+    /// Changes the given fields of a marker.
     UpdateMarker {
         /// The marker.
         marker_id: String,
-        /// New seconds on the timeline, floored at 0.
+        /// Floored at 0.
         #[serde(default)]
         time: Option<f64>,
-        /// New name.
+        /// New label.
         #[serde(default)]
         label: Option<String>,
         /// New kind.
         #[serde(default)]
         kind: Option<MarkerKind>,
     },
-    /// Takes markers off, on whichever timelines hold them. Unknown ids
-    /// are skipped; when none is known it is a no-op.
+    /// Removes markers; unknown ids are skipped.
     RemoveMarkers {
         /// The markers.
         marker_ids: Vec<String>,

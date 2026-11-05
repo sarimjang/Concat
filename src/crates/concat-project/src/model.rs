@@ -2651,10 +2651,10 @@ pub struct Marker {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MarkerKind {
-    /// Where a chapter begins: what the chapter text lists.
+    /// A chapter's start.
     Chapter,
-    /// Anything else worth finding again. A kind this build does not
-    /// know reads as this.
+    // A kind this build does not know reads as a note.
+    /// Anything else.
     #[default]
     Note,
 }
