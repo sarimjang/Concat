@@ -2953,6 +2953,7 @@ pub struct Timeline {
 
 /// A point on a timeline, in `timelineTime` seconds: where a chapter
 /// begins, or a note to come back to.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Marker {

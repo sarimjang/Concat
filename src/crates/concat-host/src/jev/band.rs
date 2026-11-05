@@ -15,6 +15,7 @@
 use serde::Serialize;
 
 /// Which of three ways a judgement goes.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum JevBand {
@@ -40,6 +41,7 @@ pub enum RuleVerdict {
 
 /// A judgement as a tool that embeds Jev returns it: what was decided,
 /// how sure Jev was, and which band that puts it in.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JevJudgement<D> {

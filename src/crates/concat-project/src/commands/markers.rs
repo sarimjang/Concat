@@ -147,6 +147,7 @@ pub(super) fn carry(timeline: &mut Timeline, retime: &linked_retime::Retime) {
 /// A timeline's chapters as YouTube reads them from a video's description:
 /// `text` to paste, one `<stamp> <label>` line a chapter, and the same
 /// chapters one by one.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chapters {
@@ -157,6 +158,7 @@ pub struct Chapters {
 }
 
 /// One chapter of [`Chapters`].
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chapter {

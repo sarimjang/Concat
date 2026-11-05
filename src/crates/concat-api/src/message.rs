@@ -592,6 +592,7 @@ pub struct Started {
 
 /// The jobs [`Request::ExportEnqueue`] queued, and whether it let go of
 /// the project.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Enqueued {
@@ -606,6 +607,7 @@ pub struct Enqueued {
 }
 
 /// One job [`Request::ExportEnqueue`] queued.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnqueuedJob {
@@ -783,6 +785,7 @@ pub struct ParamInfo {
 }
 
 /// Where source times play: [`Request::TimelineMapSourceTime`]'s reply.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceTimes {
@@ -791,6 +794,7 @@ pub struct SourceTimes {
 }
 
 /// One source time asked, and every place it plays.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceTime {
@@ -803,6 +807,7 @@ pub struct SourceTime {
 }
 
 /// One clip that plays a source time.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceHit {
@@ -1035,6 +1040,7 @@ impl Event {
 }
 
 /// The transcription models: [`Request::TranscriptionModels`]'s reply.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionModels {
@@ -1047,6 +1053,7 @@ pub struct TranscriptionModels {
 
 /// A transcription [`Request::TranscriptionStart`] began, and what it
 /// transcribes, with every default filled in.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionStarted {
@@ -1066,6 +1073,7 @@ pub struct TranscriptionStarted {
 }
 
 /// Where a transcription is in its life.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TranscriptionState {
@@ -1097,6 +1105,7 @@ impl TranscriptionState {
 /// How one transcription stands: the reply of
 /// [`Request::TranscriptionStatus`] and [`Request::TranscriptionCancel`].
 /// What it is and what it transcribes, then what its state carries.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionStatus {
@@ -1145,6 +1154,7 @@ pub struct TranscriptionStatus {
 
 /// One stretch of a transcript, timed in seconds of the media it was
 /// heard in: the shape a caption in source seconds takes.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceSegment {
@@ -1157,6 +1167,7 @@ pub struct SourceSegment {
 }
 
 /// A search of the catalogue: what was found, and how.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Search {
@@ -1168,6 +1179,7 @@ pub struct Search {
 }
 
 /// Whether Jev took part in a [`Search`].
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Searched {

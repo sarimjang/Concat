@@ -16,6 +16,9 @@ use crate::message::{
     API_VERSION, ApiError, Done, ErrorCode, Event, JobStatus, PackageInfo, Picture, Request,
     Started, VersionInfo, Written,
 };
+use crate::message::{
+    Enqueued, Search, SourceTimes, TranscriptionModels, TranscriptionStarted, TranscriptionStatus,
+};
 
 /// Where the published document lives: the website (ConcatApp/website)
 /// serves each release's copy at this path.
@@ -81,11 +84,22 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
             "description": "The `concat.json` a save would write, as it stands."
         }),
         "media.probe" => of::<MediaSummary>(generator),
-        "catalogue.list" => of::<Vec<PackageInfo>>(generator),
+        "catalogue.list" => json!({
+            "description": "Every package; with a `query`, Jev's ranking of them.",
+            "oneOf": [of::<Vec<PackageInfo>>(generator), of::<Search>(generator)]
+        }),
         "template.list" => of::<Vec<TemplateInfo>>(generator),
         "template.save" => of::<TemplateInfo>(generator),
         "export.run" => of::<Started>(generator),
         "export.status" => of::<JobStatus>(generator),
+        "export.list" => of::<Vec<JobStatus>>(generator),
+        "export.enqueue" => of::<Enqueued>(generator),
+        "timeline.mapSourceTime" => of::<SourceTimes>(generator),
+        "timeline.chapters" => of::<concat_project::commands::Chapters>(generator),
+        "transcription.models" => of::<TranscriptionModels>(generator),
+        "transcription.start" => of::<TranscriptionStarted>(generator),
+        "transcription.status" | "transcription.cancel" => of::<TranscriptionStatus>(generator),
+        "jev.status" => of::<concat_host::jev::JevStatus>(generator),
         "preview.frame" => json!({
             "description": "The file written when the request names an `output`; the picture itself when it does not.",
             "oneOf": [of::<Written>(generator), of::<Picture>(generator)]

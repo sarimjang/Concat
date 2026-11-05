@@ -19,6 +19,7 @@ use crate::secrets::{self, Secret, SecretsError};
 /// decides: the window, opened by the person whose key it is, reads the
 /// one they saved; anything an agent can start reads only the agent's own,
 /// from the environment, so starting it does not lend out the person's.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KeySource {
@@ -40,6 +41,7 @@ impl KeySource {
 }
 
 /// Whether Jev is in use, and on what terms.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JevStatus {
@@ -56,6 +58,7 @@ pub struct JevStatus {
 }
 
 /// In use, or not, and then why: `{"state": "disabled", "reason": ...}`.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum JevState {
@@ -69,6 +72,7 @@ pub enum JevState {
 }
 
 /// Why Jev is not in use.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Disabled {

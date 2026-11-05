@@ -109,6 +109,7 @@ pub trait Transcription: Send + Sync {
 }
 
 /// One model of the transcription table.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionModel {

@@ -391,6 +391,7 @@ impl Drop for Slot<'_> {
 }
 
 /// This month's spend on Jev, as the usage file records it.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Spend {
