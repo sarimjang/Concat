@@ -50,7 +50,7 @@ pub(super) fn apply(project: &mut Project, command: Command) -> Result<Outcome, 
     };
     if !clip.kind.is_visual() {
         return Err(refuse(
-            "Only a video or a still has a picture a box can mask; a layer, a title, a shape or a sound has none.",
+            "Only a video or a still has a picture a box can mask; a layer, a title, a shape, a transition, a chapter overlay or a sound has none.",
         ));
     }
     let media = project
@@ -401,6 +401,95 @@ mod tests {
             boxed(&audio, MaskSpace::OutputFrame, FRAME_BOX, None),
             "Only a video or a still",
         );
+    }
+
+    #[test]
+    fn a_shape_a_transition_and_a_chapter_overlay_have_no_box() {
+        let (mut editor, video) = one(MediaKind::Video, Some((1920, 1080)));
+        let added = |editor: &mut Editor, command: Command| {
+            editor.apply(command).expect("adds").created_id.expect("id")
+        };
+        let shape = added(
+            &mut editor,
+            Command::AddShapeClip {
+                track_id: None,
+                above: true,
+                start: 0.0,
+                style: None,
+                duration: None,
+                name: "Square".into(),
+            },
+        );
+        let transition = added(
+            &mut editor,
+            Command::AddTransitionClip {
+                track_id: None,
+                start: 1.0,
+                duration: None,
+                transition_id: "concat.push".into(),
+                name: "Push".into(),
+            },
+        );
+        let overlay = added(
+            &mut editor,
+            Command::AddChapterOverlayClip {
+                track_id: None,
+                start: None,
+                duration: None,
+                style: None,
+                name: None,
+            },
+        );
+        for (clip_id, kind, names) in [
+            (&shape, ClipKind::Shape, "shape"),
+            (&transition, ClipKind::Transition, "transition"),
+            (&overlay, ClipKind::ChapterOverlay, "chapter overlay"),
+        ] {
+            let clip = editor.project().active().clip(clip_id).expect("clip");
+            assert_eq!(clip.kind, kind);
+            refused(
+                &mut editor,
+                boxed(clip_id, MaskSpace::OutputFrame, FRAME_BOX, None),
+                "Only a video or a still",
+            );
+            refused(
+                &mut editor,
+                boxed(
+                    clip_id,
+                    MaskSpace::ClipPicture,
+                    [-1.0, -1.0, 1.0, 1.0],
+                    None,
+                ),
+                names,
+            );
+        }
+        assert!(mask_of(&editor, &video).is_none());
+    }
+
+    #[test]
+    fn a_box_off_the_frame_is_refused_and_one_over_its_edge_is_kept() {
+        let (mut editor, clip_id) = one(MediaKind::Video, Some((1920, 1080)));
+        refused(
+            &mut editor,
+            boxed(
+                &clip_id,
+                MaskSpace::OutputFrame,
+                [3000.0, 100.0, 3200.0, 300.0],
+                None,
+            ),
+            "outside the output frame (1920 x 1080 px",
+        );
+        assert!(mask_of(&editor, &clip_id).is_none());
+        editor
+            .apply(boxed(
+                &clip_id,
+                MaskSpace::OutputFrame,
+                [1900.0, 100.0, 2000.0, 300.0],
+                None,
+            ))
+            .expect("a box over the edge is kept");
+        let mask = mask_of(&editor, &clip_id).expect("masked");
+        assert!(close(mask.x, (1950.0 - 960.0) / 1920.0), "{mask:?}");
     }
 
     #[test]

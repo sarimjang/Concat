@@ -135,6 +135,28 @@ pub fn to_mask(input: &RectInput) -> Result<ClipMask, String> {
         MaskUnit::Fraction => (unit_x, unit_y),
     };
 
+    // A box wholly off its space's picture masks the whole clip away, which
+    // is a misplaced box far more often than a wish; one over an edge is kept.
+    let (name, (pw, ph), origin) = match input.space {
+        MaskSpace::OutputFrame => ("output frame", input.output, 0.0),
+        MaskSpace::ClipPicture => ("clip's picture", picture.fitted, -0.5),
+        MaskSpace::MediaSource => ("media", input.media, 0.0),
+    };
+    let (ux, uy) = per(f64::from(pw), f64::from(ph));
+    let (across, down) = (f64::from(pw) / ux, f64::from(ph) / uy);
+    let (left, top) = (origin * across, origin * down);
+    let (right, bottom) = (left + across, top + down);
+    // Strict: a box that only touches an edge keeps none of the picture.
+    if !(x0 < right && x1 > left && y0 < bottom && y1 > top) {
+        let unit = match input.unit {
+            MaskUnit::Px => "px",
+            MaskUnit::Fraction => "fractions",
+        };
+        return Err(format!(
+            "That box is wholly outside the {name} ({pw} x {ph} px; in {unit}, x {left}..{right}, y {top}..{bottom}), so its mask would hide the whole clip. A box has to overlap it; check the box's space and numbers."
+        ));
+    }
+
     // The box on the picture: its centre from the picture's centre, its
     // size, both in fitted pixels, and the mask's turn.
     let (centre, size, turn) = match input.space {
@@ -452,5 +474,92 @@ mod tests {
         assert!(to_mask(&far).expect_err("too far").contains("outside"));
         let unknown = input((0, 0), OUT, PX, [0.0, 0.0, 10.0, 10.0]);
         assert!(to_mask(&unknown).expect_err("no size").contains("size"));
+    }
+
+    #[track_caller]
+    fn off(case: RectInput, names: &[&str]) {
+        let reason = to_mask(&case).expect_err("wholly off its picture");
+        for name in names {
+            assert!(reason.contains(name), "{reason:?} lacks {name:?}");
+        }
+    }
+
+    #[test]
+    fn a_box_wholly_off_its_picture_is_refused_and_one_partly_off_is_kept() {
+        let frame = ["outside the output frame", "1920 x 1080 px"];
+        off(
+            input((1920, 1080), OUT, PX, [3000.0, 100.0, 3200.0, 300.0]),
+            &frame,
+        );
+        off(
+            input((1920, 1080), OUT, PX, [-300.0, 100.0, -100.0, 300.0]),
+            &frame,
+        );
+        off(
+            input((1920, 1080), OUT, FRACTION, [1.1, 0.1, 1.2, 0.2]),
+            &frame,
+        );
+        // Touching an edge is no overlap: nothing of the picture is kept.
+        off(
+            input((1920, 1080), OUT, PX, [1920.0, 100.0, 2000.0, 300.0]),
+            &frame,
+        );
+        off(
+            input((1920, 1080), OUT, PX, [100.0, -50.0, 300.0, 0.0]),
+            &frame,
+        );
+        assert!(
+            to_mask(&input(
+                (1920, 1080),
+                OUT,
+                PX,
+                [1900.0, 100.0, 2000.0, 300.0]
+            ))
+            .is_ok()
+        );
+        assert!(to_mask(&input((1920, 1080), OUT, PX, [-50.0, -50.0, 50.0, 50.0])).is_ok());
+
+        // The picture is the fitted size, centred: 1440 x 1080, x ±720.
+        let picture = ["outside the clip's picture", "1440 x 1080 px"];
+        off(
+            input((1440, 1080), PICTURE, PX, [720.0, 0.0, 800.0, 100.0]),
+            &picture,
+        );
+        off(
+            input((1440, 1080), PICTURE, FRACTION, [-0.7, -0.1, -0.5, 0.1]),
+            &picture,
+        );
+        assert!(
+            to_mask(&input(
+                (1440, 1080),
+                PICTURE,
+                PX,
+                [700.0, 0.0, 800.0, 100.0]
+            ))
+            .is_ok()
+        );
+        let mut cropped = input((1920, 1080), PICTURE, PX, [720.0, 0.0, 800.0, 100.0]);
+        cropped.crop = [0.25, 0.0, 0.0, 0.0];
+        off(cropped, &picture);
+
+        // The media as shot, before its crop: 1920 x 1080 from the top left.
+        let media = ["outside the media", "1920 x 1080 px"];
+        off(
+            input((1920, 1080), SOURCE, PX, [0.0, 1080.0, 100.0, 1200.0]),
+            &media,
+        );
+        off(
+            input((1920, 1080), SOURCE, FRACTION, [-0.2, 0.0, -0.1, 0.1]),
+            &media,
+        );
+        assert!(
+            to_mask(&input(
+                (1920, 1080),
+                SOURCE,
+                PX,
+                [0.0, 1000.0, 100.0, 1200.0]
+            ))
+            .is_ok()
+        );
     }
 }
