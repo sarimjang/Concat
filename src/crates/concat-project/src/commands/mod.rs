@@ -26,6 +26,7 @@ mod clips;
 pub use clips::{PlayheadSide, consolidation_clips, delete_to_playhead, why_not_merge};
 mod linked_retime;
 mod markers;
+mod mask_rect;
 pub use markers::{Chapter, Chapters, ChaptersError, chapters};
 mod media;
 mod properties;
@@ -999,6 +1000,32 @@ pub enum Command {
         #[serde(default)]
         name: Option<String>,
     },
+    /// Masks a video or still to a box measured on `space`, converted to the
+    /// mask's own units, as one undo step. Refused, with the reason, for any
+    /// other clip, for keyed mask numbers, and in `output-frame` for a keyed
+    /// placement without `atTime`.
+    SetClipMaskRect {
+        /// The clip.
+        clip_id: String,
+        /// The box.
+        rect: crate::mask_rect::MaskRect,
+        /// `output-frame` (origin top-left), `clip-picture` (the fitted
+        /// picture before its placement, origin its centre) or
+        /// `media-source` (the media before crop and flips, origin top-left).
+        space: crate::mask_rect::MaskSpace,
+        /// `px`, or `fraction` of the space's width and height.
+        unit: crate::mask_rect::MaskUnit,
+        /// Timeline seconds whose placement an `output-frame` box is seen at;
+        /// needed when the placement is keyed.
+        #[serde(default)]
+        at_time: Option<f64>,
+        /// Rectangle when absent; a circle, heart or star fills the box.
+        #[serde(default)]
+        shape: Option<crate::model::MaskShape>,
+        /// Keeps the outside of the box.
+        #[serde(default)]
+        invert: Option<bool>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1057,6 +1084,12 @@ pub enum CommandError {
     /// one stored would poison every duration and key that touched it.
     #[error("A number in that edit is not finite.")]
     NotANumber,
+    /// [`Command::SetClipMaskRect`] was refused; the sentence says why.
+    #[error("{reason}")]
+    MaskRect {
+        /// What is wrong with the box or the clip, and what to do instead.
+        reason: String,
+    },
 }
 
 /// Mints ids. Owned by the editor so restored projects advance it past every
@@ -1323,6 +1356,9 @@ impl Command {
                 style,
                 ..
             } => bad(*start) || bad(*duration) || style.iter().any(|style| bad([style.height])),
+            Command::SetClipMaskRect { rect, at_time, .. } => {
+                bad([rect.x0, rect.y0, rect.x1, rect.y1]) || bad(*at_time)
+            }
             _ => false,
         }
     }
@@ -1436,5 +1472,6 @@ pub fn apply(
         command @ Command::AddChapterOverlayClip { .. } => {
             chapter_overlay::apply(project, mint, command)
         }
+        command @ Command::SetClipMaskRect { .. } => mask_rect::apply(project, command),
     }
 }

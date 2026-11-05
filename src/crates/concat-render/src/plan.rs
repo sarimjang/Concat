@@ -1124,4 +1124,38 @@ mod tests {
         assert!(!wipe.keeps(0.5));
         assert_eq!(Shading::of(&[]), Shading::NONE);
     }
+
+    #[test]
+    fn fitted_picture_is_the_geometry_the_compositor_draws() {
+        type Case = ((u32, u32), [f64; 4], (u32, u32));
+        let cases: [Case; 8] = [
+            ((1920, 1080), [0.0; 4], (1920, 1080)),
+            ((1440, 1080), [0.0; 4], (1920, 1080)),
+            ((1080, 1920), [0.0; 4], (1920, 1080)),
+            ((400, 300), [0.0; 4], (640, 360)),
+            ((1920, 1080), [0.25, 0.0, 0.0, 0.0], (1920, 1080)),
+            ((1920, 1080), [0.1, 0.2, 0.3, 0.05], (1280, 720)),
+            ((1920, 1080), [0.5, 0.0, 0.48, 0.0], (1920, 1080)),
+            ((333, 101), [0.0; 4], (641, 361)),
+        ];
+        for (source, crop, output) in cases {
+            let mut layer = PlannedLayer::picture(a_clip(), Arc::new(Frame::black(1, 1)));
+            layer.crop = Crop::of(crop);
+            let geometry = Geometry::of(&layer, source.0, source.1, output.0, output.1);
+            let fitted = concat_core::mask::fitted_picture(source, crop, output);
+            assert_eq!(
+                fitted.source_rect, geometry.source_rect,
+                "{source:?} {crop:?}"
+            );
+            assert_eq!(
+                fitted.fitted, geometry.fitted,
+                "{source:?} {crop:?} {output:?}"
+            );
+            let centre = (
+                fitted.corner.0 as f32 + fitted.fitted.0 as f32 / 2.0,
+                fitted.corner.1 as f32 + fitted.fitted.1 as f32 / 2.0,
+            );
+            assert_eq!(centre, geometry.centre, "{source:?} {crop:?} {output:?}");
+        }
+    }
 }
