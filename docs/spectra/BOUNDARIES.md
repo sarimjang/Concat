@@ -171,6 +171,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | jev-settings | 新 | **jev-settings** | — |
 | jev-mcp-tools | 新 | **jev-mcp-tools**（已 archive，2026-11-02；只限 `jev_status` 與共用的 `jevBand` 回傳型別） | asset-search |
 | asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
+| mcp-tool-surface | 新（現況：`tools/list` 每個工具的 schema 由 API 的 schema 切出並展開；`edit_apply` 帶整套編輯詞彙，2026-11-06 實測全清單 187,808 bytes） | **mcp-tool-budget** | — |
 
 **嵌入規則**：在某個既有工具或 UI 流程加 Jev 參數或欄位，由**擁有該功能的 change** 擁有（例：`effects_list.query` 屬 asset-search），jev-mcp-tools 不擁有其他工具的參數。
 
@@ -211,6 +212,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 18 | **asset-search**（已 archive 2026-11-02） | 2 | asset-search（新） | jev-client、jev-mcp-tools（`jevBand` 型別） | concat-egy.9.5 | 9.5 spike 達標（中文查詢 top-5 ≥ 80%）；#15、#17 archive | 改效果目錄內容；生成效果說明文字；範本與字型搜尋（templates 屬 #8）；音效素材清單的搜尋（屬新 UI 功能，不是嵌入，D-7）；修改 `catalogue.list` 既有欄位（只新增 `query`，遵守 e5） |
 | 19 | **transcription-api** | 2 | transcription（新）；time-mapping（只限 b 表 ③ 的那一句） | time-mapping（呼叫者用 `timeline_map_source` 把 source 秒的段落對到時間軸） | concat-egy.5.5 | 無（source-time-mapping 已 archive） | SRT 經 API 輸出；GUI 的其他改動（例外：轉錄模型表新增的 turbo 會出現在設定頁；MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示）；模型位置與 Hugging Face 快取（→#20）；繁簡轉換；停頓表；場景／投影片偵測；內嵌章節；縮圖表；OCR；用 Jev 判斷章節；說話者分離；翻譯 |
 | 20 | **model-location** | 2 | model-location（新） | transcription（模型的下載與載入） | concat-egy.15 | #19 archive（兩者都改 concat-speech 的模型路徑與設定頁的下載流程） | 轉錄 API 的行為（→#19）；把 PyTorch、MLX、ONNX 等其他格式轉成 ggml；Qwen3-TTS 等新的語音生成引擎；本機語言模型；寫入 Hugging Face 快取 |
+| 21 | **mcp-tool-budget** | 1 | mcp-tool-surface（新） | — | concat-egy.16 | 無 | 移除、改名或合併既有工具（例：`clip_update` 併入 `edit_apply`）；刪減欄位說明；改 `concat-api` 型別或 schemars 輸出；改其他工具的 schema 形狀；跨工具共用 `$defs`；server 端依 schema 驗證輸入 |
 
 **Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
