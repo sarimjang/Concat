@@ -140,7 +140,7 @@ pub struct TranscriptionOrder {
     pub duration: f64,
     /// The model's id, one of the table's.
     pub model: String,
-    /// "auto" to let whisper detect the language from the start of the
+    /// "auto" to let whisper detect the language over the speech in the
     /// window, otherwise whisper's code for it; "en" for a model that
     /// hears English only.
     pub language: String,

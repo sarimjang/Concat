@@ -58,14 +58,19 @@ Evidence: concat/ui/workspace/preview-pane.slint:1067-1077
 
 ### Requirement: Monitor FrameSpec request
 
-The system SHALL request each monitor frame with a `FrameSpec` holding `time` (timeline seconds at the preview time), `width`/`height` from the tier frame size, `moving` (true while the timeline or the source viewer is playing), `proxy`, the active timeline's `color_space`, and its `canvas` colour (straight `[r, g, b, a]`, opaque black unless the project sets another); only one request SHALL be outstanding at a time, with a further request deferred until the current frame returns. The engine SHALL clear the frame to the canvas colour, premultiplied by its alpha, under the bottom layer; when the canvas alpha is below 255 it SHALL resolve the frame to straight alpha and return the alpha of what covers each pixel, and otherwise it SHALL return every pixel opaque. Under a frame whose canvas alpha is below 255 the preview pane SHALL draw a tiled checker image while a picture is on the stage.
+The system SHALL request each monitor frame with a `FrameSpec` holding `time` (timeline seconds at the preview time), `width`/`height` from the tier frame size, `moving` (true while the timeline or the source viewer is playing), `proxy`, the active timeline's `color_space`, its `canvas` colour (straight `[r, g, b, a]`, opaque black unless the project sets another), and `nearest`, true while the playhead is scrubbed (moved to a new place within 250 ms of its last move, while not playing), when the engine MAY return the nearest picture at hand instead of the exact one. At most one main request SHALL be outstanding at a time, with a further request deferred until the current frame returns. When the frame shown is not the exact one and the playhead then rests for 120 ms, the system SHALL ask for the exact frame as a separate refine request, at most one at a time, and show it only if the playhead is still at its time; a scrub's request does not wait for an outstanding refine, and any other request does. The engine SHALL clear the frame to the canvas colour, premultiplied by its alpha, under the bottom layer; when the canvas alpha is below 255 it SHALL resolve the frame to straight alpha and return the alpha of what covers each pixel, and otherwise it SHALL return every pixel opaque. Under a frame whose canvas alpha is below 255 the preview pane SHALL draw a tiled checker image while a picture is on the stage.
 
-Evidence: concat-host/src/preview.rs:31-60, concat/src/panes/monitor.rs:324-376, concat/src/panes/monitor.rs:211-212, concat/src/panes/monitor.rs:222-223, concat-host/src/preview.rs:277-294, concat-render/src/plan.rs:752-756, concat-render/src/plan.rs:781-786, concat-render/src/gpu.rs:2573-2597, concat-render/src/gpu.rs:3967-3980, concat-render/src/gpu.rs:3999-4012
+Evidence: concat-host/src/preview.rs:31-60, concat/src/panes/monitor.rs:105-110, concat/src/panes/monitor.rs:198-237, concat/src/panes/monitor.rs:324-376, concat/src/panes/monitor.rs:211-212, concat/src/panes/monitor.rs:222-223, concat-host/src/preview.rs:277-294, concat-render/src/plan.rs:752-756, concat-render/src/plan.rs:781-786, concat-render/src/gpu.rs:2573-2597, concat-render/src/gpu.rs:3967-3980, concat-render/src/gpu.rs:3999-4012
 
 #### Scenario: Request while busy
 
 - **WHEN** a frame is requested while the previous request has not returned
 - **THEN** the request is marked wanted and issued after the outstanding frame arrives
+
+#### Scenario: A scrub rests on a near picture
+
+- **WHEN** the playhead is dragged across a clip and stops, and the last frame shown was the nearest picture at hand
+- **THEN** 120 ms later the exact frame is requested on the refine lane and replaces it, unless the playhead has moved again
 
 #### Scenario: Paused and playing use the same tier size
 
@@ -108,7 +113,7 @@ Evidence: concat/src/studio/monitor.rs:58-89
 
 ### Requirement: Headless preview frame bypasses the monitor tier
 
-The system SHALL composite `preview.frame` (RPC) at the requested `width`×`height`, or at the timeline's output size when either is absent, with `moving: false` and `proxy: false`, titles included, refusing a zero side or any side over 8192 (`MAX_SIDE`); it SHALL write a PNG to `output` when given and otherwise return the PNG inline as base64. The PNG SHALL be eight-bit RGBA: when the active timeline's canvas alpha is below 255 it carries the frame's alpha (the canvas's where nothing covers it), and otherwise every pixel is opaque.
+The system SHALL composite `preview.frame` (RPC) at the requested `width`×`height`, or at the timeline's output size when either is absent, with `moving: false`, `proxy: false` and `nearest: false` (always the exact frame), titles included, refusing a zero side or any side over 8192 (`MAX_SIDE`); it SHALL write a PNG to `output` when given and otherwise return the PNG inline as base64. The PNG SHALL be eight-bit RGBA: when the active timeline's canvas alpha is below 255 it carries the frame's alpha (the canvas's where nothing covers it), and otherwise every pixel is opaque.
 
 Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:555-565, concat-api/src/lib.rs:1075-1143, concat-api/src/lib.rs:1581-1591, concat-api/src/lib.rs:1651-1680, concat-core/src/frame.rs:32
 
@@ -141,5 +146,5 @@ Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:493-505, concat
 ## Known Gaps
 
 - The monitor defaults to Half and neither the pane's physical pixel size nor the HiDPI scale factor influences the frame size, so the stretched preview looks soft on large/Retina panes; whether to change the default is an open decision (concat-egy.4.1).
-- There is no Auto tier, no automatic refine to full resolution when paused, and no on-picture badge stating the composited resolution (concat-egy.4.2).
+- There is no Auto tier, no automatic refine to full resolution when paused (the refine request added upstream in #472 fetches the exact frame at the same tier size, not a sharper one), and no on-picture badge stating the composited resolution (concat-egy.4.2).
 - MCP `preview_frame` cannot reproduce what the window's monitor shows at its tier, so an agent cannot observe the window's preview quality (concat-egy.4.2).

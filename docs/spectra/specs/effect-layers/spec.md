@@ -105,13 +105,13 @@ Evidence: concat-render/src/gpu.rs:1647-1711, concat-render/src/plan.rs:246-249
 
 ### Requirement: Treatments around a packaged transition
 
-The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those with track below the transition's incoming track (applied to both the outgoing and incoming stages before they are combined) and the rest (applied over the combined picture).
+The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those whose track is below the transition clip's own lane (applied to both the outgoing and incoming stages before they are combined) and the rest (applied, with every layer above the transition's lane, over the combined picture). The same split SHALL apply when the package's shader cannot run and the two stages are dissolved instead.
 
-Evidence: concat-export/src/lib.rs:2296-2306, concat-export/src/lib.rs:2387-2396
+Evidence: concat-export/src/lib.rs:2387-2396, concat-export/src/lib.rs:2549-2562, concat-export/src/lib.rs:2601-2627, concat-export/src/lib.rs:2634-2651
 
 #### Scenario: Layer under the incoming lane
 
-- **WHEN** a treatment's track is lower than a live transition's `to_track`
+- **WHEN** a treatment's track is lower than the lane of a live transition clip
 - **THEN** the treatment is applied to both the from- and to-stage plans before the transition shader combines them
 
 ### Requirement: Per-clip effect chain
@@ -162,6 +162,17 @@ Evidence: concat-effects/packages/concat.pixelate/effect.toml:1-25, concat-effec
 
 - **WHEN** `concat.pixelate` is applied with no params
 - **THEN** blocks are 16 pixels across, each the average of 16 taps inside the block
+
+### Requirement: Transition clip model and placement
+
+The system SHALL represent a placed transition as a clip of kind `Transition` (wire `"transition"`) with no media, whose package and knobs are the one link of its `video_effects`. `addTransitionClip` SHALL create one at the named package's defaults, lasting 1 s when no duration is given and never less than `MIN_TRANSITION` (0.1 s), on the named lane (`TrackGone` when it does not exist) or else on the first free lane above the highest lane occupied over its span (a new lane on top when every lane above is taken), at the nearest free start. Flattening SHALL make it a silent `Transition` export clip, hidden when its lane is hidden or its link is disabled. At render it SHALL carry the outgoing picture into the incoming one across a cut beneath its lane within its span, each side extended into the span by a silent stand-in, or play over the single shot when there is no cut. A transition still stored on a clip's `transitionIn` SHALL be drawn as a transition clip centred on that cut on a lane of its own just above.
+
+Evidence: concat-project/src/model.rs:84-93, concat-project/src/commands/mod.rs:436-457, concat-project/src/commands/clips.rs:251-292, concat-project/src/model.rs:2244, concat-export/src/flatten.rs:80-97, concat-export/src/lib.rs:646-671, concat-export/src/lib.rs:837-864
+
+#### Scenario: A transition laid with no lane
+
+- **WHEN** `addTransitionClip` names `concat.push`, no lane and no duration, at the cut between two clips on the main lane
+- **THEN** a `Transition` clip of 1 s is placed on the first free lane above the main lane, or on a new lane on top when there is none, and its only `video_effects` link is `concat.push`
 
 ## Known Gaps
 

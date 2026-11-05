@@ -236,27 +236,27 @@ Evidence: concat-mcp/src/tools.rs:70-99, concat-mcp/src/tools.rs:516-536, concat
 
 ### Requirement: Encoder threading
 
-The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (libx264's defaults already start at 0; libx265's and SVT-AV1's start at 1). For H.264 the encoder order is libx264 first on every desktop platform regardless of `hardware`; `hardware` only moves hardware HEVC/AV1 encoders ahead of software ones. On the one software retry after a hardware stall, `software_only` is set, which keeps only CPU encoders.
+The system SHALL encode exports with `EncodeOptions{hardware: true, threads: 0}`, and SHALL always write `EncodeOptions.threads` into the codec context's `thread_count` before opening the encoder, so `threads == 0` lets the encoder count the cores instead of keeping libavcodec's per-encoder default (SVT-AV1's starts at 1). H.264 and HEVC SHALL be the platform's encoders, with no x264 or x265 linked: on macOS `h264_videotoolbox` and `hevc_videotoolbox` alone; on Windows NVENC, Quick Sync and AMF (H.264 only with `hardware`), then Media Foundation, then `libopenh264` for H.264 or `libkvazaar` for HEVC; on Linux the GPU encoders (H.264 only with `hardware`), then `libopenh264` or `libkvazaar`. AV1 SHALL be SVT-AV1 then libaom on the CPU, with `hardware` moving the GPUs' AV1 encoders ahead of them except on macOS. The encoder SHALL run on a thread of its own behind a two-frame queue. On the one software retry after a hardware stall, `software_only` is set, which keeps only CPU encoders and asks VideoToolbox for Apple's software encoder (`require_sw`).
 
-Evidence: concat-export/src/lib.rs:1641-1655, concat-media/src/encode.rs:404-408, concat-media/src/encode.rs:939-948, concat-media/src/encode.rs:191-243, concat-media/src/encode.rs:857-871, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
+Evidence: concat-export/src/lib.rs:1641-1655, concat-media/src/encode.rs:404-408, concat-media/src/encode.rs:939-948, concat-media/src/encode.rs:184-244, concat-media/src/encode.rs:857-871, concat-media/src/encode.rs:1239-1241, concat-export/src/lib.rs:2054, concat-export/src/lib.rs:2099-2103, concat-media/src/encode.rs (test `zero_threads_opens_every_software_encoder_unpinned`)
 
 #### Scenario: Default export encode
 
 - **WHEN** an H.264 export runs on macOS
-- **THEN** libx264 is tried first and Concat writes `thread_count = 0` before opening, so x264 picks its own thread count (the output's x264 SEI reads `threads=22` on a 15-core M5 Pro)
+- **THEN** `h264_videotoolbox` encodes it, and Concat writes `thread_count = 0` before opening
 
 #### Scenario: Software encoder with default threads
 
-- **WHEN** any linked software video encoder (libx264, libx265, libsvtav1, libaom-av1) is opened with `threads: 0`
+- **WHEN** any linked software video encoder (libsvtav1, libaom-av1, libopenh264, libkvazaar) is opened with `threads: 0`
 - **THEN** the opened context's `thread_count` is not 1
 
 ---
 
 ### Requirement: Decoder threading
 
-The system SHALL open every decoder with frame and slice threading and set `thread_count` to `DecodeOptions.threads` unconditionally, so 0 lets libavcodec count cores.
+The system SHALL open every decoder with frame and slice threading, except a reader that decodes keyframes only, which SHALL use slice threading alone, and set `thread_count` to `DecodeOptions.threads` unconditionally, so 0 lets libavcodec count cores. A `ReaderPool` reader SHALL decode on 8 threads.
 
-Evidence: concat-media/src/decode.rs:895-917
+Evidence: concat-media/src/decode.rs:895-917, concat-media/src/pool.rs:62, concat-media/src/pool.rs:431
 
 #### Scenario: Default decode
 
@@ -267,9 +267,9 @@ Evidence: concat-media/src/decode.rs:895-917
 
 ### Requirement: Hardware decode is a process-wide switch set by the window and the API
 
-The system SHALL keep hardware decode as a process-wide atomic preference that starts as software (0) and is read by every reader that follows the preference. Production turns it on in two places: `set_hardware_decode(true)` in the window's Settings pane restore, and in `Api::new` (the API over the machine's directories), which every headless entry point - `concat --mcp` headless, the CLI, the server - goes through; `Api::with_dirs` (tests, embedders) leaves it as it is. `version` lists the capability `hardware-decode` while it is on. When on, the platform default device is VideoToolbox (macOS/iOS), D3D11VA (Windows), MediaCodec (Android) and none on Linux; a stream uses the device only when `hardware_wins` (not 8-bit H.264), and any failure falls back to software.
+The system SHALL keep hardware decode as a process-wide atomic preference that starts as software (0) and is read by every reader that follows the preference. Production turns it on in two places: `set_hardware_decode(true)` in the window's Settings pane restore, and in `Api::new` (the API over the machine's directories), which every headless entry point - `concat --mcp` headless, the CLI, the server - goes through; `Api::with_dirs` (tests, embedders) leaves it as it is. `version` lists the capability `hardware-decode` while it is on. When on, the platform default device is VideoToolbox (macOS/iOS), D3D11VA (Windows), MediaCodec (Android) and none on Linux; a stream uses the device only when `hardware_wins` (not 8-bit H.264), or when its reader decodes keyframes only and the device is not MediaCodec, and any failure falls back to software.
 
-Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-105, concat-media/src/hardware.rs:220-230, concat-media/src/hardware.rs:448-463, concat/src/panes/settings.rs:351-354, concat-api/src/lib.rs:310
+Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-105, concat-media/src/hardware.rs:183-201, concat-media/src/hardware.rs:220-230, concat-media/src/hardware.rs:448-463, concat/src/panes/settings.rs:351-354, concat-api/src/lib.rs:310
 
 #### Scenario: Headless export
 
@@ -278,7 +278,7 @@ Evidence: concat-media/src/hardware.rs:20-26, concat-media/src/hardware.rs:94-10
 
 #### Scenario: 8-bit H.264 in the window
 
-- **WHEN** hardware decode is on and the source is 8-bit H.264
+- **WHEN** hardware decode is on and a reader that decodes every frame reads an 8-bit H.264 source
 - **THEN** the stream is decoded in software
 
 ---
@@ -365,3 +365,4 @@ Evidence: concat-media/src/encode.rs:35-144, concat-media/src/encode.rs:184-190,
 ## Known Gaps
 
 - An export keeps running after `project.close{save:false}` and the folder can be reopened meanwhile (verified headless, one `Api`: docs/research/2026-10-24-ai-ops/spike-2.3/close-mid-render.json); the window-plus-API case is not run, and closing during the export's cutout/stabilize pre-analysis lets the window's own analysis write the same caches at once, with frames silently exported uncut or unsteadied (read from code: docs/research/2026-10-24-ai-ops/spike-2.3/cache-concurrency.md) — concat-egy.2.3.
+- `export.run` with `codec: h264` and `tenBit: true` passes validation, but since x264 left the builds (upstream 32945bca) no linked H.264 encoder takes ten-bit pictures, so the export finds no encoder to write it (concat-api/src/lib.rs:951, concat-media/src/encode.rs:248-256, concat-media/src/encode.rs:766-781).

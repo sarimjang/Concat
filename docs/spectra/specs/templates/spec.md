@@ -105,4 +105,4 @@ Evidence: concat-mcp/src/tools.rs:374-379, concat-project/src/commands/mod.rs:39
 ## Known Gaps
 
 - Templates take only media files as parameters: no text, count or time parameters, no repetition or binding, and slot durations are fixed by the template, so templates cannot generate N chapter panels or a progress bar from chapters (concat-egy.5.4).
-- The timeline ruler draws keyframe diamonds only; there is no UI to show or edit marker flags (concat-egy.5.3; ruler callbacks at concat/ui/timeline/lanes.slint:1282-1285).
+- The timeline ruler draws keyframe diamonds only; there is no UI to show or edit marker flags (concat-egy.5.3; ruler callbacks at concat/ui/timeline/lanes.slint:1281-1284).

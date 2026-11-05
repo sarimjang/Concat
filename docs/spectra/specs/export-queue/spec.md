@@ -142,3 +142,7 @@ Evidence: concat/src/studio.rs:2452-2482, concat/src/studio/edit.rs:113-135, con
 
 - **WHEN** no job holds the slot and none is queued and the person closes the window
 - **THEN** no export confirmation is shown
+
+## Known Gaps
+
+- concat-egy.19 — The Settings restart for a setting read only at launch (upstream b5e19da2) is not among the window's ways out above: after its own Restart confirmation it saves, releases the project and quits without asking about exports, so running and queued jobs stop (concat/src/panes/settings.rs:1150-1165, concat/src/panes/settings.rs:1170-1190, concat/src/studio/edit.rs:86-92).
