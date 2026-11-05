@@ -15,6 +15,9 @@
 //! References are inlined, because not every MCP client follows `$ref`;
 //! the one that cannot be, the edit command a batch nests inside itself,
 //! stays a reference with its definition carried along under `$defs`.
+//! `edit_apply` lists that command as an index of names and first
+//! sentences ([`Schemas::edit_index`]); one command's whole schema is
+//! asked for by name ([`Schemas::command_fields`], the `edit_schema` tool).
 
 use std::collections::BTreeSet;
 
@@ -75,6 +78,122 @@ impl Schemas {
         // A type that nests itself would need its definitions carried; none
         // a tool builds around does, and `finish` is for whole schemas.
         Some(inlined)
+    }
+
+    /// `edit_apply`'s arguments: the project's `path` and a command named
+    /// by its `op` alone. The whole vocabulary is about a third of the tool
+    /// list and most sessions use a few commands of it, so the list carries
+    /// each command's name and first sentence, and [`Schemas::command_fields`]
+    /// the rest when asked.
+    pub fn edit_index(&self) -> Option<Value> {
+        let variant = self
+            .methods
+            .iter()
+            .find(|variant| tag_of(variant, "method") == Some("edit.apply"))?;
+        let mut schema = without(variant.clone(), "method");
+        let said = schema
+            .pointer("/properties/command/description")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        schema["properties"]["command"] = self.index(&said);
+        Some(self.finish(schema))
+    }
+
+    /// The edit command `op` as `edit_apply`'s `command` takes it: `op`
+    /// itself and every other field, with each type it uses carried once
+    /// under `$defs` as the API writes it - whole descriptions, the type's
+    /// own beside the field's - and a batch's commands referring to the
+    /// index. `None` for a command the API does not have.
+    pub fn command_fields(&self, op: &str) -> Option<Value> {
+        let mut schema = self
+            .commands()
+            .into_iter()
+            .find(|variant| tag_of(variant, "op") == Some(op))?;
+        let mut defs = Map::new();
+        let mut pending: Vec<String> = references(&schema).into_iter().collect();
+        while let Some(name) = pending.pop() {
+            if defs.contains_key(&name) {
+                continue;
+            }
+            let body = if SHARED.contains(&name.as_str()) {
+                self.index("One edit command.")
+            } else {
+                let Some(def) = self.defs.get(&name) else {
+                    continue;
+                };
+                def.clone()
+            };
+            pending.extend(references(&body));
+            defs.insert(name, body);
+        }
+        if !defs.is_empty() {
+            schema["$defs"] = Value::Object(defs);
+        }
+        Some(schema)
+    }
+
+    /// `edit_schema`'s arguments: one of the commands' names.
+    pub fn edit_schema_input(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "op": {
+                    "type": "string",
+                    "enum": self.ops(),
+                    "description": "The edit command whose fields to give: an `op` from edit_apply's list.",
+                },
+            },
+            "required": ["op"],
+        })
+    }
+
+    /// Every edit command's name, in the API's order.
+    fn ops(&self) -> Vec<String> {
+        self.commands()
+            .iter()
+            .filter_map(|variant| tag_of(variant, "op").map(str::to_owned))
+            .collect()
+    }
+
+    /// A command as its `op` and one line per command saying what it does;
+    /// its other fields are allowed, and [`Schemas::command_fields`] says
+    /// what they are.
+    fn index(&self, said: &str) -> Value {
+        let lines: Vec<String> = self
+            .commands()
+            .iter()
+            .filter_map(|variant| {
+                let op = tag_of(variant, "op")?;
+                let summary = variant
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(first_sentence)
+                    .unwrap_or_default();
+                Some(format!("{op}: {summary}"))
+            })
+            .collect();
+        let vocabulary = self
+            .defs
+            .get("Command")
+            .and_then(|command| command.get("description"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        json!({
+            "type": "object",
+            "description": format!(
+                "{said} {vocabulary} Its fields beside `op` are that command's own: `edit_schema` with the `op` gives them."
+            ),
+            "properties": {
+                "op": {
+                    "type": "string",
+                    "enum": self.ops(),
+                    "description": lines.join("\n"),
+                },
+            },
+            "required": ["op"],
+            "additionalProperties": true,
+        })
     }
 
     /// Every edit command's alternative.
@@ -464,8 +583,13 @@ mod tests {
         // under edit_apply; cutting nested descriptions to one sentence
         // saved only 7% and lost what agents need. Measured again on
         // 2026-11-05 at 182 KB once upstream and the fork's own tools met,
-        // 63 KB of it edit_apply's. A type that grows past these is worth a
-        // look before it ships.
+        // 63 KB of it edit_apply's. On 2026-11-06, at 187,808 bytes over 55
+        // tools (67,046 edit_apply's), edit_apply became an index of the
+        // commands and edit_schema gives one command's fields: 131,586 over
+        // 56, edit_apply 9,155, the largest clip_update at 27,756. The caps
+        // leave about 18 KB for media-frames-api and the tools after it
+        // (docs/research/2026-11-06-mcp-tool-budget). A type that grows past
+        // these is worth a look before it ships.
         let toolbox = crate::tools::Toolbox::new();
         let sizes: Vec<(String, usize)> = toolbox
             .list()
@@ -473,10 +597,148 @@ mod tests {
             .map(|tool| (tool["name"].to_string(), tool.to_string().len()))
             .collect();
         let total: usize = sizes.iter().map(|(_, size)| size).sum();
-        assert!(total < 190_000, "{total}: {sizes:?}");
+        assert!(total < 150_000, "{total}: {sizes:?}");
         for (name, size) in &sizes {
-            assert!(*size < 72_000, "{name}: {size}");
+            assert!(*size < 36_000, "{name}: {size}");
         }
+    }
+
+    /// Every property name and description in `schema`, whitespace collapsed.
+    fn words(schema: &Value) -> (BTreeSet<String>, Vec<String>) {
+        let (mut names, mut said) = (BTreeSet::new(), Vec::new());
+        let mut stack = vec![schema];
+        while let Some(value) = stack.pop() {
+            match value {
+                Value::Object(object) => {
+                    if let Some(Value::Object(properties)) = object.get("properties") {
+                        names.extend(properties.keys().cloned());
+                    }
+                    if let Some(Value::String(text)) = object.get("description") {
+                        said.push(text.split_whitespace().collect::<Vec<_>>().join(" "));
+                    }
+                    stack.extend(object.values());
+                }
+                Value::Array(items) => stack.extend(items.iter()),
+                _ => {}
+            }
+        }
+        (names, said)
+    }
+
+    fn batch_sample() -> Value {
+        json!({ "op": "batch", "commands": [
+            { "op": "addMedia", "item": { "path": "/m.mp4", "name": "m.mp4", "duration": 3.0, "kind": "video" } },
+            { "op": "updateMarker", "markerId": "mk1", "time": 20.0 }
+        ] })
+    }
+
+    #[test]
+    fn edit_apply_lists_every_command_by_name_and_still_takes_any() {
+        let schemas = Schemas::generate();
+        let index = schemas.edit_index().expect("edit.apply");
+        assert!(index.get("$defs").is_none(), "no vocabulary carried");
+        assert_eq!(index["required"], json!(["path", "command"]));
+        let op = &index["properties"]["command"]["properties"]["op"];
+        let commands = schemas.commands();
+        let ops: Vec<&str> = commands
+            .iter()
+            .filter_map(|variant| tag_of(variant, "op"))
+            .collect();
+        assert!(ops.len() > 50 && ops.contains(&"updateClip") && ops.contains(&"batch"));
+        assert_eq!(op["enum"], json!(ops));
+        let lines: Vec<&str> = op["description"].as_str().expect("said").lines().collect();
+        assert_eq!(lines.len(), ops.len());
+        assert!(
+            lines
+                .iter()
+                .zip(&ops)
+                .all(|(line, op)| line.starts_with(&format!("{op}: "))),
+            "{lines:?}"
+        );
+        assert!(
+            index["properties"]["command"]["description"]
+                .as_str()
+                .is_some_and(|text| text.contains("edit_schema"))
+        );
+        for command in [
+            json!({ "op": "addTrack" }),
+            json!({ "op": "setClipSpeed", "clipId": "c1", "speed": 2.0 }),
+            batch_sample(),
+        ] {
+            let call = json!({ "path": "/p", "command": command });
+            check(&index, &call, &index, "edit_apply").expect("an old call fits");
+        }
+    }
+
+    #[test]
+    fn each_command_has_its_whole_schema_on_demand() {
+        let schemas = Schemas::generate();
+        assert!(schemas.command_fields("doTheThing").is_none());
+        for variant in schemas.commands() {
+            let op = tag_of(&variant, "op").expect("tagged");
+            let fields = schemas.command_fields(op).expect("a command");
+            assert_eq!(
+                fields.pointer("/properties/op/const"),
+                Some(&json!(op)),
+                "{op}"
+            );
+            let unresolved: Vec<String> = references(&fields)
+                .into_iter()
+                .filter(|name| fields.pointer(&format!("/$defs/{name}")).is_none())
+                .collect();
+            assert!(unresolved.is_empty(), "{op} refers to {unresolved:?}");
+        }
+        let update = schemas.command_fields("updateClip").expect("updateClip");
+        let required = update["required"].as_array().expect("required");
+        assert!(required.contains(&json!("clipId")) && required.contains(&json!("patch")));
+        assert!(
+            update
+                .pointer("/$defs/ClipPatch/properties/volume/description")
+                .is_some(),
+            "{update}"
+        );
+        let batch = schemas.command_fields("batch").expect("batch");
+        assert_eq!(
+            batch.pointer("/properties/commands/items/$ref"),
+            Some(&json!("#/$defs/Command"))
+        );
+        let index = schemas.edit_index().expect("edit.apply");
+        assert_eq!(
+            batch["$defs"]["Command"]["properties"],
+            index["properties"]["command"]["properties"]
+        );
+        check(&batch, &batch_sample(), &batch, "batch").expect("fits");
+    }
+
+    #[test]
+    fn no_name_or_description_of_the_whole_vocabulary_is_lost() {
+        let schemas = Schemas::generate();
+        let whole = schemas.method("edit.apply").expect("edit.apply");
+        let (before_names, before_said) = words(&whole);
+        let mut after = vec![schemas.edit_index().expect("edit.apply")];
+        after.extend(
+            schemas
+                .commands()
+                .iter()
+                .filter_map(|variant| schemas.command_fields(tag_of(variant, "op")?)),
+        );
+        let (mut names, mut said) = (BTreeSet::new(), Vec::new());
+        for schema in &after {
+            let (more_names, more_said) = words(schema);
+            names.extend(more_names);
+            said.extend(more_said);
+        }
+        let missing: Vec<&String> = before_names
+            .iter()
+            .filter(|name| !names.contains(*name))
+            .collect();
+        assert!(missing.is_empty(), "names lost: {missing:?}");
+        let lost: Vec<&String> = before_said
+            .iter()
+            .filter(|text| !said.iter().any(|other| other.contains(text.as_str())))
+            .collect();
+        assert!(lost.is_empty(), "descriptions lost: {lost:?}");
+        assert!(before_said.len() > 300, "{}", before_said.len());
     }
 
     #[test]
