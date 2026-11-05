@@ -27,6 +27,12 @@ Checks per scenario (compare):
   input    the saved project doc equals golden's (WARN only: an edit-tool change,
            not a renderer change)
 
+With --codec prores-4444 (capture records it; compare reuses it) the export is
+ProRes 4444 in a .mov instead: not lossless, but intra-only and deterministic,
+so the same compositor output gives the same frames. It is the way to compare
+across upstream 32945bca, after which H.264 is the platform's encoder alone and
+no build can write x264 qp 0.
+
 Golden dirs can hold the user's real footage (S1): keep them in scratch.
 """
 
@@ -61,6 +67,12 @@ PRIVACY_KEEP = 0.9
 PRIVACY_LEAK_MAX = 0.02
 PRIVACY_REGION_THRESHOLD = 16  # |golden - raw| (luma of the RGB diff) that counts as "redacted"
 EXPORT_WAITS = 6
+CODECS = {"h264": "export.mp4", "prores-4444": "export.mov"}
+CODEC = "h264"
+
+
+def export_name():
+    return CODECS[CODEC]
 
 
 def sh(argv, **kw):
@@ -135,7 +147,7 @@ def export_steps(project, video):
         {"tool": "project_save", "args": {"path": project}},
         {"copy": f"{project}/concat.json", "to": "project.json"},
         {"tool": "export_start", "as": "job", "args": {
-            "path": project, "output": "${WORK}/export.mp4", "crf": 0, "preset": "ultrafast", "codec": "h264",
+            "path": project, "output": "${WORK}/" + export_name(), "crf": 0, "preset": "ultrafast", "codec": CODEC,
             "width": video["width"], "height": video["height"], "rateNum": video["rateNum"], "rateDen": video["rateDen"]}},
     ]
     for i in range(EXPORT_WAITS):
@@ -174,7 +186,7 @@ def run_journey(binary, root, journey, run_id, scratch):
     path = scratch / f"{run_id}.journey.json"
     path.write_text(json.dumps(journey, indent=1, ensure_ascii=False))
     ns = argparse.Namespace(bin=str(binary), journey=str(path), run_id=run_id, root=str(root),
-                            nice=19, var=[], keep_going=False)
+                            nice=19, var=[], place=[], keep_going=False)
     code = 1
     log = scratch / f"{run_id}.log"
     with open(log, "w") as sink, contextlib.redirect_stdout(sink):
@@ -196,12 +208,12 @@ def cleanup(root, run_id):
 def render(binary, root, journey, run_id, scratch, dest):
     """Journey -> dest/<export.mp4, project.json>; raises on failure."""
     ok, evidence, work = run_journey(binary, root, journey, run_id, scratch)
-    mp4 = work / "export.mp4"
+    mp4 = work / export_name()
     if not ok or not mp4.exists():
         cleanup(root, run_id)
         raise RuntimeError(f"render {run_id} failed; evidence {evidence}")
     dest.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(mp4), dest / "export.mp4")
+    shutil.move(str(mp4), dest / export_name())
     shutil.copy(evidence / "project.json", dest / "project.json")
     cleanup(root, run_id)
     return evidence
@@ -220,7 +232,13 @@ def probe_format(mp4):
         keys = keys_v if s["codec_type"] == "video" else keys_a if s["codec_type"] == "audio" else ()
         out.setdefault(s["codec_type"], {k: s.get(k) for k in keys})
     out["encoder"] = x264_settings(mp4)
+    if CODEC == "prores-4444" and out.get("video", {}).get("codec_name") == "prores":
+        out["encoder"] = {"prores": True, "lossless": False, "deterministic": True}
     return out
+
+
+def exact_enough(encoder):
+    return bool(encoder.get("lossless") or encoder.get("deterministic"))
 
 
 def x264_settings(mp4):
@@ -474,14 +492,15 @@ def cmd_capture(args):
     root = Path(args.root)
     scratch = out / ".scratch"
     scratch.mkdir(exist_ok=True)
-    manifest = {"kind": "concat-golden", "thresholds": {"psnrMin": PSNR_MIN, "maxDiff": MAXDIFF_MAX,
+    manifest = {"kind": "concat-golden", "codec": CODEC, "thresholds": {"psnrMin": PSNR_MIN, "maxDiff": MAXDIFF_MAX,
                 "privacyKeep": PRIVACY_KEEP, "privacyLeakMax": PRIVACY_LEAK_MAX},
                 **run_header(binary, root), "fixtures": ensure_fixtures(root, binary), "scenarios": {}}
     previous = out / "manifest.json"
     if args.only and previous.exists():
         # A partial capture adds to the golden made by the same binary.
         old = json.loads(previous.read_text())
-        if old["binarySha256"] != manifest["binarySha256"] or old["fixtures"] != manifest["fixtures"]:
+        if (old["binarySha256"] != manifest["binarySha256"] or old["fixtures"] != manifest["fixtures"]
+                or old.get("codec", "h264") != CODEC):
             cv.die("--only into a golden captured with another binary or other fixtures: use a new --out")
         manifest["scenarios"] = old["scenarios"]
     stamp = time.strftime("%H%M%S")
@@ -494,9 +513,9 @@ def cmd_capture(args):
         print(f"== capture {sid}: {scen['name']}", flush=True)
         t0 = time.time()
         render(binary, root, scenario_journey(scen, scratch), f"golden-cap-{sid}-{stamp}", scratch, folder)
-        mp4 = folder / "export.mp4"
+        mp4 = folder / export_name()
         fmt, timing, audio = measure(mp4, folder)
-        if not fmt["encoder"].get("lossless"):
+        if not exact_enough(fmt["encoder"]):
             cv.die(f"{sid}: export is not x264 lossless ({fmt['encoder']}); golden would carry encoder noise")
         doc = json.loads((folder / "project.json").read_text())
         events = event_frames(doc, scen["video"], timing["frames"])
@@ -514,7 +533,7 @@ def cmd_capture(args):
                    f"golden-raw-{sid}-{stamp}", scratch, raw_dir)
             frames = pixelate_windows(doc, effect, scen["video"], timing["frames"])
             g = extract_frames(mp4, frames, folder / "privacy", "golden")
-            r = extract_frames(raw_dir / "export.mp4", frames, folder / "privacy", "raw")
+            r = extract_frames(raw_dir / export_name(), frames, folder / "privacy", "raw")
             rows = {n: privacy_measure(g[n], r[n], None) for n in frames if n in g and n in r}
             empty = [n for n, row in rows.items() if not row["regionPixels"]]
             if empty:
@@ -544,7 +563,7 @@ def compare_scenario(binary, root, scen, golden_dir, out_dir, scratch, stamp):
     t0 = time.time()
     evidence = render(binary, root, scenario_journey(scen, scratch), f"golden-cmp-{sid}-{stamp}", scratch, folder)
     result["renderSeconds"] = round(time.time() - t0, 1)
-    mp4 = folder / "export.mp4"
+    mp4 = folder / export_name()
     fmt, timing, audio = measure(mp4, folder)
 
     # input sanity (WARN only)
@@ -560,10 +579,10 @@ def compare_scenario(binary, root, scen, golden_dir, out_dir, scratch, stamp):
     # format
     gfmt = gold["format"]
     fmt_diff = {k: [gfmt.get(k), fmt.get(k)] for k in ("streams", "video", "audio") if gfmt.get(k) != fmt.get(k)}
-    lossless = fmt["encoder"].get("lossless")
+    lossless = exact_enough(fmt["encoder"])
     result["checks"]["format"] = {"pass": not fmt_diff and bool(lossless), "diff": fmt_diff,
                                   "encoder": fmt["encoder"],
-                                  **({} if lossless else {"why": "candidate export is not x264 lossless: frame checks would see encoder noise"})}
+                                  **({} if lossless else {"why": f"candidate export is not exact for {CODEC}: frame checks would see encoder noise"})}
 
     # timing
     gtim = json.loads((gfolder / "timing.json").read_text())
@@ -586,7 +605,7 @@ def compare_scenario(binary, root, scen, golden_dir, out_dir, scratch, stamp):
 
     # frames
     fps = scen["video"]["rateNum"] / scen["video"]["rateDen"]
-    metrics = frame_metrics(mp4, gfolder / "export.mp4", folder)
+    metrics = frame_metrics(mp4, gfolder / export_name(), folder)
     bad = [m for m in metrics if not m["ok"]]
     events = {int(n): why for n, why in gold["events"].items()}
     by_n = {m["n"]: m for m in metrics}
@@ -600,7 +619,7 @@ def compare_scenario(binary, root, scen, golden_dir, out_dir, scratch, stamp):
         for n in shown:
             gp = gfolder / "frames" / f"golden-{n:05d}.png"
             if not gp.exists():
-                gp = extract_frames(gfolder / "export.mp4", [n], folder / "fail", "golden").get(n)
+                gp = extract_frames(gfolder / export_name(), [n], folder / "fail", "golden").get(n)
             rgb_bbox = diff_image(gp, tp[n], folder / "fail" / f"diff-{n:05d}.png") if gp and n in tp else None
             m = by_n[n]
             details.append({"n": n, "t": round(n / fps, 4), "psnr": _num(m["psnr"]), "maxDiff": m["maxDiff"],
@@ -696,6 +715,8 @@ def cmd_compare(args):
     binary = cv.check_bin(args.bin)
     golden = Path(args.golden).resolve()
     manifest = json.loads((golden / "manifest.json").read_text())
+    global CODEC
+    CODEC = manifest.get("codec", "h264")
     root = Path(args.root)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = Path(args.out).resolve() if args.out else golden.parent / f"compare-{golden.name}-{stamp}"
@@ -718,7 +739,7 @@ def cmd_compare(args):
         report["scenarios"].append(r)
         print("\n".join(summary_lines({**report, "pass": r.get("pass")})[2:]), flush=True)
         if not args.keep_video and r.get("pass"):
-            (out / scen["id"] / "export.mp4").unlink(missing_ok=True)
+            (out / scen["id"] / export_name()).unlink(missing_ok=True)
     report["pass"] = all(r.get("pass") for r in report["scenarios"])
     (out / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
     text = "\n".join(summary_lines(report))
@@ -736,6 +757,8 @@ def main():
     cap = sub.add_parser("capture")
     cap.add_argument("--bin", required=True)
     cap.add_argument("--out", required=True)
+    cap.add_argument("--codec", choices=sorted(CODECS), default="h264",
+                     help="h264 = x264 qp 0 (builds before 32945bca); prores-4444 = deterministic, any build")
     cmp_ = sub.add_parser("compare")
     cmp_.add_argument("--bin", required=True)
     cmp_.add_argument("--golden", required=True)
@@ -745,6 +768,8 @@ def main():
         p.add_argument("--scenarios", default=str(SCENARIOS), help="scenario dir (default: features/golden)")
         p.add_argument("--only", help="comma list of scenario ids, e.g. S2,S3")
     args = parser.parse_args()
+    global CODEC
+    CODEC = getattr(args, "codec", None) or CODEC
     {"capture": cmd_capture, "compare": cmd_compare}[args.command](args)
 
 

@@ -21,7 +21,7 @@ Preconditions: `DOCTOR OK`; a build of this checkout whose `concat_version` list
 ```bash
 H=.claude/skills/verify-concat/scripts/concat-verify.py
 $H run --run-id jev-status .claude/skills/verify-concat/features/journeys/jev-status.json
-ls -la "<root>/jev-status/home/Library/Application Support/org.standalones.concat/"
+ls -la "<root>/jev-status/home/Library/Application Support/app.concat.editor/"
 ```
 
 Proof: `PASS`; `summary.json`'s `scratchHomeAppSupport` and the `ls` above (before `cleanup`) list neither `secrets.json` nor `jev-usage`.

@@ -31,7 +31,7 @@ H=.claude/skills/verify-concat/scripts/concat-verify.py
 J=.claude/skills/verify-concat/features/journeys/transcription-tiny.json
 $H run --run-id transcription-fetch --var FIRST=fetching $J
 $H cleanup --run-id transcription-fetch
-$H run --run-id transcription-tiny --var FIRST=running --place "<root>/fixtures/models/ggml-tiny.bin=Library/Application Support/org.standalones.concat/whisper-models/ggml-tiny.bin" $J
+$H run --run-id transcription-tiny --var FIRST=running --place "<root>/fixtures/models/ggml-tiny.bin=Library/Application Support/app.concat.editor/whisper-models/ggml-tiny.bin" $J
 $H cleanup --run-id transcription-tiny
 ```
 

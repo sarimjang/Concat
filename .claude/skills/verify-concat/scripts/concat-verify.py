@@ -16,9 +16,10 @@ Isolation (why this never touches the user's running Concat):
   * `concat --mcp headless` opens no window, no GPU surface, no TCP port and
     never writes automation.json (only the window's Automation page does).
   * HOME / XDG_* point at <run>/home, so AppDirs resolves to a scratch
-    `Library/Application Support/org.standalones.concat` (`app.concat.editor`
-    for a build before 2026-10-26). A newer build moves an old-named folder
-    to the new name on first start, so it must never start with the real HOME.
+    `Library/Application Support/app.concat.editor` (`org.standalones.concat`
+    for a main build from 2026-10-26 to 2026-11-04). Builds move a folder of
+    the other name to their own on first start, so none may start with the
+    real HOME.
   * CONCAT_MCP_ROOTS=<run>/work:<run>/evidence: the engine refuses writes anywhere else.
   * CONCAT_API_ADDRESS / CONCAT_API_TOKEN / CONCAT_MCP_MODE are removed, and so is
     CONCAT_JEV_API_KEY: a run never spends the caller's Jev key.
@@ -53,8 +54,9 @@ DEFAULT_ROOT = Path(
         "2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence",
     )
 )
-# The app's folder name: org.standalones.concat from 2026-10-26, app.concat.editor
-# before. The user's window may be either build, so both listings are watched.
+# The app's folder name: app.concat.editor, and org.standalones.concat for main
+# builds from 2026-10-26 to 2026-11-04 (upstream 3116de29 reverted it). The
+# user's window may be either build, so both listings are watched.
 APP_FOLDERS = ("org.standalones.concat", "app.concat.editor")
 REAL_LISTINGS = tuple(Path.home() / "Library" / "Application Support" / name / "automation.json"
                       for name in APP_FOLDERS)
