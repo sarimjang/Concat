@@ -364,12 +364,8 @@ pub enum Request {
     #[serde(rename = "jev.status")]
     JevStatus,
 
-    /// The YouTube chapter text of one timeline of an open project,
-    /// `timelineId`'s or else the active one: its chapter markers in time
-    /// order, one `M:SS label` line each (`H:MM:SS` from an hour), as
-    /// `text`, and the same as `chapters`. Refused when it has no chapter
-    /// marker, or none at 0:00. Reads only; writing the text to a file is
-    /// the caller's, and no export writes one.
+    /// The YouTube chapter text of a timeline's chapter markers. Reads
+    /// only.
     #[serde(rename = "timeline.chapters")]
     TimelineChapters {
         /// The project folder.

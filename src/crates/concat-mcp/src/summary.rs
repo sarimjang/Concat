@@ -68,6 +68,17 @@ pub fn view(view: &Value) -> Value {
             .map(|media| media.iter().map(media_of).collect::<Vec<_>>())
             .unwrap_or_default(),
     });
+    let mut markers: Vec<&Value> = timeline["markers"]
+        .as_array()
+        .map(|markers| markers.iter().collect())
+        .unwrap_or_default();
+    if !markers.is_empty() {
+        markers.sort_by(|left, right| {
+            let time = |marker: &Value| marker["time"].as_f64().unwrap_or(0.0);
+            time(left).total_cmp(&time(right))
+        });
+        summary["timeline"]["markers"] = markers.into_iter().map(marker_of).collect();
+    }
     if timelines.len() > 1 {
         summary["timelines"] = timelines
             .iter()
@@ -186,6 +197,16 @@ fn clip_of(clip: &Value) -> Value {
     Value::Object(out)
 }
 
+/// One marker: where it is, what it is called and what it marks.
+fn marker_of(marker: &Value) -> Value {
+    json!({
+        "id": marker["id"],
+        "time": round(marker["time"].as_f64().unwrap_or(0.0), 4),
+        "label": marker["label"],
+        "kind": marker["kind"],
+    })
+}
+
 fn media_of(item: &Value) -> Value {
     let mut out = json!({
         "id": item["id"],
@@ -277,5 +298,36 @@ mod tests {
             json!({ "id": "t2", "index": 1, "hidden": true, "muted": true })
         );
         assert_eq!(summary["media"][0]["hasAudio"], true);
+    }
+
+    #[test]
+    fn markers_are_listed_in_time_order_and_left_out_when_there_are_none() {
+        let view = |markers: Value| {
+            json!({
+                "project": {
+                    "media": [],
+                    "activeTimelineId": "tl1",
+                    "timelines": [{ "id": "tl1", "name": "One", "tracks": [], "clips": [], "markers": markers }],
+                },
+                "settings": { "name": "P", "width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1 },
+                "canUndo": true,
+                "canRedo": false,
+            })
+        };
+        let summary = super::view(&view(json!([
+            { "id": "mk2", "time": 65.40000001, "label": "法則 01", "kind": "chapter" },
+            { "id": "mk1", "time": 0.0, "label": "Intro", "kind": "chapter", "color": "#fff" },
+            { "id": "mk3", "time": 30.0, "label": "check", "kind": "note" },
+        ])));
+        assert_eq!(
+            summary["timeline"]["markers"],
+            json!([
+                { "id": "mk1", "time": 0.0, "label": "Intro", "kind": "chapter" },
+                { "id": "mk3", "time": 30.0, "label": "check", "kind": "note" },
+                { "id": "mk2", "time": 65.4, "label": "法則 01", "kind": "chapter" },
+            ])
+        );
+        let summary = super::view(&view(Value::Null));
+        assert!(summary["timeline"].get("markers").is_none(), "{summary}");
     }
 }
