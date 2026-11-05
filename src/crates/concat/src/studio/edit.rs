@@ -257,7 +257,8 @@ impl Studio {
                         | model::ClipKind::Layer
                         | model::ClipKind::SoundLayer
                         | model::ClipKind::Shape
-                        | model::ClipKind::Transition => LANE_SMALL,
+                        | model::ClipKind::Transition
+                        | model::ClipKind::ChapterOverlay => LANE_SMALL,
                     })
                     .fold(0.0_f32, f32::max);
                 if tallest > 0.0 { tallest } else { LANE_MEDIUM }

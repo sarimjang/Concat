@@ -91,6 +91,12 @@ pub enum ClipKind {
     /// ties a transition to the cut into one clip, it is placed, moved and
     /// trimmed like any clip.
     Transition,
+    /// The timeline's chapters drawn as a bar along the bottom of the frame
+    /// and a "N / total" badge at the top right, from its chapter markers
+    /// at render time (concat-egy.5.4). No media behind it; its look is
+    /// [`Clip::chapter_overlay`]. See [`crate::chapter_overlay`].
+    #[serde(rename = "chapterOverlay")]
+    ChapterOverlay,
 }
 
 impl ClipKind {
@@ -2389,6 +2395,10 @@ pub struct Clip {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "wire::maybe")]
     pub shape: Option<ShapeStyle>,
+    /// The look, when this is a chapter overlay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "wire::maybe")]
+    pub chapter_overlay: Option<crate::chapter_overlay::ChapterOverlayStyle>,
     /// What fills the frame behind this clip's picture, over the
     /// timeline's [`Timeline::background`]: None follows the timeline's,
     /// and `Some(Background::None)` is black under a timeline that has one.
@@ -2495,6 +2505,7 @@ impl Clip {
             enhanced: None,
             text: None,
             shape: None,
+            chapter_overlay: None,
             background: None,
             extra: Map::new(),
         }
@@ -2545,6 +2556,10 @@ impl Clip {
         self.cutout = self.cutout.take().map(Cutout::tidy);
         self.mask = self.mask.take().map(ClipMask::tidy);
         self.stabilize = self.stabilize.take().map(Stabilize::tidy);
+        self.chapter_overlay = self
+            .chapter_overlay
+            .take()
+            .map(crate::chapter_overlay::ChapterOverlayStyle::tidy);
         if let Some(transition) = self.transition_in.as_mut() {
             transition.duration = finite(transition.duration, 1.0).max(MIN_TRANSITION);
             // A knob that is not a number would save as null and make the

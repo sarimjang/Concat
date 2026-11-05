@@ -1301,6 +1301,9 @@ fn kind_of(clip: &Clip) -> ClipKind {
         // Drawn as a layer is: a span over the lanes beneath it, named for
         // its package, with no picture of its own.
         model::ClipKind::Transition => ClipKind::Filter,
+        // A span over the lanes beneath it with no picture of its own, as a
+        // layer is; the bar it draws is the monitor's to show.
+        model::ClipKind::ChapterOverlay => ClipKind::Filter,
     }
 }
 
@@ -1609,6 +1612,7 @@ fn inspector_family(kind: model::ClipKind) -> u8 {
         model::ClipKind::Layer => 3,
         model::ClipKind::Audio | model::ClipKind::SoundLayer => 4,
         model::ClipKind::Transition => 5,
+        model::ClipKind::ChapterOverlay => 6,
     }
 }
 

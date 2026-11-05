@@ -287,8 +287,25 @@ pub(crate) fn build_timeline(
     let mut highlight: Option<ClipId> = None;
 
     let lanes = visible.iter().map(|clip| clip.track).max().unwrap_or(0) + 1;
-    let tracks: Vec<_> = (0..lanes)
-        .map(|index| timeline.add_track(Track::new(format!("T{index}"), TrackKind::Video)))
+    // A lane is one engine track per stacked picture it holds, bottom up,
+    // so a lane with none above its first is the one track it always was.
+    let mut stacked = vec![0_u8; lanes];
+    for clip in visible {
+        stacked[clip.track] = stacked[clip.track].max(clip.sublane);
+    }
+    let tracks: Vec<Vec<_>> = (0..lanes)
+        .map(|index| {
+            (0..=stacked[index])
+                .map(|sub| {
+                    let name = if sub == 0 {
+                        format!("T{index}")
+                    } else {
+                        format!("T{index}.{sub}")
+                    };
+                    timeline.add_track(Track::new(name, TrackKind::Video))
+                })
+                .collect()
+        })
         .collect();
 
     for clip in visible {
@@ -346,7 +363,9 @@ pub(crate) fn build_timeline(
         // frame grid the overlap does, or the dissolve ends a frame early.
         engine_clip.video_fade_in = quantise(clip.video_fade_in, rate);
 
-        if let Some(id) = timeline.add_clip(tracks[clip.track], engine_clip) {
+        if let Some(id) =
+            timeline.add_clip(tracks[clip.track][usize::from(clip.sublane)], engine_clip)
+        {
             // A stand-in is stacked where the clip it extends is.
             tracks_of.insert(id, clip.stack_at.unwrap_or(clip.track));
             for &(span, incoming) in &clip.roles {

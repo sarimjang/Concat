@@ -51,7 +51,10 @@ pub fn flatten_timeline_in(
         .filter_map(|clip| {
             // Titles and shapes rasterise separately and rejoin as stills;
             // see concat-host's titles.
-            if matches!(clip.kind, ModelClipKind::Text | ModelClipKind::Shape) {
+            if matches!(
+                clip.kind,
+                ModelClipKind::Text | ModelClipKind::Shape | ModelClipKind::ChapterOverlay
+            ) {
                 return None;
             }
             let index = timeline
@@ -125,7 +128,8 @@ pub fn flatten_timeline_in(
                 | ModelClipKind::Layer
                 | ModelClipKind::SoundLayer
                 | ModelClipKind::Shape
-                | ModelClipKind::Transition => return None,
+                | ModelClipKind::Transition
+                | ModelClipKind::ChapterOverlay => return None,
             };
             Some(ExportClip {
                 path: media.path.clone(),
