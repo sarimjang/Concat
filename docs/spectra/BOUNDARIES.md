@@ -48,7 +48,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 **a1.3 `output-frame` → `clip-picture` 會隨時間變**：這個換算取決於 clip 的 placement，而 scale/offsetX/offsetY/rotation 可以設 key（spec keyframes:9-14）。因此一個 px 矩形換成 mask 時，結果與時間有關。處理方式（拒絕／在指定時間換算／逐 key 換算）由 `mask-pixel-rect` 的 design.md 決定（見 f2 的 DD-2）。
 
-**a1.4 沒有媒體的 clip，畫面空間未定義**：`ClipKind::Layer`（畫面效果層）沒有媒體，也沒有 `Geometry.fitted`，所以 `clip-picture` 對它沒有定義。由 `effect-layer-mask` 的 design.md 決定，並以 **effect-layers** spec delta（ADDED requirement）落實，不寫入 clip-mask；建議令 Layer 的 `clip-picture` 等於 `output-frame`（DD-5）。在那之前，任何 change 都不得假設 Layer 有 mask 空間。
+**a1.4 沒有媒體的 clip，畫面空間未定義**：`ClipKind::Layer`（畫面效果層）沒有媒體，也沒有 `Geometry.fitted`，所以 `clip-picture` 對它沒有定義。由 `effect-layer-mask` 的 design.md 決定，並以 **effect-layers** spec delta（ADDED requirement）落實，不寫入 clip-mask；建議令 Layer 的 `clip-picture` 等於 `output-frame`（DD-5）。在那之前，任何 change 都不得假設 Layer 有 mask 空間。**（已解除：effect-layer-mask 2026-11-06 archive，DD-5 定案為 `output-frame`，見 effect-layers「Layer mask space and states」。）**
 
 ### a2. 時間域
 
