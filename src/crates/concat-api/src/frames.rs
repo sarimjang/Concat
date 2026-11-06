@@ -143,11 +143,12 @@ impl Api {
             }));
         }
 
+        let failed = |why: String| ApiError::failed(format!("media {media_id:?}: {why}"));
         let info = concat_media::probe(&item.path)
-            .map_err(|error| ApiError::failed(concat_host::media::describe(error)))?;
+            .map_err(|error| failed(concat_host::media::describe(error)))?;
         let video = info
             .require_video()
-            .map_err(|error| ApiError::failed(concat_host::media::describe(error)))?;
+            .map_err(|error| failed(concat_host::media::describe(error)))?;
         let length = info
             .duration
             .map(|duration| duration.as_f64())
@@ -172,11 +173,30 @@ impl Api {
         let native = (video.width, video.height);
         let size = frames::frame_size(native, ask.size).map_err(ApiError::invalid)?;
         let key = frames::media_key(&item.path)
-            .ok_or_else(|| ApiError::failed(format!("could not read {}", item.path)))?;
+            .ok_or_else(|| failed(format!("could not read {}", item.path)))?;
+        let range = item.color_range.map(|range| match range {
+            ColorRange::Limited => concat_media::ColorRange::Limited,
+            ColorRange::Full => concat_media::ColorRange::Full,
+        });
 
         let root = Path::new(path);
-        let folder = frames::folder(root, &key, size, ask.format);
+        let folder = frames::folder(root, &key, size, ask.format, range);
         self.writable(&folder.to_string_lossy())?;
+        // Writes and the sweep stay in the project's own cache: a link at
+        // `cache`, `cache/frames` or a media key's folder would take them to
+        // wherever it points, roots or no roots.
+        let cache = crate::resolved(root).join("cache").join("frames");
+        let lands = crate::resolved(&folder);
+        if !lands.starts_with(&cache) {
+            return Err(ApiError::new(
+                ErrorCode::Refused,
+                format!(
+                    "{} leads to {} through a link: frames are written only into the project's own cache/frames folder; replace the link with a folder",
+                    folder.display(),
+                    lands.display()
+                ),
+            ));
+        }
         // A bin item whose file cannot be stat'ed - a drive unplugged - has
         // no key to keep its frames by, so nothing is swept until it is back.
         let keep: Option<HashSet<String>> = project
@@ -193,13 +213,9 @@ impl Api {
             path: &item.path,
             native,
             size,
-            range: item.color_range.map(|range| match range {
-                ColorRange::Limited => concat_media::ColorRange::Limited,
-                ColorRange::Full => concat_media::ColorRange::Full,
-            }),
+            range,
         };
-        let taken =
-            frames::take(&folder, &source, ask.format, &page.times).map_err(ApiError::failed)?;
+        let taken = frames::take(&folder, &source, ask.format, &page.times).map_err(failed)?;
         let media = FrameSize {
             width: item.width.unwrap_or(native.0),
             height: item.height.unwrap_or(native.1),
@@ -242,6 +258,7 @@ mod tests {
     use concat_project::Command;
     use concat_project::commands::NewMedia;
     use serde_json::json;
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
     struct Bench {
@@ -565,6 +582,105 @@ mod tests {
             Path::new(&kept.frames[0].path).is_file(),
             "frames of media that is only offline are kept"
         );
+    }
+
+    /// `cache/frames` replaced by a link to `target`, which holds a folder
+    /// a sweep would take for a stale media key: the file in it.
+    fn link_frames_to(bench: &Bench, target: &Path) -> std::path::PathBuf {
+        let stale = target.join("00000000deadbeef");
+        std::fs::create_dir_all(&stale).expect("a folder");
+        std::fs::write(stale.join("sentinel"), b"keep").expect("writes");
+        let root = frames::frames_root(Path::new(&bench.project));
+        std::fs::create_dir_all(root.parent().expect("cache")).expect("a folder");
+        let _ = std::fs::remove_dir_all(&root);
+        std::os::unix::fs::symlink(target, &root).expect("links");
+        stale.join("sentinel")
+    }
+
+    fn refused_through_a_link(bench: &mut Bench, sentinel: &Path) {
+        let outcome = frames_of(bench, json!({ "times": [0.5] }));
+        assert!(
+            sentinel.is_file(),
+            "the call deleted {}",
+            sentinel.display()
+        );
+        let error = outcome.expect_err("refused");
+        assert_eq!(error.code, ErrorCode::Refused, "{}", error.message);
+        assert!(error.message.contains("cache/frames"), "{}", error.message);
+        println!("refusal: {}", error.message);
+    }
+
+    #[test]
+    fn media_frames_never_follow_a_linked_cache_into_the_roots() {
+        let mut bench = bench();
+        bench
+            .api
+            .restrict_writes_to(vec![bench.scratch.path().to_path_buf()]);
+        let target = bench.scratch.path().join("work");
+        let sentinel = link_frames_to(&bench, &target);
+        refused_through_a_link(&mut bench, &sentinel);
+    }
+
+    #[test]
+    fn media_frames_never_follow_a_linked_cache_out_of_the_roots() {
+        let mut bench = bench();
+        bench
+            .api
+            .restrict_writes_to(vec![PathBuf::from(&bench.project)]);
+        let outside = tempfile::tempdir().expect("outside");
+        let sentinel = link_frames_to(&bench, outside.path());
+        refused_through_a_link(&mut bench, &sentinel);
+    }
+
+    #[test]
+    fn media_frames_never_follow_a_linked_cache_with_no_roots() {
+        let mut bench = bench();
+        let outside = tempfile::tempdir().expect("outside");
+        let sentinel = link_frames_to(&bench, outside.path());
+        refused_through_a_link(&mut bench, &sentinel);
+    }
+
+    #[test]
+    fn media_frames_decode_again_when_the_range_changes() {
+        let mut bench = bench();
+        let ask = json!({ "times": [1.0], "format": "png" });
+        let tag = frames_of(&mut bench, ask.clone()).expect("frames");
+        let tag_bytes = std::fs::read(&tag.frames[0].path).expect("a file");
+        ok(bench.api.dispatch(Request::EditApply {
+            path: bench.project.clone(),
+            command: Box::new(Command::SetMediaColorRange {
+                media_id: bench.media_id.clone(),
+                range: Some(ColorRange::Full),
+            }),
+        }));
+        let full = frames_of(&mut bench, ask.clone()).expect("frames");
+        assert_eq!((full.decoded, full.reused), (1, 0));
+        let full_bytes = std::fs::read(&full.frames[0].path).expect("a file");
+        assert_ne!(full_bytes, tag_bytes, "full range reads other pixels");
+        std::fs::remove_dir_all(frames::frames_root(Path::new(&bench.project))).expect("clears");
+        let fresh = frames_of(&mut bench, ask).expect("frames");
+        assert_eq!(fresh.decoded, 1);
+        assert_eq!(
+            std::fs::read(&fresh.frames[0].path).expect("a file"),
+            full_bytes,
+            "the frame after the change is the frame a cleared cache decodes"
+        );
+    }
+
+    #[test]
+    fn media_frames_of_a_file_gone_name_the_media() {
+        let mut bench = bench();
+        std::fs::remove_file(&bench.footage).expect("removes");
+        let error = frames_of(&mut bench, json!({ "every": 1.0 })).expect_err("refused");
+        assert_eq!(error.code, ErrorCode::Failed);
+        assert!(
+            error
+                .message
+                .contains(&format!("media {:?}", bench.media_id)),
+            "{}",
+            error.message
+        );
+        println!("refusal: {}", error.message);
     }
 
     #[test]

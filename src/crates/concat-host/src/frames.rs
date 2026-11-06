@@ -244,11 +244,25 @@ pub fn frames_root(project: &Path) -> PathBuf {
     project.join("cache").join("frames")
 }
 
-/// The folder of one media file's frames at one size and format.
-pub fn folder(project: &Path, key: &str, (width, height): (u32, u32), format: Format) -> PathBuf {
+/// The folder of one media file's frames at one size and format, read at
+/// the bin's `range` over the file's tag: another range is other pixels.
+/// Every range of a file sits under its one media key, so a sweep keeps or
+/// drops them together.
+pub fn folder(
+    project: &Path,
+    key: &str,
+    (width, height): (u32, u32),
+    format: Format,
+    range: Option<ColorRange>,
+) -> PathBuf {
+    let range = match range {
+        None => "",
+        Some(ColorRange::Limited) => "-limited",
+        Some(ColorRange::Full) => "-full",
+    };
     frames_root(project)
         .join(key)
-        .join(format!("{width}x{height}-{}", format.name()))
+        .join(format!("{width}x{height}-{}{range}", format.name()))
 }
 
 /// A media file to take frames of, and how its pictures are read.
@@ -519,9 +533,18 @@ fn write(path: &Path, picture: &Frame, format: Format) -> Result<(), String> {
 }
 
 /// Removes the folders under `project`'s frames whose media key is not in
-/// `keep`. How many went.
+/// `keep`. How many went. Nothing goes when `cache` or `cache/frames` is a
+/// link: what it points at is not the project's cache. A link inside
+/// `cache/frames` is left as it is, with what it points at.
 pub fn sweep(project: &Path, keep: &HashSet<String>) -> usize {
-    let Ok(entries) = std::fs::read_dir(frames_root(project)) else {
+    let root = frames_root(project);
+    let real = project
+        .canonicalize()
+        .is_ok_and(|project| root.canonicalize().ok() == Some(frames_root(&project)));
+    if !real {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(&root) else {
         return 0;
     };
     let mut removed = 0;
@@ -530,7 +553,8 @@ pub fn sweep(project: &Path, keep: &HashSet<String>) -> usize {
             .file_name()
             .to_str()
             .is_none_or(|name| !keep.contains(name));
-        if stale && entry.path().is_dir() && std::fs::remove_dir_all(entry.path()).is_ok() {
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if stale && folder && std::fs::remove_dir_all(entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -801,7 +825,7 @@ mod take_tests {
         let project = scratch.path();
         let path = footage(project);
         let key = media_key(&path).expect("a key");
-        let kept = folder(project, &key, (64, 32), Format::Png);
+        let kept = folder(project, &key, (64, 32), Format::Png, None);
         take(&kept, &source(&path, (64, 32)), Format::Png, &[0]).expect("takes");
         let stale = frames_root(project)
             .join("00000000deadbeef")
@@ -811,6 +835,72 @@ mod take_tests {
         assert!(kept.is_dir() && !stale.parent().expect("parent").exists());
         assert_eq!(sweep(project, &HashSet::new()), 1);
         assert!(!frames_root(project).join(&key).exists());
+    }
+
+    /// A folder outside the project holding what a sweep would take for a
+    /// stale media key, and the file that must outlive it.
+    fn bait(dir: &Path) -> PathBuf {
+        let stale = dir.join("00000000deadbeef");
+        std::fs::create_dir_all(&stale).expect("folder");
+        std::fs::write(stale.join("sentinel"), b"keep").expect("writes");
+        stale.join("sentinel")
+    }
+
+    #[test]
+    fn a_sweep_never_follows_a_linked_frames_folder() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        std::fs::create_dir_all(project.join("cache")).expect("folder");
+        let sentinel = bait(&scratch.path().join("elsewhere"));
+        std::os::unix::fs::symlink(scratch.path().join("elsewhere"), frames_root(&project))
+            .expect("links");
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed cache/frames out");
+    }
+
+    #[test]
+    fn a_sweep_never_follows_a_linked_cache_folder() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        std::fs::create_dir_all(&project).expect("folder");
+        let sentinel = bait(&scratch.path().join("elsewhere").join("frames"));
+        std::os::unix::fs::symlink(scratch.path().join("elsewhere"), project.join("cache"))
+            .expect("links");
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed cache out");
+    }
+
+    #[test]
+    fn a_sweep_leaves_a_link_inside_frames_and_what_it_points_at() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        std::fs::create_dir_all(frames_root(&project)).expect("folder");
+        let sentinel = bait(&scratch.path().join("elsewhere"));
+        let link = frames_root(&project).join("00000000cafebabe");
+        std::os::unix::fs::symlink(sentinel.parent().expect("parent"), &link).expect("links");
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed a link in frames");
+        assert!(link.symlink_metadata().is_ok(), "only real folders go");
+    }
+
+    #[test]
+    fn a_range_over_the_tag_has_its_own_folder() {
+        let project = Path::new("/p");
+        let tag = folder(project, "k", (64, 32), Format::Png, None);
+        let full = folder(project, "k", (64, 32), Format::Png, Some(ColorRange::Full));
+        let limited = folder(
+            project,
+            "k",
+            (64, 32),
+            Format::Png,
+            Some(ColorRange::Limited),
+        );
+        assert_eq!(tag, frames_root(project).join("k").join("64x32-png"));
+        assert!(
+            tag != full && full != limited && tag != limited,
+            "{full:?} {limited:?}"
+        );
+        assert_eq!(full.parent(), tag.parent(), "one media key, swept as one");
     }
 
     #[test]
