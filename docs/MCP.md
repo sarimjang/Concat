@@ -70,6 +70,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Markers and chapters | `marker_add` (a chapter or a note at a time on the timeline), `timeline_chapters` (the YouTube chapter text); `edit_apply` with `updateMarker` and `removeMarkers` moves, renames and removes them |
 | Chapter overlay | `edit_apply` with `addChapterOverlayClip` (one clip that draws the chapter bar and badge from the markers); `clip_update` with `patch.chapterOverlay` changes its look |
 | Mask from a pixel box | `edit_apply` with `setClipMaskRect` (a box in `output-frame`, `clip-picture` or `media-source` pixels or fractions, converted to the clip's mask) |
+| Redacting a region | `effect_layer_add` (for example `concat.pixelate`) and `clip_mask` on the layer: the layer treats only the box its mask names |
 
 `edit_apply` lists every edit command by its `op` with a one-sentence summary, and leaves the commands' fields out of the tool list to keep it small in an agent's context. `edit_schema` with `{"op": "<name>"}` returns that command's whole JSON Schema: every field with its type, range and the API's full description, and each type it uses under `$defs`. Look a command up before its first use. A call made the old way still works: `edit_apply` accepts and refuses exactly the calls it did before. When it cannot read a command (a field missing, misnamed or of the wrong type), the refusal keeps the reader's sentence and adds which command to look up, for example `invalid arguments: missing field \`speed\`; call edit_schema {"op":"setClipSpeed"} for its fields`; inside a batch it names the command that failed. `edit_schema` answers an `op` it does not know with the list of every one.
 
@@ -146,6 +147,16 @@ A mask's own numbers (`clip_mask`) are fractions of the clip's picture as it is 
 - **Off the picture.** A box that does not overlap its space's picture at all would mask the whole clip away, so it is refused, and the refusal gives that picture's size and its x and y range in the box's unit. The picture is the output frame for `output-frame`, the fitted picture for `clip-picture` and the media as shot for `media-source`. A box that only touches an edge counts as off it. A box partly off the picture is kept, so a box against the frame's edge works.
 - **Smallest box.** A mask is at least 0.01 of the fitted picture's shorter side across, about 10.8 px for a picture filling a 1080p frame (more in frame pixels when the clip is scaled up). A smaller box is refused with the rest that land outside what a mask can hold; grow a small detection box to that size before sending it.
 - **`clip_mask` is unchanged.** Called with only a `shape`, it still fills every other field with the circle's defaults (a rectangle comes out 0.66 by 0.66 of the picture's shorter side, not 0.8 by 0.5).
+
+### Layer mask
+
+An effect layer (`effect_layer_add`) treats everything beneath it, the whole frame. Give it a mask with `clip_mask` (or `clip_update` with `patch.mask`) and it treats only the part of the frame the mask keeps, so one pixelate layer with a box redacts one region for as long as the layer lasts, with no copy of the footage.
+
+- **Where the mask is.** A layer has no picture of its own, so its mask is laid on the output frame: `x` and `y` are the centre's offset from the frame's centre as fractions of the frame's width and height, and `width` and `height` are fractions of the frame's shorter side. The layer's scale, position and turn do not move it. An `output-frame` pixel box `(x0, y0)-(x1, y1)` on a W×H timeline is the mask `{"shape": "rectangle", "x": ((x0+x1)/2 - W/2)/W, "y": ((y0+y1)/2 - H/2)/H, "width": (x1-x0)/min(W,H), "height": (y1-y0)/min(W,H)}`. On 1920×1080, the box (860, 440)-(1060, 640) is `x` 0, `y` 0, `width` and `height` 200/1080.
+- **Three states.** No mask (`"mask": null`): the whole frame, as before. A mask: only inside it. A mask wholly off the frame, such as `{"shape": "rectangle", "x": 2, "y": 2, "width": 0.01, "height": 0.01}`: no pixel at all, the frame as it is without the layer. Use the last for a stretch with nothing to redact, or key `maskX` to 2 to switch a moving box off for a while.
+- **Invert and feather.** `invert: true` treats the outside of the shape and leaves the inside alone. `feather` softens the edge: across it the treated and the untreated frame are blended.
+- **Moving the box.** Keys on the mask's numbers (`keyframe_set` with `maskX`, `maskY`, `maskWidth`, `maskHeight`...) move it over the layer's span, as on any clip.
+- **`setClipMaskRect` does not take a layer yet.** It still refuses a layer; convert the box with the formula above. A sound layer has no mask.
 
 ## Protocol
 

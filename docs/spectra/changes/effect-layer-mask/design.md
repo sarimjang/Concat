@@ -73,7 +73,7 @@ Layer 沒有媒體，也沒有 `Geometry.fitted`。本 change 令 Layer 的 `cli
 
 ### setClipMaskRect 不在本 change
 
-BOUNDARIES 允許本 change 讓 `setClipMaskRect` 接受 Layer（`output-frame` 與 `clip-picture` 收，`media-source` 拒）。本 change 不做，原因：既有測試 `commands::mask_rect::tests::a_clip_without_a_picture_has_no_box`（src/crates/concat-project/src/commands/mask_rect.rs）斷言 Layer 配 `output-frame` 框會被拒絕，訊息含 "Only a video or a still"。接受 Layer 一定要改這條斷言，而指揮官的邊界禁止改既有測試的斷言。接受 Layer 的換算本身很小（Layer 的畫面 = 輸出尺寸、placement 視為恆等、`media-source` 拒絕），已建 bd follow-up，等指揮官解除該斷言後另行處理；屆時要在 BOUNDARIES b 表 clip-mask 列追加 ③。
+BOUNDARIES 允許本 change 讓 `setClipMaskRect` 接受 Layer（`output-frame` 與 `clip-picture` 收，`media-source` 拒）。本 change 不做，原因：既有測試 `commands::mask_rect::tests::a_clip_without_a_picture_has_no_box`（src/crates/concat-project/src/commands/mask_rect.rs）斷言 Layer 配 `output-frame` 框會被拒絕，訊息含 "Only a video or a still"。接受 Layer 一定要改這條斷言，而指揮官的邊界禁止改既有測試的斷言。接受 Layer 的換算本身很小（Layer 的畫面 = 輸出尺寸、placement 視為恆等、`media-source` 拒絕），已建 bd follow-up concat-egy.6.10，等指揮官解除該斷言後另行處理；屆時要在 BOUNDARIES b 表 clip-mask 列追加 ③。
 
 在那之前，agent 以 `clip_mask`（或 `updateClip.patch.mask`）寫 Layer 遮罩，`output-frame` 像素框 `(x0, y0)-(x1, y1)` 在 W×H 時間軸上的換算是：`x = ((x0+x1)/2 − W/2)/W`、`y = ((y0+y1)/2 − H/2)/H`、`width = (x1−x0)/min(W,H)`、`height = (y1−y0)/min(W,H)`、`rotation = 0`。寫在 `docs/MCP.md`。
 

@@ -4,7 +4,7 @@
 
 The system SHALL treat a `Layer` clip's `Clip.mask` as its `layer-mask`, evaluated over the output frame: for a layer, `clip-picture` SHALL equal `output-frame` (DD-5), so the mask's `x` is a fraction of the output width from the frame's centre, `y` a fraction of the output height, and `width`, `height` and `feather` fractions of the output's shorter side, with one output pixel as the narrowest edge band; the layer's `scale`, `offsetX`, `offsetY`, `rotation` and stretch SHALL NOT move the mask. At each output pixel the treated picture SHALL be kept over the untreated picture by the layer's strength at that time multiplied by the mask's coverage there (the same coverage arithmetic as a picture clip's shape mask). Three states SHALL be distinguishable: a layer with no mask treats the whole frame; a layer with a mask treats only where the coverage is above zero; a layer whose mask covers no pixel of the output frame (the empty layer-mask, canonically a shape lying wholly outside the frame, such as a `rectangle` at `x = 2`, `y = 2` with `width` and `height` 0.01 and `invert` false) treats no pixel, leaving every pixel equal to the frame drawn without that layer. `invert` SHALL treat the outside of the shape and leave the inside untreated; `feather` SHALL blend treated and untreated pictures across the edge band by the coverage. Keys on `maskX`, `maskY`, `maskWidth`, `maskHeight`, `maskRotation`, `maskRoundness` and `maskFeather` SHALL move the layer's mask over time at the layer's `clipFraction`; mask keys on a layer with no mask SHALL leave it treating the whole frame. A `SoundLayer` SHALL carry no layer-mask.
 
-Evidence: concat-export/src/flatten.rs:68-87, concat-export/src/resolve.rs:221-290, concat-render/src/plan.rs:729-761, concat-render/src/gpu.rs:1684-1708
+Evidence: concat-export/src/flatten.rs:66-86, concat-export/src/resolve.rs:221-289, concat-export/src/resolve.rs:346-366, concat-render/src/plan.rs:729-758, concat-render/src/gpu.rs:1662-1714, concat-render/src/gpu.rs:1894-1931
 
 #### Scenario: Pixelate only inside the mask
 
@@ -15,6 +15,14 @@ Evidence: concat-export/src/flatten.rs:68-87, concat-export/src/resolve.rs:221-2
 
 - **WHEN** the same layer has no mask
 - **THEN** the whole frame is pixelated, as before this change
+
+##### Example: the three states on one 64x36 frame
+
+| Layer mask | Pixels changed by the layer |
+| --- | --- |
+| none | the whole frame (more than three quarters of the pixels differ) |
+| rectangle `x` 0, `y` 0, `width` and `height` 0.4 | only those inside the 14.4 x 14.4 px box centred at (32, 18) and its one-pixel edge band |
+| rectangle `x` 2, `y` 2, `width` and `height` 0.01 | none: the frame equals the one drawn without the layer, byte for byte |
 
 #### Scenario: An empty layer-mask treats nothing
 
@@ -47,7 +55,7 @@ Evidence: concat-export/src/flatten.rs:68-87, concat-export/src/resolve.rs:221-2
 
 The system SHALL flatten a `Layer` clip into an `ExportClip` of kind `Layer` that is muted, has no audio, no media path, is `hidden` when its lane is not visible, and carries `fade_in`, `fade_out`, `effects` (the clip's `video_effects`), `opacity`, its lane index, `mask` (the clip's `Clip.mask`) and, as `animation`, only the clip's keys on the seven `mask*` properties; every other field (including `cutout`, `mask_dir`, and keys on any other property) takes the blank default (`None` / empty).
 
-Evidence: concat-export/src/flatten.rs:68-87, concat-export/src/lib.rs:388-390
+Evidence: concat-export/src/flatten.rs:66-86, concat-export/src/lib.rs:384-392
 
 #### Scenario: Mask on a layer is carried
 
@@ -63,7 +71,7 @@ Evidence: concat-export/src/flatten.rs:68-87, concat-export/src/lib.rs:388-390
 
 The system SHALL resolve each flattened `Layer` clip into a `Treatment { start, end, track, effects, strength, ramp_in, ramp_out, mask, mask_keys }` kept beside the engine timeline (not inside it), where `start`/`end` are quantised to the output frame grid, `effects` are the enabled chain entries whose package has a shader, `strength = opacity` clamped to 0..1, ramps are the fades floored at 0, `mask` is the flattened mask converted with `ClipMask::engine()`, and `mask_keys` are the flattened `mask*` keys. A layer whose filtered chain is empty SHALL produce no treatment.
 
-Evidence: concat-export/src/resolve.rs:221-290, concat-export/src/resolve.rs:360-380
+Evidence: concat-export/src/resolve.rs:221-237, concat-export/src/resolve.rs:346-366
 
 #### Scenario: Layer with only non-shader or disabled effects
 
@@ -79,7 +87,7 @@ Evidence: concat-export/src/resolve.rs:221-290, concat-export/src/resolve.rs:360
 
 The system SHALL, for each output frame, take the treatments that cover the frame time, sort them by ascending track, convert each through `Treatment::planned_at` to a `PlannedTreatment { track, effects, strength, mask }` (passes, strength and the mask with its keyed numbers resolved at that time, the keys at the fraction `(t - start) / (end - start)` clamped to 0..1), and attach them to the `FramePlan` before the compositor renders it. The paused-preview path SHALL build its `PlannedTreatment`s through the same `Treatment::planned_at`.
 
-Evidence: concat-export/src/lib.rs:2409-2418, concat-export/src/lib.rs:2975-2985, concat-export/src/resolve.rs:221-290, concat-render/src/plan.rs:729-761
+Evidence: concat-export/src/lib.rs:2409-2418, concat-export/src/lib.rs:2973-2982, concat-export/src/resolve.rs:239-274, concat-render/src/plan.rs:729-758
 
 #### Scenario: Two overlapping layers
 
@@ -90,7 +98,7 @@ Evidence: concat-export/src/lib.rs:2409-2418, concat-export/src/lib.rs:2975-2985
 
 The system SHALL, in the GPU compositor, for each planned treatment in ascending track order: draw the previous ground plus every layer whose track is strictly lower than the treatment's track into a pooled texture; when strength <= 0 or the treatment has no effects, use that texture as the new ground unchanged; otherwise run the treatment's passes over the whole-frame texture (with clip start 0, so a shader's `clip_time` reads the timeline clock); when the treatment has no mask and strength >= 1, use the treated texture as the new ground; otherwise draw the untreated texture and over it the treated texture at the strength, weighted per pixel by the mask's coverage over the output frame (`PlannedTreatment::shape_uniform`), and use that as the new ground. Layers on the treatment's track or above SHALL be drawn over the result untreated. "Beneath" means every lower track index, not only the same lane.
 
-Evidence: concat-render/src/gpu.rs:1684-1708, concat-render/src/gpu.rs:1866-1905, concat-render/src/plan.rs:246-249, concat-render/src/plan.rs:729-761
+Evidence: concat-render/src/gpu.rs:1662-1714, concat-render/src/gpu.rs:1874-1931, concat-render/src/plan.rs:246-249, concat-render/src/plan.rs:747-758
 
 #### Scenario: Layer above two lanes
 
