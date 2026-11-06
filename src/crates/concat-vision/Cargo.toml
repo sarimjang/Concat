@@ -12,6 +12,7 @@ description = "What the engine sees in a picture: the person mask behind a cutou
 # should not carry, so it sits behind `infer` and the host turns it on.
 [features]
 infer = ["dep:ort"]
+schema = ["dep:schemars", "concat-project/schema"]
 
 [dependencies]
 concat-core.workspace = true
@@ -19,6 +20,8 @@ concat-project.workspace = true
 # Masks on disk are eight-bit grey PNGs: a tenth the size of raw bytes, and
 # a file anyone can open to see what the model saw.
 png = "0.17"
+serde = { version = "1", features = ["derive"] }
+schemars = { workspace = true, optional = true }
 # ONNX Runtime. The platform's accelerator is a feature per target below;
 # the CPU provider is always there behind it.
 ort = { workspace = true, optional = true }
@@ -61,3 +64,6 @@ ort = { workspace = true, optional = true, features = ["api-23", "load-dynamic"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

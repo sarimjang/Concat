@@ -1,0 +1,978 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+//! From keyword matches on sampled pictures to the source-time spans a
+//! redaction covers, and the report of where one could have been missed.
+//!
+//! Everything here is arithmetic on boxes and times: the boxes are
+//! `media-source` px, the times `sourceTime` seconds. What found the text
+//! and how sure it was arrives as numbers ([`Seen`]); this module never
+//! looks at a picture, so it is tested with made-up sightings.
+
+use serde::{Deserialize, Serialize};
+
+pub use concat_project::mask_rect::MaskRect;
+
+/// A box's score below this is not even a near miss.
+pub const NEAR_MISS: f64 = 0.01;
+/// A rule's default `minScore`.
+pub const DEFAULT_MIN_SCORE: f64 = 0.05;
+/// The most review entries a report carries.
+pub const MAX_REVIEW: usize = 1_000;
+
+/// One edge of a region: px past the text box's same edge, or the frame's.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Edge {
+    /// `media-source` px added to the text box's edge; negative is left or up.
+    Px(f64),
+    /// The frame's edge on that side: the string `"frame"`.
+    Frame(FrameEdge),
+}
+
+/// The word `"frame"`.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FrameEdge {
+    /// The frame's edge.
+    Frame,
+}
+
+impl Default for Edge {
+    fn default() -> Edge {
+        Edge::Px(0.0)
+    }
+}
+
+/// How far a match's region reaches past its text box, side by side.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct Region {
+    /// Left edge.
+    #[serde(default)]
+    pub left: Edge,
+    /// Top edge.
+    #[serde(default)]
+    pub top: Edge,
+    /// Right edge.
+    #[serde(default)]
+    pub right: Edge,
+    /// Bottom edge.
+    #[serde(default)]
+    pub bottom: Edge,
+}
+
+/// One keyword and what to cover when it is seen.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rule {
+    /// The rule's name in spans and the report.
+    pub id: String,
+    /// Spellings of one keyword, each two characters or more.
+    pub keywords: Vec<String>,
+    /// The score a box needs to match; 0.05 when left out.
+    #[serde(default)]
+    pub min_score: Option<f64>,
+    /// The region a match covers; the text box when left out.
+    #[serde(default)]
+    pub region: Option<Region>,
+}
+
+impl Rule {
+    /// The score a box needs to match.
+    pub fn threshold(&self) -> f64 {
+        self.min_score.unwrap_or(DEFAULT_MIN_SCORE)
+    }
+
+    /// Why this rule cannot be used, if it cannot.
+    pub fn check(&self) -> Result<(), String> {
+        if self.id.trim().is_empty() {
+            return Err(
+                "a rule's id is empty: name it, so spans can say which rule made them".to_owned(),
+            );
+        }
+        if self.keywords.is_empty() {
+            return Err(format!(
+                "rule {:?} has no keywords: give one or more spellings",
+                self.id
+            ));
+        }
+        if let Some(short) = self
+            .keywords
+            .iter()
+            .find(|word| word.trim().chars().count() < 2)
+        {
+            return Err(format!(
+                "rule {:?} keyword {short:?} is shorter than two characters: one character matches too much text",
+                self.id
+            ));
+        }
+        let min = self.threshold();
+        if !(min > 0.0 && min <= 1.0) {
+            return Err(format!(
+                "rule {:?} minScore is {min}: it is a score from 0 to 1, above 0",
+                self.id
+            ));
+        }
+        for edge in self
+            .region
+            .iter()
+            .flat_map(|r| [r.left, r.top, r.right, r.bottom])
+        {
+            if let Edge::Px(px) = edge
+                && !px.is_finite()
+            {
+                return Err(format!(
+                    "rule {:?} region has an edge that is not a number",
+                    self.id
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The region `rule` covers when it matches `text`, clamped to a frame of
+/// `frame` px; None when nothing of it is left on the frame.
+pub fn region_of(rule: &Rule, text: MaskRect, frame: (u32, u32)) -> Option<MaskRect> {
+    let region = rule.region.unwrap_or_default();
+    let (width, height) = (f64::from(frame.0), f64::from(frame.1));
+    let edge = |edge: Edge, from: f64, frame_edge: f64| match edge {
+        Edge::Px(px) => from + px,
+        Edge::Frame(_) => frame_edge,
+    };
+    let rect = MaskRect {
+        x0: edge(region.left, text.x0, 0.0).clamp(0.0, width),
+        y0: edge(region.top, text.y0, 0.0).clamp(0.0, height),
+        x1: edge(region.right, text.x1, width).clamp(0.0, width),
+        y1: edge(region.bottom, text.y1, height).clamp(0.0, height),
+    };
+    (rect.x0 < rect.x1 && rect.y0 < rect.y1).then_some(rect)
+}
+
+/// A text box found on one sample, and its score for every rule, in the
+/// order the rules were given.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Seen {
+    /// The box, `media-source` px.
+    pub rect: MaskRect,
+    /// One score per rule, 0..=1.
+    pub scores: Vec<f64>,
+}
+
+/// How the matches are merged and the samples laid out.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Settings {
+    /// Seconds between samples.
+    pub every: f64,
+    /// The first sample's time.
+    pub start: f64,
+    /// Where the samples stop: no sample is at or after it.
+    pub end: f64,
+    /// The overlap a match needs with a span's last region to join it.
+    pub iou: f64,
+    /// The most seconds between two matches of one span.
+    pub bridge: f64,
+    /// The frame's size, px.
+    pub frame: (u32, u32),
+}
+
+/// An unmatched stretch a span was joined across.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Stretch {
+    /// The first unmatched sample.
+    pub from: f64,
+    /// The last unmatched sample.
+    pub to: f64,
+}
+
+/// A source-time span to redact.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Span {
+    /// `s1`, `s2`, … in order of `sourceStart`.
+    pub id: String,
+    /// The rule that made it.
+    pub rule: String,
+    /// The sample before its first match.
+    pub source_start: f64,
+    /// The sample after its last match.
+    pub source_end: f64,
+    /// The union of its matches' regions, `media-source` px.
+    pub rect: MaskRect,
+    /// Samples that matched.
+    pub hits: u32,
+    /// Samples from its first match to its last.
+    pub samples: u32,
+    /// Its lowest match score.
+    pub min_score: f64,
+    /// Its mean match score.
+    pub mean_score: f64,
+    /// Unmatched stretches inside it.
+    pub bridged: Vec<Stretch>,
+}
+
+/// What a review entry is about.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewKind {
+    /// Next to a span, the keyword was gone but text was inside its rect.
+    TextRemains,
+    /// A box scored near a rule's minScore without reaching it.
+    NearMiss,
+    /// A span was joined across samples that did not match.
+    Bridged,
+    /// A match scored under twice its rule's minScore.
+    LowScore,
+    /// A rule matched nothing.
+    NeverMatched,
+    /// Samples that could not be decoded.
+    DecodeFailed,
+}
+
+/// One place a person or an agent should look.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    /// What it is.
+    pub kind: ReviewKind,
+    /// The first sample it is about; absent for `neverMatched`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    /// The last sample, when it runs over several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+    /// The span it is next to or inside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<String>,
+    /// The rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+    /// The score: the highest for a near miss, the lowest for a low score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// The box or the span's rect, `media-source` px.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<MaskRect>,
+    /// Text boxes inside the rect, for `textRemains`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boxes: Option<u32>,
+}
+
+/// A rule's tally.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct RuleTally {
+    /// The rule.
+    pub id: String,
+    /// Its matches.
+    pub hits: u32,
+    /// Its spans.
+    pub spans: u32,
+}
+
+/// Where the redaction could have been missed.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    /// Seconds between samples.
+    pub every: f64,
+    /// Samples taken.
+    pub samples: u32,
+    /// The first sample's time.
+    pub start: f64,
+    /// Where the samples stop.
+    pub end: f64,
+    /// How far a span's ends can be from where the text came or went:
+    /// one sample either way, already added to every span.
+    pub edge_uncertainty: f64,
+    /// Text boxes recognized.
+    pub recognized: u64,
+    /// Text boxes whose recognition was reused from the sample before.
+    pub reused: u64,
+    /// Each rule's tally.
+    pub rules: Vec<RuleTally>,
+    /// Where to look, by time.
+    pub review: Vec<Review>,
+    /// Review entries were left out past [`MAX_REVIEW`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_truncated: bool,
+    /// Review entries found.
+    pub review_total: u32,
+}
+
+/// Spans and the report.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Found {
+    /// By `sourceStart`.
+    pub spans: Vec<Span>,
+    /// The report.
+    pub report: Report,
+}
+
+/// The overlap of two boxes over their union.
+pub fn iou(a: MaskRect, b: MaskRect) -> f64 {
+    let w = (a.x1.min(b.x1) - a.x0.max(b.x0)).max(0.0);
+    let h = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
+    let inter = w * h;
+    let area = |r: MaskRect| (r.x1 - r.x0).max(0.0) * (r.y1 - r.y0).max(0.0);
+    let union = area(a) + area(b) - inter;
+    if union > 0.0 { inter / union } else { 0.0 }
+}
+
+fn union(a: MaskRect, b: MaskRect) -> MaskRect {
+    MaskRect {
+        x0: a.x0.min(b.x0),
+        y0: a.y0.min(b.y0),
+        x1: a.x1.max(b.x1),
+        y1: a.y1.max(b.y1),
+    }
+}
+
+fn inside(rect: MaskRect, of: MaskRect) -> bool {
+    let (cx, cy) = ((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0);
+    cx >= of.x0 && cx <= of.x1 && cy >= of.y0 && cy <= of.y1
+}
+
+struct Open {
+    rule: usize,
+    first: f64,
+    last: f64,
+    last_region: MaskRect,
+    rect: MaskRect,
+    hits: u32,
+    min: f64,
+    sum: f64,
+    bridged: Vec<Stretch>,
+    /// Text boxes inside the rect on the sample before the first match.
+    before: Option<(f64, u32)>,
+    /// The same on the first unmatched sample after the latest match.
+    after: Option<(f64, u32)>,
+    low: Vec<Review>,
+}
+
+/// A run of one kind of review entry, folded as samples go by.
+struct Run {
+    entry: Review,
+    last: f64,
+}
+
+/// Merges sightings, sample by sample, into spans.
+pub struct Merger {
+    rules: Vec<Rule>,
+    settings: Settings,
+    open: Vec<Open>,
+    closed: Vec<Open>,
+    hits: Vec<u32>,
+    previous: Option<(f64, Vec<Seen>)>,
+    near: Vec<Run>,
+    failed: Option<Run>,
+    review: Vec<Review>,
+    samples: u32,
+}
+
+impl Merger {
+    /// A merger for `rules` over `settings`.
+    pub fn new(rules: Vec<Rule>, settings: Settings) -> Merger {
+        Merger {
+            hits: vec![0; rules.len()],
+            rules,
+            settings,
+            open: Vec::new(),
+            closed: Vec::new(),
+            previous: None,
+            near: Vec::new(),
+            failed: None,
+            review: Vec::new(),
+            samples: 0,
+        }
+    }
+
+    fn count_inside(boxes: &[Seen], rect: MaskRect) -> u32 {
+        boxes.iter().filter(|seen| inside(seen.rect, rect)).count() as u32
+    }
+
+    /// The sample at `time`: the boxes seen on it, or None when it could
+    /// not be decoded. Samples come in time order.
+    pub fn push(&mut self, time: f64, seen: Option<Vec<Seen>>) {
+        self.samples += 1;
+        let gap = self.settings.every * 1.5;
+        let bridge = self.settings.bridge;
+        let (still, done): (Vec<Open>, Vec<Open>) = std::mem::take(&mut self.open)
+            .into_iter()
+            .partition(|open| time - open.last <= bridge + 1e-9);
+        self.closed.extend(done);
+        self.open = still;
+        let Some(boxes) = seen else {
+            match &mut self.failed {
+                Some(run) if time - run.last <= gap => {
+                    run.entry.to = Some(time);
+                    run.last = time;
+                }
+                _ => {
+                    if let Some(run) = self.failed.take() {
+                        self.review.push(run.entry);
+                    }
+                    self.failed = Some(Run {
+                        entry: Review::of(ReviewKind::DecodeFailed, time),
+                        last: time,
+                    });
+                }
+            }
+            self.previous = None;
+            return;
+        };
+        let mut joined = vec![false; self.open.len()];
+        for seen in &boxes {
+            for index in 0..self.rules.len() {
+                let score = seen.scores.get(index).copied().unwrap_or(0.0);
+                if score >= self.rules[index].threshold() {
+                    let Some(region) =
+                        region_of(&self.rules[index], seen.rect, self.settings.frame)
+                    else {
+                        continue;
+                    };
+                    self.hits[index] += 1;
+                    self.hit(index, time, region, score, &mut joined, gap);
+                } else if score >= NEAR_MISS {
+                    self.near_miss(index, time, seen.rect, score, gap);
+                }
+            }
+        }
+        for (open, joined) in self.open.iter_mut().zip(&joined) {
+            if !joined && open.after.is_none() && open.last < time {
+                open.after = Some((time, Self::count_inside(&boxes, open.rect)));
+            }
+        }
+        self.previous = Some((time, boxes));
+    }
+
+    fn hit(
+        &mut self,
+        rule: usize,
+        time: f64,
+        region: MaskRect,
+        score: f64,
+        joined: &mut Vec<bool>,
+        gap: f64,
+    ) {
+        let best = self
+            .open
+            .iter()
+            .enumerate()
+            .filter(|(index, open)| {
+                open.rule == rule && !joined.get(*index).copied().unwrap_or(false)
+            })
+            .map(|(index, open)| (index, iou(open.last_region, region)))
+            .filter(|(_, overlap)| *overlap >= self.settings.iou)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        let low_line = 2.0 * self.rules[rule].threshold();
+        match best {
+            Some((index, _)) => {
+                joined[index] = true;
+                let open = &mut self.open[index];
+                if time - open.last > gap {
+                    open.bridged.push(Stretch {
+                        from: open.last + self.settings.every,
+                        to: time - self.settings.every,
+                    });
+                }
+                open.last = time;
+                open.last_region = region;
+                open.rect = union(open.rect, region);
+                open.hits += 1;
+                open.min = open.min.min(score);
+                open.sum += score;
+                open.after = None;
+                if score < low_line {
+                    fold_low(&mut open.low, time, score, gap);
+                }
+            }
+            None => {
+                let before = self
+                    .previous
+                    .as_ref()
+                    .map(|(at, boxes)| (*at, Self::count_inside(boxes, region)));
+                let mut low = Vec::new();
+                if score < low_line {
+                    fold_low(&mut low, time, score, gap);
+                }
+                self.open.push(Open {
+                    rule,
+                    first: time,
+                    last: time,
+                    last_region: region,
+                    rect: region,
+                    hits: 1,
+                    min: score,
+                    sum: score,
+                    bridged: Vec::new(),
+                    before,
+                    after: None,
+                    low,
+                });
+                joined.push(true);
+            }
+        }
+    }
+
+    fn near_miss(&mut self, rule: usize, time: f64, rect: MaskRect, score: f64, gap: f64) {
+        if let Some(run) = self.near.iter_mut().find(|run| {
+            run.entry.rule.as_deref() == Some(self.rules[rule].id.as_str())
+                && time - run.last <= gap
+                && run.last < time
+                && run.entry.rect.is_some_and(|r| iou(r, rect) >= 0.5)
+        }) {
+            run.entry.to = Some(time);
+            run.last = time;
+            run.entry.score = run.entry.score.map(|best| best.max(score));
+            return;
+        }
+        let (stale, live): (Vec<Run>, Vec<Run>) = std::mem::take(&mut self.near)
+            .into_iter()
+            .partition(|run| time - run.last > gap);
+        self.review.extend(stale.into_iter().map(|run| run.entry));
+        self.near = live;
+        let mut entry = Review::of(ReviewKind::NearMiss, time);
+        entry.rule = Some(self.rules[rule].id.clone());
+        entry.score = Some(score);
+        entry.rect = Some(rect);
+        self.near.push(Run { entry, last: time });
+    }
+
+    /// Ends the merge: `recognized` and `reused` are the recognizer's counts.
+    pub fn finish(mut self, recognized: u64, reused: u64) -> Found {
+        let Settings {
+            every, start, end, ..
+        } = self.settings;
+        self.closed.append(&mut self.open);
+        self.closed
+            .sort_by(|a, b| a.first.total_cmp(&b.first).then(a.rule.cmp(&b.rule)));
+        let mut review = std::mem::take(&mut self.review);
+        review.extend(self.near.drain(..).map(|run| run.entry));
+        review.extend(self.failed.take().map(|run| run.entry));
+        let mut tallies: Vec<RuleTally> = self
+            .rules
+            .iter()
+            .zip(&self.hits)
+            .map(|(rule, &hits)| RuleTally {
+                id: rule.id.clone(),
+                hits,
+                spans: 0,
+            })
+            .collect();
+        let mut spans = Vec::with_capacity(self.closed.len());
+        for (number, open) in self.closed.into_iter().enumerate() {
+            let id = format!("s{}", number + 1);
+            let rule = self.rules[open.rule].id.clone();
+            tallies[open.rule].spans += 1;
+            let span_review = |kind: ReviewKind, at: f64| {
+                let mut entry = Review::of(kind, at);
+                entry.span = Some(id.clone());
+                entry.rule = Some(rule.clone());
+                entry
+            };
+            for (at, boxes) in open.before.into_iter().chain(open.after) {
+                if boxes > 0 {
+                    let mut entry = span_review(ReviewKind::TextRemains, at);
+                    entry.boxes = Some(boxes);
+                    entry.rect = Some(open.rect);
+                    review.push(entry);
+                }
+            }
+            for stretch in &open.bridged {
+                let mut entry = span_review(ReviewKind::Bridged, stretch.from);
+                entry.to = Some(stretch.to);
+                review.push(entry);
+            }
+            for low in open.low {
+                let mut entry = span_review(ReviewKind::LowScore, low.at.unwrap_or(open.first));
+                entry.to = low.to;
+                entry.score = low.score;
+                review.push(entry);
+            }
+            spans.push(Span {
+                rule,
+                source_start: (open.first - every).max(start),
+                source_end: (open.last + every).min(end),
+                rect: open.rect,
+                hits: open.hits,
+                samples: ((open.last - open.first) / every).round() as u32 + 1,
+                min_score: open.min,
+                mean_score: open.sum / f64::from(open.hits),
+                bridged: open.bridged,
+                id,
+            });
+        }
+        for tally in tallies.iter().filter(|tally| tally.hits == 0) {
+            let mut entry = Review::of(ReviewKind::NeverMatched, start);
+            entry.at = None;
+            entry.rule = Some(tally.id.clone());
+            review.push(entry);
+        }
+        review.sort_by(|a, b| {
+            a.at.unwrap_or(f64::NEG_INFINITY)
+                .total_cmp(&b.at.unwrap_or(f64::NEG_INFINITY))
+        });
+        let total = review.len();
+        let truncated = total > MAX_REVIEW;
+        review.truncate(MAX_REVIEW);
+        Found {
+            spans,
+            report: Report {
+                every,
+                samples: self.samples,
+                start,
+                end,
+                edge_uncertainty: every,
+                recognized,
+                reused,
+                rules: tallies,
+                review,
+                review_truncated: truncated,
+                review_total: total as u32,
+            },
+        }
+    }
+}
+
+fn fold_low(runs: &mut Vec<Review>, time: f64, score: f64, gap: f64) {
+    if let Some(last) = runs.last_mut()
+        && time - last.to.or(last.at).unwrap_or(time) <= gap
+    {
+        last.to = Some(time);
+        last.score = last.score.map(|low| low.min(score));
+        return;
+    }
+    let mut entry = Review::of(ReviewKind::LowScore, time);
+    entry.score = Some(score);
+    runs.push(entry);
+}
+
+impl Review {
+    fn of(kind: ReviewKind, at: f64) -> Review {
+        Review {
+            kind,
+            at: Some(at),
+            to: None,
+            span: None,
+            rule: None,
+            score: None,
+            rect: None,
+            boxes: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> MaskRect {
+        MaskRect { x0, y0, x1, y1 }
+    }
+
+    fn rule(id: &str, region: Option<Region>) -> Rule {
+        Rule {
+            id: id.to_owned(),
+            keywords: vec!["已釘選".to_owned()],
+            min_score: None,
+            region,
+        }
+    }
+
+    fn settings(end: f64) -> Settings {
+        Settings {
+            every: 0.5,
+            start: 0.0,
+            end,
+            iou: 0.3,
+            bridge: 2.0,
+            frame: (1920, 1080),
+        }
+    }
+
+    fn seen(r: MaskRect, score: f64) -> Seen {
+        Seen {
+            rect: r,
+            scores: vec![score],
+        }
+    }
+
+    fn run(rules: Vec<Rule>, settings: Settings, samples: &[(f64, Vec<Seen>)]) -> Found {
+        let mut merger = Merger::new(rules, settings);
+        let mut index = 0;
+        let mut k = 0;
+        loop {
+            let time = settings.start + f64::from(k) * settings.every;
+            if time >= settings.end {
+                break;
+            }
+            let boxes = if index < samples.len() && (samples[index].0 - time).abs() < 1e-9 {
+                index += 1;
+                samples[index - 1].1.clone()
+            } else {
+                Vec::new()
+            };
+            merger.push(time, Some(boxes));
+            k += 1;
+        }
+        merger.finish(0, 0)
+    }
+
+    #[test]
+    fn a_region_moves_each_edge_or_takes_the_frames() {
+        let codex = rule(
+            "codex",
+            Some(Region {
+                left: Edge::Px(-150.0),
+                top: Edge::Px(-100.0),
+                right: Edge::Px(300.0),
+                bottom: Edge::Px(530.0),
+            }),
+        );
+        assert_eq!(
+            region_of(&codex, rect(596.0, 391.0, 650.0, 421.0), (1920, 1080)),
+            Some(rect(446.0, 291.0, 950.0, 951.0))
+        );
+        let line: Rule = serde_json::from_value(serde_json::json!({
+            "id": "line", "keywords": ["搜尋聊天"],
+            "region": {"left": -33, "top": "frame", "right": 1314, "bottom": 818}
+        }))
+        .unwrap();
+        assert_eq!(
+            region_of(&line, rect(534.0, 157.0, 662.0, 185.0), (1920, 1080)),
+            Some(rect(501.0, 0.0, 1920.0, 1003.0))
+        );
+        assert_eq!(
+            region_of(
+                &rule("bare", None),
+                rect(10.0, 20.0, 110.0, 50.0),
+                (1920, 1080)
+            ),
+            Some(rect(10.0, 20.0, 110.0, 50.0))
+        );
+        let off = rule(
+            "off",
+            Some(Region {
+                left: Edge::Px(5000.0),
+                right: Edge::Px(5000.0),
+                ..Region::default()
+            }),
+        );
+        assert_eq!(
+            region_of(&off, rect(10.0, 20.0, 110.0, 50.0), (1920, 1080)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_moving_box_splits_into_overlapping_spans() {
+        let a = rect(0.0, 0.0, 100.0, 100.0);
+        let b = rect(80.0, 80.0, 180.0, 180.0);
+        assert!(iou(a, b) < 0.3);
+        let found = run(
+            vec![rule("r", None)],
+            settings(10.0),
+            &[
+                (1.0, vec![seen(a, 0.9)]),
+                (1.5, vec![seen(a, 0.9)]),
+                (2.0, vec![seen(a, 0.9)]),
+                (2.5, vec![seen(b, 0.9)]),
+                (3.0, vec![seen(b, 0.9)]),
+            ],
+        );
+        let spans: Vec<(f64, f64, MaskRect)> = found
+            .spans
+            .iter()
+            .map(|s| (s.source_start, s.source_end, s.rect))
+            .collect();
+        assert_eq!(spans, vec![(0.5, 2.5, a), (2.0, 3.5, b)]);
+        assert_eq!(found.spans[0].id, "s1");
+        assert_eq!(found.spans[1].hits, 2);
+    }
+
+    #[test]
+    fn a_one_sample_flicker_is_bridged_and_a_long_gap_splits() {
+        let a = rect(0.0, 0.0, 100.0, 100.0);
+        let mut samples: Vec<(f64, Vec<Seen>)> = (20..=40)
+            .map(|k| f64::from(k) * 0.5)
+            .filter(|&t| t != 15.0)
+            .map(|t| (t, vec![seen(a, 0.8)]))
+            .collect();
+        samples.push((23.0, vec![seen(a, 0.8)]));
+        let found = run(vec![rule("r", None)], settings(30.0), &samples);
+        assert_eq!(
+            found.spans.len(),
+            2,
+            "2.5 s past the last match is past bridge 2"
+        );
+        let first = &found.spans[0];
+        assert_eq!((first.source_start, first.source_end), (9.5, 20.5));
+        assert_eq!(
+            first.bridged,
+            vec![Stretch {
+                from: 15.0,
+                to: 15.0
+            }]
+        );
+        assert_eq!(first.hits, 20);
+        assert_eq!(first.samples, 21);
+        assert_eq!(
+            (found.spans[1].source_start, found.spans[1].source_end),
+            (22.5, 23.5)
+        );
+        assert!(
+            found
+                .report
+                .review
+                .iter()
+                .any(|r| r.kind == ReviewKind::Bridged
+                    && r.at == Some(15.0)
+                    && r.span.as_deref() == Some("s1"))
+        );
+    }
+
+    #[test]
+    fn every_match_lies_inside_its_span_and_ends_clamp_to_the_range() {
+        let a = rect(0.0, 0.0, 100.0, 100.0);
+        let found = run(
+            vec![rule("r", None)],
+            settings(2.0),
+            &[(0.0, vec![seen(a, 0.9)]), (1.5, vec![seen(a, 0.9)])],
+        );
+        assert_eq!(found.spans.len(), 1);
+        assert_eq!(
+            (found.spans[0].source_start, found.spans[0].source_end),
+            (0.0, 2.0)
+        );
+    }
+
+    #[test]
+    fn the_report_names_where_to_look() {
+        let key = rect(100.0, 100.0, 160.0, 120.0);
+        let list = rect(100.0, 130.0, 300.0, 150.0);
+        let sidebar = rule(
+            "sidebar",
+            Some(Region {
+                bottom: Edge::Px(200.0),
+                right: Edge::Px(200.0),
+                ..Region::default()
+            }),
+        );
+        let mut merger = Merger::new(
+            vec![sidebar, rule("never", None)],
+            Settings {
+                end: 10.0,
+                ..settings(10.0)
+            },
+        );
+        let two = |r: MaskRect, a: f64| Seen {
+            rect: r,
+            scores: vec![a, 0.0],
+        };
+        merger.push(0.0, Some(vec![two(list, 0.0)]));
+        merger.push(0.5, Some(vec![two(key, 0.06), two(list, 0.0)]));
+        merger.push(1.0, Some(vec![two(key, 0.9), two(list, 0.0)]));
+        merger.push(
+            1.5,
+            Some(vec![
+                two(list, 0.0),
+                two(rect(900.0, 900.0, 960.0, 920.0), 0.02),
+            ]),
+        );
+        merger.push(2.0, None);
+        merger.push(2.5, None);
+        for k in 6..20 {
+            merger.push(f64::from(k) * 0.5, Some(Vec::new()));
+        }
+        let found = merger.finish(7, 3);
+        let kinds: Vec<(ReviewKind, Option<f64>)> =
+            found.report.review.iter().map(|r| (r.kind, r.at)).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (ReviewKind::NeverMatched, None),
+                (ReviewKind::TextRemains, Some(0.0)),
+                (ReviewKind::LowScore, Some(0.5)),
+                (ReviewKind::NearMiss, Some(1.5)),
+                (ReviewKind::TextRemains, Some(1.5)),
+                (ReviewKind::DecodeFailed, Some(2.0)),
+            ]
+        );
+        let remains = &found.report.review[4];
+        assert_eq!(remains.boxes, Some(1));
+        assert_eq!(remains.span.as_deref(), Some("s1"));
+        assert_eq!(found.report.review[5].to, Some(2.5));
+        assert_eq!(found.report.review[2].score, Some(0.06));
+        assert_eq!(
+            found.report.rules,
+            vec![
+                RuleTally {
+                    id: "sidebar".into(),
+                    hits: 2,
+                    spans: 1
+                },
+                RuleTally {
+                    id: "never".into(),
+                    hits: 0,
+                    spans: 0
+                },
+            ]
+        );
+        assert_eq!((found.report.recognized, found.report.reused), (7, 3));
+        assert_eq!(found.report.samples, 20);
+        assert!(!found.report.review_truncated);
+    }
+
+    #[test]
+    fn nothing_matched_makes_no_span() {
+        let found = run(
+            vec![rule("r", None)],
+            settings(5.0),
+            &[(1.0, vec![seen(rect(0.0, 0.0, 10.0, 10.0), 0.001)])],
+        );
+        assert!(found.spans.is_empty());
+        assert_eq!(found.report.review.len(), 1);
+        assert_eq!(found.report.review[0].kind, ReviewKind::NeverMatched);
+    }
+
+    #[test]
+    fn the_review_stops_at_its_cap() {
+        let mut merger = Merger::new(vec![rule("r", None)], settings(5000.0));
+        for k in 0..2_400 {
+            let time = f64::from(k) * 0.5;
+            let boxes = if k % 2 == 0 {
+                vec![seen(rect(0.0, 0.0, 10.0, 10.0), 0.02)]
+            } else {
+                Vec::new()
+            };
+            merger.push(time, Some(boxes));
+        }
+        let report = merger.finish(0, 0).report;
+        assert_eq!(report.review.len(), MAX_REVIEW);
+        assert!(report.review_truncated);
+        assert_eq!(report.review_total, 1_201);
+    }
+
+    #[test]
+    fn rules_are_checked() {
+        let mut bad = rule("r", None);
+        bad.keywords = vec!["已".to_owned()];
+        assert!(bad.check().unwrap_err().contains("shorter than two"));
+        bad.keywords.clear();
+        assert!(bad.check().unwrap_err().contains("no keywords"));
+        let mut low = rule("r", None);
+        low.min_score = Some(0.0);
+        assert!(low.check().unwrap_err().contains("minScore"));
+        assert!(rule("r", None).check().is_ok());
+    }
+}

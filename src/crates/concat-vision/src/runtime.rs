@@ -138,6 +138,16 @@ impl Model {
         Ok(Model { session })
     }
 
+    /// Loads a model from a file onto the CPU alone. For a model whose
+    /// answers must not depend on the machine: on an M5 CoreML found 106
+    /// text boxes where the CPU found 115 on the same picture, and was
+    /// twice as slow at it.
+    pub fn from_file_cpu(path: &std::path::Path) -> Result<Model, String> {
+        let bytes = std::fs::read(path)
+            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        Model::build(&bytes, &[], vec![ort::ep::CPU::default().build()])
+    }
+
     /// Loads a model from a file.
     pub fn from_file(path: &std::path::Path) -> Result<Model, String> {
         let bytes = std::fs::read(path)
