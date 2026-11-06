@@ -22,7 +22,6 @@
 
 **Non-Goals:**
 
-- `setClipMaskRect` 接受 Layer（見 Decisions）。
 - CPU compositor（`reference`，只在 cfg(test)）套用 treatment 或遮罩。
 - raster region-matte、OCR、GUI 的 Layer 遮罩編輯、新增 MCP 工具。
 - Layer 的 opacity key 與 placement（scale、offset、rotation、stretch）。現況不生效，本 change 不改。
@@ -71,17 +70,27 @@ Layer 沒有媒體，也沒有 `Geometry.fitted`。本 change 令 Layer 的 `cli
 
 新增 `Treatment::planned_at(time) -> PlannedTreatment`，`live_treatments` 與 `preview_sources_of` 都改用它，刪掉兩份手寫的 `PlannedTreatment`。預覽與輸出的遮罩因此由同一個函式算出。
 
-### setClipMaskRect 不在本 change
+### setClipMaskRect 接受 Layer（concat-egy.6.10）
 
-BOUNDARIES 允許本 change 讓 `setClipMaskRect` 接受 Layer（`output-frame` 與 `clip-picture` 收，`media-source` 拒）。本 change 不做，原因：既有測試 `commands::mask_rect::tests::a_clip_without_a_picture_has_no_box`（src/crates/concat-project/src/commands/mask_rect.rs）斷言 Layer 配 `output-frame` 框會被拒絕，訊息含 "Only a video or a still"。接受 Layer 一定要改這條斷言，而指揮官的邊界禁止改既有測試的斷言。接受 Layer 的換算本身很小（Layer 的畫面 = 輸出尺寸、placement 視為恆等、`media-source` 拒絕），已建 bd follow-up concat-egy.6.10，等指揮官解除該斷言後另行處理；屆時要在 BOUNDARIES b 表 clip-mask 列追加 ③。
+本 change 原本不做這件事，因為既有測試 `commands::mask_rect::tests::a_clip_without_a_picture_has_no_box` 斷言 Layer 的 `output-frame` 框會被拒絕。那條斷言是 mask-pixel-rect 依 BOUNDARIES a1.4「Layer 的空間未定義」加的；DD-5 定義了這個空間，指揮官授權把 Layer 移出該測試的拒絕清單（concat-egy.6.10），其他 kind 的拒絕斷言保留。
 
-在那之前，agent 以 `clip_mask`（或 `updateClip.patch.mask`）寫 Layer 遮罩，`output-frame` 像素框 `(x0, y0)-(x1, y1)` 在 W×H 時間軸上的換算是：`x = ((x0+x1)/2 − W/2)/W`、`y = ((y0+y1)/2 − H/2)/H`、`width = (x1−x0)/min(W,H)`、`height = (y1−y0)/min(W,H)`、`rotation = 0`。寫在 `docs/MCP.md`。
+規則：
+
+- Layer 的畫面就是輸出畫面。`commands::mask_rect::apply` 對 Layer 把「媒體尺寸」設成輸出尺寸，crop 為 0、不翻轉、placement 為 `Placement::IDENTITY`，再走同一個 `mask_rect::to_mask`。`fitted_picture(output, 無 crop, output)` 的 fitted 等於輸出、corner 為 (0, 0)，所以 `output-frame` 的換算就是 `x = ((x0+x1)/2 − W/2)/W`、`y = ((y0+y1)/2 − H/2)/H`、寬高除以 `min(W, H)`，與 `concat-core/src/mask.rs` 和下面的公式一致；`clip-picture` 是同一個畫面、原點在中心。換算程式不為 Layer 加分支。
+- **Layer 的 placement 不讀。** scale、offset、rotation、stretch 與它們的 key 不影響 Layer 的遮罩（DD-5），所以 mask-pixel-rect DD-2「placement 有 key 時 `output-frame` 要帶 `atTime`」對 Layer 不適用：Layer 不需要 `atTime`；給了 `atTime` 仍檢查是否在 Layer 的時段內，但不影響結果。
+- `media-source` 拒絕，訊息說明 Layer 沒有素材，建議改用 `output-frame`。
+- 其他拒絕照舊：框完全在畫面外（畫面為輸出畫面）、遮罩數值有 key、`linear`／`mirror`、空框、超出 `ClipMask` 能存的範圍。undo／redo 照舊是一步。
+- 拒絕非畫面 clip 的訊息仍以「Only a video or a still」開頭（Text、Shape、Transition、ChapterOverlay 的既有斷言靠它），改寫為不再把 layer 列進「沒有畫面」的清單，並補上 sound layer。
+- Video、Image 的換算與拒絕順序不變。
+
+agent 要寫 Layer 遮罩時以 `setClipMaskRect` 的 `output-frame` 像素框為主；直接用 `clip_mask`（或 `updateClip.patch.mask`）時，`output-frame` 像素框 `(x0, y0)-(x1, y1)` 在 W×H 時間軸上的換算是：`x = ((x0+x1)/2 − W/2)/W`、`y = ((y0+y1)/2 − H/2)/H`、`width = (x1−x0)/min(W,H)`、`height = (y1−y0)/min(W,H)`、`rotation = 0`。兩者都寫在 `docs/MCP.md`。
 
 ### 程式放在哪裡
 
 - concat-export：`flatten.rs` 的 Layer 分支加兩個欄位；`resolve.rs` 的 `Treatment` 加欄位與兩個方法；`lib.rs` 改兩處呼叫並宣告新測試模組 `layer_mask_tests.rs`。
 - concat-render：`plan.rs` 的 `PlannedTreatment` 加欄位與 `shape_uniform`；`gpu.rs` 的 `prepare` 與 `push_pooled` 帶遮罩。
-- 熱點檔（`concat-mcp/src/tools.rs`、`concat-project/src/commands/mod.rs`、`concat-api/src/message.rs`）不動。concat-host 只新增測試：預覽走 concat-export 的 `preview_sources_of`，不需改程式。
+- concat-project（concat-egy.6.10）：`commands/mask_rect.rs` 的 `apply` 對 Layer 換掉媒體、crop、翻轉與 placement；`mask_rect.rs` 只補模組說明。
+- 熱點檔 `concat-mcp/src/tools.rs`、`concat-api/src/message.rs` 不動；`concat-project/src/commands/mod.rs` 只新增 `SetClipMaskRect` 的說明行（`edit_schema` 會回傳），不改既有行。concat-host 只新增測試：預覽走 concat-export 的 `preview_sources_of`，不需改程式。
 
 ## Implementation Contract
 
@@ -91,7 +100,7 @@ BOUNDARIES 允許本 change 讓 `setClipMaskRect` 接受 Layer（`output-frame` 
 - `ExportClip`（Layer）：`mask: Option<ClipMask>` 為文件中的 `Clip.mask`；`animation` 只含 `mask*` 屬性的 key。
 - `Treatment { …, mask: Option<ShapeMask>, mask_keys: MaskTracks }`；`Treatment::mask_at(Rational) -> Option<ShapeMask>`；`Treatment::planned_at(Rational) -> PlannedTreatment`。
 - `PlannedTreatment { track, effects, strength, mask: Option<ShapeMask> }`；`PlannedTreatment::shape_uniform(u32, u32) -> MaskUniform`。
-- 檔案格式、RPC、MCP schema 都不變。
+- 檔案格式、RPC 不變。MCP schema 只有 `setClipMaskRect` 的說明文字多了 Layer 的用法（concat-egy.6.10），欄位與型別不變。
 
 **Failure modes**：沒有新的錯誤。遮罩數值異常沿用 `ClipMask::tidy` 與 `ShapeMask::uniform` 的既有處理。沒有 GPU 時沿用 `NO_RENDERER`。
 
@@ -102,11 +111,11 @@ BOUNDARIES 允許本 change 讓 `setClipMaskRect` 接受 Layer（`output-frame` 
 - journey `layer-mask.json` headless 實跑 PASS；拿掉 flatten 的遮罩接線後 FAIL。
 - golden S1–S7 對 `~/concat-golden/sync-20261105` 全部 PASS。
 
-**Scope boundaries**：只改 effect-layers 的 Layer 管線與其文件。clip-mask、keyframes、vision-analysis 只引用。
+**Scope boundaries**：只改 effect-layers 的 Layer 管線與其文件；clip-mask 只限 `setClipMaskRect` 接受 Layer（concat-egy.6.10）。keyframes、vision-analysis 只引用。
 
 ## Risks / Trade-offs
 
 - [空遮罩是約定而不是欄位] → 文件化標準形式並以測試鎖住「覆蓋率 0 時逐位元組相同」；若日後需要明確欄位，要改檔案格式，另開 change。
 - [有遮罩的 treatment 在 strength 1 時多一次全畫面繪製] → 只發生在帶遮罩的 Layer 上；沒有遮罩的路徑不變。
-- [agent 仍需自己換算像素框] → `docs/MCP.md` 寫出公式；`setClipMaskRect` 接受 Layer 列為 follow-up。
+- [agent 仍需自己換算像素框] → 已由 `setClipMaskRect` 接受 Layer 解決（concat-egy.6.10）；`docs/MCP.md` 保留公式當補充。
 - [Layer 的 placement 不影響遮罩] → 與 Layer 本身不受 placement 影響一致，寫進 spec。

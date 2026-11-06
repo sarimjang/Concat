@@ -48,15 +48,27 @@ pub(super) fn apply(project: &mut Project, command: Command) -> Result<Outcome, 
     let Some(clip) = timeline.clip(&clip_id) else {
         return Err(refuse("That clip is not on the active timeline."));
     };
-    if !clip.kind.is_visual() {
+    let layer = clip.kind == ClipKind::Layer;
+    if !clip.kind.is_visual() && !layer {
         return Err(refuse(
-            "Only a video or a still has a picture a box can mask; a layer, a title, a shape, a transition, a chapter overlay or a sound has none.",
+            "Only a video or a still has a picture a box can mask, and an effect layer's picture is the output frame; a title, a shape, a transition, a chapter overlay, a sound layer or a sound has none.",
         ));
     }
-    let media = project
-        .media_by_id(&clip.media_id)
-        .and_then(|item| Some((item.width?, item.height?)))
-        .ok_or_else(|| refuse("That clip's media has no known size."))?;
+    if layer && space == MaskSpace::MediaSource {
+        return Err(refuse(
+            "A layer has no media, so there is no media-source box; its picture is the output frame, so give the box in output-frame (clip-picture is the same frame, origin its centre).",
+        ));
+    }
+    // A layer's picture is the output frame and its placement moves
+    // nothing (DD-5): a frame-sized medium, uncropped and unplaced.
+    let media = if layer {
+        output
+    } else {
+        project
+            .media_by_id(&clip.media_id)
+            .and_then(|item| Some((item.width?, item.height?)))
+            .ok_or_else(|| refuse("That clip's media has no known size."))?
+    };
     if BOXED.into_iter().any(|property| clip.is_keyed(property)) {
         return Err(refuse(
             "That clip's mask position, size or turn is keyed, and keys replace what this sets; clear those keys first.",
@@ -81,37 +93,46 @@ pub(super) fn apply(project: &mut Project, command: Command) -> Result<Outcome, 
         }
         None => None,
     };
-    let keyed = PLACEMENT
-        .into_iter()
-        .any(|property| clip.is_keyed(property));
-    if space == MaskSpace::OutputFrame && keyed && at.is_none() {
-        return Err(refuse(
-            "That clip's placement is keyed, so where a frame box lands on its picture changes over time; give atTime, the timeline second the box was seen at.",
-        ));
-    }
-    let value = |property: KeyProperty| match at {
-        Some(at) => clip.value_at(property, at),
-        None => clip.constant(property),
+    let (crop, flips, placement) = if layer {
+        ([0.0; 4], (false, false), Placement::IDENTITY)
+    } else {
+        let keyed = PLACEMENT
+            .into_iter()
+            .any(|property| clip.is_keyed(property));
+        if space == MaskSpace::OutputFrame && keyed && at.is_none() {
+            return Err(refuse(
+                "That clip's placement is keyed, so where a frame box lands on its picture changes over time; give atTime, the timeline second the box was seen at.",
+            ));
+        }
+        let value = |property: KeyProperty| match at {
+            Some(at) => clip.value_at(property, at),
+            None => clip.constant(property),
+        };
+        (
+            clip.crop.map_or([0.0; 4], |crop| {
+                [crop.left, crop.top, crop.right, crop.bottom]
+            }),
+            (clip.flip_h, clip.flip_v),
+            Placement {
+                scale: value(KeyProperty::Scale),
+                offset_x: value(KeyProperty::OffsetX),
+                offset_y: value(KeyProperty::OffsetY),
+                rotation: value(KeyProperty::Rotation),
+                stretch_x: clip.stretch_x,
+                stretch_y: clip.stretch_y,
+            },
+        )
     };
     let input = RectInput {
         rect,
         space,
         unit,
         media,
-        crop: clip.crop.map_or([0.0; 4], |crop| {
-            [crop.left, crop.top, crop.right, crop.bottom]
-        }),
-        flip_h: clip.flip_h,
-        flip_v: clip.flip_v,
+        crop,
+        flip_h: flips.0,
+        flip_v: flips.1,
         output,
-        placement: Placement {
-            scale: value(KeyProperty::Scale),
-            offset_x: value(KeyProperty::OffsetX),
-            offset_y: value(KeyProperty::OffsetY),
-            rotation: value(KeyProperty::Rotation),
-            stretch_x: clip.stretch_x,
-            stretch_y: clip.stretch_y,
-        },
+        placement,
         shape: shape.unwrap_or(MaskShape::Rectangle),
         invert: invert.unwrap_or(false),
     };
@@ -367,11 +388,9 @@ mod tests {
             .expect("adds")
             .created_id
             .expect("id");
-        refused(
-            &mut editor,
-            boxed(&layer, MaskSpace::OutputFrame, FRAME_BOX, None),
-            "Only a video or a still",
-        );
+        editor
+            .apply(boxed(&layer, MaskSpace::OutputFrame, FRAME_BOX, None))
+            .expect("a layer's picture is the output frame");
         let title = editor
             .apply(Command::AddTextClip {
                 track_id: None,
@@ -399,6 +418,191 @@ mod tests {
         refused(
             &mut sound,
             boxed(&audio, MaskSpace::OutputFrame, FRAME_BOX, None),
+            "Only a video or a still",
+        );
+    }
+
+    fn layer(editor: &mut Editor, sound: bool) -> String {
+        editor
+            .apply(Command::AddLayerClip {
+                track_id: None,
+                start: 0.0,
+                duration: None,
+                effect_id: "concat.pixelate".into(),
+                name: "Pixelate".into(),
+                sound,
+            })
+            .expect("adds")
+            .created_id
+            .expect("id")
+    }
+
+    #[track_caller]
+    fn assert_numbers(mask: ClipMask, want: [f64; 4]) {
+        let got = [mask.x, mask.y, mask.width, mask.height];
+        assert!(
+            got.iter().zip(want).all(|(a, b)| close(*a, b)),
+            "got {got:?}, want {want:?}"
+        );
+        assert_eq!(mask.rotation, 0.0);
+    }
+
+    #[test]
+    fn a_layer_takes_a_frame_box_on_the_output_frame() {
+        let (mut editor, _) = one(MediaKind::Video, Some((1440, 1080)));
+        let layer = layer(&mut editor, false);
+        editor
+            .apply(boxed(
+                &layer,
+                MaskSpace::OutputFrame,
+                [0.0, 0.0, 480.0, 270.0],
+                None,
+            ))
+            .expect("a layer takes a frame box");
+        let corner = [-0.375, -0.375, 480.0 / 1080.0, 270.0 / 1080.0];
+        assert_numbers(mask_of(&editor, &layer).expect("masked"), corner);
+        let mut fractions = boxed(&layer, MaskSpace::OutputFrame, [0.0; 4], None);
+        if let Command::SetClipMaskRect { rect, unit, .. } = &mut fractions {
+            *rect = MaskRect {
+                x0: 860.0 / 1920.0,
+                y0: 440.0 / 1080.0,
+                x1: 1060.0 / 1920.0,
+                y1: 640.0 / 1080.0,
+            };
+            *unit = MaskUnit::Fraction;
+        }
+        editor.apply(fractions).expect("fractions of the frame");
+        let centred = [0.0, 0.0, 200.0 / 1080.0, 200.0 / 1080.0];
+        assert_numbers(mask_of(&editor, &layer).expect("masked"), centred);
+        // The layer's picture is the frame, centred: the same box.
+        editor
+            .apply(boxed(
+                &layer,
+                MaskSpace::ClipPicture,
+                [-960.0, -540.0, -480.0, -270.0],
+                None,
+            ))
+            .expect("a picture box");
+        assert_numbers(mask_of(&editor, &layer).expect("masked"), corner);
+    }
+
+    #[test]
+    fn a_layers_placement_does_not_move_its_box() {
+        let (mut editor, _) = one(MediaKind::Video, Some((1920, 1080)));
+        let layer = layer(&mut editor, false);
+        editor
+            .apply(Command::SetClipTransform {
+                clip_id: layer.clone(),
+                scale: Some(2.0),
+                offset_x: Some(0.2),
+                offset_y: Some(-0.1),
+                rotation: Some(30.0),
+                stretch_x: Some(1.5),
+                stretch_y: None,
+            })
+            .expect("places");
+        for (at, value) in [(0.0, 1.0), (1.0, 3.0)] {
+            editor
+                .apply(Command::SetClipKey {
+                    clip_id: layer.clone(),
+                    property: KeyProperty::Rotation,
+                    at,
+                    value,
+                    ease: KeyEase::LINEAR,
+                })
+                .expect("keys");
+        }
+        editor
+            .apply(boxed(&layer, MaskSpace::OutputFrame, FRAME_BOX, None))
+            .expect("no atTime needed: the placement is not read");
+        let centred = [0.0, 0.0, 200.0 / 1080.0, 200.0 / 1080.0];
+        assert_numbers(mask_of(&editor, &layer).expect("masked"), centred);
+        editor
+            .apply(boxed(
+                &layer,
+                MaskSpace::OutputFrame,
+                [0.0, 0.0, 480.0, 270.0],
+                Some(2.0),
+            ))
+            .expect("atTime is no different");
+        let corner = [-0.375, -0.375, 480.0 / 1080.0, 270.0 / 1080.0];
+        assert_numbers(mask_of(&editor, &layer).expect("masked"), corner);
+    }
+
+    #[test]
+    fn a_layer_refuses_a_media_box_one_off_the_frame_and_keyed_mask_numbers() {
+        let (mut editor, _) = one(MediaKind::Video, Some((1920, 1080)));
+        let layer = layer(&mut editor, false);
+        refused(
+            &mut editor,
+            boxed(
+                &layer,
+                MaskSpace::MediaSource,
+                [0.0, 0.0, 100.0, 100.0],
+                None,
+            ),
+            "A layer has no media",
+        );
+        refused(
+            &mut editor,
+            boxed(
+                &layer,
+                MaskSpace::OutputFrame,
+                [3000.0, 100.0, 3200.0, 300.0],
+                None,
+            ),
+            "outside the output frame (1920 x 1080 px",
+        );
+        refused(
+            &mut editor,
+            boxed(
+                &layer,
+                MaskSpace::ClipPicture,
+                [960.0, 0.0, 1000.0, 100.0],
+                None,
+            ),
+            "outside the clip's picture (1920 x 1080 px",
+        );
+        assert!(mask_of(&editor, &layer).is_none());
+        editor
+            .apply(Command::SetClipKey {
+                clip_id: layer.clone(),
+                property: KeyProperty::MaskWidth,
+                at: 0.5,
+                value: 0.3,
+                ease: KeyEase::LINEAR,
+            })
+            .expect("keys");
+        refused(
+            &mut editor,
+            boxed(&layer, MaskSpace::OutputFrame, FRAME_BOX, None),
+            "keyed",
+        );
+    }
+
+    #[test]
+    fn undo_and_redo_a_layers_box() {
+        let (mut editor, _) = one(MediaKind::Video, Some((1920, 1080)));
+        let layer = layer(&mut editor, false);
+        editor
+            .apply(boxed(&layer, MaskSpace::OutputFrame, FRAME_BOX, None))
+            .expect("applies");
+        let set = mask_of(&editor, &layer).expect("masked");
+        assert!(editor.undo(), "one undo step");
+        assert_eq!(mask_of(&editor, &layer), None);
+        assert!(editor.redo(), "one redo step");
+        assert_eq!(mask_of(&editor, &layer), Some(set));
+    }
+
+    #[test]
+    fn a_sound_layer_has_no_box() {
+        let (mut editor, _) = one(MediaKind::Video, Some((1920, 1080)));
+        let sound = layer(&mut editor, true);
+        let clip = editor.project().active().clip(&sound).expect("clip");
+        assert_eq!(clip.kind, ClipKind::SoundLayer);
+        refused(
+            &mut editor,
+            boxed(&sound, MaskSpace::OutputFrame, FRAME_BOX, None),
             "Only a video or a still",
         );
     }

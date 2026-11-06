@@ -35,6 +35,25 @@
      "expect": [{"path": "insideMean", "lt": 0.5}]},
     {"tool": "project_save", "args": {"path": "${WORK}/LayerMask"}},
     {"copy": "${WORK}/LayerMask/concat.json", "to": "concat.json",
-     "expect": [{"path": "json", "contains": "concat.pixelate"}, {"path": "json", "contains": "rectangle"}]}
+     "expect": [{"path": "json", "contains": "concat.pixelate"}, {"path": "json", "contains": "rectangle"}]},
+    {"tool": "project_create", "as": "boxProject", "args": {"location": "${WORK}", "name": "LayerBox", "video": {"width": 400, "height": 300, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "edit_apply", "as": "red", "args": {"path": "${WORK}/LayerBox", "command": {"op": "addShapeClip", "start": 0.0, "duration": 5.0, "name": "red", "style": {"kind": "square", "width": 2.0, "height": 2.0, "fill": "#ff0000"}}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/LayerBox", "time": 1.0, "width": 400, "height": 300, "output": "${EVIDENCE}/red.png"}},
+    {"tool": "effect_layer_add", "as": "boxLayer", "args": {"path": "${WORK}/LayerBox", "start": 0.0, "duration": 4.0, "effectId": "concat.mono", "name": "Mono"}, "expect": [{"path": "timeline.clips[id=${steps.boxLayer.createdId}].kind", "eq": "layer"}]},
+    {"tool": "edit_apply", "as": "pxBox", "args": {"path": "${WORK}/LayerBox", "command": {"op": "setClipMaskRect", "clipId": "${steps.boxLayer.createdId}", "rect": {"x0": 100, "y0": 60, "x1": 260, "y1": 200}, "space": "output-frame", "unit": "px"}}, "expect": [{"path": "timeline.clips[id=${steps.boxLayer.createdId}]", "contains": "rectangle"}]},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/LayerBox", "time": 1.0, "width": 400, "height": 300, "output": "${EVIDENCE}/px-box.png"}},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.24875, 0.198333, 0.405, 0.473333], "as": "pxBoxEdges", "expect": [{"path": "outsideMean", "lt": 0.01}]},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.25375, 0.205, 0.0025, 0.46], "as": "pxBoxLeft", "expect": [{"path": "insideMean", "gt": 60.0}]},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.64625, 0.205, 0.0025, 0.46], "as": "pxBoxRight", "expect": [{"path": "insideMean", "gt": 60.0}]},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.25375, 0.205, 0.395, 0.003333], "as": "pxBoxTop", "expect": [{"path": "insideMean", "gt": 60.0}]},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.25375, 0.661667, 0.395, 0.003333], "as": "pxBoxBottom", "expect": [{"path": "insideMean", "gt": 60.0}]},
+    {"diff": ["${EVIDENCE}/red.png", "${EVIDENCE}/px-box.png"], "box": [0.25375, 0.205, 0.395, 0.46], "as": "pxBoxCore", "expect": [{"path": "insideMean", "gt": 60.0}]},
+    {"tool": "edit_apply", "as": "fractionBox", "args": {"path": "${WORK}/LayerBox", "command": {"op": "setClipMaskRect", "clipId": "${steps.boxLayer.createdId}", "rect": {"x0": 0.25, "y0": 0.2, "x1": 0.65, "y1": 0.6666666666666666}, "space": "output-frame", "unit": "fraction"}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/LayerBox", "time": 1.0, "width": 400, "height": 300, "output": "${EVIDENCE}/fraction-box.png"}},
+    {"diff": ["${EVIDENCE}/px-box.png", "${EVIDENCE}/fraction-box.png"], "box": [0.0, 0.0, 1.0, 1.0], "as": "sameBox", "expect": [{"path": "insideMean", "lt": 0.01}]},
+    {"tool": "edit_apply", "as": "pictureBox", "args": {"path": "${WORK}/LayerBox", "command": {"op": "setClipMaskRect", "clipId": "${steps.boxLayer.createdId}", "rect": {"x0": -100.0, "y0": -90.0, "x1": 60.0, "y1": 50.0}, "space": "clip-picture", "unit": "px"}}},
+    {"tool": "preview_frame", "args": {"path": "${WORK}/LayerBox", "time": 1.0, "width": 400, "height": 300, "output": "${EVIDENCE}/picture-box.png"}},
+    {"diff": ["${EVIDENCE}/px-box.png", "${EVIDENCE}/picture-box.png"], "box": [0.0, 0.0, 1.0, 1.0], "as": "pictureIsFrame", "expect": [{"path": "insideMean", "lt": 0.01}]},
+    {"tool": "edit_apply", "as": "sourceRefused", "allowError": true, "args": {"path": "${WORK}/LayerBox", "command": {"op": "setClipMaskRect", "clipId": "${steps.boxLayer.createdId}", "rect": {"x0": 0, "y0": 0, "x1": 100, "y1": 100}, "space": "media-source", "unit": "px"}}, "expect": [{"path": "isError", "eq": true}, {"path": "result.error.message", "contains": "A layer has no media"}]}
   ]
 }

@@ -1004,6 +1004,10 @@ pub enum Command {
     /// mask's own units, as one undo step. Refused, with the reason, for any
     /// other clip, for keyed mask numbers, and in `output-frame` for a keyed
     /// placement without `atTime`.
+    /// An effect layer takes a box too: its picture is the output frame, so
+    /// give it `output-frame` (or `clip-picture`, the same frame with its
+    /// origin at the centre); its placement is not read, `atTime` is not
+    /// needed, and `media-source` is refused, a layer having no media.
     SetClipMaskRect {
         /// The clip.
         clip_id: String,
@@ -1012,6 +1016,8 @@ pub enum Command {
         /// `output-frame` (origin top-left), `clip-picture` (the fitted
         /// picture before its placement, origin its centre) or
         /// `media-source` (the media before crop and flips, origin top-left).
+        /// On an effect layer, `output-frame` or `clip-picture`, both the
+        /// output frame.
         space: crate::mask_rect::MaskSpace,
         /// `px`, or `fraction` of the space's width and height.
         unit: crate::mask_rect::MaskUnit,

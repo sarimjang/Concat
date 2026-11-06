@@ -11,11 +11,13 @@
 - `invert` 在 Layer 上表示作用於形狀外、形狀內不處理；`feather` 讓邊緣在處理與未處理之間漸變。
 - 預覽與輸出共用同一個 `Treatment::planned_at`，兩邊的遮罩一致。
 - `setClipMaskRect` 這次不接受 Layer（理由見 design），另開 bd follow-up。`docs/MCP.md` 寫明如何把 `output-frame` 像素框換成 Layer 的 `clip_mask` 數值。
+- （concat-egy.6.10 追加）`setClipMaskRect` 接受 Layer：`output-frame` 與 `clip-picture` 都是輸出畫面，`media-source` 拒絕，Layer 的 placement 不讀。`docs/MCP.md` 改成以 `setClipMaskRect` 寫像素框，公式留作補充。
 - 新 verify-concat journey `layer-mask.json`。
 
 ## Owns
 
 - `effect-layers`（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入）
+- `clip-mask`（只限 `setClipMaskRect` 接受 Layer，DD-5；ADDED「Pixel rectangle on an effect layer」，MODIFIED「Pixel rectangle refusals」「Pixel rectangle conversion over keyed placement」；bd concat-egy.6.10）
 
 ## References
 
@@ -30,7 +32,6 @@
 - CPU compositor（只在 cfg(test) 中使用，spec effect-layers「GPU-only shipped compositor」）
 - 驗證未知 effect id
 - 改 `ClipMask` 檔案格式或既有欄位語意；改 Video／Image／Text／Shape clip 的遮罩行為
-- `setClipMaskRect` 接受 Layer（見 design「setClipMaskRect 不在本 change」）
 - GUI 的 Layer 遮罩編輯
 - 新增 MCP 工具
 - Layer 的 opacity 或 placement key（現況不生效，本 change 不改）
@@ -44,6 +45,7 @@
 ### Modified Capabilities
 
 - `effect-layers`: Layer 帶 `layer-mask`；flatten、resolve、每格 treatment 與 GPU 套用都帶遮罩；Known Gap「A layer/treatment has no mask or region channel」移除
+- `clip-mask`: `setClipMaskRect` 接受 Layer（ADDED 一條、MODIFIED 兩條）
 
 ## Impact
 
@@ -55,6 +57,8 @@
 - src/crates/concat-render/src/gpu.rs：有遮罩的 treatment 以覆蓋率混合
 - src/crates/concat-render/src/reference.rs：測試中的 `PlannedTreatment` 補欄位
 - src/crates/concat-host/tests/export.rs：輸出與預覽的端到端測試
+- src/crates/concat-project/src/commands/mask_rect.rs、src/crates/concat-project/src/mask_rect.rs：`setClipMaskRect` 接受 Layer（concat-egy.6.10）
+- src/crates/concat-project/src/commands/mod.rs：只新增 `SetClipMaskRect` 的說明行
 - docs/MCP.md
 - .claude/skills/verify-concat/features/journeys/layer-mask.json（新）
 - 預估 diff 600–900 行（含文件與測試；估計值，收尾以 git diff --shortstat main 實測）
