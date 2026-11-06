@@ -29,6 +29,7 @@ pub mod cutout;
 pub mod dirs;
 pub mod enhance;
 pub mod export;
+pub mod frames;
 pub mod jev;
 pub mod jobs;
 pub mod lock;

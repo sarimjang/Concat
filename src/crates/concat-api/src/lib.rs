@@ -30,6 +30,7 @@
 
 #[cfg(feature = "schema")]
 mod contract;
+mod frames;
 mod jev;
 mod job;
 pub mod message;
@@ -70,6 +71,7 @@ pub use message::{
     TranscriptionStatus,
 };
 pub use message::{Search, Searched};
+pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
 pub use search::Respond;
 pub use transcription::{
     TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
@@ -83,7 +85,13 @@ const DEFAULT_PRESET: &str = "medium";
 
 /// What every build of the API serves, before what is decided by the
 /// build or the embedder is added; see [`VersionInfo::capabilities`].
-const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time", "jev"];
+const CAPABILITIES: &[&str] = &[
+    "events",
+    "export-queue",
+    "source-time",
+    "jev",
+    "media-frames",
+];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
 /// object its params are with `method` naming it, and every type a request
@@ -608,6 +616,31 @@ impl Api {
             Request::TimelineChapters { path, timeline_id } => Ok(Reply::Chapters(
                 self.chapters(&path, timeline_id.as_deref())?,
             )),
+            Request::MediaFrames {
+                path,
+                media_id,
+                every,
+                start,
+                end,
+                times,
+                size,
+                format,
+                from,
+                limit,
+            } => Ok(Reply::MediaFrames(self.media_frames(
+                &path,
+                &media_id,
+                frames::Ask {
+                    every,
+                    start,
+                    end,
+                    times,
+                    size,
+                    format: format.unwrap_or_default(),
+                    from: from.unwrap_or(0),
+                    limit,
+                },
+            )?)),
             Request::CatalogueList {
                 kind,
                 query: Some(query),
@@ -1767,7 +1800,8 @@ mod tests {
                 "events".to_owned(),
                 "export-queue".to_owned(),
                 "source-time".to_owned(),
-                "jev".to_owned()
+                "jev".to_owned(),
+                "media-frames".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -1783,6 +1817,7 @@ mod tests {
                 "export-queue",
                 "source-time",
                 "jev",
+                "media-frames",
                 "json-rpc",
                 "grpc"
             ]),

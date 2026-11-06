@@ -36,7 +36,7 @@ Concat 現有**四個**座標空間，不是兩個。報告 B/C 把「畫面」�
 
 | 標準名稱 | 現況定義 | 原點 / 軸向 | 單位 | 證據 |
 | --- | --- | --- | --- | --- |
-| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2773-2777；concat-api/src/lib.rs:919-920 |
+| `output-frame` | 時間軸輸出畫面：active timeline 的 `video.width × video.height` 像素格；preview tier 只是它的縮放 | 左上 (0,0)，x 右、y 下 | `px`（整數像素）或 `fraction`（0..1，各軸除以自己的寬/高） | spec preview-rendering:41-47；concat/src/studio.rs:2773-2777；concat-api/src/lib.rs:952-953 |
 | `clip-picture` | clip 自己的畫面：crop 與 flip 之後、placement（scale/offset/rotation/stretch）之前；尺寸 = `Geometry.fitted`（crop 矩形以 contain 方式 fit 進 output-frame，未乘 scale/stretch） | **中心**原點，x 右、y 下 | `mask-units`：x = 畫面**寬**的比例；y = 畫面**高**的比例；width/height/feather = 畫面**短邊**的比例 | spec clip-mask:9-14、:90-95；concat-project/src/model.rs:917-952；concat-core/src/mask.rs:100-108、:211-214；concat-render/src/plan.rs:349-359、:621-635 |
 | `media-source` | 素材原始畫面（as shot），crop/flip 之前 | 左上 (0,0)，x 右、y 下 | `fraction`（cutout 遮罩用）；`px` = 解碼後的素材像素 | spec vision-analysis:9-14、:68-73；concat-vision/src/lib.rs:39-45；concat-vision/src/apply.rs:10-43（`Mapping` 反做 flip 再反做 crop） |
 | `stabilize-space` | 穩定化追蹤內部座標 | 中心原點，y 下 | frame 高 = 1 | spec vision-analysis:172-177；concat-vision/src/stabilize/mod.rs:25-28；stabilize/track.rs:498-503 |
@@ -164,7 +164,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | chapter-overlays | 新（已建立，2026-11-06） | **chapter-overlay-clip**（已 archive） | — |
 | transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | model-location（模型的下載與載入） |
 | model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
-| media-frames | 新 | **media-frames-api** | ocr-redaction、mask-tracking |
+| media-frames | 新 | **media-frames-api**（已 archive，2026-11-06） | ocr-redaction、mask-tracking |
 | ocr-redaction | 新 | **ocr-redaction** | — |
 | mask-tracking | 新 | **mask-tracking** | — |
 | jev-client | 新 | **jev-client** | jev-settings、jev-mcp-tools、asset-search、ocr-redaction（條件式） |
@@ -196,7 +196,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 2 | **linked-retime**（原 timeline-wide-ripple；已 archive 2026-11-02） | 1 | clip-timing（只限 b 表 ② 的範圍） | time-mapping（曲線改速用引擎的時間對應）、keyframes、effect-layers、sound-layers（Layer、SoundLayer 也是 lane 上的 clip） | concat-egy.3.2、3.16 | **D-3** | 每個指令的 `rippleScope`（linkage 就是開關）；改上游 ripple delete／trim／freeze 的 linkage 規則；跨越變更點的 clip 的處理（沿用上游的「不動」）；marker 位移（→#8）；moveClips 語意 |
 | 3 | **source-time-mapping** | 1 | time-mapping | clip-timing（欄位與速度語意） | concat-egy.3.5、3.6 | W0：3.3 | 轉錄/SRT 進 API；字幕綁定素材（報告方案 C） |
 | 4 | **mask-pixel-rect**（已 archive 2026-11-06） | 1 | clip-mask | preview-rendering（`output-frame`）、vision-analysis（`Mapping`）、keyframes（mask key） | concat-egy.3.4 | W0：3.3 | Layer 遮罩（→#6）；改檔案格式；raster 遮罩；追蹤；改 MCP `clip_mask` 現有預設值（只記錄） |
-| 5 | **media-frames-api** | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
+| 5 | **media-frames-api**（已 archive 2026-11-06） | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
 | 6 | **effect-layer-mask**（已 archive 2026-11-06） | 2 | effect-layers（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入）；clip-mask（只限 setClipMaskRect 接受 Layer，DD-5） | clip-mask（`ClipMask` 型別、`mask-units`、#4 的像素矩形 API）、keyframes（mask key 在 Layer 上的評估）、vision-analysis（cutout 不上 Layer） | concat-egy.6.2 | #4 archive | raster region-matte；OCR；CPU compositor（只在 cfg(test) 中使用，spec effect-layers:166）；驗證未知 effect id |
 | 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
 | 8 | **timeline-markers-chapters**（已 archive 2026-11-05） | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2（5.3 的 ruler UI 移到後續 change：只能在視窗驗證） | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
@@ -265,7 +265,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 5. **熱點檔案**：任何 change（不限 W1）修改 `tools.rs`、`commands/mod.rs`、`message.rs` 時，只能**新增**（新增 variant、tool、欄位），不得重排或改名既有項目；每個 apply session 開始前先 rebase。
 6. **bd 只當索引**：進度以 change 的 `tasks.md` 為準。bd task 只記 `change:<name>` / `wave:<n>` 標籤、前置依賴與決策結果；不得在 bd 描述中寫規格細節，有寫的以 spec 為準。
 7. **Archive 時交接**：archive 後才能 propose owner 序列中的下一個 change。archive 時檢查本檔 b 表的 Known Gaps 對應是否已移除。
-8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:801-827）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1125-1146）。
+8. **事實紀律**：報告與程式碼不一致時以程式碼為準。已知不一致：maskY 除以寬（a1.2）、DirectML（實際上 Windows 只用 CPU，concat-vision/src/runtime.rs:232-238）、通知方法名（實際是 `export.done` / `export.failed`，concat-api/src/message.rs:837-863）、MCP `preview_frame` 並非全解析（預設長邊 1280，concat-mcp/src/tools.rs:1156-1177）。
 
 ---
 
@@ -364,3 +364,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-11-06：mask-pixel-rect（#4）已 archive（docs/spectra/changes/archive/2026-11-06-mask-pixel-rect）。`edit_apply` 新指令 `setClipMaskRect`：`output-frame`／`clip-picture`／`media-source` 的 px 或 fraction 矩形換算成既有 `ClipMask`，檔案格式不變；只收 Video 與 Image；DD-2 依決定：placement 有 key 而沒帶 `atTime` 時拒絕；完全沒有重疊的框拒絕（DD-4，貼邊算不重疊）。沒有新增 MCP 工具，工具清單 187,808／190,000（concat-egy.16 升 P1，須排在 media-frames-api 之前）。Follow-up：concat-egy.6.9（MIN_SIZE 擋小框）、concat-t3r（verify-concat 的 bbox 讀不到）。
 - 2026-11-06：mcp-tool-budget（#21）已 archive（docs/spectra/changes/archive/2026-11-06-mcp-tool-budget）。`edit_apply` 改為只列 59 個指令名稱與一句摘要，新增唯讀工具 `edit_schema {op}` 回傳單一指令的完整欄位；參數錯誤時錯誤訊息指向 `edit_schema`。`tools/list` 187,808 → 131,383 bytes（56 個工具），預算測試上限調低為總長 150,000、每工具 36,000。改了 `tools.rs` 一行既有內容（`edit_apply` 的 description 字面值，e5 例外，理由見 design），下次上游同步時留意衝突。`$ref` 方案只省 1.1%（`edit_apply` 原本就以 `$defs` 放一次），不採用。同日 concat-w11 修好 reanchor.py：部分路徑以唯一後綴解析、OLD 沒有的新檔不換算；本列 :76 的 `commands/mod.rs` 行號因此補換。
 - 2026-11-06：effect-layer-mask（#6）已 archive（docs/spectra/changes/archive/2026-11-06-effect-layer-mask）。效果層帶 `layer-mask`，Treatment 只作用在遮罩內；沒有 mask = 全畫面，空遮罩 = 不作用（寫法：完全在畫面外的形狀，`ClipMask::tidy` 不能存寬 0）。DD-5 定案：Layer 的 `clip-picture` 等於 `output-frame`，Layer 的 placement 不影響 mask。a1.4 因此解除。同一 change 讓 `setClipMaskRect` 接受 Layer（output-frame／clip-picture，media-source 拒絕，concat-egy.6.10），clip-mask owner 序列追加 ③。export 與預覽共用 `Treatment::planned_at`。golden S1–S7 逐格相同。本次修正 :61、:103、:147、:200 的 effect-layers spec 行號（archive 後移位，原本就已過期）。
+- 2026-11-06：media-frames-api（#5）已 archive（docs/spectra/changes/archive/2026-11-06-media-frames-api）。RPC `media.frames`／MCP `media_frames`（唯讀）依 `sourceTime` 秒從來源素材抽幀寫檔，影格為 `media-source` px（`size` 縮小時回傳 scale），偵測框可直接交給 `setClipMaskRect`（space `media-source`）。DD-6 定案：預設 JPEG，可選 PNG；單次上限 100 張，以 `from`/`next` 分頁；快取在 `<project>/cache/frames/`，重送不解碼，bin 的 `color_range` 改變時另存資料夾；`cache/frames` 被換成 symlink 時拒絕。version capabilities 加 `media-frames`，MCP 對舊版視窗送出前就拒絕。對照 ffmpeg 逐像素相同；60 張 1.6 s，逐張 ffmpeg 10.1 s。工具清單 134,143／150,000。Follow-up：concat-7va（上游 proxy sweep 同型 symlink 問題）。效果層要的是 `output-frame`，影格的 `media-source` 框只在 clip 填滿畫面且未縮放時相同，MCP.md 已寫明。

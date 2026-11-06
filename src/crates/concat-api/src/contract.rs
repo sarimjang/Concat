@@ -96,6 +96,7 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "export.enqueue" => of::<Enqueued>(generator),
         "timeline.mapSourceTime" => of::<SourceTimes>(generator),
         "timeline.chapters" => of::<concat_project::commands::Chapters>(generator),
+        "media.frames" => of::<crate::frames::MediaFrames>(generator),
         "transcription.models" => of::<TranscriptionModels>(generator),
         "transcription.start" => of::<TranscriptionStarted>(generator),
         "transcription.status" | "transcription.cancel" => of::<TranscriptionStatus>(generator),

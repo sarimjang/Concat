@@ -218,7 +218,7 @@ Evidence: concat-project/src/commands/mod.rs:1399
 
 The system SHALL expose the MCP tool `clip_speed` as a direct forward of the `setClipSpeed` edit command, with its input schema cut from the API's generated command schema (so the `ripple` field and its doc comment appear in the schema). The tool's description SHALL state `speed` (0.0625–16), that the timeline length changes, and what `ripple: true` does to the later clips on the lane, as `clip_trim` and `clips_remove` state theirs. It SHALL also say that on the main lane the other lanes follow while linkage is on (`timeline_linkage`), and that clips wholly inside the retimed clip's span on other lanes are remapped with its footage rather than deleted.
 
-Evidence: concat-mcp/src/tools.rs:447-452, concat-mcp/src/tools.rs:1945-1961, concat-mcp/src/schema.rs:4
+Evidence: concat-mcp/src/tools.rs:447-452, concat-mcp/src/tools.rs:1980-1996, concat-mcp/src/schema.rs:4
 
 #### Scenario: Reading the tool list
 

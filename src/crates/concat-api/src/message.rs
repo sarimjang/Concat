@@ -374,6 +374,40 @@ pub enum Request {
         #[serde(default)]
         timeline_id: Option<String>,
     },
+
+    /// Pictures of a bin video at source times, written into the
+    /// project's cache, one page at a time.
+    #[serde(rename = "media.frames")]
+    MediaFrames {
+        /// The project folder.
+        path: String,
+        /// The bin item, a video.
+        media_id: String,
+        /// Seconds between frames, from `start` to before `end`; or give `times`.
+        #[serde(default)]
+        every: Option<f64>,
+        /// Where `every` begins, in source seconds. 0 when absent.
+        #[serde(default)]
+        start: Option<f64>,
+        /// Where `every` stops, not included. The media's end when absent.
+        #[serde(default)]
+        end: Option<f64>,
+        /// Source seconds, at most 10000; or give `every`.
+        #[serde(default)]
+        times: Option<Vec<f64>>,
+        /// The frames' longer side in px, at most the media's. Its own pixels when absent.
+        #[serde(default)]
+        size: Option<u32>,
+        /// "jpeg" when absent, or "png" for the decoded pixels exactly.
+        #[serde(default)]
+        format: Option<concat_host::frames::Format>,
+        /// This page's first frame: the last reply's `next`. 0 when absent.
+        #[serde(default)]
+        from: Option<usize>,
+        /// Frames in this page, 1 to 100. 100 when absent.
+        #[serde(default)]
+        limit: Option<usize>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -500,6 +534,8 @@ pub enum Reply {
     Search(Search),
     /// [`Request::TimelineChapters`].
     Chapters(concat_project::commands::Chapters),
+    /// [`Request::MediaFrames`].
+    MediaFrames(crate::frames::MediaFrames),
 }
 
 /// The build and the contract it speaks.
