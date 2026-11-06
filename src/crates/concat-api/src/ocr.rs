@@ -689,7 +689,7 @@ mod tests {
         }
         fn reader(&self, _: &AppDirs, rules: &[Rule]) -> Result<Box<dyn OcrReader>, String> {
             Ok(Box::new(BrightReader {
-                rules: rules.len(),
+                rules: concat_vision::redact::anchors(rules).len(),
                 slow: self.slow,
                 read: 0,
             }))
@@ -861,7 +861,13 @@ mod tests {
             1,
             "the bright first half is one span: {spans:?}"
         );
-        assert_eq!((spans[0].source_start, spans[0].source_end), (0.0, 1.5));
+        assert_eq!(
+            (spans[0].source_start, spans[0].source_end),
+            (0.0, 3.0),
+            "the default 30 s hold keeps it while the box stays on the dark half"
+        );
+        assert_eq!(spans[0].hits, 3);
+        assert_eq!(spans[0].held.len(), 1, "{spans:?}");
         assert_eq!(document(&mut bench), before, "the document is unchanged");
         let session = bench.api.session(&bench.path).unwrap();
         assert_eq!(
@@ -915,6 +921,7 @@ mod tests {
                     mean_score: 0.9,
                     bridged: Vec::new(),
                     held: Vec::new(),
+                    persisted: Vec::new(),
                 })
                 .collect(),
             report: Merger::new(

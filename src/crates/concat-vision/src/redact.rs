@@ -19,8 +19,17 @@ pub const NEAR_MISS: f64 = 0.01;
 pub const DEFAULT_MIN_SCORE: f64 = 0.05;
 /// The most review entries a report carries.
 pub const MAX_REVIEW: usize = 1_000;
-/// The longest `hold` a rule may ask for, in seconds.
+/// The longest `hold` a rule may ask for, in seconds; also how far past a
+/// span's ends text left in its region is followed for `textRemains`.
 pub const MAX_HOLD: f64 = 600.0;
+/// A rule's default `hold`, in seconds. Not 0: a privacy redaction would
+/// rather stay a little long than end the moment its anchors blink out.
+pub const DEFAULT_HOLD: f64 = 30.0;
+/// The boxes of a span's latest match that must still stand where they
+/// were for the span to be kept without a match (`persisted`).
+pub const PERSIST_BOXES: usize = 3;
+/// How closely a box must sit on one of those to count as still standing.
+pub const PERSIST_IOU: f64 = 0.5;
 
 /// One edge of a region: px past the text box's same edge, or the frame's.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -66,6 +75,39 @@ pub struct Region {
     pub bottom: Edge,
 }
 
+/// Another text that marks the same private area, with its own region.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Anchor {
+    /// Spellings of one text, each two characters or more.
+    pub keywords: Vec<String>,
+    /// As the rule's.
+    #[serde(default)]
+    pub min_score: Option<f64>,
+    /// As the rule's, from this text's box.
+    #[serde(default)]
+    pub region: Option<Region>,
+    /// False: it only keeps one of the rule's spans going, never starts one.
+    #[serde(default = "yes")]
+    pub opens: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn default_hold() -> f64 {
+    DEFAULT_HOLD
+}
+
+impl Anchor {
+    /// The score a box needs to match.
+    pub fn threshold(&self) -> f64 {
+        self.min_score.unwrap_or(DEFAULT_MIN_SCORE)
+    }
+}
+
 /// One keyword and what to cover when it is seen.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -81,19 +123,36 @@ pub struct Rule {
     /// The region a match covers; the text box when left out.
     #[serde(default)]
     pub region: Option<Region>,
-    /// Seconds a span is kept going while text is still inside its rect:
-    /// after its last match and back before its first, up to this far from
-    /// a match (0, the default: not held; at most [`MAX_HOLD`]). For a
-    /// keyword that heads what is private, such as a list's title, which
-    /// can scroll away or be covered while the list stays.
-    #[serde(default)]
+    /// More texts of the same private area, each with the region that
+    /// reaches the same area from it: the span goes on while any is seen,
+    /// so a heading scrolled off or covered does not end it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anchors: Vec<Anchor>,
+    /// Seconds a span is kept going with no match and no box of its last
+    /// match standing, while some text is inside its last region: after
+    /// its last match and back before its first, up to this far from a
+    /// match (30 when left out, 0 to [`MAX_HOLD`]).
+    #[serde(default = "default_hold")]
     pub hold: f64,
 }
 
 impl Rule {
-    /// The score a box needs to match.
+    /// The score a box needs to match the rule's own keyword.
     pub fn threshold(&self) -> f64 {
         self.min_score.unwrap_or(DEFAULT_MIN_SCORE)
+    }
+
+    /// Its anchors: its own keyword and region first, then `anchors`.
+    pub fn all_anchors(&self) -> Vec<Anchor> {
+        let own = Anchor {
+            keywords: self.keywords.clone(),
+            min_score: self.min_score,
+            region: self.region,
+            opens: true,
+        };
+        std::iter::once(own)
+            .chain(self.anchors.iter().cloned())
+            .collect()
     }
 
     /// Why this rule cannot be used, if it cannot.
@@ -103,57 +162,72 @@ impl Rule {
                 "a rule's id is empty: name it, so spans can say which rule made them".to_owned(),
             );
         }
-        if self.keywords.is_empty() {
-            return Err(format!(
-                "rule {:?} has no keywords: give one or more spellings",
-                self.id
-            ));
-        }
-        if let Some(short) = self
-            .keywords
-            .iter()
-            .find(|word| word.trim().chars().count() < 2)
-        {
-            return Err(format!(
-                "rule {:?} keyword {short:?} is shorter than two characters: one character matches too much text",
-                self.id
-            ));
-        }
         if !(0.0..=MAX_HOLD).contains(&self.hold) {
             return Err(format!(
                 "rule {:?} hold is {}: it is seconds, from 0 to {MAX_HOLD}",
                 self.id, self.hold
             ));
         }
-        let min = self.threshold();
-        if !(min > 0.0 && min <= 1.0) {
-            return Err(format!(
-                "rule {:?} minScore is {min}: it is a score from 0 to 1, above 0",
-                self.id
-            ));
-        }
-        for edge in self
-            .region
-            .iter()
-            .flat_map(|r| [r.left, r.top, r.right, r.bottom])
-        {
-            if let Edge::Px(px) = edge
-                && !px.is_finite()
+        for (index, anchor) in self.all_anchors().iter().enumerate() {
+            let what = if index == 0 {
+                format!("rule {:?}", self.id)
+            } else {
+                format!("rule {:?} anchor {index}", self.id)
+            };
+            if anchor.keywords.is_empty() {
+                return Err(format!(
+                    "{what} has no keywords: give one or more spellings"
+                ));
+            }
+            if let Some(short) = anchor
+                .keywords
+                .iter()
+                .find(|word| word.trim().chars().count() < 2)
             {
                 return Err(format!(
-                    "rule {:?} region has an edge that is not a number",
-                    self.id
+                    "{what} keyword {short:?} is shorter than two characters: one character matches too much text"
                 ));
+            }
+            let min = anchor.threshold();
+            if !(min > 0.0 && min <= 1.0) {
+                return Err(format!(
+                    "{what} minScore is {min}: it is a score from 0 to 1, above 0"
+                ));
+            }
+            for edge in anchor
+                .region
+                .iter()
+                .flat_map(|r| [r.left, r.top, r.right, r.bottom])
+            {
+                if let Edge::Px(px) = edge
+                    && !px.is_finite()
+                {
+                    return Err(format!("{what} region has an edge that is not a number"));
+                }
             }
         }
         Ok(())
     }
 }
 
-/// The region `rule` covers when it matches `text`, clamped to a frame of
-/// `frame` px; None when nothing of it is left on the frame.
+/// Every rule's anchors in one list, each with its rule's index: the
+/// order of [`Seen::scores`].
+pub fn anchors(rules: &[Rule]) -> Vec<(usize, Anchor)> {
+    rules
+        .iter()
+        .enumerate()
+        .flat_map(|(index, rule)| rule.all_anchors().into_iter().map(move |a| (index, a)))
+        .collect()
+}
+
+/// The region `rule` covers when its own keyword matches `text`, clamped
+/// to a frame of `frame` px; None when nothing of it is left on the frame.
 pub fn region_of(rule: &Rule, text: MaskRect, frame: (u32, u32)) -> Option<MaskRect> {
-    let region = rule.region.unwrap_or_default();
+    place(rule.region, text, frame)
+}
+
+fn place(region: Option<Region>, text: MaskRect, frame: (u32, u32)) -> Option<MaskRect> {
+    let region = region.unwrap_or_default();
     let (width, height) = (f64::from(frame.0), f64::from(frame.1));
     let edge = |edge: Edge, from: f64, frame_edge: f64| match edge {
         Edge::Px(px) => from + px,
@@ -168,13 +242,13 @@ pub fn region_of(rule: &Rule, text: MaskRect, frame: (u32, u32)) -> Option<MaskR
     (rect.x0 < rect.x1 && rect.y0 < rect.y1).then_some(rect)
 }
 
-/// A text box found on one sample, and its score for every rule, in the
-/// order the rules were given.
+/// A text box found on one sample, and its score for every anchor, in the
+/// order of [`anchors`].
 #[derive(Clone, PartialEq, Debug)]
 pub struct Seen {
     /// The box, `media-source` px.
     pub rect: MaskRect,
-    /// One score per rule, 0..=1.
+    /// One score per anchor, 0..=1.
     pub scores: Vec<f64>,
 }
 
@@ -233,6 +307,9 @@ pub struct Span {
     /// Stretches it was held over because text stayed inside its rect.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<Stretch>,
+    /// Stretches it was kept over because boxes of its last match stood.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub persisted: Vec<Stretch>,
 }
 
 /// What a review entry is about.
@@ -240,7 +317,8 @@ pub struct Span {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewKind {
-    /// Next to a span, the keyword was gone but text was inside its rect.
+    /// Before or after a span, no anchor but text inside its last region,
+    /// from `at` to `to`.
     TextRemains,
     /// A box scored near a rule's minScore without reaching it.
     NearMiss,
@@ -255,6 +333,12 @@ pub enum ReviewKind {
     /// A span was held over samples without its keyword, text still
     /// inside its rect.
     Held,
+    /// A span was kept over samples with no match because boxes of its
+    /// last match still stood.
+    Persisted,
+    /// A span went on while anchors it had matched were gone (`missing`):
+    /// a heading scrolled off or covered, or one anchor handing over.
+    AnchorLost,
 }
 
 /// One place a person or an agent should look.
@@ -285,6 +369,9 @@ pub struct Review {
     /// Text boxes inside the rect, for `textRemains`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boxes: Option<u32>,
+    /// For `anchorLost`: the anchors gone, by their first spelling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Vec<String>>,
 }
 
 /// A rule's tally.
@@ -358,9 +445,32 @@ fn union(a: MaskRect, b: MaskRect) -> MaskRect {
     }
 }
 
-fn inside(rect: MaskRect, of: MaskRect) -> bool {
-    let (cx, cy) = ((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0);
+fn centre(rect: MaskRect) -> (f64, f64) {
+    ((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0)
+}
+
+fn holds(of: MaskRect, (cx, cy): (f64, f64)) -> bool {
     cx >= of.x0 && cx <= of.x1 && cy >= of.y0 && cy <= of.y1
+}
+
+fn inside(rect: MaskRect, of: MaskRect) -> bool {
+    holds(of, centre(rect))
+}
+
+/// Text inside a region from `from` to `to`, `boxes` of it on the sample
+/// next to the span.
+#[derive(Clone, Copy)]
+struct Remains {
+    from: f64,
+    to: f64,
+    boxes: u32,
+}
+
+/// A stretch of a span's matches without some anchors it had matched.
+struct Lost {
+    from: f64,
+    to: f64,
+    missing: Vec<usize>,
 }
 
 struct Open {
@@ -376,11 +486,28 @@ struct Open {
     sum: f64,
     bridged: Vec<Stretch>,
     held: Vec<Stretch>,
-    /// Text boxes inside the rect on the sample before the first match.
-    before: Option<(f64, u32)>,
-    /// The same on the first unmatched sample after the latest match.
-    after: Option<(f64, u32)>,
+    persisted: Vec<Stretch>,
+    /// Boxes inside `last_region` on the latest match.
+    marks: Vec<MaskRect>,
+    /// Anchors, by their index in [`anchors`], that matched this span.
+    seen: Vec<usize>,
+    lost: Vec<Lost>,
+    /// Text inside the region on the samples before the first match.
+    before: Option<Remains>,
+    /// The same on the unmatched samples after the latest match; stays
+    /// open after the span closes while the text stays.
+    after: Option<Remains>,
     low: Vec<Review>,
+}
+
+/// One sample's matches of one rule that overlap: one area, seen through
+/// one or more anchors.
+struct Cluster {
+    rule: usize,
+    region: MaskRect,
+    anchors: Vec<usize>,
+    score: f64,
+    opens: bool,
 }
 
 /// A run of one kind of review entry, folded as samples go by.
@@ -389,17 +516,23 @@ struct Run {
     last: f64,
 }
 
+/// The text box centres of one sample.
+type Centres = Vec<(f64, f64)>;
+
 /// Merges sightings, sample by sample, into spans.
 pub struct Merger {
     rules: Vec<Rule>,
+    anchors: Vec<(usize, Anchor)>,
     settings: Settings,
     open: Vec<Open>,
     closed: Vec<Open>,
+    /// Closed spans whose `after` text is still being followed.
+    watching: Vec<usize>,
     hits: Vec<u32>,
-    /// The latest samples' text boxes, newest last; None for one that
-    /// could not be decoded.
-    history: std::collections::VecDeque<(f64, Option<Vec<MaskRect>>)>,
-    /// How many samples `history` keeps: enough for the longest hold.
+    /// The latest samples' text box centres, newest last; None for one
+    /// that could not be decoded.
+    history: std::collections::VecDeque<(f64, Option<Centres>)>,
+    /// How many samples `history` keeps: [`MAX_HOLD`] seconds of them.
     keep: usize,
     near: Vec<Run>,
     failed: Option<Run>,
@@ -407,17 +540,29 @@ pub struct Merger {
     samples: u32,
 }
 
+/// Extends `run` by the sample at `time` with `inside` boxes in the region,
+/// if it is the next sample, there is text, and it is within [`MAX_HOLD`]
+/// of the span; says whether the run goes on.
+fn follow(run: &mut Remains, time: f64, inside: u32, gap: f64) -> bool {
+    let next = inside > 0 && run.boxes > 0 && time - run.to <= gap && time - run.from <= MAX_HOLD;
+    if next {
+        run.to = time;
+    }
+    next
+}
+
 impl Merger {
     /// A merger for `rules` over `settings`.
     pub fn new(rules: Vec<Rule>, settings: Settings) -> Merger {
-        let longest = rules.iter().map(|rule| rule.hold).fold(0.0, f64::max);
-        let keep = (longest / settings.every).ceil() as usize + 1;
+        let keep = (MAX_HOLD / settings.every).ceil() as usize + 1;
         Merger {
             hits: vec![0; rules.len()],
+            anchors: anchors(&rules),
             rules,
             settings,
             open: Vec::new(),
             closed: Vec::new(),
+            watching: Vec::new(),
             history: std::collections::VecDeque::new(),
             keep,
             near: Vec::new(),
@@ -437,7 +582,7 @@ impl Merger {
         }
         self.history.push_back((
             time,
-            boxes.map(|boxes| boxes.iter().map(|seen| seen.rect).collect()),
+            boxes.map(|boxes| boxes.iter().map(|seen| centre(seen.rect)).collect()),
         ));
     }
 
@@ -450,7 +595,12 @@ impl Merger {
         let (still, done): (Vec<Open>, Vec<Open>) = std::mem::take(&mut self.open)
             .into_iter()
             .partition(|open| time - open.last <= bridge + 1e-9);
-        self.closed.extend(done);
+        for open in done {
+            if open.after.is_some_and(|run| run.boxes > 0) {
+                self.watching.push(self.closed.len());
+            }
+            self.closed.push(open);
+        }
         self.open = still;
         let Some(boxes) = seen else {
             match &mut self.failed {
@@ -468,61 +618,115 @@ impl Merger {
                     });
                 }
             }
+            self.watching.clear();
             self.remember(time, None);
             return;
         };
-        let mut joined = vec![false; self.open.len()];
+        let mut clusters: Vec<Cluster> = Vec::new();
         for seen in &boxes {
-            for index in 0..self.rules.len() {
+            for index in 0..self.anchors.len() {
+                let (rule, anchor) = &self.anchors[index];
+                let (rule, threshold, opens) = (*rule, anchor.threshold(), anchor.opens);
                 let score = seen.scores.get(index).copied().unwrap_or(0.0);
-                if score >= self.rules[index].threshold() {
-                    let Some(region) =
-                        region_of(&self.rules[index], seen.rect, self.settings.frame)
-                    else {
+                if score >= threshold {
+                    let Some(region) = place(anchor.region, seen.rect, self.settings.frame) else {
                         continue;
                     };
-                    self.hits[index] += 1;
-                    self.hit(index, time, region, score, &mut joined, gap);
+                    self.hits[rule] += 1;
+                    match clusters.iter_mut().find(|cluster| {
+                        cluster.rule == rule && iou(cluster.region, region) >= self.settings.iou
+                    }) {
+                        Some(cluster) => {
+                            cluster.region = union(cluster.region, region);
+                            if !cluster.anchors.contains(&index) {
+                                cluster.anchors.push(index);
+                            }
+                            cluster.score = cluster.score.max(score);
+                            cluster.opens |= opens;
+                        }
+                        None => clusters.push(Cluster {
+                            rule,
+                            region,
+                            anchors: vec![index],
+                            score,
+                            opens,
+                        }),
+                    }
                 } else if score >= NEAR_MISS {
-                    self.near_miss(index, time, seen.rect, score, gap);
+                    self.near_miss(rule, time, seen.rect, score, gap);
                 }
             }
+        }
+        let mut joined = vec![false; self.open.len()];
+        for cluster in clusters {
+            self.hit(cluster, time, &boxes, &mut joined, gap);
         }
         for (open, joined) in self.open.iter_mut().zip(&joined) {
             if *joined || open.last >= time {
                 continue;
             }
-            let inside = Self::count_inside(&boxes, open.rect);
-            let hold = self.rules[open.rule].hold;
-            if hold > 0.0
-                && inside > 0
-                && open.after.is_none()
-                && time - open.matched <= hold + 1e-9
-            {
-                match open.held.last_mut() {
-                    Some(stretch) if time - stretch.to <= gap => stretch.to = time,
-                    _ => open.held.push(Stretch {
-                        from: time,
-                        to: time,
-                    }),
-                }
-                open.last = time;
-            } else if open.after.is_none() {
-                open.after = Some((time, inside));
+            let inside = Self::count_inside(&boxes, open.last_region);
+            if let Some(run) = &mut open.after {
+                follow(run, time, inside, gap);
+                continue;
             }
+            let standing = open
+                .marks
+                .iter()
+                .filter(|mark| {
+                    boxes
+                        .iter()
+                        .any(|seen| iou(**mark, seen.rect) >= PERSIST_IOU)
+                })
+                .count();
+            let hold = self.rules[open.rule].hold;
+            let stretches = if standing >= PERSIST_BOXES {
+                &mut open.persisted
+            } else if hold > 0.0 && inside > 0 && time - open.matched <= hold + 1e-9 {
+                &mut open.held
+            } else {
+                open.after = Some(Remains {
+                    from: time,
+                    to: time,
+                    boxes: inside,
+                });
+                continue;
+            };
+            match stretches.last_mut() {
+                Some(stretch) if time - stretch.to <= gap => stretch.to = time,
+                _ => stretches.push(Stretch {
+                    from: time,
+                    to: time,
+                }),
+            }
+            open.last = time;
         }
+        let closed = &mut self.closed;
+        self.watching.retain(|&index| {
+            let open = &mut closed[index];
+            let inside = Self::count_inside(&boxes, open.last_region);
+            open.after
+                .as_mut()
+                .is_some_and(|run| follow(run, time, inside, gap))
+        });
         self.remember(time, Some(&boxes));
     }
 
     fn hit(
         &mut self,
-        rule: usize,
+        cluster: Cluster,
         time: f64,
-        region: MaskRect,
-        score: f64,
+        boxes: &[Seen],
         joined: &mut Vec<bool>,
         gap: f64,
     ) {
+        let Cluster {
+            rule,
+            region,
+            anchors,
+            score,
+            opens,
+        } = cluster;
         let best = self
             .open
             .iter()
@@ -534,6 +738,11 @@ impl Merger {
             .filter(|(_, overlap)| *overlap >= self.settings.iou)
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let low_line = 2.0 * self.rules[rule].threshold();
+        let marks: Vec<MaskRect> = boxes
+            .iter()
+            .filter(|seen| inside(seen.rect, region))
+            .map(|seen| seen.rect)
+            .collect();
         match best {
             Some((index, _)) => {
                 joined[index] = true;
@@ -544,10 +753,39 @@ impl Merger {
                         to: time - self.settings.every,
                     });
                 }
+                let missing: Vec<usize> = open
+                    .seen
+                    .iter()
+                    .copied()
+                    .filter(|anchor| !anchors.contains(anchor))
+                    .collect();
+                if !missing.is_empty() {
+                    match open.lost.last_mut() {
+                        Some(lost) if time - lost.to <= self.settings.bridge + gap => {
+                            lost.to = time;
+                            for anchor in missing {
+                                if !lost.missing.contains(&anchor) {
+                                    lost.missing.push(anchor);
+                                }
+                            }
+                        }
+                        _ => open.lost.push(Lost {
+                            from: time,
+                            to: time,
+                            missing,
+                        }),
+                    }
+                }
+                for anchor in anchors {
+                    if !open.seen.contains(&anchor) {
+                        open.seen.push(anchor);
+                    }
+                }
                 open.last = time;
                 open.matched = time;
                 open.last_region = region;
                 open.rect = union(open.rect, region);
+                open.marks = marks;
                 open.hits += 1;
                 open.min = open.min.min(score);
                 open.sum += score;
@@ -556,25 +794,38 @@ impl Merger {
                     fold_low(&mut open.low, time, score, gap);
                 }
             }
+            None if !opens => {}
             None => {
-                let count = |rects: &[MaskRect]| {
-                    rects.iter().filter(|rect| inside(**rect, region)).count() as u32
-                };
                 let hold = self.rules[rule].hold;
-                // Back over the samples before, while the rule holds and
-                // text is inside: the span starts at the earliest. The one
-                // before that, text or not, is what `before` reports.
+                // Back over the samples before: while the rule holds and
+                // text is inside, the span starts at the earliest; past
+                // that, text still inside is what `before` reports.
                 let mut first = time;
-                let mut before = None;
-                for (at, rects) in self.history.iter().rev() {
-                    let Some(rects) = rects else { break };
-                    let inside = count(rects);
-                    if hold > 0.0 && inside > 0 && time - at <= hold + 1e-9 {
-                        first = *at;
-                        continue;
+                let mut before: Option<Remains> = None;
+                for (at, centres) in self.history.iter().rev() {
+                    let Some(centres) = centres else { break };
+                    let inside = centres.iter().filter(|c| holds(region, **c)).count() as u32;
+                    match &mut before {
+                        None if hold > 0.0 && inside > 0 && time - at <= hold + 1e-9 => {
+                            first = *at;
+                        }
+                        None => {
+                            before = Some(Remains {
+                                from: *at,
+                                to: *at,
+                                boxes: inside,
+                            });
+                            if inside == 0 {
+                                break;
+                            }
+                        }
+                        Some(run) => {
+                            if inside == 0 || first - at > MAX_HOLD + 1e-9 {
+                                break;
+                            }
+                            run.from = *at;
+                        }
                     }
-                    before = Some((*at, inside));
-                    break;
                 }
                 let mut held = Vec::new();
                 if first < time {
@@ -599,6 +850,10 @@ impl Merger {
                     sum: score,
                     bridged: Vec::new(),
                     held,
+                    persisted: Vec::new(),
+                    marks,
+                    seen: anchors,
+                    lost: Vec::new(),
                     before,
                     after: None,
                     low,
@@ -653,37 +908,53 @@ impl Merger {
                 spans: 0,
             })
             .collect();
+        let label = |anchor: usize| {
+            self.anchors[anchor]
+                .1
+                .keywords
+                .first()
+                .cloned()
+                .unwrap_or_default()
+        };
         let mut spans = Vec::with_capacity(self.closed.len());
         for (number, open) in self.closed.into_iter().enumerate() {
             let id = format!("s{}", number + 1);
             let rule = self.rules[open.rule].id.clone();
             tallies[open.rule].spans += 1;
-            let span_review = |kind: ReviewKind, at: f64| {
+            let span_review = |kind: ReviewKind, at: f64, to: f64| {
                 let mut entry = Review::of(kind, at);
+                entry.to = (to > at).then_some(to);
                 entry.span = Some(id.clone());
                 entry.rule = Some(rule.clone());
                 entry
             };
-            for (at, boxes) in open.before.into_iter().chain(open.after) {
-                if boxes > 0 {
-                    let mut entry = span_review(ReviewKind::TextRemains, at);
-                    entry.boxes = Some(boxes);
-                    entry.rect = Some(open.rect);
+            for run in open.before.into_iter().chain(open.after) {
+                if run.boxes > 0 {
+                    let mut entry = span_review(ReviewKind::TextRemains, run.from, run.to);
+                    entry.boxes = Some(run.boxes);
+                    entry.rect = Some(open.last_region);
                     review.push(entry);
                 }
             }
-            for stretch in &open.bridged {
-                let mut entry = span_review(ReviewKind::Bridged, stretch.from);
-                entry.to = Some(stretch.to);
-                review.push(entry);
+            for (kind, stretches) in [
+                (ReviewKind::Bridged, &open.bridged),
+                (ReviewKind::Held, &open.held),
+                (ReviewKind::Persisted, &open.persisted),
+            ] {
+                for stretch in stretches {
+                    let mut entry = span_review(kind, stretch.from, stretch.to);
+                    entry.to = Some(stretch.to);
+                    review.push(entry);
+                }
             }
-            for stretch in &open.held {
-                let mut entry = span_review(ReviewKind::Held, stretch.from);
-                entry.to = Some(stretch.to);
+            for lost in &open.lost {
+                let mut entry = span_review(ReviewKind::AnchorLost, lost.from, lost.to);
+                entry.missing = Some(lost.missing.iter().map(|&a| label(a)).collect());
                 review.push(entry);
             }
             for low in open.low {
-                let mut entry = span_review(ReviewKind::LowScore, low.at.unwrap_or(open.first));
+                let mut entry =
+                    span_review(ReviewKind::LowScore, low.at.unwrap_or(open.first), 0.0);
                 entry.to = low.to;
                 entry.score = low.score;
                 review.push(entry);
@@ -699,6 +970,7 @@ impl Merger {
                 mean_score: open.sum / f64::from(open.hits),
                 bridged: open.bridged,
                 held: open.held,
+                persisted: open.persisted,
                 id,
             });
         }
@@ -758,6 +1030,7 @@ impl Review {
             score: None,
             rect: None,
             boxes: None,
+            missing: None,
         }
     }
 }
@@ -776,6 +1049,7 @@ mod tests {
             keywords: vec!["已釘選".to_owned()],
             min_score: None,
             region,
+            anchors: Vec::new(),
             hold: 0.0,
         }
     }
@@ -1061,11 +1335,9 @@ mod tests {
             (4.5, 8.0)
         );
         assert!(
-            plain
-                .report
-                .review
-                .iter()
-                .any(|r| r.kind == ReviewKind::TextRemains && r.at == Some(4.5))
+            plain.report.review.iter().any(
+                |r| r.kind == ReviewKind::TextRemains && (r.at, r.to) == (Some(2.0), Some(4.5))
+            )
         );
         let held = found_with(held);
         assert_eq!(held.spans.len(), 1);
@@ -1127,13 +1399,13 @@ mod tests {
             }
             merger.finish(0, 0)
         };
-        let remains = |found: &Found| -> Vec<Option<f64>> {
+        let remains = |found: &Found| -> Vec<(Option<f64>, Option<f64>)> {
             found
                 .report
                 .review
                 .iter()
                 .filter(|r| r.kind == ReviewKind::TextRemains)
-                .map(|r| r.at)
+                .map(|r| (r.at, r.to))
                 .collect()
         };
         let held = found_with(10.0);
@@ -1154,14 +1426,17 @@ mod tests {
         );
         assert_eq!(
             remains(&held),
-            vec![Some(19.5), Some(40.5)],
+            vec![(Some(0.0), Some(19.5)), (Some(40.5), Some(59.5))],
             "text is still there past the hold either way"
         );
         let plain = found_with(0.0);
         let span = &plain.spans[0];
         assert_eq!((span.source_start, span.source_end), (29.5, 30.5));
         assert!(span.held.is_empty());
-        assert_eq!(remains(&plain), vec![Some(29.5), Some(30.5)]);
+        assert_eq!(
+            remains(&plain),
+            vec![(Some(0.0), Some(29.5)), (Some(30.5), Some(59.5))]
+        );
     }
 
     #[test]
@@ -1216,5 +1491,182 @@ mod tests {
         low.min_score = Some(0.0);
         assert!(low.check().unwrap_err().contains("minScore"));
         assert!(rule("r", None).check().is_ok());
+    }
+
+    /// A sidebar: its heading at the top, a footer at the bottom, and the
+    /// regions that reach the same list from each.
+    fn sidebar(opens: bool) -> Rule {
+        serde_json::from_value(serde_json::json!({
+            "id": "sidebar", "keywords": ["已釘選"], "hold": 0,
+            "region": {"left": -10, "top": -10, "right": 200, "bottom": 400},
+            "anchors": [{"keywords": ["語音"], "opens": opens,
+                         "region": {"left": -10, "top": -390, "right": 200, "bottom": 20}}]
+        }))
+        .unwrap()
+    }
+
+    const HEADING: MaskRect = MaskRect {
+        x0: 100.0,
+        y0: 100.0,
+        x1: 160.0,
+        y1: 120.0,
+    };
+    const FOOTER: MaskRect = MaskRect {
+        x0: 100.0,
+        y0: 490.0,
+        x1: 160.0,
+        y1: 510.0,
+    };
+
+    fn sight(r: MaskRect, scores: [f64; 2]) -> Seen {
+        Seen {
+            rect: r,
+            scores: scores.to_vec(),
+        }
+    }
+
+    fn push_all(rules: Vec<Rule>, end: f64, at: impl Fn(f64) -> Vec<Seen>) -> Found {
+        let mut merger = Merger::new(rules, settings(end));
+        let mut k = 0;
+        while f64::from(k) * 0.5 < end {
+            let t = f64::from(k) * 0.5;
+            merger.push(t, Some(at(t)));
+            k += 1;
+        }
+        merger.finish(0, 0)
+    }
+
+    #[test]
+    fn another_anchor_keeps_a_span_while_its_heading_is_gone() {
+        let found = push_all(vec![sidebar(true)], 30.0, |t| {
+            let mut boxes = Vec::new();
+            if t < 5.0 {
+                boxes.push(sight(HEADING, [0.9, 0.0]));
+            }
+            if t < 20.0 {
+                boxes.push(sight(FOOTER, [0.0, 0.9]));
+            }
+            boxes
+        });
+        assert_eq!(
+            found.spans.len(),
+            1,
+            "both anchors on one sample make one span"
+        );
+        let span = &found.spans[0];
+        assert_eq!((span.source_start, span.source_end), (0.0, 20.0));
+        assert_eq!(span.hits, 40);
+        assert_eq!(span.rect, rect(90.0, 90.0, 360.0, 530.0));
+        let lost: Vec<_> = found
+            .report
+            .review
+            .iter()
+            .filter(|r| r.kind == ReviewKind::AnchorLost)
+            .map(|r| (r.at, r.to, r.missing.clone()))
+            .collect();
+        assert_eq!(
+            lost,
+            vec![(Some(5.0), Some(19.5), Some(vec!["已釘選".to_owned()]))],
+            "the heading gone while the footer keeps the span is where to look"
+        );
+        assert_eq!(found.report.rules[0].hits, 50);
+    }
+
+    #[test]
+    fn an_anchor_that_does_not_open_only_keeps_a_span_going() {
+        let found = push_all(vec![sidebar(false)], 30.0, |t| {
+            let mut boxes = Vec::new();
+            if (10.0..12.0).contains(&t) {
+                boxes.push(sight(HEADING, [0.9, 0.0]));
+            }
+            if t < 20.0 {
+                boxes.push(sight(FOOTER, [0.0, 0.9]));
+            }
+            boxes
+        });
+        let spans: Vec<(f64, f64)> = found
+            .spans
+            .iter()
+            .map(|s| (s.source_start, s.source_end))
+            .collect();
+        assert_eq!(
+            spans,
+            vec![(9.5, 20.0)],
+            "the footer alone before 10 s opens nothing"
+        );
+    }
+
+    #[test]
+    fn boxes_left_standing_keep_a_span_and_moving_ones_do_not() {
+        let item = |k: u32, y: f64| {
+            rect(
+                100.0,
+                y + 30.0 * f64::from(k),
+                300.0,
+                y + 20.0 + 30.0 * f64::from(k),
+            )
+        };
+        let found = push_all(vec![sidebar(true)], 60.0, |t| {
+            let mut boxes = Vec::new();
+            if t < 5.0 {
+                boxes.push(sight(HEADING, [0.9, 0.0]));
+            }
+            let top = if t < 30.0 { 130.0 } else { 145.0 };
+            for k in 0..4 {
+                if t < 5.0 || k > 0 {
+                    boxes.push(sight(item(k, top), [0.0, 0.0]));
+                }
+            }
+            boxes
+        });
+        assert_eq!(found.spans.len(), 1);
+        let span = &found.spans[0];
+        assert_eq!(
+            span.persisted,
+            vec![Stretch {
+                from: 5.0,
+                to: 29.5
+            }],
+            "three list rows stand where they were while the heading is covered"
+        );
+        assert_eq!(span.source_end, 30.0);
+        let kinds: Vec<(ReviewKind, Option<f64>, Option<f64>)> = found
+            .report
+            .review
+            .iter()
+            .map(|r| (r.kind, r.at, r.to))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                (ReviewKind::Persisted, Some(5.0), Some(29.5)),
+                (ReviewKind::TextRemains, Some(30.0), Some(59.5)),
+            ],
+            "once the rows move, the text left in the region is followed to the end"
+        );
+    }
+
+    #[test]
+    fn a_rule_holds_thirty_seconds_unless_it_says_otherwise_and_its_anchors_are_checked() {
+        let plain: Rule = serde_json::from_value(serde_json::json!({
+            "id": "r", "keywords": ["已釘選"], "anchors": [{"keywords": ["語音"]}]
+        }))
+        .unwrap();
+        assert_eq!(plain.hold, DEFAULT_HOLD);
+        assert_eq!(DEFAULT_HOLD, 30.0);
+        assert!(plain.anchors[0].opens);
+        assert_eq!(anchors(&[plain.clone(), rule("x", None)]).len(), 3);
+        let mut bad = plain.clone();
+        bad.anchors[0].keywords = vec!["語".to_owned()];
+        assert!(bad.check().unwrap_err().contains("anchor 1 keyword"));
+        bad.anchors[0].keywords.clear();
+        assert!(
+            bad.check()
+                .unwrap_err()
+                .contains("anchor 1 has no keywords")
+        );
+        let mut low = plain;
+        low.anchors[0].min_score = Some(2.0);
+        assert!(low.check().unwrap_err().contains("anchor 1 minScore"));
     }
 }

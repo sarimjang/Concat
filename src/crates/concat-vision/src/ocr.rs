@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use concat_core::frame::Frame;
 
-use crate::redact::{MaskRect, Rule, Seen};
+use crate::redact::{MaskRect, Rule, Seen, anchors};
 use crate::runtime::{Data, Input, Model};
 
 /// One file the recognizer needs, as published upstream.
@@ -310,7 +310,7 @@ struct Previous {
 pub struct Reader {
     detector: Model,
     recognizer: Model,
-    /// Per rule, its keyword's spellings.
+    /// Per anchor, in the order of [`anchors`], its keyword's spellings.
     keywords: Vec<Vec<Keyword>>,
     classes: usize,
     previous: Option<Previous>,
@@ -326,11 +326,11 @@ impl Reader {
         let yml = std::fs::read_to_string(&yml_path)
             .map_err(|error| format!("could not read {}: {error}", yml_path.display()))?;
         let dictionary = dictionary(&yml)?;
-        let keywords = rules
+        let keywords = anchors(rules)
             .iter()
-            .map(|rule| {
-                keywords(&rule.keywords, &dictionary)
-                    .map_err(|error| format!("rule {:?}: {error}", rule.id))
+            .map(|(rule, anchor)| {
+                keywords(&anchor.keywords, &dictionary)
+                    .map_err(|error| format!("rule {:?}: {error}", rules[*rule].id))
             })
             .collect::<Result<Vec<_>, String>>()?;
         let detector = Model::from_file_cpu(&dir.join(OCR_FILES[0].file))?;

@@ -680,7 +680,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "ocr_redaction",
             title: "Find text to redact",
-            description: "On-device OCR over a bin video (`mediaId`) of an open project, finding keywords to redact; nothing leaves the machine. Start: `path`, `mediaId`, `rules` (each `id`, `keywords` - list the Simplified spelling too, the model often reads Traditional as Simplified - `minScore` 0.05, `region` {left, top, right, bottom}: media-source px added to the text box's edges, or \"frame\"; `hold`: seconds to keep the span while text stays in the region), optional `start`, `end`, `every` (0.5 s), `iou` (0.3), `bridge` (2 s). Keep waiting: `job`; stop: `job` and `cancel: true`. Waits up to `timeoutSeconds` (60; 600 at most). Finished: `spans` (`sourceStart`, `sourceEnd`, `rect` in media-source px, `hits`, `minScore`, `bridged`; pass `next` as `from` for more) and `report.review`: where to look (`textRemains`: keyword gone, text still in the rect; `nearMiss`; `bridged`; `held`; `lowScore`; `neverMatched`; `decodeFailed`). Write spans with edit_apply's addRedactionLayers, one undo step. First use downloads the models (21.5 MB).",
+            description: "On-device OCR over a bin video (`mediaId`) of an open project, finding keywords to redact; nothing leaves the machine. Start: `path`, `mediaId`, `rules` (each `id`, `keywords` - list the Simplified spelling too, the model often reads Traditional as Simplified - `minScore` 0.05, `region` {left, top, right, bottom}: media-source px added to the text box's edges, or \"frame\"; `anchors`: other texts of the same private area, each {keywords, region, minScore, opens: true, or false to only keep a span going}, so a span lasts while any is seen; `hold` (30 s): seconds a span stays with no match while text is in its last region), optional `start`, `end`, `every` (0.5 s), `iou` (0.3), `bridge` (2 s). Keep waiting: `job`; stop: `job` and `cancel: true`. Waits up to `timeoutSeconds` (60; 600 at most). Finished: `spans` (`sourceStart`, `sourceEnd`, `rect` in media-source px, `hits`, `minScore`, `bridged`; pass `next` as `from` for more) and `report.review`: where to look (`anchorLost`: a span went on without anchors it had, `missing`; `persisted`: kept as boxes of its last match still stood; `held`; `textRemains`: no anchor, text still in the region from `at` to `to`; `nearMiss`; `bridged`; `lowScore`; `neverMatched`; `decodeFailed`). Write spans with edit_apply's addRedactionLayers, one undo step. First use downloads the models (21.5 MB).",
             read_only: false,
             destructive: false,
             idempotent: false,
@@ -1933,7 +1933,11 @@ mod tests {
             .find(|tool| tool["name"] == "effects_list")
             .expect("effects_list");
         let properties = &tool["inputSchema"]["properties"];
-        assert_eq!(properties["query"]["type"], json!(["string", "null"]), "{properties}");
+        assert_eq!(
+            properties["query"]["type"],
+            json!(["string", "null"]),
+            "{properties}"
+        );
         assert!(properties.get("kind").is_some());
     }
 
