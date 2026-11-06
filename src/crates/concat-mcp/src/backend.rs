@@ -73,6 +73,10 @@ pub const TRANSCRIPTION: &str = "transcription";
 /// one refuses the method as unknown.
 pub const JEV: &str = "jev";
 
+/// The capability a Concat lists when it answers `media.frames`. An older
+/// one refuses the method as unknown.
+pub const MEDIA_FRAMES: &str = "media-frames";
+
 /// Whether a request is sent again on a fresh connection when the first
 /// dropped mid-call. Not one that starts an export: it may have been
 /// queued before the connection went, and a second would render twice.

@@ -680,6 +680,12 @@ pub fn catalogue() -> Vec<Tool> {
 /// `media.frames`, with what an agent is told when the window behind this
 /// server is a build that refuses the method as one it has never heard of.
 fn media_frames(backend: &mut dyn Backend, request: Request) -> Result<Outcome, ApiError> {
+    if !backend.serves(crate::backend::MEDIA_FRAMES)? {
+        return Err(ApiError::invalid(format!(
+            "the Concat window this server goes through is an older build that cannot take frames of media (its version lacks \"{}\"): update Concat",
+            crate::backend::MEDIA_FRAMES
+        )));
+    }
     match backend.call(request) {
         Ok(result) => Ok(Outcome::json(result)),
         Err(error) if error.message.starts_with("unknown variant `media.frames`") => {
@@ -2647,6 +2653,23 @@ mod tests {
         let (code, message) = refusal(&outcome);
         assert_eq!(code, "invalid");
         assert!(message.contains("update Concat"), "{message}");
+    }
+
+    /// A window whose `version` lacks `media-frames` is refused by name
+    /// and never sent the request.
+    #[test]
+    fn media_frames_is_not_asked_of_a_window_without_the_capability() {
+        let mut window = OldWindow::default();
+        let outcome = call_on(
+            &mut window,
+            "media_frames",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "every": 2.0 }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("\"media-frames\""), "{message}");
+        assert!(message.contains("update Concat"), "{message}");
+        assert!(window.sent.is_empty(), "{:?}", window.sent);
     }
 
     /// `edit_schema` answers from the API's schema alone, never asking the
