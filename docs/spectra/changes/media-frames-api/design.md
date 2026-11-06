@@ -1,12 +1,12 @@
 ## Context
 
 - 現況：API／MCP 取得畫面只有 `preview.frame`／`preview_frame`：一次一張、時間軸的合成畫面（`timelineTime`、`output-frame`）。素材本身的畫面（`media-source`）沒有入口。agent 為了 OCR 只能自己跑 ffmpeg（concat-egy.6.1：每 2 秒一張、5115 張 1080p）。
-- 單一影格解碼已有：`concat_media::Decoder`（`concat-media/src/decode.rs`）。`seek(t)` 之後第一個 `next_frame` 是「t 當下畫面上的那一格」：時間戳在 t 的那一格，沒有就取 t 之前的最後一格；之前的格子不會出來。不給 `scaled_to` 時，輸出就是素材的顯示尺寸（寬像素已還原），與 probe 的寬高相同。`concat_host::media::still_at` 是一次開一個 decoder 抽一格的既有做法，但它超過結尾時會改給第一格，不適合本 change。
-- `media-source` px（BOUNDARIES a1）：素材原始畫面、左上原點、y 向下，像素 = 解碼後的素材像素。`setClipMaskRect` 的 `media-source` 用 `MediaItem.width × height` 當素材尺寸（`concat-project/src/commands/mask_rect.rs`），與 probe 寫入 bin 的寬高相同。
+- 單一影格解碼已有：`concat_media::Decoder`（`src/crates/concat-media/src/decode.rs`）。`seek(t)` 之後第一個 `next_frame` 是「t 當下畫面上的那一格」：時間戳在 t 的那一格，沒有就取 t 之前的最後一格；之前的格子不會出來。不給 `scaled_to` 時，輸出就是素材的顯示尺寸（寬像素已還原），與 probe 的寬高相同。`concat_host::media::still_at` 是一次開一個 decoder 抽一格的既有做法，但它超過結尾時會改給第一格，不適合本 change。
+- `media-source` px（BOUNDARIES a1）：素材原始畫面、左上原點、y 向下，像素 = 解碼後的素材像素。`setClipMaskRect` 的 `media-source` 用 `MediaItem.width × height` 當素材尺寸（`src/crates/concat-project/src/commands/mask_rect.rs`），與 probe 寫入 bin 的寬高相同。
 - 快取慣例：專案的可重建快取都在 `<project>/cache/` 底下（proxy、reverse、art、masks、stabilize、poster），GUI 的清除快取（`concat_host::projects::clear_cache`）整個刪掉。快取檔以素材的路徑、大小、修改時間命名（`concat_host::reverse::target_for`），寫到暫存名再改名（`concat_host::proxy::write`）。
 - 寫入範圍：headless MCP 的 `Api` 以 `restrict_writes_to` 把寫入限制在 `CONCAT_MCP_ROOTS`（`Api::writable`）。verify-concat 的專案在 `work/` 底下，scratch 的 AppDirs 不在 roots 內。
-- 執行緒：視窗與 `concat-cli serve` 的 API 跑在自己的執行緒（`concat-server/src/hub.rs`），一個同步方法只會讓其他 API 呼叫者等，不會卡住視窗的畫面。
-- 熱點檔（BOUNDARIES e5）：`concat-mcp/src/tools.rs`、`concat-api/src/message.rs` 只能新增；`concat-project/src/commands/mod.rs` 不需要動。
+- 執行緒：視窗與 `concat-cli serve` 的 API 跑在自己的執行緒（`src/crates/concat-server/src/hub.rs`），一個同步方法只會讓其他 API 呼叫者等，不會卡住視窗的畫面。
+- 熱點檔（BOUNDARIES e5）：`src/crates/concat-mcp/src/tools.rs`、`src/crates/concat-api/src/message.rs` 只能新增；`src/crates/concat-project/src/commands/mod.rs` 不需要動。
 - MCP 工具清單：`the_tool_list_fits_an_agents_context` 要求總長 < 150,000、每工具 < 36,000；改動前 131,383 bytes（56 個工具）。
 - 測試素材 `~/concat-golden/verify-root/fixtures/long1080.mp4`：1920×1080、30 fps、60 秒、H.264、關鍵格每 8.33 秒一個（ffprobe 實測）。同一格 ffmpeg 輸出 PNG 384 KB、JPEG（`-q:v 2`）124 KB（合成測試畫面，實拍素材會更大）。
 
@@ -137,8 +137,8 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 
 ### 程式放在哪裡
 
-- `concat-host/src/frames.rs`（新）：與專案無關的部分。時間格線與頁（`Series`、`Page`），快取資料夾與檔名、清理，解碼與寫檔。
-- `concat-api/src/frames.rs`（新）：從 session 找素材、驗證、把錯誤寫成 `ApiError`、回應型別 `MediaFrames`。
+- `src/crates/concat-host/src/frames.rs`（新）：與專案無關的部分。時間格線與頁（`Series`、`Page`），快取資料夾與檔名、清理，解碼與寫檔。
+- `src/crates/concat-api/src/frames.rs`（新）：從 session 找素材、驗證、把錯誤寫成 `ApiError`、回應型別 `MediaFrames`。
 - `message.rs`、`lib.rs`、`contract.rs`、`tools.rs` 只新增 variant、路由、schema 對應、工具、舊版視窗的錯誤改寫與測試樣本。`concat-media` 不改。
 
 ## Implementation Contract

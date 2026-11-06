@@ -1,0 +1,639 @@
+{
+ "name": "media-frames: source frames are media-source px; a box measured on one, given to setClipMaskRect as media-source px, masks that place to 1 px; the same request again decodes nothing",
+ "steps": [
+  {
+   "tool": "project_create",
+   "as": "plate",
+   "args": {
+    "location": "${WORK}",
+    "name": "Plate",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "args": {
+    "path": "${WORK}/Plate",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 5.0,
+     "name": "white",
+     "style": {
+      "kind": "square",
+      "width": 2.0,
+      "height": 2.0,
+      "fill": "#ffffff"
+     }
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Plate",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/plate.png"
+   }
+  },
+  {
+   "tool": "project_create",
+   "as": "fill",
+   "args": {
+    "location": "${WORK}",
+    "name": "Fill",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "args": {
+    "path": "${WORK}/Fill",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 5.0,
+     "name": "grey",
+     "style": {
+      "kind": "square",
+      "width": 2.0,
+      "height": 2.0,
+      "fill": "#808080"
+     }
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Fill",
+    "time": 1.0,
+    "width": 640,
+    "height": 360,
+    "output": "${EVIDENCE}/grey.png"
+   }
+  },
+  {
+   "tool": "project_create",
+   "as": "source",
+   "args": {
+    "location": "${WORK}",
+    "name": "Source",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "sourceGrey",
+   "args": {
+    "path": "${WORK}/Source",
+    "file": "${EVIDENCE}/grey.png"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "args": {
+    "path": "${WORK}/Source",
+    "mediaId": "${steps.sourceGrey.createdId}",
+    "trackId": "${steps.source.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "track_add",
+   "as": "sourceLane",
+   "args": {
+    "path": "${WORK}/Source"
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "sourcePlate",
+   "args": {
+    "path": "${WORK}/Source",
+    "file": "${EVIDENCE}/plate.png"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "sourceClip",
+   "args": {
+    "path": "${WORK}/Source",
+    "mediaId": "${steps.sourcePlate.createdId}",
+    "trackId": "${steps.sourceLane.createdId}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "args": {
+    "path": "${WORK}/Source",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.sourceClip.createdId}",
+     "rect": {
+      "x0": 100,
+      "y0": 60,
+      "x1": 260,
+      "y1": 140
+     },
+     "space": "output-frame",
+     "unit": "px"
+    }
+   }
+  },
+  {
+   "tool": "export_start",
+   "as": "sourceJob",
+   "args": {
+    "path": "${WORK}/Source",
+    "output": "${WORK}/source.mov",
+    "codec": "prores-4444",
+    "release": false
+   }
+  },
+  {
+   "tool": "export_wait",
+   "args": {
+    "job": "${steps.sourceJob.job}",
+    "timeoutSeconds": 120
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "done"
+    }
+   ],
+   "timeout": 180
+  },
+  {
+   "tool": "project_create",
+   "as": "grey",
+   "args": {
+    "location": "${WORK}",
+    "name": "Grey",
+    "video": {
+     "width": 640,
+     "height": 360,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "greyGrey",
+   "args": {
+    "path": "${WORK}/Grey",
+    "file": "${EVIDENCE}/grey.png"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "args": {
+    "path": "${WORK}/Grey",
+    "mediaId": "${steps.greyGrey.createdId}",
+    "trackId": "${steps.grey.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "export_start",
+   "as": "greyJob",
+   "args": {
+    "path": "${WORK}/Grey",
+    "output": "${WORK}/grey.mov",
+    "codec": "prores-4444",
+    "release": false
+   }
+  },
+  {
+   "tool": "export_wait",
+   "args": {
+    "job": "${steps.greyJob.job}",
+    "timeoutSeconds": 120
+   },
+   "expect": [
+    {
+     "path": "state",
+     "eq": "done"
+    }
+   ],
+   "timeout": 180
+  },
+  {
+   "tool": "project_create",
+   "as": "redact",
+   "args": {
+    "location": "${WORK}",
+    "name": "Redact",
+    "video": {
+     "width": 1280,
+     "height": 720,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/Redact",
+    "file": "${WORK}/source.mov"
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "g",
+   "args": {
+    "path": "${WORK}/Redact",
+    "file": "${WORK}/grey.mov"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "c",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.redact.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "media_frames",
+   "as": "frames",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.m.createdId}",
+    "times": [
+     1.0
+    ],
+    "format": "png"
+   },
+   "expect": [
+    {
+     "path": "media.width",
+     "eq": 640
+    },
+    {
+     "path": "media.height",
+     "eq": 360
+    },
+    {
+     "path": "frame.width",
+     "eq": 640
+    },
+    {
+     "path": "frame.height",
+     "eq": 360
+    },
+    {
+     "path": "scale",
+     "eq": 1.0
+    },
+    {
+     "path": "frames.0.frameTime",
+     "eq": 1.0
+    },
+    {
+     "path": "decoded",
+     "eq": 1
+    },
+    {
+     "path": "reused",
+     "eq": 0
+    },
+    {
+     "path": "total",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "tool": "media_frames",
+   "as": "greyFrames",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.g.createdId}",
+    "times": [
+     1.0
+    ],
+    "format": "png"
+   }
+  },
+  {
+   "image": "${steps.frames.frames.0.path}",
+   "expect": [
+    {
+     "path": "size",
+     "eq": [
+      640,
+      360
+     ]
+    }
+   ]
+  },
+  {
+   "extract": "${WORK}/source.mov",
+   "time": 1.0,
+   "to": "ffmpeg-1s.png"
+  },
+  {
+   "diff": [
+    "${steps.frames.frames.0.path}",
+    "${EVIDENCE}/ffmpeg-1s.png"
+   ],
+   "as": "sameAsFfmpeg",
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${steps.greyFrames.frames.0.path}",
+    "${steps.frames.frames.0.path}"
+   ],
+   "as": "boxOnFrame",
+   "box": [
+    0.154703,
+    0.163917,
+    0.253125,
+    0.227777
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${steps.greyFrames.frames.0.path}",
+    "${steps.frames.frames.0.path}"
+   ],
+   "as": "boxOnFrameCore",
+   "box": [
+    0.157828,
+    0.169472,
+    0.246875,
+    0.216667
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 120
+    }
+   ]
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/Redact",
+    "clipId": "${steps.c.createdId}",
+    "patch": {
+     "flipH": true
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "masked",
+   "args": {
+    "path": "${WORK}/Redact",
+    "command": {
+     "op": "setClipMaskRect",
+     "clipId": "${steps.c.createdId}",
+     "rect": {
+      "x0": 100,
+      "y0": 60,
+      "x1": 260,
+      "y1": 140
+     },
+     "space": "media-source",
+     "unit": "px"
+    }
+   },
+   "expect": [
+    {
+     "path": "timeline.clips[id=${steps.c.createdId}]",
+     "contains": "rectangle"
+    }
+   ]
+  },
+  {
+   "tool": "project_create",
+   "as": "dark",
+   "args": {
+    "location": "${WORK}",
+    "name": "Dark",
+    "video": {
+     "width": 1280,
+     "height": 720,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "args": {
+    "path": "${WORK}/Dark",
+    "command": {
+     "op": "addShapeClip",
+     "start": 0.0,
+     "duration": 5.0,
+     "name": "black",
+     "style": {
+      "kind": "square",
+      "width": 2.0,
+      "height": 2.0,
+      "fill": "#000000"
+     }
+    }
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Dark",
+    "time": 1.0,
+    "width": 1280,
+    "height": 720,
+    "output": "${EVIDENCE}/black.png"
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Redact",
+    "time": 1.0,
+    "width": 1280,
+    "height": 720,
+    "output": "${EVIDENCE}/masked.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/masked.png"
+   ],
+   "as": "maskBox",
+   "box": [
+    0.592977,
+    0.165292,
+    0.251562,
+    0.225
+   ],
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.01
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/black.png",
+    "${EVIDENCE}/masked.png"
+   ],
+   "as": "maskBoxCore",
+   "box": [
+    0.594539,
+    0.168069,
+    0.248438,
+    0.219445
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 250
+    }
+   ]
+  },
+  {
+   "tool": "media_frames",
+   "as": "again",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.m.createdId}",
+    "times": [
+     1.0
+    ],
+    "format": "png"
+   },
+   "expect": [
+    {
+     "path": "decoded",
+     "eq": 0
+    },
+    {
+     "path": "reused",
+     "eq": 1
+    },
+    {
+     "path": "frames.0.path",
+     "eq": "${steps.frames.frames.0.path}"
+    }
+   ]
+  },
+  {
+   "tool": "media_frames",
+   "as": "small",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.m.createdId}",
+    "every": 1.0,
+    "size": 320,
+    "limit": 2
+   },
+   "expect": [
+    {
+     "path": "frame.width",
+     "eq": 320
+    },
+    {
+     "path": "frame.height",
+     "eq": 180
+    },
+    {
+     "path": "scale",
+     "eq": 0.5
+    },
+    {
+     "path": "total",
+     "eq": 5
+    },
+    {
+     "path": "next",
+     "eq": 2
+    },
+    {
+     "path": "nextTime",
+     "eq": 2.0
+    },
+    {
+     "path": "frames.#len",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "tool": "media_frames",
+   "as": "past",
+   "args": {
+    "path": "${WORK}/Redact",
+    "mediaId": "${steps.m.createdId}",
+    "times": [
+     9.0
+    ]
+   },
+   "expect": [
+    {
+     "path": "isError",
+     "eq": true
+    },
+    {
+     "path": "result.error.message",
+     "contains": "past the media's end"
+    }
+   ],
+   "allowError": true
+  },
+  {
+   "tool": "project_get",
+   "as": "untouched",
+   "args": {
+    "path": "${WORK}/Redact"
+   },
+   "expect": [
+    {
+     "path": "project.media.#len",
+     "eq": 2
+    }
+   ]
+  }
+ ]
+}

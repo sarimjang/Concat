@@ -8,6 +8,8 @@
 
 The API SHALL offer the method `media.frames` taking `path` (an open project folder), `mediaId` (a video item of that project's bin) and exactly one of `every` (seconds between frames, with optional `start`, default 0, and `end`, default the media's length, both `sourceTime` seconds) or `times` (a list of `sourceTime` seconds). With `every`, frame k SHALL be at `start + k × every` for every integer k ≥ 0 whose time is before `end`. Every time SHALL be rounded to the microsecond before it is used. Each frame SHALL be the picture on screen at its time: the last decoded picture whose timestamp is at or before it, the same picture `Decoder::seek` lands on. The reply SHALL list the frames in the order the times were asked, each with its `sourceTime`, the `frameTime` (the picture's own timestamp, rounded to the microsecond) and the `path` of its file, and SHALL carry `format`, `mediaId`, `media` and `frame` sizes and `scale`. `format` SHALL be `jpeg` (the default, quality 2) or `png` (8-bit RGBA, the decoded pixels exactly). The method SHALL NOT change the project document, its undo history or its unsaved state.
 
+Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:613-637, concat-api/src/frames.rs:102-228, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:304-445, concat-host/src/frames.rs:486-519
+
 #### Scenario: Every two seconds
 
 - **WHEN** a caller asks `media.frames` with `every: 2` on a 10-second video
@@ -26,6 +28,8 @@ The API SHALL offer the method `media.frames` taking `path` (an open project fol
 ### Requirement: Frame pixels are media-source pixels
 
 Without `size`, a frame SHALL be decoded at the media's displayed size, which is the bin item's `width × height`, and `scale` SHALL be 1, so a pixel box measured on it is a `media-source` px box. With `size`, the frame's longer side SHALL be `size` px and the shorter side its proportional share rounded to the nearest pixel (at least 1); the reply SHALL state `media` (the bin item's width and height), `frame` (the file's width and height) and `scale` (`frame.width / media.width`). Frames SHALL never be larger than the media.
+
+Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:372-383, concat-api/src/frames.rs:172-215
 
 #### Scenario: Native size
 
@@ -46,6 +50,8 @@ Without `size`, a frame SHALL be decoded at the media's displayed size, which is
 
 One call SHALL return at most `MAX_FRAMES_PER_CALL` frames. A call SHALL return the frames with index `from` (default 0) up to `from + limit` (default and largest `limit` is `MAX_FRAMES_PER_CALL`) of the whole series, with `total` (frames in the whole series), `from`, and, when frames remain after this page, `next` (the `from` of the next page) and `nextTime` (the `sourceTime` of frame `next`). A page from `total` or beyond SHALL be empty and carry no `next`. The pages SHALL be the same each time the same request is sent.
 
+Evidence: concat-host/src/frames.rs:164-175, concat-api/src/frames.rs:27, concat-api/src/frames.rs:129-137, concat-api/src/frames.rs:187-223
+
 #### Scenario: Walking the pages
 
 - **WHEN** a caller asks `every: 1` over a 7-second video with `limit: 1`, then again with `from` set to each reply's `next` until a reply has none
@@ -60,6 +66,8 @@ One call SHALL return at most `MAX_FRAMES_PER_CALL` frames. A call SHALL return 
 
 Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<height>-<format>/`, where `media-key` names the media file by its path, size and modification time, and each file is named by its `sourceTime` and `frameTime` in microseconds. A frame whose file is already there SHALL be returned without decoding; the reply SHALL count `decoded` and `reused` frames. A file SHALL be written under a temporary name and renamed into place only when complete. Each call SHALL first remove the folders under `cache/frames/` whose `media-key` matches no item now in the bin. Writes SHALL be refused when the project folder is outside where the API writes.
 
+Evidence: concat-host/src/frames.rs:229-252, concat-host/src/frames.rs:314-358, concat-host/src/frames.rs:450-538, concat-api/src/frames.rs:176-185
+
 #### Scenario: Sending the same request twice
 
 - **WHEN** a caller sends the same `media.frames` request twice
@@ -73,6 +81,8 @@ Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<
 ### Requirement: Media frames refusals
 
 `media.frames` SHALL refuse, with code `invalid` unless named otherwise and a message saying what is wrong and what is allowed, and write nothing when: the project is not open (as every project method refuses); `mediaId` names no bin item (`not_found`); the item is audio or a still image; both or neither of `every` and `times` are given; `every` is not a positive number; `times` is empty or holds more than 10,000 values; the `every` series holds more than 1,000,000 frames; a time is negative, not finite, or at or past the media's length; `start` is not before `end` or `end` is past the media's length; the media's length is unknown; `size` is 0 or larger than the media's longer side; `format` is neither `jpeg` nor `png`; `limit` is 0 or over `MAX_FRAMES_PER_CALL`. A file that cannot be read or decoded SHALL be reported with code `failed` and FFmpeg's reason.
+
+Evidence: concat-api/src/frames.rs:108-171, concat-host/src/frames.rs:71-145, concat-host/src/frames.rs:203-224
 
 #### Scenario: Audio media
 
@@ -92,6 +102,8 @@ Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<
 ### Requirement: MCP media_frames tool
 
 The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. When the server goes through a Concat window too old to know `media.frames` (it refuses the request as an unknown variant), the tool SHALL be refused with code `invalid` and a message telling the agent to update Concat.
+
+Evidence: concat-mcp/src/tools.rs:669-676, concat-mcp/src/tools.rs:680-692, concat-mcp/src/tools.rs:1048-1050
 
 #### Scenario: Listing the tool
 
