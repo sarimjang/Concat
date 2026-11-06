@@ -65,6 +65,7 @@ Tools are named for what they do, and their argument schemas are generated from 
 | Templates | `template_list`, `template_instantiate` |
 | Export | `export_start`, `export_queue`, `export_status`, `export_list`, `export_wait` (with progress), `export_cancel` |
 | Looking | `preview_frame` (the composited frame as an image) |
+| Frames for detection | `media_frames` (pictures of a bin video at its own seconds, written as files in `media-source` pixels, a page at a time) |
 | Transcribing | `transcription_models`, `transcription_start` (the speech of a media item as text, timed in its own seconds), `transcription_wait` (with progress; the transcript a page at a time), `transcription_cancel` |
 | Jev | `jev_status` (whether Jev is in use, its model and this month's spend; never the key) |
 | Markers and chapters | `marker_add` (a chapter or a note at a time on the timeline), `timeline_chapters` (the YouTube chapter text); `edit_apply` with `updateMarker` and `removeMarkers` moves, renames and removes them |
@@ -158,6 +159,19 @@ An effect layer (`effect_layer_add`) treats everything beneath it, the whole fra
 - **Invert and feather.** `invert: true` treats the outside of the shape and leaves the inside alone. `feather` softens the edge: across it the treated and the untreated frame are blended.
 - **Moving the box.** Keys on the mask's numbers (`keyframe_set` with `maskX`, `maskY`, `maskWidth`, `maskHeight`...) move it over the layer's span, as on any clip.
 - **A sound layer has no mask.** `setClipMaskRect` refuses it.
+
+### Frames for detection
+
+`preview_frame` gives one composited frame of the timeline. To read a whole episode for text or faces to redact, `media_frames` takes pictures of the footage itself, at the media's own seconds, and writes them as files.
+
+- **The call.** `{"path", "mediaId", "every": 2}` takes a frame every 2 seconds from `start` (0) up to, not including, `end` (the media's end); `{"times": [12.5, 80]}` takes those moments instead, in that order (at most 10,000). Times are source seconds, the same as `timeline_map_source` and transcription use; `timeline_map_source` says where a moment plays on the timeline.
+- **The reply.** `frames` lists `{sourceTime, frameTime, path}` per frame: `frameTime` is the timestamp of the picture on screen at `sourceTime` (at or just before it). Also `media` and `frame` (`{width, height}`), `scale`, `total`, `from`, `next`, `nextTime`, `decoded` and `reused`.
+- **Pages.** One call returns at most 100 frames (`limit`, 1 to 100). Call again with `from` set to the reply's `next` until a reply has no `next`; the pages never repeat or skip a frame. A whole 2.8-hour episode every 2 seconds is 5,040 frames, 51 calls.
+- **Pixels.** Without `size`, a frame is the media's own size and its pixels are `media-source` px: a box found on it goes to `edit_apply` with `{"op": "setClipMaskRect", "clipId": <a clip of that media>, "rect": <the box>, "space": "media-source", "unit": "px"}` as it is. With `size` (the longer side, never more than the media's), divide x by `scale` and y by `frame.height / media.height` first. An effect layer refuses `media-source` boxes; for a pixelate layer give the box in `output-frame` pixels, which are the same as `media-source` pixels only when the clip fills the frame unscaled at the media's size.
+- **Format.** `jpeg` (the default, best quality) or `png` (8-bit RGBA, the decoded pixels exactly, about three times the bytes).
+- **Where the files go.** Into the project folder's `cache/frames/`, by media file (its path, size and modification time) and by size and format. The same call again finds its files there and decodes nothing (`decoded` 0, `reused` all). Frames of media no longer in the bin, or of a file that has changed, are removed by the next `media_frames` call; the window's Clear cache removes them all. The project itself, its undo history and its unsaved state are not touched.
+- **Refused.** A project that is not open, an id not in the bin, audio, a still image, both or neither of `every` and `times`, an `every` of 0 or less, an empty list or one over 10,000, a series over 1,000,000 frames, a time below 0 or at or past the media's end, `start` not before `end`, an `end` past the media's end, a `size` of 0 or above the media's longer side, a `format` other than `jpeg` and `png`, a `limit` of 0 or over 100, and a project folder outside where the server writes. Through an older Concat window that does not know the method, the refusal says to update Concat.
+- **Waiting.** A page is decoded while the call waits, and other calls to the same Concat wait behind it; the window itself stays responsive.
 
 ## Protocol
 

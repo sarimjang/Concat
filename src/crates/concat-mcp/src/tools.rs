@@ -666,7 +666,29 @@ pub fn catalogue() -> Vec<Tool> {
             idempotent: true,
             action: Action::EditSchema,
         },
+        method(
+            "media_frames",
+            "Take frames of a media item",
+            "Pictures of a bin video at source seconds (the media's own time, not the timeline's), written as files into the project's cache, for OCR or detection: `every` s from `start` to before `end`, or `times`. One page a call, at most 100 (`limit`): pass the reply's `next` as `from` until a reply has none. Each frame has `sourceTime`, `frameTime` (the picture shown then) and `path`. Frames are in media-source px, so a box found on one goes to edit_apply's setClipMaskRect with space \"media-source\", unit \"px\"; with `size` (the longer side) divide x by `scale` and y by frame.height / media.height first. `format` \"jpeg\" (default) or \"png\" (the exact pixels). The same call again reuses the files (`reused`, `decoded`). Changes no project.",
+            "media.frames",
+            Raw,
+        )
+        .reading(),
     ]
+}
+
+/// `media.frames`, with what an agent is told when the window behind this
+/// server is a build that refuses the method as one it has never heard of.
+fn media_frames(backend: &mut dyn Backend, request: Request) -> Result<Outcome, ApiError> {
+    match backend.call(request) {
+        Ok(result) => Ok(Outcome::json(result)),
+        Err(error) if error.message.starts_with("unknown variant `media.frames`") => {
+            Err(ApiError::invalid(
+                "the Concat window this server goes through is an older build that cannot take frames of media (it does not know media.frames): update Concat",
+            ))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// What a tool call came to: MCP content, and whether it is an error the
@@ -1022,6 +1044,9 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             }
             if method == "timeline.mapSourceTime" && !backend.serves(SOURCE_TIME)? {
                 return Err(no_source_time(tool.name));
+            }
+            if method == "media.frames" {
+                return media_frames(backend, request(method, arguments)?);
             }
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
@@ -1589,6 +1614,10 @@ mod tests {
             (
                 "timeline_chapters",
                 json!({ "path": "/tmp/Cut", "timelineId": "tl1" }),
+            ),
+            (
+                "media_frames",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "every": 2.0, "start": 60.0, "end": 120.0, "size": 1280, "format": "png", "from": 30, "limit": 50 }),
             ),
         ]
     }
@@ -2568,6 +2597,56 @@ mod tests {
         };
         assert_eq!(hints("timeline_chapters"), (Some(true), Some(false)));
         assert_eq!(hints("marker_add"), (Some(false), Some(false)));
+    }
+
+    #[test]
+    fn media_frames_only_reads() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "media_frames")
+            .expect("media_frames");
+        let hints = &tool["annotations"];
+        assert_eq!(hints["readOnlyHint"], json!(true), "{hints}");
+        assert_eq!(hints["destructiveHint"], json!(false), "{hints}");
+        assert_eq!(hints["idempotentHint"], json!(true), "{hints}");
+        let properties = &tool["inputSchema"]["properties"];
+        for field in [
+            "mediaId", "every", "times", "size", "format", "from", "limit",
+        ] {
+            assert!(properties.get(field).is_some(), "{field}: {properties}");
+        }
+    }
+
+    /// A window that has never heard of `media.frames`.
+    struct Older;
+
+    impl Backend for Older {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            assert!(
+                matches!(request, Request::MediaFrames { .. }),
+                "{request:?}"
+            );
+            Err(ApiError::invalid(
+                "unknown variant `media.frames`, expected one of `version`, `project.create`",
+            ))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+    }
+
+    #[test]
+    fn media_frames_through_an_older_window_says_to_update() {
+        let outcome = call_tool(
+            &mut Older,
+            "media_frames",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "every": 2.0 }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("update Concat"), "{message}");
     }
 
     /// `edit_schema` answers from the API's schema alone, never asking the

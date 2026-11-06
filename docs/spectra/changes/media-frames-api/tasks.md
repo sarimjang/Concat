@@ -39,13 +39,15 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
     - `size 0`：`size is 0: it is the frame's longer side in pixels; leave it out for the media's own pixels`
     - 放大：`size 200 is larger than the media's longer side, 64 px: frames are never larger than the media; leave size out for its own pixels`
     - `limit 0`／`101`：`limit is 0: a page holds 1 to 100 frames`、`limit is 101: a page holds 1 to 100 frames`
-    - 格式：`unknown variant \`gif\`, expected \`jpeg\` or \`png\``（反序列化層）
+    - 格式：``unknown variant `gif`, expected `jpeg` or `png` ``（反序列化層）
     - 寫入範圍外（refused）：`<project>/cache/frames/<key>/64x32-jpeg is outside where this API writes (<root>)`
     - 檔案讀不到（failed）：`open failed for <scratch>/footage.mp4: No such file or directory`
 
 ## 4. MCP 工具
 
-- [ ] 4.1 依 spec「MCP media_frames tool」，在 `src/crates/concat-mcp/src/tools.rs` 只新增：工具 `media_frames`（`method(...).reading()`，說明寫明 `media-source` px、換算公式、分頁用法與 `setClipMaskRect`）、經舊版視窗時把 ``unknown variant `media.frames` `` 改寫成「請更新 Concat」、`samples()` 一筆、hints 測試。`docs/MCP.md` 補表格一列與一段說明。驗證：`cargo test -p concat-mcp` 全綠（含 `every_tool_has_a_schema_and_a_sample_and_names_are_unique`、`the_tool_list_fits_an_agents_context`）；以 `tools/list` 精簡 JSON 位元組量總長與 `media_frames`，記錄改動前後，必須 ≤ 150,000。 [after: 3.1]
+- [x] 4.1 依 spec「MCP media_frames tool」，在 `src/crates/concat-mcp/src/tools.rs` 只新增：工具 `media_frames`（`method(...).reading()`，說明寫明 `media-source` px、換算公式、分頁用法與 `setClipMaskRect`）、經舊版視窗時把 ``unknown variant `media.frames` `` 改寫成「請更新 Concat」、`samples()` 一筆、hints 測試。`docs/MCP.md` 補表格一列與一段說明。驗證：`cargo test -p concat-mcp` 全綠（含 `every_tool_has_a_schema_and_a_sample_and_names_are_unique`、`the_tool_list_fits_an_agents_context`）；以 `tools/list` 精簡 JSON 位元組量總長與 `media_frames`，記錄改動前後，必須 ≤ 150,000。 [after: 3.1]
+  - 工具與測試同一輪寫成；以突變確認：拿掉舊版視窗的錯誤改寫時 `media_frames_through_an_older_window_says_to_update` FAILED，拿掉 `.reading()` 時 `media_frames_only_reads` FAILED，還原後 `cargo test -p concat-mcp` 64 + 7 passed。`tools.rs` 0 行刪除。
+  - 量法：`tools/list` 每個工具的精簡 JSON（UTF-8 位元組）加總，腳本 /private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/ac3a6ced-2884-4db3-830a-c1fe55d58399/scratchpad/mf/toolsizes.py，對 quick 建置的 `concat --mcp headless`。改動前（只有 API、沒有工具的建置）56 個工具 131,383；改動後 57 個 134,143，`media_frames` 2,760，最大仍是 `clip_update` 27,756。
 
 ## 5. 基準測試與效能
 
