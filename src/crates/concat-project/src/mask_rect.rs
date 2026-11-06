@@ -247,6 +247,59 @@ pub fn to_mask(input: &RectInput) -> Result<ClipMask, String> {
     Ok(mask)
 }
 
+/// Where a box of the media as shot, in media px, is on the output frame,
+/// in frame px: what the crop keeps of it, flipped, fitted and placed, the
+/// bounding box of its corners when the picture is turned, clamped to the
+/// frame. `None` when the crop cuts all of it away or it lands wholly off
+/// the frame. The forward run of [`to_mask`]'s media-source and
+/// output-frame branches.
+pub fn media_to_frame(
+    rect: MaskRect,
+    media: (u32, u32),
+    crop: [f64; 4],
+    (flip_h, flip_v): (bool, bool),
+    output: (u32, u32),
+    placement: Placement,
+) -> Option<MaskRect> {
+    let picture = concat_core::mask::fitted_picture(media, crop, output);
+    let [cx, cy, cw, ch] = picture.source_rect.map(f64::from);
+    let (fw, fh) = (f64::from(picture.fitted.0), f64::from(picture.fitted.1));
+    let (width, height) = (f64::from(output.0), f64::from(output.1));
+    // Through the crop, then the flip, onto the picture's fractions.
+    let across = |a: f64, b: f64, origin: f64, span: f64, flip: bool| {
+        let (a, b) = (a.max(origin), b.min(origin + span));
+        if a >= b {
+            return None;
+        }
+        let (a, b) = ((a - origin) / span, (b - origin) / span);
+        Some(if flip { (1.0 - b, 1.0 - a) } else { (a, b) })
+    };
+    let (u0, u1) = across(rect.x0, rect.x1, cx, cw, flip_h)?;
+    let (v0, v1) = across(rect.y0, rect.y1, cy, ch, flip_v)?;
+    let centre = (
+        picture.corner.0 as f64 + fw / 2.0 + placement.offset_x * width,
+        picture.corner.1 as f64 + fh / 2.0 + placement.offset_y * height,
+    );
+    let scale = (
+        placement.scale * placement.stretch_x,
+        placement.scale * placement.stretch_y,
+    );
+    let (sin, cos) = placement.rotation.to_radians().sin_cos();
+    let corners = [(u0, v0), (u1, v0), (u0, v1), (u1, v1)].map(|(u, v)| {
+        let (x, y) = ((u - 0.5) * fw * scale.0, (v - 0.5) * fh * scale.1);
+        (centre.0 + x * cos - y * sin, centre.1 + x * sin + y * cos)
+    });
+    let (xs, ys) = (
+        corners.map(|corner| corner.0),
+        corners.map(|corner| corner.1),
+    );
+    let least = |values: [f64; 4]| values.into_iter().fold(f64::INFINITY, f64::min);
+    let most = |values: [f64; 4]| values.into_iter().fold(f64::NEG_INFINITY, f64::max);
+    let (x0, y0) = (least(xs).max(0.0), least(ys).max(0.0));
+    let (x1, y1) = (most(xs).min(width), most(ys).min(height));
+    (x0 < x1 && y0 < y1).then_some(MaskRect { x0, y0, x1, y1 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -564,6 +617,233 @@ mod tests {
                 [0.0, 1000.0, 100.0, 1200.0]
             ))
             .is_ok()
+        );
+    }
+
+    fn rect(edges: [f64; 4]) -> MaskRect {
+        MaskRect {
+            x0: edges[0],
+            y0: edges[1],
+            x1: edges[2],
+            y1: edges[3],
+        }
+    }
+
+    #[track_caller]
+    fn assert_rect(got: Option<MaskRect>, want: [f64; 4]) {
+        let got = got.expect("a box on the frame");
+        let edges = [got.x0, got.y0, got.x1, got.y1];
+        assert!(
+            edges.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6),
+            "got {edges:?}, want {want:?}"
+        );
+    }
+
+    /// A media box taken forward onto the frame and read back through the
+    /// frame branch is the mask the media branch gives the same box.
+    #[test]
+    fn a_media_box_forward_onto_the_frame_and_back_is_the_media_branchs_mask() {
+        let placements = [
+            Placement::IDENTITY,
+            Placement {
+                scale: 0.5,
+                offset_x: 0.1,
+                offset_y: -0.05,
+                ..Placement::IDENTITY
+            },
+            Placement {
+                scale: 0.8,
+                stretch_x: 1.25,
+                offset_y: 0.1,
+                ..Placement::IDENTITY
+            },
+            Placement {
+                scale: 0.6,
+                stretch_y: 0.7,
+                offset_x: -0.2,
+                ..Placement::IDENTITY
+            },
+        ];
+        let crops = [[0.0; 4], [0.25, 0.0, 0.0, 0.0], [0.1, 0.2, 0.15, 0.05]];
+        let flips = [(false, false), (true, false), (false, true), (true, true)];
+        let medias = [(1920, 1080), (1440, 1080), (1080, 1920)];
+        let mut checked = 0;
+        for media in medias {
+            // Inside every crop above, whichever the media.
+            let edges = [
+                0.3 * f64::from(media.0),
+                0.3 * f64::from(media.1),
+                0.6 * f64::from(media.0),
+                0.5 * f64::from(media.1),
+            ];
+            for crop in crops {
+                for (flip_h, flip_v) in flips {
+                    for placement in placements {
+                        let mut source = input(media, SOURCE, PX, edges);
+                        source.crop = crop;
+                        source.flip_h = flip_h;
+                        source.flip_v = flip_v;
+                        source.placement = placement;
+                        let frame = media_to_frame(
+                            source.rect,
+                            media,
+                            crop,
+                            (flip_h, flip_v),
+                            source.output,
+                            placement,
+                        )
+                        .expect("lands on the frame");
+                        let mut back = source;
+                        back.space = OUT;
+                        back.rect = frame;
+                        let want = numbers(&to_mask(&source).expect("media mask"));
+                        assert_mask(to_mask(&back), want);
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 3 * 3 * 4 * 4);
+    }
+
+    #[test]
+    fn a_media_box_lands_where_the_placement_puts_it() {
+        // A 1920x1080 picture filling the frame, halved about its centre and
+        // moved right a tenth of the frame: the left half's top quarter.
+        let half = Placement {
+            scale: 0.5,
+            offset_x: 0.1,
+            ..Placement::IDENTITY
+        };
+        assert_rect(
+            media_to_frame(
+                rect([0.0, 0.0, 960.0, 270.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (false, false),
+                (1920, 1080),
+                half,
+            ),
+            [672.0, 270.0, 1152.0, 405.0],
+        );
+        // Mirrored, the same media box is on the right of the picture.
+        assert_rect(
+            media_to_frame(
+                rect([0.0, 0.0, 960.0, 270.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (true, false),
+                (1920, 1080),
+                half,
+            ),
+            [1152.0, 270.0, 1632.0, 405.0],
+        );
+    }
+
+    #[test]
+    fn a_turned_picture_gives_the_bounding_box_of_the_turned_corners() {
+        // A 200 x 100 box at the centre of an unscaled picture, turned 30°
+        // clockwise: its corners reach half of w·cos + h·sin across and
+        // w·sin + h·cos down either side of the frame's centre.
+        let (sin, cos) = 30f64.to_radians().sin_cos();
+        let (half_w, half_h) = (
+            (200.0 * cos + 100.0 * sin) / 2.0,
+            (200.0 * sin + 100.0 * cos) / 2.0,
+        );
+        let turned = Placement {
+            rotation: 30.0,
+            ..Placement::IDENTITY
+        };
+        assert_rect(
+            media_to_frame(
+                rect([860.0, 490.0, 1060.0, 590.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (false, false),
+                (1920, 1080),
+                turned,
+            ),
+            [
+                960.0 - half_w,
+                540.0 - half_h,
+                960.0 + half_w,
+                540.0 + half_h,
+            ],
+        );
+        // A right angle swaps the box's sides: the frame branch's own case
+        // run forwards, the picture's (100, 0) landing at the frame's (960, 640).
+        let quarter = Placement {
+            rotation: 90.0,
+            ..Placement::IDENTITY
+        };
+        assert_rect(
+            media_to_frame(
+                rect([960.0, 490.0, 1160.0, 590.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (false, false),
+                (1920, 1080),
+                quarter,
+            ),
+            [910.0, 540.0, 1010.0, 740.0],
+        );
+    }
+
+    #[test]
+    fn what_the_crop_cuts_or_the_frame_leaves_out_is_clamped_away() {
+        // A quarter off the left: the media's 480 px are the picture's edge,
+        // which fills the frame's height, 1440 wide between 240 px bars.
+        let crop = [0.25, 0.0, 0.0, 0.0];
+        assert_rect(
+            media_to_frame(
+                rect([0.0, 0.0, 840.0, 270.0]),
+                (1920, 1080),
+                crop,
+                (false, false),
+                (1920, 1080),
+                Placement::IDENTITY,
+            ),
+            [240.0, 0.0, 600.0, 270.0],
+        );
+        assert_eq!(
+            media_to_frame(
+                rect([0.0, 0.0, 480.0, 270.0]),
+                (1920, 1080),
+                crop,
+                (false, false),
+                (1920, 1080),
+                Placement::IDENTITY,
+            ),
+            None,
+            "wholly cropped away, its right edge only touching the crop"
+        );
+        // Moved half a frame right, the picture's right half is off the frame.
+        let moved = Placement {
+            offset_x: 0.5,
+            ..Placement::IDENTITY
+        };
+        assert_rect(
+            media_to_frame(
+                rect([0.0, 0.0, 1920.0, 270.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (false, false),
+                (1920, 1080),
+                moved,
+            ),
+            [960.0, 0.0, 1920.0, 270.0],
+        );
+        assert_eq!(
+            media_to_frame(
+                rect([960.0, 0.0, 1920.0, 270.0]),
+                (1920, 1080),
+                [0.0; 4],
+                (false, false),
+                (1920, 1080),
+                moved,
+            ),
+            None,
+            "wholly off the frame, its left edge only touching the frame's right"
         );
     }
 }

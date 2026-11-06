@@ -29,6 +29,8 @@ mod markers;
 mod mask_rect;
 pub use markers::{Chapter, Chapters, ChaptersError, chapters};
 mod media;
+mod redaction;
+pub use redaction::RedactionSpan;
 mod properties;
 mod timelines;
 mod tracks;
@@ -1032,6 +1034,41 @@ pub enum Command {
         #[serde(default)]
         invert: Option<bool>,
     },
+    /// Redacts spans of a media item's source seconds: one effect layer over
+    /// every place a span plays, masked to its box where it lands on the
+    /// frame, all as one undo step.
+    /// For each span and each `Video` clip on the active timeline playing
+    /// the item (the clips `timeline.mapSourceTime` answers with, an
+    /// enhanced copy included) on a visible lane, the layer covers the part
+    /// of the span the clip plays, its ends mapped by the engine; its
+    /// `layer-mask` is the span's `media-source` px box taken through the
+    /// clip's crop, flips, fit and placement onto the output frame (the
+    /// bounding box when the clip is turned), clamped to the frame, laid as
+    /// `setClipMaskRect` lays an `output-frame` box on a layer. Layers go on
+    /// new lanes above every other, none overlapping another on its lane.
+    /// A span no clip plays, a clip on a hidden lane, and a box the crop cuts
+    /// away or off the frame add nothing. Refused, changing nothing, for no
+    /// spans, an item not in the bin, a span not `0 <= sourceStart <
+    /// sourceEnd`, a box without `x0 < x1` and `y0 < y1`, an empty
+    /// `effectId`, and a reached clip that is keyed in its placement,
+    /// stabilized, or stretched and turned off a right angle.
+    AddRedactionLayers {
+        /// The bin item the spans' seconds and boxes are of.
+        media_id: String,
+        /// Each a span of the item's seconds and a box on its picture.
+        spans: Vec<RedactionSpan>,
+        /// The picture effect each layer applies; `concat.pixelate` when
+        /// absent.
+        #[serde(default)]
+        effect_id: Option<String>,
+        /// The effect's settings by parameter name, such as `size`; the
+        /// catalogue's defaults when absent.
+        #[serde(default)]
+        params: Option<std::collections::BTreeMap<String, f64>>,
+        /// What the lane calls each layer; "Redaction" when absent.
+        #[serde(default)]
+        name: Option<String>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1094,6 +1131,13 @@ pub enum CommandError {
     #[error("{reason}")]
     MaskRect {
         /// What is wrong with the box or the clip, and what to do instead.
+        reason: String,
+    },
+    /// [`Command::AddRedactionLayers`] was refused; the sentence says why.
+    #[error("{reason}")]
+    Redaction {
+        /// What is wrong with the spans or a clip they reach, and what to
+        /// change.
         reason: String,
     },
 }
@@ -1365,6 +1409,13 @@ impl Command {
             Command::SetClipMaskRect { rect, at_time, .. } => {
                 bad([rect.x0, rect.y0, rect.x1, rect.y1]) || bad(*at_time)
             }
+            Command::AddRedactionLayers { spans, params, .. } => {
+                spans.iter().any(|span| {
+                    let rect = span.rect;
+                    bad([span.source_start, span.source_end])
+                        || bad([rect.x0, rect.y0, rect.x1, rect.y1])
+                }) || params.iter().any(|params| bad(params.values().copied()))
+            }
             _ => false,
         }
     }
@@ -1479,5 +1530,6 @@ pub fn apply(
             chapter_overlay::apply(project, mint, command)
         }
         command @ Command::SetClipMaskRect { .. } => mask_rect::apply(project, command),
+        command @ Command::AddRedactionLayers { .. } => redaction::apply(project, mint, command),
     }
 }
