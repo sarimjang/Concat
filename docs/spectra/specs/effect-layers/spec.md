@@ -42,7 +42,7 @@ Evidence: concat-project/src/commands/mod.rs:43, concat-project/src/commands/mod
 
 The system SHALL flatten a `Layer` clip into an `ExportClip` of kind `Layer` that is muted, has no audio, no media path, is `hidden` when its lane is not visible, and carries only `fade_in`, `fade_out`, `effects` (the clip's `video_effects`), `opacity`, and its lane index; every other field (including `mask`, `cutout`, `mask_dir`) takes the blank default (`None` / empty).
 
-Evidence: concat-export/src/flatten.rs:68-79, concat-export/src/lib.rs:388-390
+Evidence: concat-export/src/flatten.rs:69-85, concat-export/src/lib.rs:388-390
 
 #### Scenario: Mask on a layer is not carried
 
@@ -53,7 +53,7 @@ Evidence: concat-export/src/flatten.rs:68-79, concat-export/src/lib.rs:388-390
 
 The system SHALL resolve each flattened `Layer` clip into a `Treatment { start, end, track, effects, strength, ramp_in, ramp_out }` kept beside the engine timeline (not inside it), where `start`/`end` are quantised to the output frame grid, `effects` are the enabled chain entries whose package has a shader, `strength = opacity` clamped to 0..1, and ramps are the fades floored at 0. A layer whose filtered chain is empty SHALL produce no treatment. Resolution SHALL NOT read any mask field for a layer.
 
-Evidence: concat-export/src/resolve.rs:221-231, concat-export/src/resolve.rs:309-336, concat-export/src/resolve.rs:488-500
+Evidence: concat-export/src/resolve.rs:221-235, concat-export/src/resolve.rs:334-365, concat-export/src/resolve.rs:517-529
 
 #### Scenario: Layer with only non-shader or disabled effects
 
@@ -69,7 +69,7 @@ Evidence: concat-export/src/resolve.rs:221-231, concat-export/src/resolve.rs:309
 
 The system SHALL resolve a treatment's shader passes at a time `t` with keyed parameters evaluated at the fraction `(t - start) / (end - start)` clamped to 0..1, and SHALL compute strength at `t` as `strength × min(1, (t - start)/ramp_in, (end - t)/ramp_out)` (each ramp term applied only when that ramp is > 0 and `t` is inside it), clamped to 0..1. A treatment covers `t` when `start <= t < end`.
 
-Evidence: concat-export/src/resolve.rs:233-264
+Evidence: concat-export/src/resolve.rs:237-289
 
 #### Scenario: Ramp in
 
@@ -80,7 +80,7 @@ Evidence: concat-export/src/resolve.rs:233-264
 
 The system SHALL, for each output frame, take the treatments that cover the frame time, sort them by ascending track, convert each to a `PlannedTreatment { track, effects, strength }` (passes and strength resolved at that time), and attach them to the `FramePlan` before the compositor renders it. The paused-preview path SHALL build `PlannedTreatment`s from the same `Treatment` list.
 
-Evidence: concat-export/src/lib.rs:2286-2322, concat-export/src/lib.rs:2653-2656, concat-export/src/lib.rs:2889-2896, concat-render/src/plan.rs:733-742
+Evidence: concat-export/src/lib.rs:2286-2322, concat-export/src/lib.rs:2649-2652, concat-export/src/lib.rs:2885-2892, concat-render/src/plan.rs:733-759
 
 #### Scenario: Two overlapping layers
 
@@ -91,7 +91,7 @@ Evidence: concat-export/src/lib.rs:2286-2322, concat-export/src/lib.rs:2653-2656
 
 The system SHALL, in the GPU compositor, for each planned treatment in ascending track order: draw the previous ground plus every layer whose track is strictly lower than the treatment's track into a pooled texture; when strength <= 0 or the treatment has no effects, use that texture as the new ground unchanged; otherwise run the treatment's passes over the whole-frame texture (with clip start 0, so a shader's `clip_time` reads the timeline clock) and, when strength < 1, blend the treated texture over the untreated by the strength. Layers on the treatment's track or above SHALL be drawn over the result untreated. "Beneath" means every lower track index, not only the same lane.
 
-Evidence: concat-render/src/gpu.rs:1647-1711, concat-render/src/plan.rs:246-249
+Evidence: concat-render/src/gpu.rs:1647-1722, concat-render/src/plan.rs:246-249
 
 #### Scenario: Layer above two lanes
 
@@ -107,7 +107,7 @@ Evidence: concat-render/src/gpu.rs:1647-1711, concat-render/src/plan.rs:246-249
 
 The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those whose track is below the transition clip's own lane (applied to both the outgoing and incoming stages before they are combined) and the rest (applied, with every layer above the transition's lane, over the combined picture). The same split SHALL apply when the package's shader cannot run and the two stages are dissolved instead.
 
-Evidence: concat-export/src/lib.rs:2395-2404, concat-export/src/lib.rs:2557-2570, concat-export/src/lib.rs:2609-2635, concat-export/src/lib.rs:2642-2659
+Evidence: concat-export/src/lib.rs:2395-2404, concat-export/src/lib.rs:2553-2566, concat-export/src/lib.rs:2605-2631, concat-export/src/lib.rs:2638-2655
 
 #### Scenario: Layer under the incoming lane
 
@@ -118,7 +118,7 @@ Evidence: concat-export/src/lib.rs:2395-2404, concat-export/src/lib.rs:2557-2570
 
 The system SHALL resolve a non-layer clip's effect chain to the enabled entries of `effects` whose package has a shader, in their applied order, and SHALL evaluate keyed parameters at the clip's own fraction of time (`engine_clip.fraction_at(time)`) each frame. Unknown package ids SHALL contribute no pass.
 
-Evidence: concat-export/src/resolve.rs:417-420, concat-export/src/resolve.rs:488-500, concat-export/src/lib.rs:2009-2053, concat-effects/src/catalogue.rs:1249-1263
+Evidence: concat-export/src/resolve.rs:446-449, concat-export/src/resolve.rs:517-529, concat-export/src/lib.rs:2009-2053, concat-effects/src/catalogue.rs:1249-1263
 
 #### Scenario: Disabled entry in chain
 
@@ -129,7 +129,7 @@ Evidence: concat-export/src/resolve.rs:417-420, concat-export/src/resolve.rs:488
 
 The system SHALL render a picture layer in this order: the cutout matte is multiplied into the decoded frame's alpha before the layer is planned (see vision-analysis); then crop/flips/fit (when the plan draws them) and the clip's effect passes run over the picture; then the shape mask (`clip.mask`, as `PlannedLayer.shape`), fades and wipes weigh it in the placed quad; then placement and blend. The export and preview paths SHALL NOT populate `PlannedLayer.mask`; a cutout reaches the compositor only as frame alpha.
 
-Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1728-1787, concat-export/src/lib.rs:1901-1910, concat-export/src/lib.rs:1833-1847, concat-export/src/lib.rs:1339-1364, concat-render/src/plan.rs:854
+Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1739-1798, concat-export/src/lib.rs:1901-1910, concat-export/src/lib.rs:1833-1847, concat-export/src/lib.rs:1339-1364, concat-render/src/plan.rs:871
 
 #### Scenario: Pixelate on a clip with a shape mask
 
@@ -167,7 +167,7 @@ Evidence: concat-effects/packages/concat.pixelate/effect.toml:1-25, concat-effec
 
 The system SHALL represent a placed transition as a clip of kind `Transition` (wire `"transition"`) with no media, whose package and knobs are the one link of its `video_effects`. `addTransitionClip` SHALL create one at the named package's defaults, lasting 1 s when no duration is given and never less than `MIN_TRANSITION` (0.1 s), on the named lane (`TrackGone` when it does not exist) or else on the first free lane above the highest lane occupied over its span (a new lane on top when every lane above is taken), at the nearest free start. Flattening SHALL make it a silent `Transition` export clip, hidden when its lane is hidden or its link is disabled. At render it SHALL carry the outgoing picture into the incoming one across a cut beneath its lane within its span, each side extended into the span by a silent stand-in, or play over the single shot when there is no cut. A transition still stored on a clip's `transitionIn` SHALL be drawn as a transition clip centred on that cut on a lane of its own just above.
 
-Evidence: concat-project/src/model.rs:84-93, concat-project/src/commands/mod.rs:442-463, concat-project/src/commands/clips.rs:251-292, concat-project/src/model.rs:2250, concat-export/src/flatten.rs:83-100, concat-export/src/lib.rs:654-679, concat-export/src/lib.rs:845-872
+Evidence: concat-project/src/model.rs:84-93, concat-project/src/commands/mod.rs:442-463, concat-project/src/commands/clips.rs:251-292, concat-project/src/model.rs:2250, concat-export/src/flatten.rs:89-106, concat-export/src/lib.rs:654-679, concat-export/src/lib.rs:845-872
 
 #### Scenario: A transition laid with no lane
 

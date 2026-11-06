@@ -54,11 +54,11 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 | 標準名稱 | 現況定義 | 單位 | 證據 |
 | --- | --- | --- | --- |
-| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:2283-2286；concat-export/src/resolve.rs:233-235、:309-336 |
+| `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:2283-2286；concat-export/src/resolve.rs:237-239、:334-365 |
 | `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:2288；concat-core/src/timeline.rs:63-74 |
 | `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1308-1309、:1330；concat-core/src/timeline.rs:240-248；effect：concat-export/src/lib.rs:2009-2053 |
 | `maskCacheTime` | cutout 遮罩快取的時間 = `sourceTime` 的毫秒值，落在 100 ms 格（MASK_RATE = 10）上，檔名 `<millis:09>.png` | ms | spec vision-analysis:20-25、:36-41；concat-vision/src/lib.rs:74-77；store.rs:64-67、:153-171 |
-| `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:63-68；resolve.rs:309-336 |
+| `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:63-68；resolve.rs:334-365 |
 
 **a2.1 映射方向（MUST）**：
 
@@ -100,7 +100,7 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 
 | 標準名稱 | 是什麼 | 空間 / 時間 | 套用順序 | 空遮罩的意思 | 證據 |
 | --- | --- | --- | --- | --- | --- |
-| `shape-mask` | `Clip.mask: ClipMask`，參數化形狀（circle/rectangle/…）。只能經 `updateClip.patch.mask` 寫入；MCP `clip_mask` 原樣轉送 | `clip-picture` / `mask-units`；可用 7 個 `mask*` key 隨 `clipFraction` 變化 | 效果鏈**之後**，在 GPU quad 內與 wipe、opacity 相乘進 alpha | 沒有 mask 就是整個畫面可見。export 時對 Video / Image clip 生效，也對 Text / Shape 畫成的標題 still 生效（still 是整個輸出畫面，mask 的比例以畫面計；3.10，2026-10-25）：Audio 丟棄；Layer 走 effect-layers 的 flatten（mask 取空預設）；SoundLayer 走 sound-layers 的 flatten（hidden，mask 取空預設，concat-export/src/flatten.rs:102-117） | spec clip-mask:9、:58、:74、:122-127、:133-148；spec effect-layers:36-45；concat-export/src/flatten.rs:52-59、:68-79、:120-133；concat-host/src/titles.rs:338；concat-render/src/gpu.rs:224-233、:1739-1787；concat-export/src/resolve.rs:321-336 |
+| `shape-mask` | `Clip.mask: ClipMask`，參數化形狀（circle/rectangle/…）。只能經 `updateClip.patch.mask` 寫入；MCP `clip_mask` 原樣轉送 | `clip-picture` / `mask-units`；可用 7 個 `mask*` key 隨 `clipFraction` 變化 | 效果鏈**之後**，在 GPU quad 內與 wipe、opacity 相乘進 alpha | 沒有 mask 就是整個畫面可見。export 時對 Video / Image clip 生效，也對 Text / Shape 畫成的標題 still 生效（still 是整個輸出畫面，mask 的比例以畫面計；3.10，2026-10-25）：Audio 丟棄；Layer 走 effect-layers 的 flatten（mask 取空預設）；SoundLayer 走 sound-layers 的 flatten（hidden，mask 取空預設，concat-export/src/flatten.rs:108-123） | spec clip-mask:9、:58、:74、:122-127、:133-148；spec effect-layers:36-45；concat-export/src/flatten.rs:52-59、:69-85、:126-139；concat-host/src/titles.rs:338；concat-render/src/gpu.rs:224-233、:1750-1798；concat-export/src/resolve.rs:346-365 |
 | `cutout-matte` | vision 分割產生的 8-bit 機率遮罩（0 = 背景，255 = 主體），存在快取中 | `media-source` fraction / `maskCacheTime` | 效果鏈**之前**，乘進解碼 frame 的 alpha | **空（None）= 整張畫面保留**：沒分析到、沒有快取、或空白且未修正時都是如此。對去背是對的，對打碼則相反 | spec vision-analysis:9-14、:52-57；concat-vision/src/store.rs:180-222；concat-export/src/lib.rs:1833-1841 |
 
 **後續 change 新增的標準名稱**：
@@ -116,7 +116,7 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 | key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1308-1309 |
 | 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1317-1323、:340-350、:2695-2704 |
 | 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2797-2864；properties.rs:105-180 |
-| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:257-278 |
+| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:263-284 |
 | 插值 | cubic-bezier，沒有 hold/step | spec keyframes:53-58 |
 
 **標準名稱**：位置一律稱 `clipFraction`（線上欄位仍是 `at`）；相同 key 的判定距離稱 `keyEpsilon`，並 MUST 標明單位（`fraction` / `seconds` / `frames`）。
@@ -290,7 +290,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 | ID | 所屬 change | 題目 | 預設建議 |
 | --- | --- | --- | --- |
-| DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:245-253）？ | 在 API 層拒絕 |
+| DD-1 | export-timeline-and-queue | 未知的 `timelineId` 該拒絕，還是沿用 flatten 的退回第一條（flatten.rs:251-259）？ | 在 API 層拒絕 |
 | DD-2 | mask-pixel-rect | placement 有 key 時，`output-frame` 矩形如何換算 | 預設拒絕，並提供可選的 `atTime` 參數 |
 | DD-3 | mask-pixel-rect | MCP `clip_mask` 只帶 shape 時，一律套用 circle 的預設值 | 記錄成現況；要不要改另議 |
 | DD-4 | source-time-mapping | `mapSourceTime` 多處命中或被剪掉時；`captions_add{sourceTime}` 的行為 | 回傳全部命中；captions 預設取第一個命中；沒有命中就拒絕。**已落實**：每筆字幕寫成 `{sourceStart, sourceEnd}`，加上頂層的 `mediaId`（不是 `{sourceTime}`）；「第一個命中」取第一個不在隱藏 lane 上的命中，全部隱藏時才取第一個；終點留在同一個 clip，至少 0.2 s；任一筆沒有命中就整批拒絕（design「captions_add 的終點留在同一個 clip」） |

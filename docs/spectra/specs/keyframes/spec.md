@@ -32,7 +32,7 @@ Evidence: concat-project/src/model.rs:1294-1315, concat-core/src/timeline.rs:240
 
 The system SHALL store a clip key's `value` as the absolute number the inspector shows (mask keys in the `ClipMask` units), and on export SHALL send a keyed property's base as its neutral (1 for scale/opacity/volume, 0 for offsets/rotation) so the engine's multiplicative/additive tracks reproduce the absolute values; for mask properties the mask travels whole and each keyed track replaces that mask number outright; a keyed property no longer reads its constant.
 
-Evidence: concat-project/src/model.rs:1294-1303, concat-project/src/model.rs:2320-2326, concat-export/src/flatten.rs:257-278, concat-export/src/flatten.rs:280-294, concat-core/src/animate.rs:288-299, concat-core/src/animate.rs:315-336
+Evidence: concat-project/src/model.rs:1294-1303, concat-project/src/model.rs:2320-2326, concat-export/src/flatten.rs:263-284, concat-export/src/flatten.rs:286-300, concat-core/src/animate.rs:288-299, concat-core/src/animate.rs:315-336
 
 #### Scenario: Keyed opacity on a clip whose constant is 0
 
@@ -65,7 +65,7 @@ Evidence: concat-project/src/model.rs:1187-1281, concat-project/src/model.rs:128
 
 The system SHALL implement `setClipKey { clipId, property, at, value, ease? }` by clamping `at` to `0..=1`, clamping `value` like the field (scale to the scale range, opacity to `0..=1`, volume to `>= 0`, offsets and rotation unclamped, mask numbers via `ClipMask::clamp`), replacing a key within `KEY_EPSILON` or inserting one, keeping keys sorted by property then `at`, and reporting `applied` only when `keys` changed; an unknown clip id SHALL be a no-op, and a non-finite `at`, `value` or ease number SHALL refuse the command with `NotANumber`. The command SHALL NOT require the clip to have a mask for mask properties.
 
-Evidence: concat-project/src/commands/mod.rs:498-515, concat-project/src/commands/properties.rs:229-263, concat-project/src/commands/mod.rs:1257-1262, concat-project/src/commands/mod.rs:1389-1391, concat-project/src/model.rs:2900-2909
+Evidence: concat-project/src/commands/mod.rs:498-515, concat-project/src/commands/properties.rs:229-263, concat-project/src/commands/mod.rs:1263-1268, concat-project/src/commands/mod.rs:1395-1397, concat-project/src/model.rs:2900-2909
 
 #### Scenario: Mask key clamped
 

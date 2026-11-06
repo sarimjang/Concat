@@ -53,7 +53,7 @@ Evidence: concat-vision/src/store.rs:26-29, concat-vision/src/store.rs:153-171
 
 The system SHALL resolve the mask to cut with at a source time as: none when no mask is within reach; none when the cutout is not corrected (not `Custom` with strokes) and the model's mask is blank; otherwise the model's mask with the cutout's strokes painted on in order (custom mode), softened by box blurs of radius `feather × mask width`. A resolved `None` SHALL leave the frame whole (shown as shot), in export and preview alike.
 
-Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1833-1841, concat-export/src/lib.rs:2833-2842
+Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74, concat-export/src/lib.rs:1833-1841, concat-export/src/lib.rs:2829-2838
 
 #### Scenario: Model found nothing
 
@@ -69,7 +69,7 @@ Evidence: concat-vision/src/store.rs:180-241, concat-export/src/resolve.rs:63-74
 
 The system SHALL apply a mask by multiplying each pixel's straight alpha by the mask sampled at that pixel's source fraction, mapping frame fractions back through flips then crop (`Mapping::source_of`); colour is left unchanged. Work SHALL be split across up to 8 threads for frames of at least 400,000 pixels. A cutout job SHALL exist only for a clip with a cutout and a non-empty mask directory, and its mapping SHALL include the clip's crop and flips only when the decoder already applied them. In export and preview the cut SHALL be applied to the decoded frame, keyed by the layer's source time, before the layer is planned and before its effects run.
 
-Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:424-426, concat-export/src/lib.rs:1901-1910
+Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, concat-export/src/resolve.rs:31-74, concat-export/src/resolve.rs:453-455, concat-export/src/lib.rs:1901-1910
 
 #### Scenario: Flipped clip
 

@@ -56,7 +56,7 @@ Evidence: concat-api/src/lib.rs:776-795, concat-api/src/lib.rs:898-976, concat-m
 
 The system SHALL expose `concat_export::flatten::flatten_timeline_in(project, timeline_id, project_dir)`, which flattens the timeline named by `timeline_id`, or the active one when `None`, falling back to the first timeline when the named one does not exist; text and shape clips are excluded (titles rejoin as stills), and clips whose track or media is missing are skipped. Only `project_dir: Some(..)` lets cutout masks and stabilization data render.
 
-Evidence: concat-export/src/flatten.rs:25-63, concat-export/src/flatten.rs:119, concat-export/src/flatten.rs:245-253
+Evidence: concat-export/src/flatten.rs:25-63, concat-export/src/flatten.rs:125, concat-export/src/flatten.rs:251-259
 
 #### Scenario: Unknown timeline id at engine level
 
@@ -340,7 +340,7 @@ Evidence: concat-api/src/lib.rs:1034-1061, concat-host/src/jobs.rs:135-150, conc
 
 The system SHALL accept `codec` as `h264`, `hevc`, `av1`, `prores-4444` or `vp9-alpha`, case-insensitive and with the other spellings `VideoCodec::parse` takes (such as `avc`, `h265`, `prores` and `vp9_alpha`; plain `vp9` is not one), and SHALL refuse any other name as `invalid` naming the five. `h264`, `hevc` and `av1` SHALL write an MP4 under whatever output name they are given; `prores-4444` SHALL be written to a `.mov` and `vp9-alpha` to a `.webm`, and an output whose extension is not the codec's container SHALL fail the job with `export.failed` when it runs, the call itself being accepted. `prores-4444` SHALL be ten-bit and limited-range whatever is asked, its quality set by the profile and not by `crf`; `vp9-alpha` SHALL be eight-bit, keep the asked range, and encode at constant quality `crf` + 12 (at most 63). Each SHALL be written by one CPU encoder (`prores_ks`, `libvpx-vp9`), with AAC sound in the `.mov` and Opus sound in the `.webm`. An HDR timeline SHALL be accepted with either, unlike H.264, and written SDR, tone-mapped by the compositor. Wherever no picture covers the frame the file SHALL show the exported timeline's `canvas` colour: `prores-4444` and `vp9-alpha` keep the frame's alpha, and for `h264`, `hevc` and `av1` a canvas with alpha below 255 SHALL be laid over black before the frame is drawn, so a soft edge or a glow is composited against black rather than left as a solid halo.
 
-Evidence: concat-media/src/encode.rs:35-144, concat-media/src/encode.rs:184-190, concat-media/src/encode.rs:1091-1133, concat-media/src/encode.rs:1259-1276, concat-api/src/lib.rs:922-936, concat-api/src/lib.rs:1442-1450, concat-export/src/lib.rs:1086-1104, concat-export/src/lib.rs:1168-1176, concat-media/src/audio.rs:607-639, concat-export/src/lib.rs:1712-1719, concat-export/src/lib.rs:1039-1057, concat-export/src/lib.rs:2703-2714, concat-host/src/export.rs:75-103, concat-render/src/gpu.rs:3967-3980
+Evidence: concat-media/src/encode.rs:35-144, concat-media/src/encode.rs:184-190, concat-media/src/encode.rs:1091-1133, concat-media/src/encode.rs:1259-1276, concat-api/src/lib.rs:922-936, concat-api/src/lib.rs:1442-1450, concat-export/src/lib.rs:1086-1104, concat-export/src/lib.rs:1168-1176, concat-media/src/audio.rs:607-639, concat-export/src/lib.rs:1712-1719, concat-export/src/lib.rs:1039-1057, concat-export/src/lib.rs:2699-2710, concat-host/src/export.rs:75-103, concat-render/src/gpu.rs:3998-4011
 
 #### Scenario: ProRes to an .mp4 name
 

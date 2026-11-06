@@ -73,7 +73,7 @@ Evidence: concat-host/src/templates.rs:274-365, concat-api/src/message.rs:179-19
 
 The system SHALL, for `Command::FillSlot`, fail with `SlotGone` when the media id is unknown and `NotASlot` when the media is not a placeholder; otherwise it SHALL replace the media's identity (path, name, duration, kind, dimensions, rates, codecs, audio, color space) under the same id, clear `placeholder`, and on every timeline that uses the id reset each clip's `source_start` to 0, set its kind and name from the new file, and clear its `audio_stream`, while keeping each clip's timeline `start`, `duration` and speed.
 
-Evidence: concat-project/src/commands/mod.rs:301-310, concat-project/src/commands/mod.rs:1055-1060, concat-project/src/commands/media.rs:86-146
+Evidence: concat-project/src/commands/mod.rs:301-310, concat-project/src/commands/mod.rs:1061-1066, concat-project/src/commands/media.rs:86-146
 
 #### Scenario: Filling a slot keeps template timing
 
