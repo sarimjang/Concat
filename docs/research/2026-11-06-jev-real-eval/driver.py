@@ -225,47 +225,42 @@ def cmd_run(args):
     planned = sum(r["asksJev"] for r in rows)
     if already + planned > MAX_CALLS:
         sys.exit(f"{already} calls made, {planned} more would pass {MAX_CALLS}")
+    path = RAW / f"pass-{args.pass_}.json"
     engine = Engine(os.environ, RAW / f"pass-{args.pass_}-engine.log")
-    before = status(engine)
-    if before.get("state") != "enabled":
+    out = {"pass": args.pass_, "statusBefore": status(engine), "searches": []}
+    if out["statusBefore"].get("state") != "enabled":
         engine.close()
-        sys.exit(f"Jev is not enabled: {before.get('state')} {before.get('reason')}")
-    records = []
-    for r in rows:
-        record = {
-            "id": r["id"],
-            "kind": r["kind"],
-            "query": r["text"],
-            **search(engine, r["kind"], r["text"]),
-        }
-        records.append(record)
-        print(
-            f"{r['id']} {record['seconds']:.3f}s {json.dumps(record['jev'], ensure_ascii=False)}"
-        )
-        if (status(engine).get("usage") or {}).get("usd", 0) > MAX_USD:
-            print(f"usage passed US${MAX_USD}; stopping")
-            break
-    after = status(engine)
-    code = engine.close()
-    out = {
-        "pass": args.pass_,
-        "statusBefore": before,
-        "statusAfter": after,
-        "engineExit": code,
-        "searches": records,
-    }
-    (RAW / f"pass-{args.pass_}.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=1) + "\n"
+        sys.exit(f"Jev is not enabled: {out['statusBefore'].get('reason')}")
+    try:
+        for r in rows:
+            record = {"id": r["id"], "kind": r["kind"], "query": r["text"]}
+            record.update(search(engine, r["kind"], r["text"]))
+            out["searches"].append(record)
+            path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
+            print(
+                f"{r['id']} {record['seconds']:.3f}s {json.dumps(record['jev'], ensure_ascii=False)}"
+            )
+            if (status(engine).get("usage") or {}).get("usd", 0) > MAX_USD:
+                print(f"usage passed US${MAX_USD}; stopping")
+                break
+        out["statusAfter"] = status(engine)
+    finally:
+        out["engineExit"] = engine.close()
+        path.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
+    print(
+        "usage after:",
+        json.dumps(out.get("statusAfter", {}).get("usage")),
+        "exit",
+        out["engineExit"],
     )
-    print("usage after:", json.dumps(after.get("usage")), "exit", code)
 
 
-def cmd_invalid(_):
+def cmd_invalid(args):
     env = keyless()
     env["CONCAT_JEV_API_KEY"] = "invalid"
     engine = Engine(env, RAW / "invalid-engine.log")
     before = status(engine)
-    found = search(engine, "effect", "打馬賽克")
+    found = search(engine, args.kind, args.query)
     after = status(engine)
     code = engine.close()
     log = (RAW / "invalid-engine.log").read_text(errors="replace").splitlines()
@@ -278,7 +273,7 @@ def cmd_invalid(_):
             line for line in log if "jev" in line.lower() or "typesafe" in line.lower()
         ],
     }
-    (RAW / "invalid.json").write_text(
+    (RAW / f"invalid-{args.kind}.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=1) + "\n"
     )
     print(json.dumps(out, ensure_ascii=False, indent=1))
@@ -335,9 +330,8 @@ def cmd_score(_):
                 if ranked
                 else None
             )
-            top1 = rec["packages"][0] if rec["packages"] else "no_match"
-            if ranked and decision == "no_match":
-                top1 = "no_match"
+            shown = rec["packages"][0] if rec["packages"] else "no_match"
+            top1 = "no_match" if ranked and decision == "no_match" else shown
             ascii_ = r["text"].strip().isascii()
             if ranked and decision and decision != "no_match":
                 verdict = rule(substring(r["text"], tab[decision]), ascii_)
@@ -357,6 +351,7 @@ def cmd_score(_):
                     "band": judgement.get("jevBand"),
                     "verdict": verdict,
                     "top1": top1,
+                    "shownFirst": shown,
                     "first5": rec["packages"][:5],
                     "packages": rec["packages"],
                 }
@@ -366,9 +361,11 @@ def cmd_score(_):
             if gold:
                 a["top1Hit"] = a["top1"] in gold
                 a["top5Hit"] = bool(gold & set(a["first5"]))
+                a["shownFirstHit"] = a["shownFirst"] in gold
             else:
                 a["top1Hit"] = a["top1"] == "no_match" or not a["packages"]
                 a["top5Hit"] = None
+                a["shownFirstHit"] = not a["packages"]
             a["saysNoMatch"] = not a["packages"] or a["top1"] == "no_match"
         per_query.append(
             {
@@ -407,6 +404,7 @@ def cmd_score(_):
                     "positives": len(pos),
                     "negatives": len(neg),
                     "top1": top1,
+                    "shownFirst": sum(a["shownFirstHit"] for _, a in pos),
                     "top5": top5,
                     "noMatchSaid": len(said),
                     "noMatchTrue": tp,
@@ -477,14 +475,14 @@ def cmd_score(_):
             reasons[key] = reasons.get(key, 0) + 1
 
     flips = []
-    for q in per_query:
+    for q in (q for q in per_query if not q["exclude"]):
         r = [a for a in q["answers"] if a["state"] == "ranked"]
         if len(r) >= 2 and len({a["top1"] for a in r}) > 1:
             flips.append(
                 {"id": q["id"], "query": q["query"], "top1": [a["top1"] for a in r]}
             )
     jitter = []
-    for q in per_query:
+    for q in (q for q in per_query if not q["exclude"]):
         r = [a for a in q["answers"] if a["state"] == "ranked"]
         if len(r) >= 2 and len({a["decision"] for a in r}) == 1:
             jitter.append(abs(r[0]["p"] - r[1]["p"]))
@@ -510,9 +508,9 @@ def cmd_score(_):
         },
         "usage": usage,
     }
-    invalid = RAW / "invalid.json"
-    if invalid.exists():
-        summary["invalidKey"] = json.loads(invalid.read_text())
+    summary["invalidKey"] = [
+        json.loads(p.read_text()) for p in sorted(RAW.glob("invalid-*.json"))
+    ]
     out = {
         "note": "Generated by driver.py score from jev-raw/pass-*.json and labels.json. "
         "`first5` is the reply's first five packages; `p` is jevConfidence of `decision`.",
@@ -525,7 +523,7 @@ def cmd_score(_):
     for line in tables:
         print(
             f"{line['group']:12} pass{line['pass']} n={line['n']:2} "
-            f"top1 {pct(line['top1'], line['positives'])} top5 {pct(line['top5'], line['positives'])} "
+            f"top1 {pct(line['top1'], line['positives'])} shown1 {pct(line['shownFirst'], line['positives'])} top5 {pct(line['top5'], line['positives'])} "
             f"no_match said={line['noMatchSaid']} true={line['noMatchTrue']} of neg={line['negatives']}"
         )
     print(
@@ -544,7 +542,9 @@ def main():
     sub.add_parser("check")
     run = sub.add_parser("run")
     run.add_argument("--pass", dest="pass_", type=int, required=True)
-    sub.add_parser("invalid")
+    invalid = sub.add_parser("invalid")
+    invalid.add_argument("--kind", default="effect")
+    invalid.add_argument("--query", default="打馬賽克")
     sub.add_parser("score")
     args = parser.parse_args()
     {
