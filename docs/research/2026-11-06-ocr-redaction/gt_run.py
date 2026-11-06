@@ -32,9 +32,11 @@ RULES = [
      ]},
     {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
-    {"id": "shared-tab", "keywords": ["停止分享", "停止共享"],
-     "region": {"left": -980, "top": "frame", "right": "frame", "bottom": "frame"},
+    {"id": "shared-tab", "keywords": ["改為共用", "改为共用"],
+     "region": {"left": -840, "top": "frame", "right": "frame", "bottom": "frame"},
      "anchors": [
+         {"keywords": ["位使用者"], "minScore": 0.2,
+          "region": {"left": -970, "top": "frame", "right": "frame", "bottom": "frame"}},
          {"keywords": ["搜尋聊天", "搜寻聊天"], "opens": False,
           "region": {"left": -110, "top": "frame", "right": "frame", "bottom": "frame"}},
      ]},
