@@ -9,6 +9,10 @@
 //! scales and turns it. A box found on the output frame or on the media as
 //! shot is somewhere else on that picture depending on all of those, which
 //! is why the conversion lives here and not in every caller.
+//!
+//! An effect layer has no media: its picture is the output frame itself, so
+//! its caller passes the frame's size as the media, with no crop, flip or
+//! placement, and the same conversion lays the box on the frame.
 
 use serde::{Deserialize, Serialize};
 

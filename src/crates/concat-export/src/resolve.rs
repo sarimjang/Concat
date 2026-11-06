@@ -228,6 +228,10 @@ pub(crate) struct Treatment {
     pub(crate) strength: f32,
     pub(crate) ramp_in: f64,
     pub(crate) ramp_out: f64,
+    /// The layer-mask over the output frame, or None for the whole frame.
+    pub(crate) mask: Option<concat_core::mask::ShapeMask>,
+    /// The keys on the mask's numbers, at the layer's own fraction.
+    pub(crate) mask_keys: concat_core::animate::MaskTracks,
 }
 
 impl Treatment {
@@ -238,13 +242,34 @@ impl Treatment {
     /// The shader passes at `time`, each keyed knob at its value there. A
     /// layer is never a title, so it never carries a reveal map.
     pub(crate) fn passes_at(&self, time: Rational) -> Vec<ShaderPass> {
+        Catalogue::builtin().shader_passes_at(&self.effects, self.fraction_at(time), None)
+    }
+
+    /// Where in the layer `time` falls, `0..=1`: what its keys are at.
+    fn fraction_at(&self, time: Rational) -> f64 {
         let span = (self.end - self.start).as_f64();
-        let at = if span > 0.0 {
+        if span > 0.0 {
             ((time - self.start).as_f64() / span).clamp(0.0, 1.0)
         } else {
             0.0
-        };
-        Catalogue::builtin().shader_passes_at(&self.effects, at, None)
+        }
+    }
+
+    /// The layer-mask at `time`, its keyed numbers at their values there.
+    pub(crate) fn mask_at(&self, time: Rational) -> Option<concat_core::mask::ShapeMask> {
+        let mask = self.mask?;
+        Some(self.mask_keys.mask_at(mask, self.fraction_at(time)))
+    }
+
+    /// The treatment as the compositor draws it at `time`. The export and
+    /// the paused preview both plan a frame's treatments through here.
+    pub(crate) fn planned_at(&self, time: Rational) -> PlannedTreatment {
+        PlannedTreatment {
+            track: self.track,
+            effects: self.passes_at(time),
+            strength: self.strength_at(time),
+            mask: self.mask_at(time),
+        }
     }
 
     /// How hard the treatment is applied at `time`: the strength, eased in
@@ -331,6 +356,10 @@ pub(crate) fn build_timeline(
                     strength: clip.opacity.clamp(0.0, 1.0) as f32,
                     ramp_in: clip.fade_in.max(0.0),
                     ramp_out: clip.fade_out.max(0.0),
+                    mask: clip.mask.map(|mask| mask.engine()),
+                    mask_keys: animation_of(&clip.animation)
+                        .map(|animation| animation.mask)
+                        .unwrap_or_default(),
                 });
             }
             continue;

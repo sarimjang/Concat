@@ -42,7 +42,7 @@ Evidence: concat-project/src/commands/mod.rs:43, concat-project/src/commands/mod
 
 The system SHALL flatten a `SoundLayer` clip into an `ExportClip` of kind `SoundLayer` that is always `hidden`, has `volume = 0`, `has_audio = Some(false)`, no media path, `muted = track.muted || clip.muted == Some(true)`, and carries only `fade_in`, `fade_out`, `opacity`, its lane index, and `filter_chain` = the clip's `filters` composed by the built-in catalogue's audio chain (enabled entries of audio packages with an FFmpeg backend, in order; others contribute nothing). Every other field, including `mask` and `effects`, takes the blank default. The lane's `visible` flag is not read.
 
-Evidence: concat-export/src/flatten.rs:102-117, concat-export/src/chains.rs:19-21, concat-effects/src/catalogue.rs:1268-1296, concat-export/src/lib.rs:343-390
+Evidence: concat-export/src/flatten.rs:108-123, concat-export/src/chains.rs:19-21, concat-effects/src/catalogue.rs:1268-1296, concat-export/src/lib.rs:343-390
 
 #### Scenario: Sound layer on a hidden lane
 
@@ -128,7 +128,7 @@ Evidence: concat-host/src/playback.rs:28-32, concat-host/src/playback.rs:214-251
 
 The system SHALL silence a sound layer's treatment (drop its bus) when its lane is muted or its clip `muted` is `Some(true)` (set by `updateClip` `patch.muted`); muting a sound layer does not mute the clips beneath it. Lane visibility SHALL have no effect on a sound layer. This differs from a picture `Layer`, which flattens as always muted and is switched off by lane visibility.
 
-Evidence: concat-export/src/flatten.rs:68-79, concat-export/src/flatten.rs:105-108, concat-project/src/commands/properties.rs:42-46, concat-project/src/model.rs:253-256, concat-export/src/lib.rs:1305
+Evidence: concat-export/src/flatten.rs:69-85, concat-export/src/flatten.rs:111-114, concat-project/src/commands/properties.rs:42-46, concat-project/src/model.rs:253-256, concat-export/src/lib.rs:1305
 
 #### Scenario: Muting the sound layer's lane
 
@@ -160,7 +160,7 @@ Evidence: concat-project/src/commands/clips.rs:294-312, concat-project/src/place
 
 The system SHALL accept and store a `mask` on a `SoundLayer` clip through `updateClip` (no kind check), but flatten SHALL drop it (`mask = None`), and no sound-layer stage reads a mask or region.
 
-Evidence: concat-project/src/commands/properties.rs:65-66, concat-export/src/flatten.rs:105-117, concat-export/src/lib.rs:389-390
+Evidence: concat-project/src/commands/properties.rs:65-66, concat-export/src/flatten.rs:111-123, concat-export/src/lib.rs:389-390
 
 #### Scenario: Mask set on a sound layer
 

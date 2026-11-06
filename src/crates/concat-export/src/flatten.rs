@@ -64,7 +64,8 @@ pub fn flatten_timeline_in(
             let track = &timeline.tracks[index];
 
             // A layer: no file, a chain over the stack beneath its track,
-            // its opacity the strength and its fades the ramps.
+            // its opacity the strength, its fades the ramps, and its mask,
+            // over the output frame, where the chain lands.
             if clip.kind == ModelClipKind::Layer {
                 return Some(ExportClip {
                     hidden: !track.visible,
@@ -75,6 +76,11 @@ pub fn flatten_timeline_in(
                     effects: clip.video_effects.clone(),
                     opacity: clip.opacity,
                     has_audio: Some(false),
+                    mask: clip.mask,
+                    animation: export_keys(clip)
+                        .into_iter()
+                        .filter(|key| key.property.starts_with("mask"))
+                        .collect(),
                     ..ExportClip::blank(ClipKind::Layer, clip.start, clip.duration, index)
                 });
             }
@@ -493,5 +499,111 @@ mod tests {
         // by asking for a timeline that does not exist.
         assert!(flatten_timeline(editor.project(), None).is_empty());
         assert!(flatten_timeline(editor.project(), Some("nope")).len() <= 1);
+    }
+
+    fn add_layer(editor: &mut Editor, sound: bool) -> String {
+        editor
+            .apply(Command::AddLayerClip {
+                track_id: None,
+                start: 0.0,
+                duration: None,
+                effect_id: if sound {
+                    "concat.telephone".into()
+                } else {
+                    "concat.pixelate".into()
+                },
+                name: "Layer".into(),
+                sound,
+            })
+            .expect("adds a layer")
+            .created_id
+            .expect("mints an id")
+    }
+
+    fn mask_and_key(editor: &mut Editor, clip_id: &str) {
+        use concat_project::model::{ClipMask, KeyEase, MaskShape};
+        editor
+            .apply(Command::UpdateClip {
+                clip_id: clip_id.to_owned(),
+                patch: ClipPatch {
+                    mask: Some(Some(ClipMask::of(MaskShape::Rectangle))),
+                    ..Default::default()
+                },
+            })
+            .expect("masks");
+        for (property, value) in [(KeyProperty::MaskX, 0.25), (KeyProperty::Opacity, 0.5)] {
+            editor
+                .apply(Command::SetClipKey {
+                    clip_id: clip_id.to_owned(),
+                    property,
+                    at: 1.0,
+                    value,
+                    ease: KeyEase::LINEAR,
+                })
+                .expect("keys");
+        }
+    }
+
+    fn flat_of<'a>(flat: &'a [ExportClip], kind: ClipKind) -> Vec<&'a ExportClip> {
+        flat.iter().filter(|clip| clip.kind == kind).collect()
+    }
+
+    /// A layer's mask and the keys on its numbers reach the export as its
+    /// layer-mask; keys on anything else stay behind, as they always have.
+    #[test]
+    fn a_layer_carries_its_mask_and_only_the_mask_keys() {
+        use concat_project::model::MaskShape;
+        let (mut editor, _, _) = project_with_clip();
+        let layer = add_layer(&mut editor, false);
+        mask_and_key(&mut editor, &layer);
+        let flat = flatten_timeline(editor.project(), None);
+        let layers = flat_of(&flat, ClipKind::Layer);
+        let mask = layers[0].mask.expect("the layer keeps its mask");
+        assert_eq!(mask.shape, MaskShape::Rectangle);
+        let keyed: Vec<&str> = layers[0]
+            .animation
+            .iter()
+            .map(|key| key.property.as_str())
+            .collect();
+        assert!(keyed.contains(&"maskX"), "{keyed:?}");
+        assert!(!keyed.contains(&"opacity"), "{keyed:?}");
+    }
+
+    /// A copy, a paste and a duplicate end with `MatchClip`, and the copy
+    /// draws the same layer-mask.
+    #[test]
+    fn a_duplicated_layer_keeps_its_mask() {
+        let (mut editor, _, _) = project_with_clip();
+        let layer = add_layer(&mut editor, false);
+        mask_and_key(&mut editor, &layer);
+        let copy = add_layer(&mut editor, false);
+        let like = editor
+            .project()
+            .active()
+            .clip(&layer)
+            .expect("the layer")
+            .clone();
+        editor
+            .apply(Command::MatchClip {
+                clip_id: copy.clone(),
+                like: Box::new(like),
+            })
+            .expect("matches");
+        let flat = flatten_timeline(editor.project(), None);
+        let layers = flat_of(&flat, ClipKind::Layer);
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].mask, layers[1].mask);
+        assert!(layers[1].mask.is_some());
+    }
+
+    #[test]
+    fn a_sound_layer_carries_no_mask() {
+        let (mut editor, _, _) = project_with_clip();
+        let layer = add_layer(&mut editor, true);
+        mask_and_key(&mut editor, &layer);
+        let flat = flatten_timeline(editor.project(), None);
+        let sound = flat_of(&flat, ClipKind::SoundLayer);
+        assert!(sound[0].mask.is_none());
+        assert!(sound[0].animation.is_empty());
     }
 }

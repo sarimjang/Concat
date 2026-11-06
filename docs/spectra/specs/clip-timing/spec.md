@@ -206,7 +206,7 @@ Evidence: concat-project/src/model.rs:2956, concat-project/src/model.rs:3436-344
 
 The system SHALL apply `Batch { commands }` to a staged copy of the project and commit it only when every command succeeds, recording the batch as one undo step; each command in the batch sees the state left by the previous ones.
 
-Evidence: concat-project/src/commands/mod.rs:1393
+Evidence: concat-project/src/commands/mod.rs:1399
 
 #### Scenario: Several magnetic speed changes in one batch
 
