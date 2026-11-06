@@ -17,12 +17,35 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 3. API 方法與拒絕
 
-- [ ] 3.1 依 design「方法形狀：`media.frames` 與 MCP 唯讀工具 `media_frames`」與「程式放在哪裡」，在 `src/crates/concat-api/src/frames.rs`（新）實作 `media.frames`：從 session 找素材、算出素材長度、驗證、呼叫 concat-host、組回應 `MediaFrames`（`mediaId`、`format`、`media`、`frame`、`scale`、`total`、`from`、`next`、`nextTime`、`decoded`、`reused`、`frames`）；寫入前以 `Api::writable` 檢查快取資料夾；`message.rs` 只在 `Request`、`Reply` 末端各新增一個 variant；`lib.rs` 只新增模組、匯出、capability `media-frames` 與路由；`contract.rs` 新增 `media.frames` 的回應 schema。先寫會失敗的測試。驗證：`cargo test -p concat-api media_frames` 以 `Api` 斷言回應欄位、專案文件與 undo 狀態不變；`cargo test -p concat-api --features schema` 的 contract 測試通過。 [after: 2.2]
-- [ ] 3.2 實作 spec「Media frames refusals」的每一種拒絕，各一個測試，斷言錯誤碼與訊息關鍵字，且不寫任何檔案：專案未開、`mediaId` 不在 bin（`not_found`）、音訊、靜態圖、`every` 與 `times` 都給、都沒給、`every ≤ 0`、`times` 為空、超過 10,000 個、格線超過 1,000,000 張、負時間、時間 ≥ 素材長度、`start ≥ end`、`end` 超過長度、`size = 0`、`size` 大於長邊、不支援的 `format`、`limit = 0`、`limit` 超過上限、快取資料夾在寫入範圍外（`refused`）、檔案讀不到（`failed`）。驗證：`cargo test -p concat-api media_frames`；錯誤原文記在本任務下。 [after: 3.1]
+- [x] 3.1 依 design「方法形狀：`media.frames` 與 MCP 唯讀工具 `media_frames`」與「程式放在哪裡」，在 `src/crates/concat-api/src/frames.rs`（新）實作 `media.frames`：從 session 找素材、算出素材長度、驗證、呼叫 concat-host、組回應 `MediaFrames`（`mediaId`、`format`、`media`、`frame`、`scale`、`total`、`from`、`next`、`nextTime`、`decoded`、`reused`、`frames`）；寫入前以 `Api::writable` 檢查快取資料夾；`message.rs` 只在 `Request`、`Reply` 末端各新增一個 variant；`lib.rs` 只新增模組、匯出與路由（不加 capability 名稱，見 design「方法形狀」）；`contract.rs` 新增 `media.frames` 的回應 schema。先寫會失敗的測試。驗證：`cargo test -p concat-api media_frames` 以 `Api` 斷言回應欄位、專案文件與 undo 狀態不變；`cargo test -p concat-api --features schema` 的 contract 測試通過。 [after: 2.2]
+  - 紅燈：`media_frames` 先寫成回 `failed` 的空殼，6 個測試全部 FAILED；實作後 `cargo test -p concat-api --lib media_frames` 6 passed，`cargo test -p concat-api --features schema` 101 passed。
+  - 原本要在 `CAPABILITIES` 加 `media-frames`，但既有測試 `version_names_what_the_build_serves` 斷言完整清單（7c1d9cf1，sarimjang 2026-10-25 加入；1f7999af、ea2ea7aa 延長），本 change 不改既有斷言，因此不加，改以舊版視窗的拒絕訊息判斷（design「方法形狀」）。
+- [x] 3.2 實作 spec「Media frames refusals」的每一種拒絕，各一個測試，斷言錯誤碼與訊息關鍵字，且不寫任何檔案：專案未開、`mediaId` 不在 bin（`not_found`）、音訊、靜態圖、`every` 與 `times` 都給、都沒給、`every ≤ 0`、`times` 為空、超過 10,000 個、格線超過 1,000,000 張、負時間、時間 ≥ 素材長度、`start ≥ end`、`end` 超過長度、`size = 0`、`size` 大於長邊、不支援的 `format`、`limit = 0`、`limit` 超過上限、快取資料夾在寫入範圍外（`refused`）、檔案讀不到（`failed`）。驗證：`cargo test -p concat-api media_frames`；錯誤原文記在本任務下。 [after: 3.1]
+  - 測試 `frames::tests::media_frames_refusals`（每種拒絕斷言錯誤碼、訊息關鍵字、`cache/frames` 不存在）。素材長度未知的拒絕沒有測試：測試用的編碼器寫出的檔案都有長度。錯誤原文（`--nocapture`）：
+    - not_open：`/nowhere/Cut is not open - open it first`
+    - not_found：`no media "m9" in this project's bin`
+    - 音訊：`media "m2" is audio: it has no pictures to take frames of`
+    - 靜態圖：`media "m3" is a still image: its one picture is the file itself, /tmp/still.png`
+    - 兩者都給：`every and times are both given: name the frames by one, not both`
+    - 都沒給：`name the frames by every or times: every seconds from start to end, or a list of source times`
+    - `every 0`：`every is 0: it is the seconds between frames, more than 0`
+    - 空清單：`times is empty: name one source time or more`
+    - 超過 10,000：`times holds 10001 values, over the 10000 one call takes: ask in parts, or use every`
+    - 超過 1,000,000：`every 0.000001 s from 0 to 3 s is 3000000 frames, over the 1000000 one series takes: take a longer every or a shorter span`
+    - 負時間：`times[0] is -1: a source time is a number of seconds, 0 or more`
+    - 超出結尾：`times[1] is 3.5: at or past the media's end at 3 s`
+    - `start ≥ end`：`start 2 is not before end 2: the frames are taken from start up to end`
+    - `end` 超出：`end is 9: past the media's end at 3 s`
+    - `size 0`：`size is 0: it is the frame's longer side in pixels; leave it out for the media's own pixels`
+    - 放大：`size 200 is larger than the media's longer side, 64 px: frames are never larger than the media; leave size out for its own pixels`
+    - `limit 0`／`101`：`limit is 0: a page holds 1 to 100 frames`、`limit is 101: a page holds 1 to 100 frames`
+    - 格式：`unknown variant \`gif\`, expected \`jpeg\` or \`png\``（反序列化層）
+    - 寫入範圍外（refused）：`<project>/cache/frames/<key>/64x32-jpeg is outside where this API writes (<root>)`
+    - 檔案讀不到（failed）：`open failed for <scratch>/footage.mp4: No such file or directory`
 
 ## 4. MCP 工具
 
-- [ ] 4.1 依 spec「MCP media_frames tool」，在 `src/crates/concat-mcp/src/tools.rs` 只新增：工具 `media_frames`（`method(...).reading()`，說明寫明 `media-source` px、換算公式、分頁用法與 `setClipMaskRect`）、經視窗時 `serves("media-frames")` 的檢查與「請更新 Concat」訊息、`samples()` 一筆、hints 測試。`docs/MCP.md` 補表格一列與一段說明。驗證：`cargo test -p concat-mcp` 全綠（含 `every_tool_has_a_schema_and_a_sample_and_names_are_unique`、`the_tool_list_fits_an_agents_context`）；以 `tools/list` 精簡 JSON 位元組量總長與 `media_frames`，記錄改動前後，必須 ≤ 150,000。 [after: 3.1]
+- [ ] 4.1 依 spec「MCP media_frames tool」，在 `src/crates/concat-mcp/src/tools.rs` 只新增：工具 `media_frames`（`method(...).reading()`，說明寫明 `media-source` px、換算公式、分頁用法與 `setClipMaskRect`）、經舊版視窗時把 ``unknown variant `media.frames` `` 改寫成「請更新 Concat」、`samples()` 一筆、hints 測試。`docs/MCP.md` 補表格一列與一段說明。驗證：`cargo test -p concat-mcp` 全綠（含 `every_tool_has_a_schema_and_a_sample_and_names_are_unique`、`the_tool_list_fits_an_agents_context`）；以 `tools/list` 精簡 JSON 位元組量總長與 `media_frames`，記錄改動前後，必須 ≤ 150,000。 [after: 3.1]
 
 ## 5. 基準測試與效能
 

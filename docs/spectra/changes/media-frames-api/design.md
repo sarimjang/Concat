@@ -59,7 +59,7 @@ media.frames {
 
 - 方法放在 `media.*`：它讀素材，不讀時間軸。
 - MCP 工具 `media_frames` 以 `.reading()` 標為唯讀、冪等（同 `timeline_chapters`、`edit_schema`）。它會寫檔，但只寫進專案自己可重建的快取，檔名由 Concat 決定，不覆寫呼叫者指定的檔案；`preview_frame` 不標唯讀是因為 `output` 可以覆寫任何路徑，這裡沒有這個參數。
-- `concat_version` 的 capabilities 加 `media-frames`。MCP 經視窗時先問 `serves("media-frames")`，舊版視窗回「請更新 Concat」，與 `timeline_map_source` 的 `source-time` 同一做法。
+- `version` 的 capabilities **不**加新名稱。原本打算比照 `source-time` 加 `media-frames`，但既有測試 `version_names_what_the_build_serves` 斷言 capabilities 的完整清單（7c1d9cf1 加入，1f7999af、ea2ea7aa 各自延長），本 change 不改既有斷言。改為：MCP 經視窗時，舊版視窗解析不了 `media.frames`，回 `invalid` 且訊息以 ``unknown variant `media.frames` `` 開頭；`media_frames` 工具把這個錯誤改寫成「請更新 Concat」。之後要加 capability 名稱，只需在 `CAPABILITIES` 加一項並延長該斷言（需另行核可）。
 - 替代方案：給 `preview_frame` 加 `mediaId` 模式。否決：preview 的時間是 `timelineTime`、空間是 `output-frame`，混在同一個工具會讓 agent 弄錯座標空間（a1.1）。
 
 ### 時間的指定：every 格線或 times 清單，微秒取整
@@ -138,7 +138,7 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 
 - `concat-host/src/frames.rs`（新）：與專案無關的部分。時間格線與頁（`Series`、`Page`），快取資料夾與檔名、清理，解碼與寫檔。
 - `concat-api/src/frames.rs`（新）：從 session 找素材、驗證、把錯誤寫成 `ApiError`、回應型別 `MediaFrames`。
-- `message.rs`、`lib.rs`、`contract.rs`、`tools.rs` 只新增 variant、路由、capability、schema 對應、工具與測試樣本。`concat-media` 不改。
+- `message.rs`、`lib.rs`、`contract.rs`、`tools.rs` 只新增 variant、路由、schema 對應、工具、舊版視窗的錯誤改寫與測試樣本。`concat-media` 不改。
 
 ## Implementation Contract
 
@@ -178,7 +178,7 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 
 ## Migration Plan
 
-純新增：沒有文件格式或既有行為改變。舊版視窗經 MCP 時以 capability 檢查拒絕並請 agent 更新。回退只需移除新方法與工具；快取資料夾可由 GUI 清除快取刪掉。
+純新增：沒有文件格式或既有行為改變。舊版視窗經 MCP 時，以它對未知方法的拒絕改寫成請 agent 更新。回退只需移除新方法與工具；快取資料夾可由 GUI 清除快取刪掉。
 
 ## Open Questions
 

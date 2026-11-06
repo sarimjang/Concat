@@ -91,7 +91,7 @@ Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<
 
 ### Requirement: MCP media_frames tool
 
-The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. When the server goes through a Concat window whose `version` does not list `media-frames`, the tool SHALL be refused with a message telling the agent to update Concat. `version`'s capabilities SHALL list `media-frames`.
+The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. When the server goes through a Concat window too old to know `media.frames` (it refuses the request as an unknown variant), the tool SHALL be refused with code `invalid` and a message telling the agent to update Concat.
 
 #### Scenario: Listing the tool
 
@@ -100,5 +100,5 @@ The MCP server SHALL offer the tool `media_frames` whose arguments are `media.fr
 
 #### Scenario: An older window
 
-- **WHEN** an agent calls `media_frames` through a window whose capabilities lack `media-frames`
+- **WHEN** an agent calls `media_frames` through a window that refuses `media.frames` as an unknown variant
 - **THEN** the call is refused with code `invalid` and a message that says to update Concat

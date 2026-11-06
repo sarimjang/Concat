@@ -9,7 +9,7 @@
 - 單次呼叫有上限，並以整數索引分頁：`from` 與 `limit` 指定這一頁，回應帶 `total` 與 `next`（下一頁的 `from`），以及 `nextTime`（下一頁第一張的 `sourceTime`）。最後一頁沒有 `next`，agent 用迴圈即可抽完整集（DD-6）。
 - 影格寫在專案的快取資料夾 `cache/frames/` 底下，以素材檔的路徑、大小與修改時間，加上影格尺寸與格式命名。同樣的請求重送時，已存在的檔案直接回傳、不再解碼；回應的 `decoded` 與 `reused` 計數可以觀察到這一點。素材已不在 bin 或檔案已改變的影格資料夾，會在下一次抽幀時清掉；GUI 的清除快取與刪除專案也會一併移除。
 - 錯誤都有可讀的拒絕訊息：專案沒開、素材不在 bin、素材是音訊或靜態圖、時間超出素材範圍、`size` 不合理、格式不支援、`every` 與 `times` 同時給或都沒給、分頁參數不合理。
-- MCP 新唯讀工具 `media_frames`，對應 `media.frames`；`concat_version` 的 capabilities 加上 `media-frames`，經由視窗時，視窗的 build 沒有這項能力就請 agent 更新 Concat。`docs/MCP.md` 補一段說明。
+- MCP 新唯讀工具 `media_frames`，對應 `media.frames`。經由視窗時，若視窗是還不認得 `media.frames` 的舊版，回「請更新 Concat」。`version` 的 capabilities 不加新名稱（理由見 design）。`docs/MCP.md` 補一段說明。
 - 新 verify-concat journey：從抽出的影格量框、以 `setClipMaskRect` 的 `media-source` px 寫回，渲染結果的邊界與框相差不超過 1 px。
 
 ## Owns
@@ -48,9 +48,9 @@
 - `src/crates/concat-host/src/lib.rs`：只新增模組宣告
 - `src/crates/concat-api/src/frames.rs`（新）：請求驗證、拒絕訊息、回應型別
 - `src/crates/concat-api/src/message.rs`：只新增 `Request::MediaFrames` 與 `Reply::MediaFrames`
-- `src/crates/concat-api/src/lib.rs`：只新增模組宣告、匯出、capability 名稱與路由
+- `src/crates/concat-api/src/lib.rs`：只新增模組宣告、匯出與路由
 - `src/crates/concat-api/src/contract.rs`：新增 `media.frames` 的回應 schema
-- `src/crates/concat-mcp/src/tools.rs`：只新增工具、capability 檢查與測試樣本
+- `src/crates/concat-mcp/src/tools.rs`：只新增工具、舊版視窗的錯誤改寫與測試樣本
 - `docs/MCP.md`
 - 新 journey `.claude/skills/verify-concat/features/journeys/media-frames.json`
 - 預估 diff 1,200–1,800 行（含 spec 文件、測試與 journey；估計值，收尾時以 git diff --shortstat main 實測記入 tasks）
