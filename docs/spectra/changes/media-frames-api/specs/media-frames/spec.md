@@ -8,7 +8,7 @@
 
 The API SHALL offer the method `media.frames` taking `path` (an open project folder), `mediaId` (a video item of that project's bin) and exactly one of `every` (seconds between frames, with optional `start`, default 0, and `end`, default the media's length, both `sourceTime` seconds) or `times` (a list of `sourceTime` seconds). With `every`, frame k SHALL be at `start + k × every` for every integer k ≥ 0 whose time is before `end`. Every time SHALL be rounded to the microsecond before it is used. Each frame SHALL be the picture on screen at its time: the last decoded picture whose timestamp is at or before it, the same picture `Decoder::seek` lands on. The reply SHALL list the frames in the order the times were asked, each with its `sourceTime`, the `frameTime` (the picture's own timestamp, rounded to the microsecond) and the `path` of its file, and SHALL carry `format`, `mediaId`, `media` and `frame` sizes and `scale`. `format` SHALL be `jpeg` (the default, quality 2) or `png` (8-bit RGBA, the decoded pixels exactly). The method SHALL NOT change the project document, its undo history or its unsaved state.
 
-Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:613-637, concat-api/src/frames.rs:102-228, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:304-445, concat-host/src/frames.rs:486-519
+Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:613-637, concat-api/src/frames.rs:102-232, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:304-445, concat-host/src/frames.rs:486-519
 
 #### Scenario: Every two seconds
 
@@ -29,7 +29,7 @@ Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:613-637, conc
 
 Without `size`, a frame SHALL be decoded at the media's displayed size, which is the bin item's `width × height`, and `scale` SHALL be 1, so a pixel box measured on it is a `media-source` px box. With `size`, the frame's longer side SHALL be `size` px and the shorter side its proportional share rounded to the nearest pixel (at least 1); the reply SHALL state `media` (the bin item's width and height), `frame` (the file's width and height) and `scale` (`frame.width / media.width`). Frames SHALL never be larger than the media.
 
-Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:372-383, concat-api/src/frames.rs:172-215
+Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:372-383, concat-api/src/frames.rs:172-219
 
 #### Scenario: Native size
 
@@ -50,7 +50,7 @@ Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:372-383, 
 
 One call SHALL return at most `MAX_FRAMES_PER_CALL` frames. A call SHALL return the frames with index `from` (default 0) up to `from + limit` (default and largest `limit` is `MAX_FRAMES_PER_CALL`) of the whole series, with `total` (frames in the whole series), `from`, and, when frames remain after this page, `next` (the `from` of the next page) and `nextTime` (the `sourceTime` of frame `next`). A page from `total` or beyond SHALL be empty and carry no `next`. The pages SHALL be the same each time the same request is sent.
 
-Evidence: concat-host/src/frames.rs:164-175, concat-api/src/frames.rs:27, concat-api/src/frames.rs:129-137, concat-api/src/frames.rs:187-223
+Evidence: concat-host/src/frames.rs:164-175, concat-api/src/frames.rs:27, concat-api/src/frames.rs:129-137, concat-api/src/frames.rs:191-227
 
 #### Scenario: Walking the pages
 
@@ -64,9 +64,9 @@ Evidence: concat-host/src/frames.rs:164-175, concat-api/src/frames.rs:27, concat
 
 ### Requirement: Frames are cached in the project and a repeated request decodes nothing
 
-Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<height>-<format>/`, where `media-key` names the media file by its path, size and modification time, and each file is named by its `sourceTime` and `frameTime` in microseconds. A frame whose file is already there SHALL be returned without decoding; the reply SHALL count `decoded` and `reused` frames. A file SHALL be written under a temporary name and renamed into place only when complete. Each call SHALL first remove the folders under `cache/frames/` whose `media-key` matches no item now in the bin. Writes SHALL be refused when the project folder is outside where the API writes.
+Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<height>-<format>/`, where `media-key` names the media file by its path, size and modification time, and each file is named by its `sourceTime` and `frameTime` in microseconds. A frame whose file is already there SHALL be returned without decoding; the reply SHALL count `decoded` and `reused` frames. A file SHALL be written under a temporary name and renamed into place only when complete. Each call SHALL first remove the folders under `cache/frames/` whose `media-key` matches no item now in the bin, except that nothing SHALL be removed while any bin item's file cannot be read (a drive that is offline), since that item has no key to keep its frames by. Writes SHALL be refused when the project folder is outside where the API writes.
 
-Evidence: concat-host/src/frames.rs:229-252, concat-host/src/frames.rs:314-358, concat-host/src/frames.rs:450-538, concat-api/src/frames.rs:176-185
+Evidence: concat-host/src/frames.rs:229-252, concat-host/src/frames.rs:314-358, concat-host/src/frames.rs:450-538, concat-api/src/frames.rs:176-189
 
 #### Scenario: Sending the same request twice
 
@@ -77,6 +77,17 @@ Evidence: concat-host/src/frames.rs:229-252, concat-host/src/frames.rs:314-358, 
 
 - **WHEN** the media file is replaced by another of a different size and the same request is sent
 - **THEN** the frames are decoded again into another `media-key` folder and the old folder is removed
+
+#### Scenario: Media that is only offline keeps its frames
+
+- **WHEN** another bin item's file cannot be read when a call is made
+- **THEN** no frame folder is removed, that item's included
+
+##### Example: An unplugged drive
+
+- **GIVEN** a bin with `m1` (`/work/a.mp4`) and `m2` (`/Volumes/Ext/b.mp4`), and frames of `m2` already in `cache/frames/`
+- **WHEN** `/Volumes/Ext` is unplugged and a caller asks `media.frames` for `m1`
+- **THEN** the frames of `m2` are still in `cache/frames/`
 
 ### Requirement: Media frames refusals
 

@@ -177,12 +177,16 @@ impl Api {
         let root = Path::new(path);
         let folder = frames::folder(root, &key, size, ask.format);
         self.writable(&folder.to_string_lossy())?;
-        let keep: HashSet<String> = project
+        // A bin item whose file cannot be stat'ed - a drive unplugged - has
+        // no key to keep its frames by, so nothing is swept until it is back.
+        let keep: Option<HashSet<String>> = project
             .media
             .iter()
-            .filter_map(|media| frames::media_key(&media.path))
+            .map(|media| frames::media_key(&media.path))
             .collect();
-        frames::sweep(root, &keep);
+        if let Some(keep) = keep {
+            frames::sweep(root, &keep);
+        }
 
         let page = series.page(ask.from, limit);
         let source = Source {
@@ -538,6 +542,29 @@ mod tests {
         assert_eq!(again.decoded, 1);
         assert!(!old.exists(), "the old file's frames are gone");
         assert!(Path::new(&again.frames[0].path).is_file());
+    }
+
+    #[test]
+    fn media_frames_keep_the_frames_of_media_that_is_offline() {
+        let mut bench = bench();
+        let other = bench.scratch.path().join("other.mp4");
+        std::fs::copy(&bench.footage, &other).expect("copies");
+        let Reply::View(view) = ok(bench.api.dispatch(Request::MediaImport {
+            path: bench.project.clone(),
+            file: other.to_string_lossy().into_owned(),
+        })) else {
+            panic!("not a view");
+        };
+        let other_id = view.project.media.last().expect("imported").id.clone();
+        let kept =
+            frames_of(&mut bench, json!({ "mediaId": other_id, "times": [0.5] })).expect("frames");
+        // The drive it was on is unplugged: its file cannot be stat'ed.
+        std::fs::remove_file(&other).expect("removes");
+        frames_of(&mut bench, json!({ "times": [0.5] })).expect("frames");
+        assert!(
+            Path::new(&kept.frames[0].path).is_file(),
+            "frames of media that is only offline are kept"
+        );
     }
 
     #[test]

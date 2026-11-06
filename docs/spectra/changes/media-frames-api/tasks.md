@@ -79,3 +79,9 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   - `cargo test --workspace`（scratch HOME、`CARGO_HOME="$HOME/.cargo"`、`nice -n 19`、`-j 4`，2026-11-06）：37 行 `test result`，加總 1607 passed、0 failed、14 ignored，exit 0。
   - `spectra validate media-frames-api` valid；`spectra analyze media-frames-api` 0 findings。
   - `git diff --shortstat main`（本任務提交前）：14 files changed, 2837 insertions(+)。比估計的 1,200–1,800 多，主要是 journey JSON（每個值一行）、兩個測試模組與 tasks 的量測紀錄。
+
+## 7. 收尾後修正
+
+- [x] 7.1 依 design「清理：抽幀時清掉過期的素材資料夾」補上離線素材的保護：bin 裡有素材的檔案讀不到時不清理，避免把只是離線的素材影格當成過期刪掉（spec「Frames are cached in the project and a repeated request decodes nothing」的「Media that is only offline keeps its frames」）。先寫會失敗的測試。驗證：`cargo test -p concat-api media_frames` 通過。
+  - 紅燈：`media_frames_keep_the_frames_of_media_that_is_offline ... FAILED`（`test result: FAILED. 6 passed; 1 failed`）；修正後 7 passed。spec 的 Evidence 行號依新位置更新（`concat-api/src/frames.rs` 717 行）。
+  - 修正後重跑：`cargo test --workspace` 37 行 `test result`，加總 1608 passed、0 failed、14 ignored，exit 0；重建 quick 後 journey `PASS /private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/ac3a6ced-2884-4db3-830a-c1fe55d58399/scratchpad/verify-evidence/mf-final/evidence`；`tools/list` 仍為 57 個工具 134,143 bytes。
