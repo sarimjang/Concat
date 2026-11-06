@@ -59,7 +59,7 @@ media.frames {
 
 - 方法放在 `media.*`：它讀素材，不讀時間軸。
 - MCP 工具 `media_frames` 以 `.reading()` 標為唯讀、冪等（同 `timeline_chapters`、`edit_schema`）。它會寫檔，但只寫進專案自己可重建的快取，檔名由 Concat 決定，不覆寫呼叫者指定的檔案；`preview_frame` 不標唯讀是因為 `output` 可以覆寫任何路徑，這裡沒有這個參數。
-- `version` 的 capabilities 加 `media-frames`，比照 `source-time` 與 `jev`：`CAPABILITIES` 加一項，`version_names_what_the_build_serves` 的兩條清單各延長一項（7c1d9cf1 加入此測試，1f7999af、ea2ea7aa 各自延長，本次經指揮官核可，照同一先例）。MCP 依既有慣例在送出前判斷：`concat-mcp/src/backend.rs` 的 `MEDIA_FRAMES`，`media_frames` 工具先問 `backend.serves(MEDIA_FRAMES)`，視窗的 `version` 沒有這個名稱就回 `invalid`，訊息寫明缺 `"media-frames"` 並請更新 Concat，請求不送出（同 `jev_status`、`timeline_map_source`）。
+- `version` 的 capabilities 加 `media-frames`，比照 `source-time` 與 `jev`：`CAPABILITIES` 加一項，`version_names_what_the_build_serves` 的兩條清單各延長一項（7c1d9cf1 加入此測試，1f7999af、ea2ea7aa 各自延長，本次經指揮官核可，照同一先例）。MCP 依既有慣例在送出前判斷：`src/crates/concat-mcp/src/backend.rs` 的 `MEDIA_FRAMES`，`media_frames` 工具先問 `backend.serves(MEDIA_FRAMES)`，視窗的 `version` 沒有這個名稱就回 `invalid`，訊息寫明缺 `"media-frames"` 並請更新 Concat，請求不送出（同 `jev_status`、`timeline_map_source`）。
 - 原本的錯誤改寫保留在 capability 判斷之後：視窗回 ``unknown variant `media.frames` `` 時同樣改寫成「請更新 Concat」。兩者的關係：capability 判斷是主要依據，舊版視窗的 `version` 一定沒有 `media-frames`，請求在送出前就被擋下；錯誤改寫只是後備，涵蓋不覆寫 `serves` 的 backend（trait 預設回 true），以及 `version` 已快取、之後連線換成舊版視窗的情況。`tools.rs` 只新增不刪除，保留它不增加成本。
 - 替代方案：給 `preview_frame` 加 `mediaId` 模式。否決：preview 的時間是 `timelineTime`、空間是 `output-frame`，混在同一個工具會讓 agent 弄錯座標空間（a1.1）。
 
@@ -98,12 +98,15 @@ media.frames {
 ### 影格寫在專案快取 cache/frames/
 
 ```text
-<project>/cache/frames/<media-key>/<W>x<H>-<format>/<sourceMicros>@<frameMicros>.<ext>
+<project>/cache/frames/<media-key>/<W>x<H>-<format>[-full|-limited]/<sourceMicros>@<frameMicros>.<ext>
 media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 ```
 
 - 放在專案資料夾而不是 AppDirs：跟著專案、刪專案就沒了；GUI 的清除快取已經會刪；headless 的寫入範圍檢查以專案資料夾判斷，verify-concat 能跑。寫之前以 `Api::writable` 檢查資料夾，在範圍外就拒絕。
 - 素材檔被換掉（大小或修改時間不同）就是另一個 `media-key`，不會讀到舊的影格。
+- bin 項目的 `color_range` 有設定時，尺寸資料夾名稱加 `-full` 或 `-limited`；沒設定（讀檔案標記）時不加，與先前的資料夾相同。改了範圍就是另一個資料夾，會重新解碼。這條路徑上，bin 項目會影響像素的欄位只有 `color_range`：`Reader::open` 只把 `in_range(color_range)` 與 `scaled_to` 傳給 `DecodeOptions`；`color_space` 不傳（解碼器讀檔案自己的標記，`deep` 為預設的 false），旋轉與遮罩是 clip 的屬性，不是 bin 的，alpha 一律寫 RGBA。
+- 範圍放在尺寸資料夾而不放進 `media-key`：`media-key` 同時是清理時保留的依據，放進去的話，每次切換範圍都會把另一個範圍的影格當成過期刪掉，切回來又要全部重解。放在同一個 `media-key` 底下，素材移出 bin 時一起清掉。代價：切換過的範圍的影格會留到素材移出 bin 或清除快取為止。
+- 寫入前除了 `Api::writable`，還確認影格資料夾解析 symlink 後仍在專案自己的 `cache/frames/` 底下（以 `resolved` 比對專案的 canonical 路徑）。`cache`、`cache/frames` 或某個 `media-key` 資料夾是 symlink、指向別處時，回 `refused`，訊息寫出它實際通往哪裡，並且不清理、不寫入。不管有沒有 roots 都檢查：視窗與 serve 模式沒有 roots，`writable` 直接放行。選擇拒絕而不是「跳過清理、照常寫入」：照常寫入會把影格寫到 symlink 指向的地方，等於把專案外的資料夾當成快取，agent 也拿到不在專案裡的路徑；拒絕時訊息說明怎麼修（把 symlink 換成資料夾），與「在寫入範圍外」的拒絕一致。
 - 檔名同時帶 `sourceTime` 與 `frameTime`：重用時不必解碼也能回報 `frameTime`。
 - 替代方案：AppDirs 的 data 底下。否決：headless 的 roots 不含它；專案刪掉後檔案留著，要另寫清理。
 
@@ -115,6 +118,7 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 ### 清理：抽幀時清掉過期的素材資料夾
 
 - 每次 `media.frames` 先刪掉 `cache/frames/` 底下、不是目前 bin 中任何素材之 `media-key` 的資料夾（素材已移出 bin，或檔案已改變）。只刪 `cache/frames/` 底下，不碰其他快取。
+- 只刪真的資料夾：`sweep` 先確認 `cache/frames` canonical 後等於「專案的 canonical 路徑 + `cache/frames`」（`cache` 或 `cache/frames` 是 symlink 時不相等，什麼都不刪）；逐項以 `DirEntry::file_type`（不跟著 symlink）判斷，`cache/frames` 裡的 symlink 連同它指向的東西都不動。`remove_dir_all` 本身不跟著子項目的 symlink。這是 API 拒絕之外的第二道防線，`sweep` 是 `pub`，可以被別的呼叫者直接使用。
 - bin 裡有任何素材的檔案讀不到（外接硬碟沒接上、路徑搬走）時，這一次不清理：那個素材算不出 `media-key`，若照常清理，它的影格（整集可能數千張、要重解數分鐘）會被當成過期刪掉。代價是這段期間過期資料夾留著，下次所有素材都讀得到時再清。
 - 其餘由既有機制處理：GUI 清除快取、刪除專案。v1 不提供刪除 API（Non-goal）。
 
@@ -160,7 +164,8 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 - `format` 不是 `jpeg`／`png`（schema 與反序列化層拒絕）。
 - `limit = 0` 或超過上限。
 - 快取資料夾在寫入範圍外：`refused`。
-- 素材檔讀不到或解碼失敗：`failed`，訊息帶 FFmpeg 的原因。
+- 影格資料夾經 symlink 通往專案的 `cache/frames/` 以外：`refused`，不清理、不寫入。
+- 素材檔讀不到或解碼失敗：`failed`，訊息以 `media "<mediaId>":` 開頭，後接 FFmpeg 的原因。
 
 **驗收**：
 
@@ -169,11 +174,11 @@ media-key = fnv1a(路徑, 檔案大小, 修改時間秒) 的 16 位十六進位
 - journey `media-frames.json` headless PASS：抽出的影格尺寸等於素材原生尺寸，框在影格上的位置 ±1 px，`setClipMaskRect` 以 `media-source` px 寫回後 `preview_frame` 的遮罩邊界 ±1 px；重送 `decoded` 為 0。
 - `git diff main -- src/crates/concat-mcp/src/tools.rs src/crates/concat-project/src/commands/mod.rs src/crates/concat-api/src/message.rs` 沒有刪除行；`tools/list` ≤ 150,000 bytes。
 
-**範圍**：只新增 `media.frames` 與 `media_frames`。不改其他方法、工具、`ClipMask`、預算常數、既有測試斷言、其他 spec 主檔、BOUNDARIES。
+**範圍**：只新增 `media.frames` 與 `media_frames`。不改其他方法、工具、`ClipMask`、預算常數、其他 spec 主檔、BOUNDARIES。既有測試斷言不改，唯一的例外是「方法形狀」所述、經指揮官核可的 `version_names_what_the_build_serves` 兩條清單各延長一項（tasks 7.2）。
 
 ## Risks / Trade-offs
 
-- [同步呼叫占住 API 執行緒，一頁期間其他 API 呼叫者要等] → 單次上限以秒數控制；視窗畫面不受影響（API 在自己的執行緒）。背景 job 等 export-timeline-and-queue 的 job 模型另議。
+- [同步呼叫占住 API 執行緒，一頁期間其他 API 呼叫者要等] → 單次上限以張數控制（`MAX_FRAMES_PER_CALL` = 100，依基準測試，一頁 1080p 遠低於 30 秒）；視窗畫面不受影響（API 在自己的執行緒）。背景 job 等 export-timeline-and-queue 的 job 模型另議。
 - [快取吃磁碟：整集 PNG 可達 GB 級] → 預設 JPEG；GUI 清除快取可刪；素材移出 bin 後下一次抽幀清掉。
 - [往前走與 seek 在變動幀率或時間戳異常的檔案上結果不同] → 等價測試涵蓋格點與非格點時間；`WALK_LIMIT` 外一律 seek。
 - [硬體解碼的像素與軟體路徑不同，重送時快取的檔案可能來自另一條路徑] → 兩條路徑都在 ffmpeg 對照的容許誤差內量測；快取不區分路徑，視為同一格。
