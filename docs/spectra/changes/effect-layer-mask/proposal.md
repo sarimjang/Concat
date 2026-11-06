@@ -10,7 +10,6 @@
 - 三種狀態可區分：沒有 mask 是現況的全畫面；有 mask 只作用於遮罩區域；空遮罩（形狀完全落在輸出畫面外）不作用於任何像素。表示方式見 design，不改檔案格式。
 - `invert` 在 Layer 上表示作用於形狀外、形狀內不處理；`feather` 讓邊緣在處理與未處理之間漸變。
 - 預覽與輸出共用同一個 `Treatment::planned_at`，兩邊的遮罩一致。
-- `setClipMaskRect` 這次不接受 Layer（理由見 design），另開 bd follow-up。`docs/MCP.md` 寫明如何把 `output-frame` 像素框換成 Layer 的 `clip_mask` 數值。
 - （concat-egy.6.10 追加）`setClipMaskRect` 接受 Layer：`output-frame` 與 `clip-picture` 都是輸出畫面，`media-source` 拒絕，Layer 的 placement 不讀。`docs/MCP.md` 改成以 `setClipMaskRect` 寫像素框，公式留作補充。
 - 新 verify-concat journey `layer-mask.json`。
 
