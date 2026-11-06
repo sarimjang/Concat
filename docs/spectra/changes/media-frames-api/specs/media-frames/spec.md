@@ -8,7 +8,7 @@
 
 The API SHALL offer the method `media.frames` taking `path` (an open project folder), `mediaId` (a video item of that project's bin) and exactly one of `every` (seconds between frames, with optional `start`, default 0, and `end`, default the media's length, both `sourceTime` seconds) or `times` (a list of `sourceTime` seconds). With `every`, frame k SHALL be at `start + k × every` for every integer k ≥ 0 whose time is before `end`. Every time SHALL be rounded to the microsecond before it is used. Each frame SHALL be the picture on screen at its time: the last decoded picture whose timestamp is at or before it, the same picture `Decoder::seek` lands on. The reply SHALL list the frames in the order the times were asked, each with its `sourceTime`, the `frameTime` (the picture's own timestamp, rounded to the microsecond) and the `path` of its file, and SHALL carry `format`, `mediaId`, `media` and `frame` sizes and `scale`. `format` SHALL be `jpeg` (the default, quality 2) or `png` (8-bit RGBA, the decoded pixels exactly). The method SHALL NOT change the project document, its undo history or its unsaved state.
 
-Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:613-637, concat-api/src/frames.rs:102-232, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:304-445, concat-host/src/frames.rs:486-519
+Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:619-643, concat-api/src/frames.rs:102-232, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:304-445, concat-host/src/frames.rs:486-519
 
 #### Scenario: Every two seconds
 
@@ -112,16 +112,26 @@ Evidence: concat-api/src/frames.rs:108-171, concat-host/src/frames.rs:71-145, co
 
 ### Requirement: MCP media_frames tool
 
-The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. When the server goes through a Concat window too old to know `media.frames` (it refuses the request as an unknown variant), the tool SHALL be refused with code `invalid` and a message telling the agent to update Concat.
+The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. The system SHALL list the capability `media-frames` in the `version` reply (MCP `concat_version`) of every build that answers `media.frames`. When the server goes through a Concat window whose `version` lacks `media-frames`, the tool SHALL be refused with code `invalid` and a message that names `media-frames` and tells the agent to update Concat, and no request SHALL be sent to the window; a window that refuses `media.frames` as an unknown variant SHALL be answered the same way.
 
-Evidence: concat-mcp/src/tools.rs:669-676, concat-mcp/src/tools.rs:680-692, concat-mcp/src/tools.rs:1048-1050
+Evidence: concat-mcp/src/tools.rs:669-676, concat-mcp/src/tools.rs:680-698, concat-mcp/src/tools.rs:1054-1056, concat-mcp/src/backend.rs:76-78, concat-api/src/lib.rs:86-94
 
 #### Scenario: Listing the tool
 
 - **WHEN** an agent lists the tools
 - **THEN** `media_frames` is there with `readOnlyHint: true`, `destructiveHint: false` and `idempotentHint: true`, and the whole list stays within 150,000 bytes
 
+#### Scenario: The version lists media-frames
+
+- **WHEN** a caller asks for `version`
+- **THEN** `capabilities` contains `"media-frames"`
+
 #### Scenario: An older window
+
+- **WHEN** an agent calls `media_frames` through a window whose `version` lacks `media-frames`
+- **THEN** the call is refused with code `invalid` and a message that names `media-frames` and says to update Concat, and nothing is sent to the window
+
+#### Scenario: A window that does not know the method
 
 - **WHEN** an agent calls `media_frames` through a window that refuses `media.frames` as an unknown variant
 - **THEN** the call is refused with code `invalid` and a message that says to update Concat

@@ -84,6 +84,8 @@ $H run .claude/skills/verify-concat/features/journeys/export-release.json
 $H run .claude/skills/verify-concat/features/journeys/export-queue-series.json
 $H run .claude/skills/verify-concat/features/journeys/source-time-captions.json
 $H run .claude/skills/verify-concat/features/journeys/jev-status.json
+$H run .claude/skills/verify-concat/features/journeys/layer-mask.json
+$H run .claude/skills/verify-concat/features/journeys/media-frames.json
 # transcription-tiny needs `fixtures --whisper tiny --speech` and a build whose concat_version lists `transcription`.
 # FIRST is the state its first transcription_start must return: `fetching` when the run's home holds no model
 # (the engine then downloads tiny, about 78 MB, the one download a run may cause), `running` when --place put it there.

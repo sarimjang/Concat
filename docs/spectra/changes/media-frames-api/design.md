@@ -59,7 +59,8 @@ media.frames {
 
 - 方法放在 `media.*`：它讀素材，不讀時間軸。
 - MCP 工具 `media_frames` 以 `.reading()` 標為唯讀、冪等（同 `timeline_chapters`、`edit_schema`）。它會寫檔，但只寫進專案自己可重建的快取，檔名由 Concat 決定，不覆寫呼叫者指定的檔案；`preview_frame` 不標唯讀是因為 `output` 可以覆寫任何路徑，這裡沒有這個參數。
-- `version` 的 capabilities **不**加新名稱。原本打算比照 `source-time` 加 `media-frames`，但既有測試 `version_names_what_the_build_serves` 斷言 capabilities 的完整清單（7c1d9cf1 加入，1f7999af、ea2ea7aa 各自延長），本 change 不改既有斷言。改為：MCP 經視窗時，舊版視窗解析不了 `media.frames`，回 `invalid` 且訊息以 ``unknown variant `media.frames` `` 開頭；`media_frames` 工具把這個錯誤改寫成「請更新 Concat」。之後要加 capability 名稱，只需在 `CAPABILITIES` 加一項並延長該斷言（需另行核可）。
+- `version` 的 capabilities 加 `media-frames`，比照 `source-time` 與 `jev`：`CAPABILITIES` 加一項，`version_names_what_the_build_serves` 的兩條清單各延長一項（7c1d9cf1 加入此測試，1f7999af、ea2ea7aa 各自延長，本次經指揮官核可，照同一先例）。MCP 依既有慣例在送出前判斷：`concat-mcp/src/backend.rs` 的 `MEDIA_FRAMES`，`media_frames` 工具先問 `backend.serves(MEDIA_FRAMES)`，視窗的 `version` 沒有這個名稱就回 `invalid`，訊息寫明缺 `"media-frames"` 並請更新 Concat，請求不送出（同 `jev_status`、`timeline_map_source`）。
+- 原本的錯誤改寫保留在 capability 判斷之後：視窗回 ``unknown variant `media.frames` `` 時同樣改寫成「請更新 Concat」。兩者的關係：capability 判斷是主要依據，舊版視窗的 `version` 一定沒有 `media-frames`，請求在送出前就被擋下；錯誤改寫只是後備，涵蓋不覆寫 `serves` 的 backend（trait 預設回 true），以及 `version` 已快取、之後連線換成舊版視窗的情況。`tools.rs` 只新增不刪除，保留它不增加成本。
 - 替代方案：給 `preview_frame` 加 `mediaId` 模式。否決：preview 的時間是 `timelineTime`、空間是 `output-frame`，混在同一個工具會讓 agent 弄錯座標空間（a1.1）。
 
 ### 時間的指定：every 格線或 times 清單，微秒取整
