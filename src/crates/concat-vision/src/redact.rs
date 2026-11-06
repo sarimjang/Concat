@@ -19,6 +19,8 @@ pub const NEAR_MISS: f64 = 0.01;
 pub const DEFAULT_MIN_SCORE: f64 = 0.05;
 /// The most review entries a report carries.
 pub const MAX_REVIEW: usize = 1_000;
+/// How many samples a held span can reach back before its first match.
+pub const HOLD_BACK: usize = 240;
 
 /// One edge of a region: px past the text box's same edge, or the frame's.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -79,6 +81,12 @@ pub struct Rule {
     /// The region a match covers; the text box when left out.
     #[serde(default)]
     pub region: Option<Region>,
+    /// Keep a span going while text is still inside its rect: after its
+    /// last match, and back before its first, up to [`HOLD_BACK`] samples.
+    /// For a keyword that heads what is private, such as a list's title,
+    /// which can scroll away or be covered while the list stays.
+    #[serde(default)]
+    pub hold: bool,
 }
 
 impl Rule {
@@ -215,6 +223,9 @@ pub struct Span {
     pub mean_score: f64,
     /// Unmatched stretches inside it.
     pub bridged: Vec<Stretch>,
+    /// Stretches it was held over because text stayed inside its rect.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<Stretch>,
 }
 
 /// What a review entry is about.
@@ -234,6 +245,9 @@ pub enum ReviewKind {
     NeverMatched,
     /// Samples that could not be decoded.
     DecodeFailed,
+    /// A span was held over samples without its keyword, text still
+    /// inside its rect.
+    Held,
 }
 
 /// One place a person or an agent should look.
@@ -352,6 +366,7 @@ struct Open {
     min: f64,
     sum: f64,
     bridged: Vec<Stretch>,
+    held: Vec<Stretch>,
     /// Text boxes inside the rect on the sample before the first match.
     before: Option<(f64, u32)>,
     /// The same on the first unmatched sample after the latest match.
@@ -372,7 +387,9 @@ pub struct Merger {
     open: Vec<Open>,
     closed: Vec<Open>,
     hits: Vec<u32>,
-    previous: Option<(f64, Vec<Seen>)>,
+    /// The latest samples' text boxes, newest last; None for one that
+    /// could not be decoded.
+    history: std::collections::VecDeque<(f64, Option<Vec<MaskRect>>)>,
     near: Vec<Run>,
     failed: Option<Run>,
     review: Vec<Review>,
@@ -388,7 +405,7 @@ impl Merger {
             settings,
             open: Vec::new(),
             closed: Vec::new(),
-            previous: None,
+            history: std::collections::VecDeque::new(),
             near: Vec::new(),
             failed: None,
             review: Vec::new(),
@@ -398,6 +415,16 @@ impl Merger {
 
     fn count_inside(boxes: &[Seen], rect: MaskRect) -> u32 {
         boxes.iter().filter(|seen| inside(seen.rect, rect)).count() as u32
+    }
+
+    fn remember(&mut self, time: f64, boxes: Option<&[Seen]>) {
+        if self.history.len() == HOLD_BACK {
+            self.history.pop_front();
+        }
+        self.history.push_back((
+            time,
+            boxes.map(|boxes| boxes.iter().map(|seen| seen.rect).collect()),
+        ));
     }
 
     /// The sample at `time`: the boxes seen on it, or None when it could
@@ -427,7 +454,7 @@ impl Merger {
                     });
                 }
             }
-            self.previous = None;
+            self.remember(time, None);
             return;
         };
         let mut joined = vec![false; self.open.len()];
@@ -448,11 +475,24 @@ impl Merger {
             }
         }
         for (open, joined) in self.open.iter_mut().zip(&joined) {
-            if !joined && open.after.is_none() && open.last < time {
-                open.after = Some((time, Self::count_inside(&boxes, open.rect)));
+            if *joined || open.last >= time {
+                continue;
+            }
+            let inside = Self::count_inside(&boxes, open.rect);
+            if self.rules[open.rule].hold && inside > 0 && open.after.is_none() {
+                match open.held.last_mut() {
+                    Some(stretch) if time - stretch.to <= gap => stretch.to = time,
+                    _ => open.held.push(Stretch {
+                        from: time,
+                        to: time,
+                    }),
+                }
+                open.last = time;
+            } else if open.after.is_none() {
+                open.after = Some((time, inside));
             }
         }
-        self.previous = Some((time, boxes));
+        self.remember(time, Some(&boxes));
     }
 
     fn hit(
@@ -497,17 +537,47 @@ impl Merger {
                 }
             }
             None => {
-                let before = self
-                    .previous
-                    .as_ref()
-                    .map(|(at, boxes)| (*at, Self::count_inside(boxes, region)));
+                let count = |rects: &[MaskRect]| {
+                    rects.iter().filter(|rect| inside(**rect, region)).count() as u32
+                };
+                let hold = self.rules[rule].hold;
+                let mut first = time;
+                let mut before = None;
+                let mut reached_back = true;
+                for (at, rects) in self.history.iter().rev() {
+                    let Some(rects) = rects else {
+                        reached_back = false;
+                        break;
+                    };
+                    let inside = count(rects);
+                    if hold && inside > 0 {
+                        first = *at;
+                        before = Some((*at, inside));
+                    } else {
+                        before = Some((*at, inside));
+                        reached_back = false;
+                        break;
+                    }
+                }
+                // Held back as far as the history goes and still text:
+                // the earliest sample is where to look.
+                if !(hold && reached_back) && first < time {
+                    before = before.filter(|(at, _)| *at < first);
+                }
+                let mut held = Vec::new();
+                if first < time {
+                    held.push(Stretch {
+                        from: first,
+                        to: time - self.settings.every,
+                    });
+                }
                 let mut low = Vec::new();
                 if score < low_line {
                     fold_low(&mut low, time, score, gap);
                 }
                 self.open.push(Open {
                     rule,
-                    first: time,
+                    first,
                     last: time,
                     last_region: region,
                     rect: region,
@@ -515,6 +585,7 @@ impl Merger {
                     min: score,
                     sum: score,
                     bridged: Vec::new(),
+                    held,
                     before,
                     after: None,
                     low,
@@ -593,6 +664,11 @@ impl Merger {
                 entry.to = Some(stretch.to);
                 review.push(entry);
             }
+            for stretch in &open.held {
+                let mut entry = span_review(ReviewKind::Held, stretch.from);
+                entry.to = Some(stretch.to);
+                review.push(entry);
+            }
             for low in open.low {
                 let mut entry = span_review(ReviewKind::LowScore, low.at.unwrap_or(open.first));
                 entry.to = low.to;
@@ -609,6 +685,7 @@ impl Merger {
                 min_score: open.min,
                 mean_score: open.sum / f64::from(open.hits),
                 bridged: open.bridged,
+                held: open.held,
                 id,
             });
         }
@@ -686,6 +763,7 @@ mod tests {
             keywords: vec!["已釘選".to_owned()],
             min_score: None,
             region,
+            hold: false,
         }
     }
 
@@ -931,6 +1009,120 @@ mod tests {
         assert_eq!((found.report.recognized, found.report.reused), (7, 3));
         assert_eq!(found.report.samples, 20);
         assert!(!found.report.review_truncated);
+    }
+
+    #[test]
+    fn a_held_span_lasts_while_text_stays_inside_it() {
+        let heading = rect(100.0, 100.0, 160.0, 120.0);
+        let item = rect(100.0, 130.0, 300.0, 150.0);
+        let list = Region {
+            bottom: Edge::Px(200.0),
+            right: Edge::Px(200.0),
+            ..Region::default()
+        };
+        let mut held = rule("list", Some(list));
+        held.hold = true;
+        let mut plain = held.clone();
+        plain.hold = false;
+        let samples = |k: u32| -> Vec<Seen> {
+            let t = f64::from(k) * 0.5;
+            let mut boxes = Vec::new();
+            if (2.0..20.0).contains(&t) {
+                boxes.push(seen(item, 0.0));
+            }
+            if (5.0..8.0).contains(&t) {
+                boxes.push(seen(heading, 0.9));
+            }
+            boxes
+        };
+        let found_with = |rule: Rule| {
+            let mut merger = Merger::new(vec![rule], settings(30.0));
+            for k in 0..60 {
+                merger.push(f64::from(k) * 0.5, Some(samples(k)));
+            }
+            merger.finish(0, 0)
+        };
+        let plain = found_with(plain);
+        assert_eq!(
+            (plain.spans[0].source_start, plain.spans[0].source_end),
+            (4.5, 8.0)
+        );
+        assert!(
+            plain
+                .report
+                .review
+                .iter()
+                .any(|r| r.kind == ReviewKind::TextRemains && r.at == Some(4.5))
+        );
+        let held = found_with(held);
+        assert_eq!(held.spans.len(), 1);
+        let span = &held.spans[0];
+        assert_eq!(
+            (span.source_start, span.source_end),
+            (1.5, 20.0),
+            "from the sample before the text to the one after it"
+        );
+        assert_eq!(
+            span.held,
+            vec![
+                Stretch { from: 2.0, to: 4.5 },
+                Stretch {
+                    from: 8.0,
+                    to: 19.5
+                }
+            ]
+        );
+        assert!(
+            !held
+                .report
+                .review
+                .iter()
+                .any(|r| r.kind == ReviewKind::TextRemains)
+        );
+        assert_eq!(
+            held.report
+                .review
+                .iter()
+                .filter(|r| r.kind == ReviewKind::Held)
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_span_held_back_past_the_history_says_where_to_look() {
+        let heading = rect(100.0, 100.0, 160.0, 120.0);
+        let item = rect(100.0, 130.0, 300.0, 150.0);
+        let mut held = rule(
+            "list",
+            Some(Region {
+                bottom: Edge::Px(200.0),
+                right: Edge::Px(200.0),
+                ..Region::default()
+            }),
+        );
+        held.hold = true;
+        let mut merger = Merger::new(vec![held], settings(1000.0));
+        let last = HOLD_BACK as u32 + 10;
+        for k in 0..=last {
+            let mut boxes = vec![seen(item, 0.0)];
+            if k == last {
+                boxes.push(seen(heading, 0.9));
+            }
+            merger.push(f64::from(k) * 0.5, Some(boxes));
+        }
+        let found = merger.finish(0, 0);
+        let earliest = f64::from(last - HOLD_BACK as u32) * 0.5;
+        assert_eq!(found.spans[0].source_start, earliest - 0.5);
+        assert!(
+            found
+                .report
+                .review
+                .iter()
+                .any(|r| r.kind == ReviewKind::TextRemains && r.at == Some(earliest)),
+            "{:?}",
+            found.report.review
+        );
     }
 
     #[test]

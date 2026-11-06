@@ -189,9 +189,13 @@ const DB_BOX_SCORE: f32 = 0.6;
 const DB_UNCLIP: f32 = 1.5;
 const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
 const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
-/// The recognizer reads lines 48 px tall, at least 320 wide, 8 at a time.
+/// The recognizer reads lines 48 px tall, 8 at a time, a batch as wide as
+/// its widest line and at least 64 px. PaddleOCR pads to 320; on 13 frames
+/// of screen recording that padding made reading 1.6 times slower and
+/// lowered the weakest keyword scores (0.175 to 0.488, 0.244 to 0.739),
+/// while no other box scored over 0.001 either way.
 const LINE_HEIGHT: usize = 48;
-const LINE_MIN_WIDTH: usize = 320;
+const LINE_MIN_WIDTH: usize = 64;
 const LINE_MAX_WIDTH: usize = 3200;
 const BATCH: usize = 8;
 /// A box narrower than this many times its height holds one character or
