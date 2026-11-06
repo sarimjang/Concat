@@ -1,0 +1,34 @@
+<!--
+測試一律用 scratch HOME 並釘 CARGO_HOME（在 src/ 下執行）：
+CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <crate> -j 4
+-->
+
+## 1. 時間格線與分頁
+
+- [ ] 1.1 依 design「時間的指定：every 格線或 times 清單，微秒取整」與「分頁：整數索引 from／limit」，在 `src/crates/concat-host/src/frames.rs`（新）實作純函式：`every`／`times` 組成一個 series，第 k 張 `start + k × every` 取整到微秒，`total`、頁 `[from, from + limit)`、`next`、`nextTime`；`from ≥ total` 為空頁。這是 spec「Paging covers a series without gaps or repeats」的核心。先寫會失敗的測試。驗證：`cargo test -p concat-host frames` 斷言 `every 0.1` 的第 20 張是 2.0（不是 1.9999999），`every 1` 於 7 秒以 `limit 1` 一路走完是 0..6 共七張、不重複不遺漏，`every 2` 於 10,080 秒的 `total` 是 5,040，`end` 恰在格點上時不含該點。
+
+## 2. 解碼、寫檔與快取
+
+- [ ] 2.1 依 design「影格寫在專案快取 cache/frames/」「那一格是哪一格：畫面上的那一格（frameTime）」「尺寸與座標空間：原生像素或長邊 size」「格式：預設 jpeg，png 供逐像素比對」與「解碼：一個 Decoder、依時間順序、近距離往前走」的 seek 部分，在 `concat-host/src/frames.rs` 實作：一頁開一個 `Decoder`，依時間由小到大 seek 取格，寫 `jpeg`／`png` 到 `<project>/cache/frames/<media-key>/<W>x<H>-<format>/<sourceMicros>@<frameMicros>.<ext>`（暫存名寫完再改名），回傳依請求順序的 `sourceTime`、`frameTime`、`path`。這是 spec「Frames of a media item by source time」「Frame pixels are media-source pixels」。先寫會失敗的測試。驗證：`cargo test -p concat-host frames` 以合成影片斷言：原生尺寸等於素材尺寸、`size` 時長邊等於 `size`；`png` 與同一組 `DecodeOptions` 的 `Decoder` seek 到 `frameTime` 的那一格逐位元相同；`frameTime` ≤ `sourceTime` 且是畫面上的那一格（合成影片每格一個顏色，以顏色判斷格號）；`times` 依請求順序回傳。
+- [ ] 2.2 依 design「重送不重複解碼：以檔名比對」與「清理：抽幀時清掉過期的素材資料夾」，實作 spec「Frames are cached in the project and a repeated request decodes nothing」：已有的檔案不解碼直接回傳並計入 `reused`，其餘計入 `decoded`；`.part` 暫存檔不算影格；每次呼叫先刪掉 `cache/frames/` 底下不屬於目前 bin 任何素材的資料夾。先寫會失敗的測試。驗證：`cargo test -p concat-host frames` 斷言同一請求第二次 `decoded = 0`、`reused` 等於張數、檔案 mtime 不變；殘留的 `.part` 不被當成影格；不在 bin 的 `media-key` 資料夾被刪、在 bin 的保留。 [after: 2.1]
+
+## 3. API 方法與拒絕
+
+- [ ] 3.1 依 design「方法形狀：`media.frames` 與 MCP 唯讀工具 `media_frames`」與「程式放在哪裡」，在 `src/crates/concat-api/src/frames.rs`（新）實作 `media.frames`：從 session 找素材、算出素材長度、驗證、呼叫 concat-host、組回應 `MediaFrames`（`mediaId`、`format`、`media`、`frame`、`scale`、`total`、`from`、`next`、`nextTime`、`decoded`、`reused`、`frames`）；寫入前以 `Api::writable` 檢查快取資料夾；`message.rs` 只在 `Request`、`Reply` 末端各新增一個 variant；`lib.rs` 只新增模組、匯出、capability `media-frames` 與路由；`contract.rs` 新增 `media.frames` 的回應 schema。先寫會失敗的測試。驗證：`cargo test -p concat-api media_frames` 以 `Api` 斷言回應欄位、專案文件與 undo 狀態不變；`cargo test -p concat-api --features schema` 的 contract 測試通過。 [after: 2.2]
+- [ ] 3.2 實作 spec「Media frames refusals」的每一種拒絕，各一個測試，斷言錯誤碼與訊息關鍵字，且不寫任何檔案：專案未開、`mediaId` 不在 bin（`not_found`）、音訊、靜態圖、`every` 與 `times` 都給、都沒給、`every ≤ 0`、`times` 為空、超過 10,000 個、格線超過 1,000,000 張、負時間、時間 ≥ 素材長度、`start ≥ end`、`end` 超過長度、`size = 0`、`size` 大於長邊、不支援的 `format`、`limit = 0`、`limit` 超過上限、快取資料夾在寫入範圍外（`refused`）、檔案讀不到（`failed`）。驗證：`cargo test -p concat-api media_frames`；錯誤原文記在本任務下。 [after: 3.1]
+
+## 4. MCP 工具
+
+- [ ] 4.1 依 spec「MCP media_frames tool」，在 `src/crates/concat-mcp/src/tools.rs` 只新增：工具 `media_frames`（`method(...).reading()`，說明寫明 `media-source` px、換算公式、分頁用法與 `setClipMaskRect`）、經視窗時 `serves("media-frames")` 的檢查與「請更新 Concat」訊息、`samples()` 一筆、hints 測試。`docs/MCP.md` 補表格一列與一段說明。驗證：`cargo test -p concat-mcp` 全綠（含 `every_tool_has_a_schema_and_a_sample_and_names_are_unique`、`the_tool_list_fits_an_agents_context`）；以 `tools/list` 精簡 JSON 位元組量總長與 `media_frames`，記錄改動前後，必須 ≤ 150,000。 [after: 3.1]
+
+## 5. 基準測試與效能
+
+- [ ] 5.1 依 design「單次上限由基準測試決定」與「解碼：一個 Decoder、依時間順序、近距離往前走」：以 quick 建置的 headless MCP，在 `~/concat-golden/verify-root/fixtures/long1080.mp4` 每 2 秒抽一張（30 張，整個 60 秒）與每 1 秒抽一張（60 張），`format` png 與 jpeg，量耗時；對照 `ffmpeg -ss <t> -i … -frames:v 1` 逐張抽同樣的時間；交替各跑 5 次，報中位數與範圍，並以 GOP 長度、每格解碼與編碼耗時說明數字被什麼限制。驗證：數字、量法與限制因素記在本任務下。 [after: 4.1]
+- [ ] 5.2 實作 design「解碼：一個 Decoder、依時間順序、近距離往前走」的往前走：下一個時間在目前位置之後且不超過 `WALK_LIMIT` 時以 `next_frame` 往前走，否則 seek。先寫會失敗的等價測試。驗證：`cargo test -p concat-host frames` 斷言往前走與逐張 seek 的像素與 `frameTime` 在任意時間（含格點與非格點）相同；重跑 5.1 的基準，記錄前後與 `WALK_LIMIT`、`MAX_FRAMES_PER_CALL` 的最終值，寫回 design 的 Open Questions。 [after: 5.1]
+- [ ] 5.3 依 design「容許誤差：PNG 逐位元相同，ffmpeg 對照以量測為準」：以腳本對 `long1080.mp4` 與 verify-concat 的 `a.mp4` 抽 `png`，與 `ffmpeg -ss <frameTime> -frames:v 1` 以相同色彩矩陣轉 RGBA 的結果比對每通道最大差與平均差；`jpeg` 與 `png` 比平均差。驗證：數字記在本任務下；超出 design 的容許誤差就修正 design 的數字並寫明原因。 [after: 5.2]
+
+## 6. 真機驗證與收尾
+
+- [ ] 6.1 新增 journey `.claude/skills/verify-concat/features/journeys/media-frames.json`：以 `preview_frame` 與 `setClipMaskRect` 做一張灰底白框的畫面，`export_start` 成 `prores-4444` 的 `.mov`；匯入另一個不同畫面尺寸的專案；`media_frames` 抽出 `png`，`image` 斷言尺寸等於素材原生尺寸，`diff` 以外擴 1 px／內縮 1 px 兩個框斷言白框在影格上的像素位置；再以同一組 `media-source` px 呼叫 `setClipMaskRect`，`preview_frame` 的遮罩邊界在 ±1 px 內；同一請求重送 `decoded` 為 0；一個錯誤情況回錯。驗證：headless 實跑印 `PASS`；對照組（把影格縮放比例寫錯的建置）同一 journey 印 `FAIL`，之後還原並重建。 [after: 4.1]
+- [ ] 6.2 delta spec 補 Evidence（行號以 HEAD 的符號位置核對，不超過檔案行數）；`docs/MCP.md` 內容複查。驗證：每條 Evidence 的檔案與行號都存在。 [after: 5.3, 6.1]
+- [ ] 6.3 收尾：`git diff main -- src/crates/concat-mcp/src/tools.rs src/crates/concat-project/src/commands/mod.rs src/crates/concat-api/src/message.rs` 沒有刪除行；`cargo test --workspace` 全部通過，加總 passed／failed 記在本任務下；`spectra validate media-frames-api` 通過、`spectra analyze media-frames-api` 沒有未解問題；`git diff --shortstat main` 記在本任務下。 [after: 6.2]
