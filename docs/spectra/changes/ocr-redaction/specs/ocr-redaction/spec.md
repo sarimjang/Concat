@@ -36,7 +36,7 @@ The OCR models SHALL be the PaddlePaddle PP-OCRv5 mobile detection and mobile re
 ---
 ### Requirement: Keyword rules are data
 
-Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05) and optional `region`. A detected text box SHALL match a rule when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
+Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05), optional `region` and optional `hold` (seconds, 0 to 600, default 0). A detected text box SHALL match a rule when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
 
 #### Scenario: Traditional keyword read as simplified
 
@@ -82,9 +82,25 @@ For each rule, matches SHALL be taken in sample order; a match SHALL join an ope
 - **THEN** there is one span and its `bridged` lists 15.0 s
 
 ---
+### Requirement: A rule can hold its span while text stays in the region
+
+When a rule's `hold` is above 0, a span of it SHALL go on past its last match through every following sample that has no match but at least one text box inside the span's rect and is at most `hold` seconds after the last match, and SHALL begin, when it opens, at the earliest of the samples just before its first match that each have a text box inside the region and are at most `hold` seconds before it. The samples a span was held over SHALL be listed in its `held` and in `review` as `held` entries. A sample past the hold that still has text inside the rect SHALL be reported as `textRemains`.
+
+##### Example: A heading scrolls away while its list stays
+
+- **GIVEN** `every` 0.5, a rule with `hold` 10 whose heading matches only at 30.0 s, and a text box inside its region at every sample from 0 to 59.5 s
+- **WHEN** the matches merge
+- **THEN** the span is 19.5–40.5 s, its `held` lists 20.0–29.5 s and 30.5–40.0 s, and `review` has `textRemains` at 19.5 and 40.5 s
+
+#### Scenario: No hold
+
+- **WHEN** the same rule has no `hold`
+- **THEN** the span is 29.5–30.5 s and `review` has `textRemains` at 29.5 and 30.5 s
+
+---
 ### Requirement: The coverage report names where to look
 
-A finished job's `report` SHALL carry `every`, `samples`, `start`, `end`, `edgeUncertainty` (equal to `every`), the number of boxes `recognized` and `reused`, per rule its `hits` and `spans`, and `review`, ordered by time, of these kinds: `textRemains` (the sample just before a span or just after it has no match but text boxes inside the span's rect, with their count), `nearMiss` (a box scoring at least 0.01 and below the rule's `minScore`), `bridged`, `lowScore` (a match in a span scoring below twice `minScore`), `neverMatched` (a rule with no match) and `decodeFailed` (a sample that could not be decoded). `review` SHALL hold at most 1,000 entries and say `reviewTruncated` with the total when more were found.
+A finished job's `report` SHALL carry `every`, `samples`, `start`, `end`, `edgeUncertainty` (equal to `every`), the number of boxes `recognized` and `reused`, per rule its `hits` and `spans`, and `review`, ordered by time, of these kinds: `textRemains` (the sample just before a span or just after it has no match but text boxes inside the span's rect, with their count), `nearMiss` (a box scoring at least 0.01 and below the rule's `minScore`), `bridged`, `held`, `lowScore` (a match in a span scoring below twice `minScore`), `neverMatched` (a rule with no match) and `decodeFailed` (a sample that could not be decoded). `review` SHALL hold at most 1,000 entries and say `reviewTruncated` with the total when more were found.
 
 #### Scenario: Keyword gone, text remains
 

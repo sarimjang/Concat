@@ -9,7 +9,13 @@ OCR spans active then is measured. Over-redaction is the OCR spans' area-time
 outside every ground-truth box active then.
 
   python3 gt_compare.py --project ~/Desktop/Concat/on-and-above/concat.json \
-      --result <run>/result.json [--start 6500 --end 7000] > coverage.json
+      --result <run>/result.json [--start 6500 --end 7000] [--hold-cap 30] > coverage.json
+
+--hold-cap estimates, from one run with `hold` rules, what a hold limited to
+that many seconds from the nearest match would have covered (0: no hold): each
+span keeps its matched samples, plus held samples within the cap of one, each
+piece padded by one `every` as the merger pads. An estimate: a span that
+only a hold joined is split here, where the merger might have bridged it.
 """
 import argparse
 import json
@@ -51,6 +57,33 @@ def cells(rect):
     return {(x, y) for x in range(x0, max(x0, int(rect[2] // GRID))) for y in range(y0, max(y0, int(rect[3] // GRID)))}
 
 
+def capped(spans, cap, every):
+    out = []
+    for span in spans:
+        held = [(h["from"], h["to"]) for h in span.get("held") or []]
+        if not held:
+            out.append(span)
+            continue
+        t, end = span["sourceStart"] + every, span["sourceEnd"] - every
+        samples = []
+        while t <= end + 1e-6:
+            samples.append(round(t, 6))
+            t += every
+        is_held = [any(a - 1e-6 <= x <= b + 1e-6 for a, b in held) for x in samples]
+        matched = [x for x, h in zip(samples, is_held) if not h]
+        keep = [x for x, h in zip(samples, is_held)
+                if not h or any(abs(x - m) <= cap + 1e-6 for m in matched)]
+        piece = []
+        for x in keep + [None]:
+            if piece and (x is None or x - piece[-1] > every * 1.5):
+                out.append({**span, "sourceStart": max(span["sourceStart"], piece[0] - every),
+                            "sourceEnd": min(span["sourceEnd"], piece[-1] + every)})
+                piece = []
+            if x is not None:
+                piece.append(x)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)
@@ -58,10 +91,13 @@ def main():
     parser.add_argument("--start", type=float)
     parser.add_argument("--end", type=float)
     parser.add_argument("--step", type=float, default=0.5)
+    parser.add_argument("--hold-cap", type=float)
     args = parser.parse_args()
     document = json.loads(Path(args.project).expanduser().read_text())
     result = json.loads(Path(args.result).read_text())
-    spans = [s for s in result["spans"]]
+    spans = list(result["spans"])
+    if args.hold_cap is not None:
+        spans = capped(spans, args.hold_cap, result["report"]["every"])
     gts = truth(document, args.start, args.end)
     rows = []
     for gt in gts:

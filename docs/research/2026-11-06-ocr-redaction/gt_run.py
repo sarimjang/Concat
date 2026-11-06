@@ -22,9 +22,9 @@ MODELS = "Library/Application Support/app.concat.editor/ocr-models"
 FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobile_rec.yml"]
 
 RULES = [
-    {"id": "codex-pinned", "keywords": ["已釘選", "已钉选"], "hold": True,
+    {"id": "codex-pinned", "keywords": ["已釘選", "已钉选"], "hold": 600,
      "region": {"left": -140, "top": -100, "right": 330, "bottom": 640}},
-    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"], "hold": True,
+    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"], "hold": 600,
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
 ]
 

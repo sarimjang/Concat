@@ -416,7 +416,7 @@ pub enum Request {
         path: String,
         /// The bin item, a video.
         media_id: String,
-        /// The keywords and what each covers: `id`, `keywords` (spellings of one keyword, list the simplified one too: the recognizer often reads Traditional text as Simplified), `minScore` (0.05), `region` (`left`, `top`, `right`, `bottom`: media-source px added to the text box's edge, or "frame"; the text box when absent).
+        /// The keywords and what each covers: `id`, `keywords` (spellings of one keyword, list the simplified one too: the recognizer often reads Traditional text as Simplified), `minScore` (0.05), `region` (`left`, `top`, `right`, `bottom`: media-source px added to the text box's edge, or "frame"; the text box when absent), `hold` (seconds a span is kept while text stays inside its region, after the keyword has gone and back before it appeared; 0 to 600, 0 when absent).
         rules: Vec<concat_vision::redact::Rule>,
         /// The first sample, source seconds. 0 when absent.
         #[serde(default)]

@@ -8,6 +8,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 - [ ] 1.1 依 design「區域規則：命中框四邊各自的位移，或到畫面邊」「合併：IoU 與間隔；框移動就切段，不加 key」「取樣、盲區與邊界」與「程式放哪裡」，在 `src/crates/concat-vision/src/redact.rs`（新）實作規則與區域型別、`region` 的位移與 `"frame"`、依取樣順序合併成時段（IoU、`bridge`、聯集、前後各延伸一個取樣格）。這是 spec「A match becomes a region by the rule's edges」「Matches merge into source-time spans that leave no gap」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 斷言 spec 的兩個 Example 表、移動框切段且兩段重疊、單格閃爍被橋接、超過 `bridge` 就分段、每個命中格都在其時段內。
 - [ ] 1.2 依 design「報告：每一段的證據與該人工檢查的地方」實作 `review` 的六種項目、依時間排序、1,000 筆上限與 `reviewTruncated`，以及每條規則的 `hits`／`spans`。這是 spec「The coverage report names where to look」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 以假的偵測結果斷言 `textRemains`（時段前後的取樣格框內有文字）、`nearMiss`、`lowScore`、`neverMatched`、`decodeFailed`，以及沒有命中時 `spans` 為空。 [after: 1.1]
+- [ ] 1.3 依 design「保持：`hold` 秒數內，關鍵字消失但區域內還有文字就延長時段」，在 `redact.rs` 實作規則的 `hold`（秒，0..600）：往後延續與往回找、`held` 與 `review` 的 `held`、超過 `hold` 仍有文字時報 `textRemains`。這是 spec「A rule can hold its span while text stays in the region」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 斷言 spec 的 Example 與「No hold」、`hold` 超出範圍被拒。 [after: 1.2]
 
 ## 2. 辨識與關鍵字比對
 

@@ -19,8 +19,8 @@ pub const NEAR_MISS: f64 = 0.01;
 pub const DEFAULT_MIN_SCORE: f64 = 0.05;
 /// The most review entries a report carries.
 pub const MAX_REVIEW: usize = 1_000;
-/// How many samples a held span can reach back before its first match.
-pub const HOLD_BACK: usize = 240;
+/// The longest `hold` a rule may ask for, in seconds.
+pub const MAX_HOLD: f64 = 600.0;
 
 /// One edge of a region: px past the text box's same edge, or the frame's.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -81,12 +81,13 @@ pub struct Rule {
     /// The region a match covers; the text box when left out.
     #[serde(default)]
     pub region: Option<Region>,
-    /// Keep a span going while text is still inside its rect: after its
-    /// last match, and back before its first, up to [`HOLD_BACK`] samples.
-    /// For a keyword that heads what is private, such as a list's title,
-    /// which can scroll away or be covered while the list stays.
+    /// Seconds a span is kept going while text is still inside its rect:
+    /// after its last match and back before its first, up to this far from
+    /// a match (0, the default: not held; at most [`MAX_HOLD`]). For a
+    /// keyword that heads what is private, such as a list's title, which
+    /// can scroll away or be covered while the list stays.
     #[serde(default)]
-    pub hold: bool,
+    pub hold: f64,
 }
 
 impl Rule {
@@ -116,6 +117,12 @@ impl Rule {
             return Err(format!(
                 "rule {:?} keyword {short:?} is shorter than two characters: one character matches too much text",
                 self.id
+            ));
+        }
+        if !(0.0..=MAX_HOLD).contains(&self.hold) {
+            return Err(format!(
+                "rule {:?} hold is {}: it is seconds, from 0 to {MAX_HOLD}",
+                self.id, self.hold
             ));
         }
         let min = self.threshold();
@@ -360,6 +367,8 @@ struct Open {
     rule: usize,
     first: f64,
     last: f64,
+    /// The latest sample that matched.
+    matched: f64,
     last_region: MaskRect,
     rect: MaskRect,
     hits: u32,
@@ -390,6 +399,8 @@ pub struct Merger {
     /// The latest samples' text boxes, newest last; None for one that
     /// could not be decoded.
     history: std::collections::VecDeque<(f64, Option<Vec<MaskRect>>)>,
+    /// How many samples `history` keeps: enough for the longest hold.
+    keep: usize,
     near: Vec<Run>,
     failed: Option<Run>,
     review: Vec<Review>,
@@ -399,6 +410,8 @@ pub struct Merger {
 impl Merger {
     /// A merger for `rules` over `settings`.
     pub fn new(rules: Vec<Rule>, settings: Settings) -> Merger {
+        let longest = rules.iter().map(|rule| rule.hold).fold(0.0, f64::max);
+        let keep = (longest / settings.every).ceil() as usize + 1;
         Merger {
             hits: vec![0; rules.len()],
             rules,
@@ -406,6 +419,7 @@ impl Merger {
             open: Vec::new(),
             closed: Vec::new(),
             history: std::collections::VecDeque::new(),
+            keep,
             near: Vec::new(),
             failed: None,
             review: Vec::new(),
@@ -418,7 +432,7 @@ impl Merger {
     }
 
     fn remember(&mut self, time: f64, boxes: Option<&[Seen]>) {
-        if self.history.len() == HOLD_BACK {
+        while self.history.len() >= self.keep {
             self.history.pop_front();
         }
         self.history.push_back((
@@ -479,7 +493,12 @@ impl Merger {
                 continue;
             }
             let inside = Self::count_inside(&boxes, open.rect);
-            if self.rules[open.rule].hold && inside > 0 && open.after.is_none() {
+            let hold = self.rules[open.rule].hold;
+            if hold > 0.0
+                && inside > 0
+                && open.after.is_none()
+                && time - open.matched <= hold + 1e-9
+            {
                 match open.held.last_mut() {
                     Some(stretch) if time - stretch.to <= gap => stretch.to = time,
                     _ => open.held.push(Stretch {
@@ -526,6 +545,7 @@ impl Merger {
                     });
                 }
                 open.last = time;
+                open.matched = time;
                 open.last_region = region;
                 open.rect = union(open.rect, region);
                 open.hits += 1;
@@ -541,28 +561,20 @@ impl Merger {
                     rects.iter().filter(|rect| inside(**rect, region)).count() as u32
                 };
                 let hold = self.rules[rule].hold;
+                // Back over the samples before, while the rule holds and
+                // text is inside: the span starts at the earliest. The one
+                // before that, text or not, is what `before` reports.
                 let mut first = time;
                 let mut before = None;
-                let mut reached_back = true;
                 for (at, rects) in self.history.iter().rev() {
-                    let Some(rects) = rects else {
-                        reached_back = false;
-                        break;
-                    };
+                    let Some(rects) = rects else { break };
                     let inside = count(rects);
-                    if hold && inside > 0 {
+                    if hold > 0.0 && inside > 0 && time - at <= hold + 1e-9 {
                         first = *at;
-                        before = Some((*at, inside));
-                    } else {
-                        before = Some((*at, inside));
-                        reached_back = false;
-                        break;
+                        continue;
                     }
-                }
-                // Held back as far as the history goes and still text:
-                // the earliest sample is where to look.
-                if !(hold && reached_back) && first < time {
-                    before = before.filter(|(at, _)| *at < first);
+                    before = Some((*at, inside));
+                    break;
                 }
                 let mut held = Vec::new();
                 if first < time {
@@ -579,6 +591,7 @@ impl Merger {
                     rule,
                     first,
                     last: time,
+                    matched: time,
                     last_region: region,
                     rect: region,
                     hits: 1,
@@ -763,7 +776,7 @@ mod tests {
             keywords: vec!["已釘選".to_owned()],
             min_score: None,
             region,
-            hold: false,
+            hold: 0.0,
         }
     }
 
@@ -1021,9 +1034,9 @@ mod tests {
             ..Region::default()
         };
         let mut held = rule("list", Some(list));
-        held.hold = true;
+        held.hold = 30.0;
         let mut plain = held.clone();
-        plain.hold = false;
+        plain.hold = 0.0;
         let samples = |k: u32| -> Vec<Seen> {
             let t = f64::from(k) * 0.5;
             let mut boxes = Vec::new();
@@ -1090,39 +1103,76 @@ mod tests {
     }
 
     #[test]
-    fn a_span_held_back_past_the_history_says_where_to_look() {
+    fn a_hold_stops_its_seconds_from_a_match_and_says_where_to_look() {
         let heading = rect(100.0, 100.0, 160.0, 120.0);
         let item = rect(100.0, 130.0, 300.0, 150.0);
-        let mut held = rule(
-            "list",
-            Some(Region {
-                bottom: Edge::Px(200.0),
-                right: Edge::Px(200.0),
-                ..Region::default()
-            }),
-        );
-        held.hold = true;
-        let mut merger = Merger::new(vec![held], settings(1000.0));
-        let last = HOLD_BACK as u32 + 10;
-        for k in 0..=last {
-            let mut boxes = vec![seen(item, 0.0)];
-            if k == last {
-                boxes.push(seen(heading, 0.9));
+        let found_with = |hold: f64| {
+            let mut rule = rule(
+                "list",
+                Some(Region {
+                    bottom: Edge::Px(200.0),
+                    right: Edge::Px(200.0),
+                    ..Region::default()
+                }),
+            );
+            rule.hold = hold;
+            let mut merger = Merger::new(vec![rule], settings(100.0));
+            for k in 0..120 {
+                let t = f64::from(k) * 0.5;
+                let mut boxes = vec![seen(item, 0.0)];
+                if t == 30.0 {
+                    boxes.push(seen(heading, 0.9));
+                }
+                merger.push(t, Some(boxes));
             }
-            merger.push(f64::from(k) * 0.5, Some(boxes));
-        }
-        let found = merger.finish(0, 0);
-        let earliest = f64::from(last - HOLD_BACK as u32) * 0.5;
-        assert_eq!(found.spans[0].source_start, earliest - 0.5);
-        assert!(
+            merger.finish(0, 0)
+        };
+        let remains = |found: &Found| -> Vec<Option<f64>> {
             found
                 .report
                 .review
                 .iter()
-                .any(|r| r.kind == ReviewKind::TextRemains && r.at == Some(earliest)),
-            "{:?}",
-            found.report.review
+                .filter(|r| r.kind == ReviewKind::TextRemains)
+                .map(|r| r.at)
+                .collect()
+        };
+        let held = found_with(10.0);
+        let span = &held.spans[0];
+        assert_eq!((span.source_start, span.source_end), (19.5, 40.5));
+        assert_eq!(
+            span.held,
+            vec![
+                Stretch {
+                    from: 20.0,
+                    to: 29.5
+                },
+                Stretch {
+                    from: 30.5,
+                    to: 40.0
+                }
+            ]
         );
+        assert_eq!(
+            remains(&held),
+            vec![Some(19.5), Some(40.5)],
+            "text is still there past the hold either way"
+        );
+        let plain = found_with(0.0);
+        let span = &plain.spans[0];
+        assert_eq!((span.source_start, span.source_end), (29.5, 30.5));
+        assert!(span.held.is_empty());
+        assert_eq!(remains(&plain), vec![Some(29.5), Some(30.5)]);
+    }
+
+    #[test]
+    fn a_hold_is_seconds_from_zero_to_its_cap() {
+        let mut held = rule("list", None);
+        held.hold = MAX_HOLD + 1.0;
+        assert!(held.check().unwrap_err().contains("hold"));
+        held.hold = -1.0;
+        assert!(held.check().is_err());
+        held.hold = MAX_HOLD;
+        assert!(held.check().is_ok());
     }
 
     #[test]

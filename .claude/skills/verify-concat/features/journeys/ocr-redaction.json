@@ -1,0 +1,501 @@
+{
+ "name": "ocr-redaction",
+ "steps": [
+  {
+   "tool": "concat_version",
+   "as": "v",
+   "expect": [
+    {
+     "path": "capabilities",
+     "contains": "ocr-redaction"
+    }
+   ]
+  },
+  {
+   "tool": "project_create",
+   "as": "p",
+   "args": {
+    "location": "${WORK}",
+    "name": "Ocr",
+    "video": {
+     "width": 1920,
+     "height": 1080,
+     "rateNum": 30,
+     "rateDen": 1
+    }
+   }
+  },
+  {
+   "tool": "media_import",
+   "as": "m",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "file": "${FIXTURES}/ocr/synth.mp4"
+   }
+  },
+  {
+   "tool": "clip_add",
+   "as": "c",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "mediaId": "${steps.m.createdId}",
+    "trackId": "${steps.p.timeline.tracks.0.id}",
+    "start": 0.0
+   }
+  },
+  {
+   "tool": "clip_update",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "clipId": "${steps.c.createdId}",
+    "patch": {
+     "flipH": true,
+     "crop": {
+      "left": 0.1,
+      "top": 0.0,
+      "right": 0.0,
+      "bottom": 0.0
+     }
+    }
+   }
+  },
+  {
+   "tool": "clip_transform",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "clipId": "${steps.c.createdId}",
+    "scale": 0.8,
+    "offsetX": 0.1,
+    "offsetY": -0.05
+   }
+  },
+  {
+   "tool": "ocr_redaction",
+   "as": "nothing",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "mediaId": "${steps.m.createdId}",
+    "rules": [
+     {
+      "id": "absent",
+      "keywords": [
+       "機密文件",
+       "机密文件"
+      ]
+     }
+    ],
+    "timeoutSeconds": 300
+   },
+   "timeout": 400,
+   "expect": [
+    {
+     "path": "state",
+     "eq": "finished"
+    },
+    {
+     "path": "count",
+     "eq": 0
+    },
+    {
+     "path": "report.review.0.kind",
+     "eq": "neverMatched"
+    }
+   ]
+  },
+  {
+   "tool": "edit_apply",
+   "as": "empty",
+   "allowError": true,
+   "args": {
+    "path": "${WORK}/Ocr",
+    "command": {
+     "op": "addRedactionLayers",
+     "mediaId": "${steps.m.createdId}",
+     "spans": "${steps.nothing.spans}"
+    }
+   },
+   "expect": [
+    {
+     "path": "isError",
+     "eq": true
+    }
+   ]
+  },
+  {
+   "tool": "timeline_read",
+   "as": "untouched",
+   "args": {
+    "path": "${WORK}/Ocr"
+   },
+   "expect": [
+    {
+     "path": "timeline.clips.#len",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "tool": "ocr_redaction",
+   "as": "ocr",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "mediaId": "${steps.m.createdId}",
+    "rules": [
+     {
+      "id": "pinned",
+      "keywords": [
+       "已釘選",
+       "已钉选"
+      ]
+     }
+    ],
+    "every": 0.5,
+    "timeoutSeconds": 300
+   },
+   "timeout": 400,
+   "expect": [
+    {
+     "path": "state",
+     "eq": "finished"
+    },
+    {
+     "path": "count",
+     "eq": 1
+    },
+    {
+     "path": "spans.0.sourceStart",
+     "approx": 1.5,
+     "tol": 0.01
+    },
+    {
+     "path": "spans.0.sourceEnd",
+     "approx": 6.0,
+     "tol": 0.01
+    },
+    {
+     "path": "spans.0.rect.x0",
+     "approx": 200,
+     "tol": 10
+    },
+    {
+     "path": "spans.0.rect.y0",
+     "approx": 150,
+     "tol": 10
+    },
+    {
+     "path": "spans.0.rect.x1",
+     "approx": 322,
+     "tol": 10
+    },
+    {
+     "path": "spans.0.rect.y1",
+     "approx": 193,
+     "tol": 10
+    }
+   ]
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "time": 4.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/before-4s.png"
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "time": 1.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/before-1s.png"
+   }
+  },
+  {
+   "tool": "edit_apply",
+   "as": "written",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "command": {
+     "op": "addRedactionLayers",
+     "mediaId": "${steps.m.createdId}",
+     "spans": "${steps.ocr.spans}",
+     "params": {
+      "size": 16
+     }
+    }
+   },
+   "expect": [
+    {
+     "path": "timeline.clips.#len",
+     "eq": 2
+    },
+    {
+     "path": "timeline.clips.1.kind",
+     "eq": "layer"
+    }
+   ]
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "time": 4.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/after-4s.png"
+   }
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "time": 1.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/after-1s.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/after-4s.png"
+   ],
+   "as": "textPixelated",
+   "box": [
+    0.8307,
+    0.2037,
+    0.0911,
+    0.0741
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 3.0
+    },
+    {
+     "path": "outsideMean",
+     "lt": 0.05
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-1s.png",
+    "${EVIDENCE}/before-4s.png"
+   ],
+   "as": "inkTop",
+   "box": [
+    0.841146,
+    0.22037,
+    0.071354,
+    0.011111
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 30
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/after-4s.png"
+   ],
+   "as": "coveredTop",
+   "box": [
+    0.841146,
+    0.22037,
+    0.071354,
+    0.011111
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 20
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-1s.png",
+    "${EVIDENCE}/before-4s.png"
+   ],
+   "as": "inkBottom",
+   "box": [
+    0.841146,
+    0.249074,
+    0.071354,
+    0.011111
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 30
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/after-4s.png"
+   ],
+   "as": "coveredBottom",
+   "box": [
+    0.841146,
+    0.249074,
+    0.071354,
+    0.011111
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 20
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-1s.png",
+    "${EVIDENCE}/before-4s.png"
+   ],
+   "as": "inkLeft",
+   "box": [
+    0.841146,
+    0.22037,
+    0.00625,
+    0.039815
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 30
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/after-4s.png"
+   ],
+   "as": "coveredLeft",
+   "box": [
+    0.841146,
+    0.22037,
+    0.00625,
+    0.039815
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 20
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-1s.png",
+    "${EVIDENCE}/before-4s.png"
+   ],
+   "as": "inkRight",
+   "box": [
+    0.90625,
+    0.22037,
+    0.00625,
+    0.039815
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 30
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/after-4s.png"
+   ],
+   "as": "coveredRight",
+   "box": [
+    0.90625,
+    0.22037,
+    0.00625,
+    0.039815
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "gt": 20
+    }
+   ]
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-1s.png",
+    "${EVIDENCE}/after-1s.png"
+   ],
+   "as": "beforeTheSpan",
+   "box": [
+    0.8307,
+    0.2037,
+    0.0911,
+    0.0741
+   ],
+   "expect": [
+    {
+     "path": "insideMean",
+     "lt": 0.05
+    },
+    {
+     "path": "outsideMean",
+     "lt": 0.05
+    }
+   ]
+  },
+  {
+   "tool": "edit_undo",
+   "as": "undone",
+   "args": {
+    "path": "${WORK}/Ocr"
+   },
+   "expect": [
+    {
+     "path": "timeline.clips.#len",
+     "eq": 1
+    },
+    {
+     "path": "timeline.tracks.#len",
+     "eq": "${steps.untouched.timeline.tracks.#len}"
+    }
+   ]
+  },
+  {
+   "tool": "preview_frame",
+   "args": {
+    "path": "${WORK}/Ocr",
+    "time": 4.0,
+    "width": 1920,
+    "height": 1080,
+    "output": "${EVIDENCE}/undone-4s.png"
+   }
+  },
+  {
+   "diff": [
+    "${EVIDENCE}/before-4s.png",
+    "${EVIDENCE}/undone-4s.png"
+   ],
+   "as": "undoRestores",
+   "expect": [
+    {
+     "path": "outsideMean",
+     "lt": 0.001
+    }
+   ]
+  }
+ ]
+}
