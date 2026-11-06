@@ -6,7 +6,10 @@ media-source px box (these clips have scale 1, no offset, no crop or flip; any
 other is refused) and a source-time span. For each, over its time sampled every
 `--step` s and its box on a 4 px grid, the share covered by the union of the
 OCR spans active then is measured. Over-redaction is the OCR spans' area-time
-outside every ground-truth box active then.
+outside every ground-truth box active then, split into the share at moments
+with no ground truth active (`noTruthShare`) and the share beside a ground-truth
+box that is active (`besideTruthShare`); `redactedSeconds` is the sampled time
+any span is active, `noTruthSeconds` the part of it with no ground truth active.
 
   python3 gt_compare.py --project ~/Desktop/Concat/on-and-above/concat.json \
       --result <run>/result.json [--start 6500 --end 7000] [--hold-cap 30] > coverage.json
@@ -127,7 +130,8 @@ def main():
                      "meanAreaCovered": round(share_sum / max(1, samples), 4),
                      "holes": [{"from": round(a, 2), "to": round(b, 2), "minShare": round(c, 3)} for a, b, c in holes][:40],
                      "holeCount": len(holes)})
-    over = total = 0.0
+    over = total = idle = beside = 0.0
+    moments = {}
     for s in spans:
         r = s["rect"]
         mine = cells([r["x0"], r["y0"], r["x1"], r["y1"]])
@@ -137,7 +141,13 @@ def main():
             for gt in gts:
                 if gt["sourceStart"] <= t <= gt["sourceEnd"]:
                     gt_cells |= cells(gt["rect"])
-            over += len(mine - gt_cells) * GRID * GRID * args.step
+            outside = len(mine - gt_cells) * GRID * GRID * args.step
+            over += outside
+            moments[round(t / args.step)] = bool(gt_cells)
+            if gt_cells:
+                beside += outside
+            else:
+                idle += outside
             total += len(mine) * GRID * GRID * args.step
             t += args.step
     groups = {}
@@ -151,7 +161,12 @@ def main():
     for g in groups.values():
         g["fullyCovered"] = round(g["fullSeconds"] / max(1e-9, g["seconds"]), 4)
     print(json.dumps({"groups": groups, "overRedaction": {"pxSecondsOutsideTruth": round(over),
-                      "share": round(over / max(1, total), 4)}, "truth": rows}, ensure_ascii=False, indent=1))
+                      "share": round(over / max(1, total), 4),
+                      "noTruthShare": round(idle / max(1, total), 4),
+                      "besideTruthShare": round(beside / max(1, total), 4),
+                      "redactedSeconds": len(moments) * args.step,
+                      "noTruthSeconds": sum(not v for v in moments.values()) * args.step}, "truth": rows},
+                     ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

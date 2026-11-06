@@ -36,7 +36,7 @@ The OCR models SHALL be the PaddlePaddle PP-OCRv5 mobile detection and mobile re
 ---
 ### Requirement: Keyword rules are data
 
-Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05), optional `region` and optional `hold` (seconds, 0 to 600, default 0). A detected text box SHALL match a rule when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
+Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05), optional `region`, optional `anchors` and optional `hold` (seconds, 0 to 600, default 30). Each anchor SHALL have `keywords` checked as the rule's, optional `minScore` and `region` as the rule's, and optional `opens` (default true). A detected text box SHALL match a rule's keyword or one of its anchors when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
 
 #### Scenario: Traditional keyword read as simplified
 
@@ -47,6 +47,27 @@ Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, 
 
 - **WHEN** a box reads `Pull Request`
 - **THEN** its score for that rule is below 0.01
+
+#### Scenario: Default hold
+
+- **WHEN** a rule gives no `hold`
+- **THEN** its `hold` is 30 seconds
+
+---
+### Requirement: Anchors keep a span while its keyword is gone
+
+A rule's own keyword and region SHALL be its first anchor, and each entry of `anchors` a further one, its region taken from its own text box. On a sample, the regions of one rule's matches, through any of its anchors, that overlap by `iou` SHALL be one match whose region is their union, joining or opening a span as one match does. An anchor with `opens: false` SHALL join an open span of its rule and SHALL NOT open one. While a span goes on through matches without an anchor that matched it earlier, `review` SHALL carry an `anchorLost` entry from the first such match to the last (folded while they are at most `bridge` plus one and a half `every` apart) whose `missing` names those anchors by their first spelling.
+
+##### Example: A heading covered while the footer stays
+
+- **GIVEN** `every` 0.5, a rule whose keyword is a sidebar heading and whose anchor is its footer, both regions reaching the list, the heading seen from 0 to 4.5 s and the footer from 0 to 19.5 s
+- **WHEN** the matches merge
+- **THEN** there is one span, 0–20 s, and `review` has `anchorLost` from 5.0 to 19.5 s with `missing` the heading's spelling
+
+#### Scenario: An anchor that does not open
+
+- **WHEN** an anchor with `opens: false` is seen from 0 s and the rule's keyword first at 10 s
+- **THEN** the span starts at 9.5 s
 
 ---
 ### Requirement: A match becomes a region by the rule's edges
@@ -82,30 +103,35 @@ For each rule, matches SHALL be taken in sample order; a match SHALL join an ope
 - **THEN** there is one span and its `bridged` lists 15.0 s
 
 ---
-### Requirement: A rule can hold its span while text stays in the region
+### Requirement: A span is kept without a match while its text stays
 
-When a rule's `hold` is above 0, a span of it SHALL go on past its last match through every following sample that has no match but at least one text box inside the span's rect and is at most `hold` seconds after the last match, and SHALL begin, when it opens, at the earliest of the samples just before its first match that each have a text box inside the region and are at most `hold` seconds before it. The samples a span was held over SHALL be listed in its `held` and in `review` as `held` entries. A sample past the hold that still has text inside the rect SHALL be reported as `textRemains`.
+On a sample with no match for an open span, the span SHALL go on as `persisted` when at least three text boxes of its latest match (those whose centre is inside that match's region) have a box on this sample with intersection over union at least 0.5. Otherwise, when the rule's `hold` is above 0, it SHALL go on as `held` when at least one text box is inside the region of its latest match and the sample is at most `hold` seconds after that match. When a span opens, it SHALL begin at the earliest of the samples just before its first match that each have a text box inside the region and are at most `hold` seconds before it. Persisted and held samples SHALL be listed in the span's `persisted` and `held` and in `review` as `persisted` and `held` entries. After the last sample a span is kept for, and before the first, the samples that run on with text inside its last region, up to 600 s from the span, SHALL be reported as one `textRemains` entry from `at` to `to` with the box count on the sample next to the span.
 
 ##### Example: A heading scrolls away while its list stays
 
 - **GIVEN** `every` 0.5, a rule with `hold` 10 whose heading matches only at 30.0 s, and a text box inside its region at every sample from 0 to 59.5 s
 - **WHEN** the matches merge
-- **THEN** the span is 19.5–40.5 s, its `held` lists 20.0–29.5 s and 30.5–40.0 s, and `review` has `textRemains` at 19.5 and 40.5 s
+- **THEN** the span is 19.5–40.5 s, its `held` lists 20.0–29.5 s and 30.5–40.0 s, and `review` has `textRemains` from 0 to 19.5 s and from 40.5 to 59.5 s
 
 #### Scenario: No hold
 
-- **WHEN** the same rule has no `hold`
-- **THEN** the span is 29.5–30.5 s and `review` has `textRemains` at 29.5 and 30.5 s
+- **WHEN** the same rule has `hold` 0
+- **THEN** the span is 29.5–30.5 s and `review` has `textRemains` from 0 to 29.5 s and from 30.5 to 59.5 s
+
+#### Scenario: Rows left standing
+
+- **WHEN** a heading is covered while three rows of its list stay where they were, and the rows move 25 s later
+- **THEN** the span is `persisted` over those 25 s and `textRemains` follows the moved rows
 
 ---
 ### Requirement: The coverage report names where to look
 
-A finished job's `report` SHALL carry `every`, `samples`, `start`, `end`, `edgeUncertainty` (equal to `every`), the number of boxes `recognized` and `reused`, per rule its `hits` and `spans`, and `review`, ordered by time, of these kinds: `textRemains` (the sample just before a span or just after it has no match but text boxes inside the span's rect, with their count), `nearMiss` (a box scoring at least 0.01 and below the rule's `minScore`), `bridged`, `held`, `lowScore` (a match in a span scoring below twice `minScore`), `neverMatched` (a rule with no match) and `decodeFailed` (a sample that could not be decoded). `review` SHALL hold at most 1,000 entries and say `reviewTruncated` with the total when more were found.
+A finished job's `report` SHALL carry `every`, `samples`, `start`, `end`, `edgeUncertainty` (equal to `every`), the number of boxes `recognized` and `reused`, per rule its `hits` and `spans`, and `review`, ordered by time, of these kinds: `anchorLost`, `persisted`, `textRemains` (as above), `nearMiss` (a box scoring at least 0.01 and below the rule's `minScore`), `bridged`, `held`, `lowScore` (a match in a span scoring below twice `minScore`), `neverMatched` (a rule with no match) and `decodeFailed` (a sample that could not be decoded). `review` SHALL hold at most 1,000 entries and say `reviewTruncated` with the total when more were found.
 
 #### Scenario: Keyword gone, text remains
 
-- **WHEN** a keyword's span ends because the keyword left the screen but other text stays inside the span's rect at the next sample
-- **THEN** `review` has a `textRemains` entry at that sample's time naming the span
+- **WHEN** a keyword's span ends because the keyword left the screen but other text stays inside its last region at the next sample
+- **THEN** `review` has a `textRemains` entry from that sample's time naming the span
 
 #### Scenario: No match at all
 
@@ -151,6 +177,16 @@ The edit command `addRedactionLayers {mediaId, spans[{sourceStart, sourceEnd, re
 
 - **WHEN** a span reaches a clip whose scale has keys
 - **THEN** the command is refused naming that clip, and no layer is added
+
+##### Example: Which clips refuse
+
+| Clip the span reaches | Result |
+| --- | --- |
+| `scale` keyed at two times | refused, naming the clip; no layer |
+| stabilized | refused, naming the clip; no layer |
+| stretched and turned 30° | refused, naming the clip; no layer |
+| scaled 0.5, moved, cropped and flipped, no keys | one layer over the box where it lands |
+| on a hidden lane | nothing added for that clip |
 
 ---
 ### Requirement: MCP ocr_redaction tool

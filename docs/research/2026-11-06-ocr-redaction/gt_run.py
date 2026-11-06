@@ -22,12 +22,23 @@ MODELS = "Library/Application Support/app.concat.editor/ocr-models"
 FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobile_rec.yml"]
 
 RULES = [
-    {"id": "codex-pinned", "keywords": ["已釘選", "已钉选"], "hold": 600,
-     "region": {"left": -140, "top": -100, "right": 330, "bottom": 640}},
-    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"], "hold": 600,
+    {"id": "codex-pinned", "keywords": ["已釘選", "已钉选"],
+     "region": {"left": -140, "top": -100, "right": 330, "bottom": 640},
+     "anchors": [
+         {"keywords": ["新對話", "新对话"],
+          "region": {"left": -150, "top": -20, "right": 350, "bottom": 815}},
+         {"keywords": ["語音", "语音"],
+          "region": {"left": -305, "top": -710, "right": 215, "bottom": 75}},
+     ]},
+    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
+    {"id": "shared-tab", "keywords": ["停止分享", "停止共享"],
+     "region": {"left": -980, "top": "frame", "right": "frame", "bottom": "frame"},
+     "anchors": [
+         {"keywords": ["搜尋聊天", "搜寻聊天"], "opens": False,
+          "region": {"left": -110, "top": "frame", "right": "frame", "bottom": "frame"}},
+     ]},
 ]
-
 
 def load_session():
     spec = importlib.util.spec_from_file_location("concat_verify", VERIFY)
@@ -47,7 +58,7 @@ def main():
     parser.add_argument("--end", type=float)
     parser.add_argument("--every", type=float, default=0.5)
     parser.add_argument("--bridge", type=float, default=2.0)
-    parser.add_argument("--rules", help="a JSON file of rules; the two above when absent")
+    parser.add_argument("--rules", help="a JSON file of rules; RULES above when absent")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()

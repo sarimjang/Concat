@@ -10,7 +10,7 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: `src/crates/concat-vision/src/redact.rs:393`（`Merger`）、`:446`（`push`）；`cargo test -p concat-vision redact` 11 passed；拿掉前後延伸時 2 個測試失敗。
 - [x] 1.2 依 design「報告：每一段的證據與該人工檢查的地方」實作 `review` 的六種項目、依時間排序、1,000 筆上限與 `reviewTruncated`，以及每條規則的 `hits`／`spans`。這是 spec「The coverage report names where to look」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 以假的偵測結果斷言 `textRemains`（時段前後的取樣格框內有文字）、`nearMiss`、`lowScore`、`neverMatched`、`decodeFailed`，以及沒有命中時 `spans` 為空。 [after: 1.1]
   Evidence: `src/crates/concat-vision/src/redact.rs`（`ReviewKind`、`Report`、`MAX_REVIEW`）；測試 `the_report_names_where_to_look`、`the_review_stops_at_its_cap`、`nothing_matched_makes_no_span` 通過。
-- [x] 1.3 依 design「保持：`hold` 秒數內，關鍵字消失但區域內還有文字就延長時段」，在 `redact.rs` 實作規則的 `hold`（秒，0..600）：往後延續與往回找、`held` 與 `review` 的 `held`、超過 `hold` 仍有文字時報 `textRemains`。這是 spec「A rule can hold its span while text stays in the region」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 斷言 spec 的 Example 與「No hold」、`hold` 超出範圍被拒。 [after: 1.2]
+- [x] 1.3 依 design「沒有命中時的延續：先看留下的框，再看保持秒數」，在 `redact.rs` 實作規則的 `hold`（秒，0..600）：往後延續與往回找、`held` 與 `review` 的 `held`、超過 `hold` 仍有文字時報 `textRemains`。這是 spec「A span is kept without a match while its text stays」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact` 斷言 spec 的 Example 與「No hold」、`hold` 超出範圍被拒。 [after: 1.2]
   Evidence: `src/crates/concat-vision/src/redact.rs:23`（`MAX_HOLD`）、`:1106`（spec Example 與 No hold 的測試）；拿掉往後或往回的秒數上限各讓該測試失敗。
 
 ## 2. 辨識與關鍵字比對
@@ -49,3 +49,14 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: `docs/research/2026-11-06-ocr-redaction/README.md`、`gt_run.py`、`gt_compare.py`、`full-episode-excerpt.json`；結果寫回 design 的 Open Questions。
 - [x] 6.3 收尾：`cargo test --workspace` 全綠（記錄 passed／failed 加總）、golden S1–S7 對 `~/concat-golden/sync-20261105` PASS、`git diff main` 三個熱點檔沒有刪除行、`spectra validate ocr-redaction` 與 `spectra analyze ocr-redaction` 無未解問題、以 git diff --shortstat main 記錄 diff 行數。 [after: 6.2]
   Evidence: `cargo test --workspace` 1670 passed、0 failed（37 組）；golden S1–S7 PASS；三個熱點檔對 main 0 刪除行；`git diff --shortstat main` 見提交說明。
+
+## 7. 第二輪：錨點、延續與預警（整集比對的漏遮）
+
+- [x] 7.1 依 design「錨點：同一塊私密區域的其他穩定文字，各自帶區域」，在 `redact.rs` 新增 `Anchor`（`keywords`、`minScore`、`region`、`opens`）與規則的 `anchors`，`anchors()` 攤平所有規則的錨點（`Seen.scores` 的順序），同格同規則重疊的命中合成一個，`opens: false` 只延續；`ocr.rs` 的 `Reader` 依錨點建字集；時段少了先前命中過的錨點時報 `anchorLost`。這是 spec「Anchors keep a span while its keyword is gone」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact`；只留各規則自己的關鍵字時新測試失敗。
+  Evidence: `src/crates/concat-vision/src/redact.rs`（`Anchor`、`anchors`、`Merger::push` 的 cluster、`Lost`）；測試 `another_anchor_keeps_a_span_while_its_heading_is_gone`、`an_anchor_that_does_not_open_only_keeps_a_span_going`；變體「只留自己的關鍵字」兩個測試 FAILED。
+- [x] 7.2 依 design「沒有命中時的延續：先看留下的框，再看保持秒數」與「預設值往保護隱私的方向」，實作 `persisted`（上次命中的框 ≥ 3 個仍在原位）、`held` 改看上次命中的區域、`hold` 預設 30 s、`textRemains` 從 `at` 跟到 `to`（≤ 600 s，前後兩側）。這是 spec「A span is kept without a match while its text stays」。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact`；`PERSIST_BOXES` 999、`textRemains` 只報一格、`DEFAULT_HOLD` 0 三個變體各讓對應測試失敗。
+  Evidence: `boxes_left_standing_keep_a_span_and_moving_ones_do_not`、`a_rule_holds_thirty_seconds_unless_it_says_otherwise_and_its_anchors_are_checked`；三個變體各 1–2 個 FAILED；本 change 自己的兩個舊測試改了 `textRemains` 的斷言（`at` 由緊鄰的一格改成往前跟到的最早一格，另加 `to`）。
+- [x] 7.3 研究資料：以 CTC 分數在漏遮時段的影格上量候選錨點（影格只在 scratchpad），`gt_run.py` 的規則加 Codex 側欄的「新對話」「語音」錨點與分享畫面規則（「停止分享」開段、「搜尋聊天」只延續），`gt_compare.py` 把多遮拆成「沒有 GT 的時刻」與「GT 旁邊」，新增 `flags.py` 檢查上一輪每個漏遮時刻是否被 `review` 標出。先在 c2516、c2527、c2507–c2511 前後各 2 分鐘迭代。驗證：三段片段全部完整涵蓋、上一輪的漏遮時刻全部被標出。
+  Evidence: 片段 5715–6171、9103–9352、2001–2379：c2507–c2512、c2516、c2527 完整涵蓋 1.0；上一輪漏遮時刻 432/432、17/17、65+13+65+117+19 全被標出（`anchorLost`、`persisted`、`held`、`textRemains`）。
+- [ ] 7.4 以最終版本與最終預設值重跑整集，記錄每段 GT 的涵蓋率、兩種多遮比例（與上一輪對照）、`flags.py` 的結果與耗時，寫回 README 與 design 的 Open Questions。 [after: 7.3]
+- [ ] 7.5 收尾：`cargo test --workspace`、golden S1–S7、journey `ocr-redaction.json`、`spectra validate`／`analyze` 無 finding、`tools/list` 總長、每個新 commit 的受影響 crate `cargo test --no-run`。 [after: 7.4]
