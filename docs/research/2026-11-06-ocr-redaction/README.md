@@ -60,3 +60,52 @@ created in the project copy, and the whole run folder is 22 MB.
 
 `full-episode-excerpt.json` is the finished status (spans with their first two `held` stretches,
 the report, its first eight review entries).
+
+## Round 2: anchors, `persisted`, a shared-screen rule (whole episode)
+
+Code at 316e5c0f (the binary rebuilt at 1bb524de is byte-identical, sha1 `92cb3ade…`), rules as in
+`gt_run.py` at 75ef5af2, default `hold` 30 s, `every` 0.5, `bridge` 2. Coverage is every sampled
+moment of every ground-truth clip (21 clips: 11 LINE / browser, 10 Codex).
+
+| Run | Codex GT fully covered | LINE GT fully covered | Area-time outside GT | of it, no GT active | beside GT | Time any span is on | of it, no GT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Round 1, hold 0 (estimate) | 86.4% | 28.7% | 60.5% | 0.4% | 60.1% | 3,514.5 s | 16.5 s |
+| Round 1, hold 30 (estimate) | 94.3% | 38.7% | 65.6% | 16.6% | 49.0% | 4,556.5 s | 614.5 s |
+| Round 2, share bar opens the shared-screen rule | 100% | 100% | 89.8% | 57.4% | 32.4% | 10,231 s | 6,054.5 s |
+| Round 2, final rules | 100% | 100% | 85.0% | 41.1% | 43.9% | 7,663 s | 3,486.5 s |
+
+All 21 clips are fully covered at every sampled moment in both round-2 runs; no hole remains.
+`flags.py` against round 1's holes: hold 0, 53 holes, 1,398 moments, all flagged; hold 30, 7 holes,
+728 moments, all flagged (`reviewTotal` 432, not truncated).
+
+The first round-2 rule opened the shared-screen span on Chrome's `停止分享` bar. That bar is on screen
+for the whole session, so the span ran 0–5,336 s over the full frame and something was blurred at
+every moment of the episode. The final rule opens on `改為共用` (Chrome's "share this tab instead",
+shown only while the presenter is on a tab other than the shared one; CTC 1.68 at 2124–2139 s, no
+score at all on the 34 other sampled frames) or Meet's `還有另外 N 位使用者` tile (`位使用者` 1.00 when the
+participant grid is open, at most 0.06 elsewhere, so `minScore` 0.2). A 300–900 s control slice gives
+0 spans; c2507–c2512 stay fully covered.
+
+What is left of the over-redaction is mostly `persisted` on static screens: shared-tab 2,091.5–3,474 s
+(444 hits, 1,124 s persisted), 9,202–10,230.6 s (1 hit, 998 s persisted); line-search 5,173.5–6,188.5 s
+(49 hits, 956 s persisted). Time with no GT by rule: shared-tab 2,671 s, codex-pinned 1,671.5 s,
+line-search 520 s. Capping `persisted` was simulated on the first round-2 result: 60 s leaves 6 GT
+samples uncovered, 120 s leaves 4 (c2524, c2526, c2527 openings), 300 s none, with no-GT time only
+from 6,054.5 to 5,356.5 s. It stays uncapped; the long stretches are listed as `persisted`.
+
+### Time
+
+| Run | Wall | Asleep (pmset) | Awake per sample |
+| --- | --- | --- | --- |
+| Round 1, whole episode | 5,796.6 s | 0 | 0.283 s |
+| Round 2, share-bar rule, 15:37–18:33 | 10,577.4 s | 3,076 s | 0.367 s |
+| Round 2, final rules, 20:03–21:56 | 6,776.0 s | 1,458 s | 0.260 s |
+| 6500–6800 s, round-1 binary, round-1 rules | 160.3 s | 0 | 0.267 s |
+| 6500–6800 s, round-2 binary, round-2 rules | 150.6 s | 0 | 0.251 s |
+
+The round-2 run's 0.52 s a sample was wall time: the laptop went into clamshell and thermal-emergency
+sleep at 17:40 and stayed asleep, with dark wakes, until after the run ended at 18:33 (`pmset -g log`),
+and a workspace test and the golden run shared the machine at 15:37–16:15. Both rounds recognized
+417,684 boxes and reused 1,413,488, so the OCR work is identical; on the same slice back to back the
+new merger is not slower. While the machine sleeps, the status wait (monotonic clock) does not
+return, which is why progress lines stop.
