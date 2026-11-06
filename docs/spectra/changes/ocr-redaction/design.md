@@ -138,7 +138,7 @@ server 版辨識模型（84,503,027 B）在 CPU 上同一格要 6.1 s，不採�
 - `ocr.status {job?, from?}` → `{job, state, done, samples, received?, total?, spans?, report?, next?}`；`state ∈ {fetching, running, finished, failed, cancelled}`；`spans` 每頁 200 個，以 `from`／`next` 分頁。
 - `ocr.cancel {job?}`。
 - version capabilities 加 `ocr-redaction`；`version_names_what_the_build_serves` 的兩條清單各延長一項（照 media-frames 先例）。
-- MCP `ocr_redaction`：給 `path`、`mediaId`、`rules` 就啟動；給 `job` 就繼續等；`cancel: true` 取消。每次最多等 `wait` 秒（預設 60，上限 600），回傳目前狀態。經舊版視窗時，`version` 沒有 `ocr-redaction` 就在送出前回「請更新 Concat」，送出後若回 ``unknown variant `ocr.start` `` 也改寫成同一句。
+- MCP `ocr_redaction`：給 `path`、`mediaId`、`rules` 就啟動；給 `job` 就繼續等；`cancel: true` 取消。每次最多等 `timeoutSeconds` 秒（預設 60，上限 600，與 transcription 工具同名），回傳目前狀態。經舊版視窗時，`version` 沒有 `ocr-redaction` 就在送出前回「請更新 Concat」，送出後若回 ``unknown variant `ocr.start` `` 也改寫成同一句。
 - 寫入走既有的 `edit_apply`（新指令名稱只多一行列名）。
 
 整集 2.8 小時是長工作，同步呼叫會卡住其他 API 呼叫者；沿用 transcription 的 job 與等待模式，不併入 export 的 Book。

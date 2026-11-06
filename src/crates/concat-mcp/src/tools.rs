@@ -158,6 +158,9 @@ pub enum Action {
     JevStatus,
     /// One edit command's whole schema, from the API's own; no request.
     EditSchema,
+    /// `ocr.start`, `ocr.status` or `ocr.cancel` by the arguments, then
+    /// waiting until the job ends or the time is up.
+    Ocr,
 }
 
 /// How a reply is shown to the agent.
@@ -674,7 +677,104 @@ pub fn catalogue() -> Vec<Tool> {
             Raw,
         )
         .reading(),
+        Tool {
+            name: "ocr_redaction",
+            title: "Find text to redact",
+            description: "On-device OCR over a bin video (`mediaId`) of an open project, finding keywords to redact; nothing leaves the machine. Start: `path`, `mediaId`, `rules` (each `id`, `keywords` - list the Simplified spelling too, the model often reads Traditional as Simplified - `minScore` 0.05, `region` {left, top, right, bottom}: media-source px added to the text box's edges, or \"frame\"), optional `start`, `end`, `every` (0.5 s), `iou` (0.3), `bridge` (2 s). Keep waiting: `job`; stop: `job` and `cancel: true`. Waits up to `timeoutSeconds` (60; 600 at most). Finished: `spans` (`sourceStart`, `sourceEnd`, `rect` in media-source px, `hits`, `minScore`, `bridged`; pass `next` as `from` for more) and `report.review`: where to look (`textRemains`: keyword gone, text still in the rect; `nearMiss`; `bridged`; `lowScore`; `neverMatched`; `decodeFailed`). Write spans with edit_apply's addRedactionLayers, one undo step. First use downloads the models (21.5 MB).",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::Ocr,
+        },
     ]
+}
+
+/// `ocr_redaction`: a job started, kept waiting on or cancelled, then
+/// waited for until it ends or `timeoutSeconds` pass.
+fn ocr_redaction(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let older = |why: &str| {
+        ApiError::invalid(format!(
+            "the Concat window this server goes through is an older build that cannot find text to redact ({why}): update Concat"
+        ))
+    };
+    if !backend.serves(crate::backend::OCR_REDACTION)? {
+        return Err(older(&format!(
+            "its version lacks \"{}\"",
+            crate::backend::OCR_REDACTION
+        )));
+    }
+    let timeout = timeout_seconds(&mut arguments)?;
+    let Some(fields) = arguments.as_object_mut() else {
+        return Err(ApiError::invalid("the arguments are an object"));
+    };
+    let cancel = fields
+        .remove("cancel")
+        .is_some_and(|cancel| cancel.as_bool() == Some(true));
+    let from = fields.remove("from");
+    let job = fields.remove("job");
+    let call = |backend: &mut dyn Backend, request: Request| {
+        backend.call(request).map_err(|error| {
+            if error.message.starts_with("unknown variant `ocr.") {
+                older("it does not know ocr.start")
+            } else {
+                error
+            }
+        })
+    };
+    let job = if cancel {
+        call(backend, request("ocr.cancel", json!({ "job": job }))?)?;
+        job
+    } else if fields.contains_key("rules") || fields.contains_key("mediaId") {
+        let started = call(backend, request("ocr.start", arguments)?)?;
+        Some(started["job"].clone())
+    } else {
+        job
+    };
+    let status = request("ocr.status", json!({ "job": job, "from": from }))?;
+    let until = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut reported = -1.0_f64;
+    loop {
+        let mut current = call(backend, status.clone())?;
+        let state = current["state"].as_str().unwrap_or_default().to_owned();
+        let running = state == "fetching" || state == "running";
+        if let Some(progress) = progress {
+            let overall = match state.as_str() {
+                "fetching" => {
+                    let total = current["total"].as_f64().filter(|total| *total > 0.0);
+                    total.map_or(0.0, |total| {
+                        current["received"].as_f64().unwrap_or(0.0) / total * 10.0
+                    })
+                }
+                "running" => 10.0 + current["done"].as_f64().unwrap_or(0.0) * 89.9,
+                _ => 100.0,
+            };
+            if overall > reported {
+                reported = overall;
+                progress((overall * 10.0).round() / 10.0, 100.0, state.clone());
+            }
+        }
+        if !running {
+            return Ok(Outcome::json(current));
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "stopped waiting; the OCR job goes on",
+            ));
+        }
+        if Instant::now() >= until {
+            current["note"] = json!(
+                "still going: call ocr_redaction with this `job` to keep waiting, or with `cancel: true` to stop"
+            );
+            return Ok(Outcome::json(current));
+        }
+        std::thread::sleep(POLL);
+    }
 }
 
 /// `media.frames`, with what an agent is told when the window behind this
@@ -950,6 +1050,33 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
         }
         Action::JevStatus => schemas.method("jev.status"),
         Action::EditSchema => Some(schemas.edit_schema_input()),
+        Action::Ocr => {
+            let mut schema = schemas.method("ocr.start")?;
+            if let Some(fields) = schema.as_object_mut() {
+                fields.remove("required");
+            }
+            schema["properties"]["job"] = json!({
+                "type": "string",
+                "description": "A job to keep waiting on, or to cancel; give it instead of mediaId and rules.",
+            });
+            schema["properties"]["cancel"] = json!({
+                "type": "boolean",
+                "description": "With job: stop it.",
+            });
+            schema["properties"]["from"] = json!({
+                "type": "integer",
+                "minimum": 0,
+                "description": "With job, once finished: the page's first span, the last reply's next.",
+            });
+            schema["properties"]["timeoutSeconds"] = json!({
+                "type": "number",
+                "minimum": 0,
+                "maximum": WAIT_LONGEST,
+                "default": WAIT_DEFAULT,
+                "description": "How long to wait, in seconds; 0 returns at once.",
+            });
+            Some(schema)
+        }
     }
 }
 
@@ -1133,6 +1260,7 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             ))
         }
         Action::EditSchema => edit_schema(&arguments),
+        Action::Ocr => ocr_redaction(arguments, backend, context.cancelled, context.progress),
     }
 }
 
@@ -1625,7 +1753,158 @@ mod tests {
                 "media_frames",
                 json!({ "path": "/tmp/Cut", "mediaId": "m1", "every": 2.0, "start": 60.0, "end": 120.0, "size": 1280, "format": "png", "from": 30, "limit": 50 }),
             ),
+            (
+                "ocr_redaction",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "rules": [{"id": "pinned", "keywords": ["已釘選", "已钉选"], "minScore": 0.05, "region": {"left": -150, "top": -100, "right": 300, "bottom": "frame"}}], "start": 60.0, "end": 360.0, "every": 0.5, "iou": 0.3, "bridge": 2.0, "timeoutSeconds": 0 }),
+            ),
         ]
+    }
+
+    /// A window whose OCR job runs for two status calls, then finishes;
+    /// it remembers the methods it was sent.
+    struct Reading {
+        sent: Vec<String>,
+        statuses: u32,
+        serves: bool,
+    }
+
+    impl Backend for Reading {
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            let written = serde_json::to_value(&request).expect("writes");
+            self.sent
+                .push(written["method"].as_str().unwrap_or_default().to_owned());
+            match written["method"].as_str() {
+                Some("ocr.start") => Ok(json!({ "job": "o1" })),
+                Some("ocr.cancel") => Ok(json!({ "job": "o1", "state": "cancelled" })),
+                _ => {
+                    assert_eq!(written["job"], json!("o1"), "{written}");
+                    self.statuses += 1;
+                    let state = if self.statuses < 3 {
+                        "running"
+                    } else {
+                        "finished"
+                    };
+                    Ok(json!({ "job": "o1", "state": state, "done": 0.5, "spans": [] }))
+                }
+            }
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+
+        fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+            Ok(self.serves && capability == crate::backend::OCR_REDACTION)
+        }
+    }
+
+    fn call_reading(backend: &mut Reading, arguments: Value) -> Outcome {
+        let toolbox = Toolbox::new();
+        let cancelled = AtomicBool::new(false);
+        toolbox
+            .call(
+                "ocr_redaction",
+                arguments,
+                Context {
+                    backend,
+                    cancelled: &cancelled,
+                    progress: None,
+                },
+            )
+            .expect("a tool")
+    }
+
+    #[test]
+    fn ocr_redaction_starts_waits_and_cancels_through_one_tool() {
+        let mut window = Reading {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: true,
+        };
+        let done = call_reading(
+            &mut window,
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "rules": [{"id": "r", "keywords": ["已釘選"]}], "timeoutSeconds": 30 }),
+        );
+        assert!(!done.is_error, "{:?}", done.content);
+        assert_eq!(
+            done.structured.expect("structured")["state"],
+            json!("finished")
+        );
+        assert_eq!(
+            window.sent,
+            vec!["ocr.start", "ocr.status", "ocr.status", "ocr.status"]
+        );
+
+        let mut window = Reading {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: true,
+        };
+        let waiting = call_reading(&mut window, json!({ "job": "o1", "timeoutSeconds": 0 }));
+        let waiting = waiting.structured.expect("structured");
+        assert_eq!(waiting["state"], json!("running"));
+        assert!(
+            waiting["note"]
+                .as_str()
+                .is_some_and(|note| note.contains("`job`")),
+            "{waiting}"
+        );
+        assert_eq!(window.sent, vec!["ocr.status"]);
+
+        let mut window = Reading {
+            sent: Vec::new(),
+            statuses: 5,
+            serves: true,
+        };
+        call_reading(&mut window, json!({ "job": "o1", "cancel": true }));
+        assert_eq!(window.sent, vec!["ocr.cancel", "ocr.status"]);
+    }
+
+    #[test]
+    fn ocr_redaction_is_not_asked_of_a_window_without_the_capability() {
+        let mut window = Reading {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: false,
+        };
+        let outcome = call_reading(
+            &mut window,
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "rules": [] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(
+            message.contains("\"ocr-redaction\"") && message.contains("update Concat"),
+            "{message}"
+        );
+        assert!(window.sent.is_empty(), "{:?}", window.sent);
+    }
+
+    /// A window that lists the capability but has never heard of `ocr.start`.
+    struct Unheard;
+
+    impl Backend for Unheard {
+        fn call(&mut self, _request: Request) -> Result<Value, ApiError> {
+            Err(ApiError::invalid(
+                "unknown variant `ocr.start`, expected one of `version`, `project.create`",
+            ))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+    }
+
+    #[test]
+    fn ocr_redaction_through_a_window_that_does_not_know_it_says_to_update() {
+        let outcome = call_tool(
+            &mut Unheard,
+            "ocr_redaction",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "rules": [{"id": "r", "keywords": ["已釘選"]}] }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("update Concat"), "{message}");
     }
 
     #[test]
@@ -1724,6 +2003,11 @@ mod tests {
                 }
                 Action::JevStatus => request("jev.status", sample.clone()),
                 Action::EditSchema => continue,
+                Action::Ocr => {
+                    let mut sample = sample.clone();
+                    timeout_seconds(&mut sample).expect("a timeout");
+                    request("ocr.start", sample)
+                }
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));
             // Back again: the request as the API writes it fits the API's

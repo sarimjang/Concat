@@ -408,6 +408,51 @@ pub enum Request {
         #[serde(default)]
         limit: Option<usize>,
     },
+    /// Keyword spans to redact, found by on-device OCR over a bin video's
+    /// pictures: a background job, asked after with `ocr.status`.
+    #[serde(rename = "ocr.start")]
+    OcrStart {
+        /// The project folder.
+        path: String,
+        /// The bin item, a video.
+        media_id: String,
+        /// The keywords and what each covers: `id`, `keywords` (spellings of one keyword, list the simplified one too: the recognizer often reads Traditional text as Simplified), `minScore` (0.05), `region` (`left`, `top`, `right`, `bottom`: media-source px added to the text box's edge, or "frame"; the text box when absent).
+        rules: Vec<concat_vision::redact::Rule>,
+        /// The first sample, source seconds. 0 when absent.
+        #[serde(default)]
+        start: Option<f64>,
+        /// Where the samples stop, not included. The media's end when absent.
+        #[serde(default)]
+        end: Option<f64>,
+        /// Seconds between samples, 0.04 or more. 0.5 when absent.
+        #[serde(default)]
+        every: Option<f64>,
+        /// The overlap with a span's last region a match needs to join it. 0.3 when absent.
+        #[serde(default)]
+        iou: Option<f64>,
+        /// The most seconds between two matches of one span. 2 when absent.
+        #[serde(default)]
+        bridge: Option<f64>,
+    },
+
+    /// An OCR job's state; when finished, one page of spans and the report.
+    #[serde(rename = "ocr.status")]
+    OcrStatus {
+        /// The job; the last one started when absent.
+        #[serde(default)]
+        job: Option<String>,
+        /// The page's first span: the last reply's `next`. 0 when absent.
+        #[serde(default)]
+        from: Option<usize>,
+    },
+
+    /// Stops an OCR job.
+    #[serde(rename = "ocr.cancel")]
+    OcrCancel {
+        /// The job; the last one started when absent.
+        #[serde(default)]
+        job: Option<String>,
+    },
 }
 
 /// One template slot and the file that takes it.
@@ -536,6 +581,10 @@ pub enum Reply {
     Chapters(concat_project::commands::Chapters),
     /// [`Request::MediaFrames`].
     MediaFrames(crate::frames::MediaFrames),
+    /// [`Request::OcrStart`].
+    OcrStarted(crate::ocr::OcrStarted),
+    /// [`Request::OcrStatus`] and [`Request::OcrCancel`].
+    Ocr(crate::ocr::OcrStatus),
 }
 
 /// The build and the contract it speaks.

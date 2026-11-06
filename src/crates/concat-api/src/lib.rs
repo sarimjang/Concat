@@ -33,6 +33,7 @@ mod contract;
 mod frames;
 mod jev;
 mod job;
+mod ocr;
 pub mod message;
 pub mod rpc;
 pub mod transcription;
@@ -72,6 +73,7 @@ pub use message::{
 };
 pub use message::{Search, Searched};
 pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
+pub use ocr::{OcrStarted, OcrState, OcrStatus};
 pub use search::Respond;
 pub use transcription::{
     TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
@@ -91,6 +93,7 @@ const CAPABILITIES: &[&str] = &[
     "source-time",
     "jev",
     "media-frames",
+    "ocr-redaction",
 ];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
@@ -279,6 +282,8 @@ pub struct Api {
     capabilities: Vec<String>,
     /// The transcriber the embedder lent, if any, and its jobs.
     transcriptions: transcription::Transcriptions,
+    /// The OCR job and the recognizer it runs.
+    ocrs: ocr::Ocrs,
     /// Where Jev's key is read from: the environment unless the embedder
     /// says otherwise ([`Api::read_jev_key_from`]).
     jev_keys: concat_host::jev::KeySource,
@@ -358,6 +363,7 @@ impl Api {
             dirs,
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
             transcriptions: transcription::Transcriptions::default(),
+            ocrs: ocr::Ocrs::default(),
             jev_keys: concat_host::jev::KeySource::default(),
             searches: search::Searches::default(),
             #[cfg(test)]
@@ -645,6 +651,31 @@ impl Api {
                 kind,
                 query: Some(query),
             } => self.search_now(kind.as_deref(), &query),
+            Request::OcrStart {
+                path,
+                media_id,
+                rules,
+                start,
+                end,
+                every,
+                iou,
+                bridge,
+            } => Ok(Reply::OcrStarted(self.ocr_start(
+                &path,
+                &media_id,
+                ocr::Ask {
+                    rules,
+                    start,
+                    end,
+                    every,
+                    iou,
+                    bridge,
+                },
+            )?)),
+            Request::OcrStatus { job, from } => {
+                Ok(Reply::Ocr(self.ocr_status(job.as_deref(), from)?))
+            }
+            Request::OcrCancel { job } => Ok(Reply::Ocr(self.ocr_cancel(job.as_deref())?)),
         }
     }
 
@@ -1801,7 +1832,8 @@ mod tests {
                 "export-queue".to_owned(),
                 "source-time".to_owned(),
                 "jev".to_owned(),
-                "media-frames".to_owned()
+                "media-frames".to_owned(),
+                "ocr-redaction".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -1818,6 +1850,7 @@ mod tests {
                 "source-time",
                 "jev",
                 "media-frames",
+                "ocr-redaction",
                 "json-rpc",
                 "grpc"
             ]),

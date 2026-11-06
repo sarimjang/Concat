@@ -139,7 +139,7 @@ The edit command `addRedactionLayers {mediaId, spans[{sourceStart, sourceEnd, re
 ---
 ### Requirement: MCP ocr_redaction tool
 
-The MCP server SHALL offer a tool `ocr_redaction` that starts a job when given `path`, `mediaId` and `rules` (with the optional `start`, `end`, `every`, `iou`, `bridge`), keeps waiting on a job when given `job`, and cancels it when given `job` and `cancel: true`, each call waiting up to `wait` seconds (default 60, at most 600) and answering the job's current status. `version` SHALL list the capability `ocr-redaction`. Through a window whose `version` lacks it, or which answers ``unknown variant `ocr.start` ``, the tool SHALL say the window is an older build and to update Concat, before sending anything else. The MCP `tools/list` SHALL stay under 150,000 bytes in total.
+The MCP server SHALL offer a tool `ocr_redaction` that starts a job when given `path`, `mediaId` and `rules` (with the optional `start`, `end`, `every`, `iou`, `bridge`), keeps waiting on a job when given `job`, and cancels it when given `job` and `cancel: true`, each call waiting up to `timeoutSeconds` (default 60, at most 600) and answering the job's current status. `version` SHALL list the capability `ocr-redaction`. Through a window whose `version` lacks it, or which answers ``unknown variant `ocr.start` ``, the tool SHALL say the window is an older build and to update Concat, before sending anything else. The MCP `tools/list` SHALL stay under 150,000 bytes in total.
 
 #### Scenario: An older window
 
