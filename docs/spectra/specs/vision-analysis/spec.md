@@ -151,7 +151,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:792-803, concat-api/src/lib.rs:1003-1014, concat-api/src/lib.rs:1035-1059, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:825-836, concat-api/src/lib.rs:1036-1047, concat-api/src/lib.rs:1068-1092, concat-api/src/job.rs:63-72
 
 #### Scenario: Export with an un-analysed cutout
 

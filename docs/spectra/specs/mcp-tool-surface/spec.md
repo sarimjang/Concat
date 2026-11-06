@@ -10,7 +10,7 @@
 
 The `edit_apply` tool's input schema SHALL take `path` (the project folder) and `command`, an object whose `op` is a string restricted to the names of every edit command the API has, and SHALL NOT inline any command's other fields. The description of `op` SHALL hold one line per command, `<op>: <summary>`, where the summary is the first sentence of the API's description of that command. `command` SHALL allow fields beside `op` (`additionalProperties: true`), and its description SHALL be the server's own and SHALL name `edit_schema` in its first sentence as where a command's fields are given. The first two sentences of `edit_apply`'s description SHALL name `edit_schema` likewise. Which calls `edit_apply` accepts and which it refuses SHALL be unchanged: the server reads the arguments as the API's edit request and a wrong field is refused as before. When the refusal is because the `command` does not read as an edit command, its message SHALL begin with the reader's sentence and SHALL then name `edit_schema` with the `op` of the command that failed (inside a batch, the innermost failing command) when the API has that command, or in general words otherwise; its code SHALL stay `invalid`. A refusal of an argument beside `command` SHALL be unchanged.
 
-Evidence: concat-mcp/src/tools.rs:344-350, concat-mcp/src/tools.rs:1007-1018, concat-mcp/src/tools.rs:947-979, concat-mcp/src/schema.rs:88-96, concat-mcp/src/schema.rs:154-187
+Evidence: concat-mcp/src/tools.rs:344-350, concat-mcp/src/tools.rs:1035-1046, concat-mcp/src/tools.rs:975-1007, concat-mcp/src/schema.rs:88-96, concat-mcp/src/schema.rs:154-187
 
 #### Scenario: Every command is in the index
 
@@ -37,7 +37,7 @@ Evidence: concat-mcp/src/tools.rs:344-350, concat-mcp/src/tools.rs:1007-1018, co
 
 The MCP server SHALL offer the read-only, idempotent tool `edit_schema` taking `op`, one of the names in `edit_apply`'s index. It SHALL return the JSON Schema of `edit_apply`'s `command` object for that `op`: `op` as a constant, every other field with its type, range, default and the API's full description, and every type it refers to carried once under `$defs` as the API writes it, with the type's own description beside the field's. For `batch`, the nested commands SHALL refer to `$defs.Command`, carried with the same `properties` as the index `edit_apply` lists. Every `$ref` in a result SHALL resolve within that result. An `op` the API does not have SHALL be refused with a message that names `edit_apply`'s index and lists every `op` the API has, and nothing SHALL be changed.
 
-Evidence: concat-mcp/src/tools.rs:928-945, concat-mcp/src/schema.rs:98-152
+Evidence: concat-mcp/src/tools.rs:956-973, concat-mcp/src/schema.rs:98-152
 
 #### Scenario: Looking up a command
 
