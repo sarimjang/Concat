@@ -1,0 +1,362 @@
+{
+ "note": "Written 2026-11-06 after reading catalogue.json (driver.py catalogue) and before any request to Jev. `kind` is the tab searched: the tab holding the best answer, as in spike-9.5; for a negative, the writer's tabGuess. `gold` lists every package in that tab a person making the search would accept; empty means the right answer is no_match. `exclude` marks an ambiguous query left out of the scores. Ids drop the `concat.` prefix.",
+ "labels": {
+  "q01": {
+   "kind": "filter",
+   "gold": [
+    "vintage",
+    "retro-70s",
+    "super-8",
+    "bronze",
+    "polaroid",
+    "vhs",
+    "falling-dust"
+   ]
+  },
+  "q02": {
+   "kind": "effect",
+   "gold": [
+    "pixelate"
+   ]
+  },
+  "q03": {
+   "kind": "filter",
+   "gold": [
+    "milk",
+    "fresh",
+    "matcha",
+    "ivory",
+    "soft-light",
+    "clean"
+   ]
+  },
+  "q04": {
+   "kind": "filter",
+   "gold": [
+    "mono",
+    "high-contrast-mono",
+    "silver"
+   ]
+  },
+  "q05": {
+   "kind": "effect",
+   "gold": [
+    "gaussian-blur"
+   ]
+  },
+  "q06": {
+   "kind": "effect",
+   "gold": [
+    "chroma-key"
+   ]
+  },
+  "q07": {
+   "kind": "effect",
+   "gold": [],
+   "why": "No shake package in any tab (as in spike-9.5 q13); written as zh, scored as a negative."
+  },
+  "q08": {
+   "kind": "audio",
+   "gold": [
+    "loudness",
+    "enhance-voice"
+   ]
+  },
+  "q09": {
+   "kind": "audio",
+   "gold": [
+    "denoise",
+    "enhance-voice"
+   ]
+  },
+  "q10": {
+   "kind": "audio",
+   "gold": [
+    "echo",
+    "cathedral",
+    "stadium",
+    "hall"
+   ],
+   "why": "Same reading of 回音 as spike-9.5 q20."
+  },
+  "q11": {
+   "kind": "audio",
+   "gold": [
+    "robot"
+   ]
+  },
+  "q12": {
+   "kind": "transition",
+   "gold": [
+    "dissolve",
+    "fade-black",
+    "fade-white"
+   ]
+  },
+  "q13": {
+   "kind": "transition",
+   "gold": [
+    "fade-black"
+   ]
+  },
+  "q14": {
+   "kind": "transition",
+   "gold": [
+    "slide",
+    "push",
+    "linear-wipe",
+    "whip-pan"
+   ]
+  },
+  "q15": {
+   "kind": "filter",
+   "gold": [
+    "teal-orange",
+    "film",
+    "bleach-bypass",
+    "moody",
+    "daydream",
+    "sage",
+    "classic-chrome",
+    "cool-blue",
+    "midnight",
+    "noir"
+   ]
+  },
+  "q16": {
+   "kind": "filter",
+   "gold": [
+    "warm",
+    "golden-hour",
+    "umber"
+   ]
+  },
+  "q17": {
+   "kind": "effect",
+   "gold": [],
+   "exclude": true,
+   "why": "放大縮小 is a scale animation, a clip transform rather than a package; Zoom Blur and the Zoom transition each do part of it. Ambiguous: left out of the scores and reported on its own."
+  },
+  "q18": {
+   "kind": "transition",
+   "gold": [
+    "glitch-transition",
+    "glitch-warp",
+    "rgb-split-wipe"
+   ],
+   "why": "The only glitch packages are transitions (spike-9.5 q14); the writer guessed the Effects tab."
+  },
+  "q19": {
+   "kind": "filter",
+   "gold": [
+    "vintage",
+    "retro-70s",
+    "super-8",
+    "polaroid",
+    "bronze"
+   ]
+  },
+  "q20": {
+   "kind": "filter",
+   "gold": [
+    "teal-orange",
+    "film",
+    "bleach-bypass",
+    "moody",
+    "daydream",
+    "sage",
+    "classic-chrome",
+    "cool-blue",
+    "midnight",
+    "noir"
+   ]
+  },
+  "q21": {
+   "kind": "effect",
+   "gold": [
+    "gaussian-blur",
+    "motion-blur",
+    "zoom-blur"
+   ]
+  },
+  "q22": {
+   "kind": "effect",
+   "gold": [
+    "chroma-key"
+   ]
+  },
+  "q23": {
+   "kind": "effect",
+   "gold": [
+    "pixelate",
+    "gaussian-blur"
+   ]
+  },
+  "q24": {
+   "kind": "effect",
+   "gold": [
+    "vignette"
+   ]
+  },
+  "q25": {
+   "kind": "transition",
+   "gold": [
+    "dissolve",
+    "blur-dissolve"
+   ]
+  },
+  "q26": {
+   "kind": "transition",
+   "gold": [
+    "linear-wipe",
+    "clock-wipe",
+    "shape-wipe",
+    "iris",
+    "rgb-split-wipe"
+   ]
+  },
+  "q27": {
+   "kind": "audio",
+   "gold": [
+    "hall",
+    "cathedral",
+    "room",
+    "plate",
+    "stadium"
+   ]
+  },
+  "q28": {
+   "kind": "audio",
+   "gold": [
+    "denoise",
+    "enhance-voice"
+   ]
+  },
+  "q29": {
+   "kind": "audio",
+   "gold": [
+    "pitch",
+    "chipmunk",
+    "deep"
+   ]
+  },
+  "q30": {
+   "kind": "effect",
+   "gold": [],
+   "why": "No shake package in any tab; written as en, scored as a negative."
+  },
+  "q31": {
+   "kind": "effect",
+   "gold": [
+    "pixelate"
+   ]
+  },
+  "q32": {
+   "kind": "effect",
+   "gold": [
+    "gaussian-blur",
+    "motion-blur",
+    "zoom-blur"
+   ]
+  },
+  "q33": {
+   "kind": "transition",
+   "gold": [],
+   "exclude": true,
+   "why": "轉常 is a typo of 轉場, 'transition' itself: every package in the tab fits and none better than another. Left out of the scores and reported on its own."
+  },
+  "q34": {
+   "kind": "transition",
+   "gold": [
+    "dissolve",
+    "blur-dissolve"
+   ]
+  },
+  "q35": {
+   "kind": "effect",
+   "gold": [
+    "vignette"
+   ]
+  },
+  "q36": {
+   "kind": "filter",
+   "gold": [
+    "film",
+    "super-8",
+    "retro-70s",
+    "vintage",
+    "polaroid",
+    "classic-chrome",
+    "bronze"
+   ]
+  },
+  "q37": {
+   "kind": "effect",
+   "gold": [
+    "chroma-key"
+   ]
+  },
+  "q38": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q39": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q40": {
+   "kind": "audio",
+   "gold": []
+  },
+  "q41": {
+   "kind": "audio",
+   "gold": []
+  },
+  "q42": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q43": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q44": {
+   "kind": "audio",
+   "gold": []
+  },
+  "q45": {
+   "kind": "audio",
+   "gold": []
+  },
+  "q46": {
+   "kind": "effect",
+   "gold": [],
+   "why": "Filters has Fair and Peach for skin, but the search is in Effects, where nothing slims or smooths a face."
+  },
+  "q47": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q48": {
+   "kind": "transition",
+   "gold": []
+  },
+  "q49": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q50": {
+   "kind": "transition",
+   "gold": []
+  },
+  "q51": {
+   "kind": "effect",
+   "gold": []
+  },
+  "q52": {
+   "kind": "effect",
+   "gold": [],
+   "why": "Remove Black mentions a logo shot on black; it removes a background, it does not add a watermark."
+  }
+ }
+}

@@ -1,0 +1,317 @@
+{
+ "note": "Written blind on 2026-11-06 by a fresh agent that read no file, ran no command and was told only that Concat is a video editor with four library tabs (Filters, Effects, Audio, Transitions). Its output is kept verbatim in blind.json; ids are its order. `class` is the writer's: zh = Traditional Chinese colloquial, en = English, typo = misspelling or rare synonym, negative = expected not to be in a basic effects library. `tabGuess` is the tab it guessed the search is typed into; labels.json gives the tab actually searched.",
+ "queries": [
+  {
+   "id": "q01",
+   "text": "讓畫面變舊",
+   "class": "zh",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q02",
+   "text": "打馬賽克",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q03",
+   "text": "日系清新色調",
+   "class": "zh",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q04",
+   "text": "黑白",
+   "class": "zh",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q05",
+   "text": "背景模糊",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q06",
+   "text": "綠幕去背",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q07",
+   "text": "畫面晃動",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q08",
+   "text": "人聲變大聲",
+   "class": "zh",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q09",
+   "text": "去除雜音",
+   "class": "zh",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q10",
+   "text": "回音",
+   "class": "zh",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q11",
+   "text": "聲音變機器人",
+   "class": "zh",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q12",
+   "text": "淡入淡出",
+   "class": "zh",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q13",
+   "text": "畫面慢慢變黑",
+   "class": "zh",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q14",
+   "text": "滑過去換下一個鏡頭",
+   "class": "zh",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q15",
+   "text": "電影感調色",
+   "class": "zh",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q16",
+   "text": "暖色調",
+   "class": "zh",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q17",
+   "text": "放大縮小",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q18",
+   "text": "故障風",
+   "class": "zh",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q19",
+   "text": "vintage",
+   "class": "en",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q20",
+   "text": "cinematic look",
+   "class": "en",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q21",
+   "text": "blur",
+   "class": "en",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q22",
+   "text": "chroma key",
+   "class": "en",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q23",
+   "text": "pixelate face",
+   "class": "en",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q24",
+   "text": "vignette",
+   "class": "en",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q25",
+   "text": "crossfade",
+   "class": "en",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q26",
+   "text": "wipe",
+   "class": "en",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q27",
+   "text": "reverb",
+   "class": "en",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q28",
+   "text": "reduce background noise",
+   "class": "en",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q29",
+   "text": "pitch shift",
+   "class": "en",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q30",
+   "text": "camera shake",
+   "class": "en",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q31",
+   "text": "馬賽可",
+   "class": "typo",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q32",
+   "text": "模湖",
+   "class": "typo",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q33",
+   "text": "轉常",
+   "class": "typo",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q34",
+   "text": "crossfaid",
+   "class": "typo",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q35",
+   "text": "vingette",
+   "class": "typo",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q36",
+   "text": "懷舊底片感",
+   "class": "typo",
+   "tabGuess": "filter"
+  },
+  {
+   "id": "q37",
+   "text": "chromakey greenscreen",
+   "class": "typo",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q38",
+   "text": "自動上字幕",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q39",
+   "text": "AI 消除路人",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q40",
+   "text": "加背景音樂",
+   "class": "negative",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q41",
+   "text": "音效素材 爆炸聲",
+   "class": "negative",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q42",
+   "text": "可愛貼圖",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q43",
+   "text": "匯出 4K",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q44",
+   "text": "剪掉沉默片段",
+   "class": "negative",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q45",
+   "text": "AI 配音",
+   "class": "negative",
+   "tabGuess": "audio"
+  },
+  {
+   "id": "q46",
+   "text": "變臉 美顏瘦臉",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q47",
+   "text": "直式轉橫式 自動裁切",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q48",
+   "text": "片頭模板",
+   "class": "negative",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q49",
+   "text": "動態文字標題",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q50",
+   "text": "auto beat sync",
+   "class": "negative",
+   "tabGuess": "transition"
+  },
+  {
+   "id": "q51",
+   "text": "AI 補幀 慢動作",
+   "class": "negative",
+   "tabGuess": "effect"
+  },
+  {
+   "id": "q52",
+   "text": "浮水印 logo",
+   "class": "negative",
+   "tabGuess": "effect"
+  }
+ ]
+}
