@@ -51,9 +51,19 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
 
 ## 5. 基準測試與效能
 
-- [ ] 5.1 依 design「單次上限由基準測試決定」與「解碼：一個 Decoder、依時間順序、近距離往前走」：以 quick 建置的 headless MCP，在 `~/concat-golden/verify-root/fixtures/long1080.mp4` 每 2 秒抽一張（30 張，整個 60 秒）與每 1 秒抽一張（60 張），`format` png 與 jpeg，量耗時；對照 `ffmpeg -ss <t> -i … -frames:v 1` 逐張抽同樣的時間；交替各跑 5 次，報中位數與範圍，並以 GOP 長度、每格解碼與編碼耗時說明數字被什麼限制。驗證：數字、量法與限制因素記在本任務下。 [after: 4.1]
-- [ ] 5.2 實作 design「解碼：一個 Decoder、依時間順序、近距離往前走」的往前走：下一個時間在目前位置之後且不超過 `WALK_LIMIT` 時以 `next_frame` 往前走，否則 seek。先寫會失敗的等價測試。驗證：`cargo test -p concat-host frames` 斷言往前走與逐張 seek 的像素與 `frameTime` 在任意時間（含格點與非格點）相同；重跑 5.1 的基準，記錄前後與 `WALK_LIMIT`、`MAX_FRAMES_PER_CALL` 的最終值，寫回 design 的 Open Questions。 [after: 5.1]
-- [ ] 5.3 依 design「容許誤差：PNG 逐位元相同，ffmpeg 對照以量測為準」：以腳本對 `long1080.mp4` 與 verify-concat 的 `a.mp4` 抽 `png`，與 `ffmpeg -ss <frameTime> -frames:v 1` 以相同色彩矩陣轉 RGBA 的結果比對每通道最大差與平均差；`jpeg` 與 `png` 比平均差。驗證：數字記在本任務下；超出 design 的容許誤差就修正 design 的數字並寫明原因。 [after: 5.2]
+- [x] 5.1 依 design「單次上限由基準測試決定」與「解碼：一個 Decoder、依時間順序、近距離往前走」：以 quick 建置的 headless MCP，在 `~/concat-golden/verify-root/fixtures/long1080.mp4` 每 2 秒抽一張（30 張，整個 60 秒）與每 1 秒抽一張（60 張），`format` png 與 jpeg，量耗時；對照 `ffmpeg -ss <t> -i … -frames:v 1` 逐張抽同樣的時間；交替各跑 5 次，報中位數與範圍，並以 GOP 長度、每格解碼與編碼耗時說明數字被什麼限制。驗證：數字、量法與限制因素記在本任務下。 [after: 4.1]
+  - 量法：腳本 /private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/ac3a6ced-2884-4db3-830a-c1fe55d58399/scratchpad/mf/bench.py，quick 建置的 `concat --mcp headless`（`nice -n 19`，scratch HOME），每一輪先刪 `cache/frames`，量 `media_frames` 一次呼叫的牆鐘時間與該程序的 CPU 時間（`ps -o cputime`）；ffmpeg 側是同一組時間逐張 `nice -n 19 ffmpeg -v error -y -ss <t> -i long1080.mp4 -frames:v 1`（JPEG 加 `-q:v 2`），量牆鐘與子程序 CPU。一輪內 concat 與 ffmpeg 交替，5 輪，報中位數與範圍。每次呼叫都驗證回傳張數與 `decoded` 等於要求的張數。機器 15 核，量測時 load average 3–13（使用者的其他工作，無法停止，兩側交替承受）。`long1080.mp4` 只有 60 秒，所以「每 2 秒一張、60 張」不存在：改量每 2 秒 30 張（整段）與每 1 秒 60 張。
+  - 逐張 seek（本任務的建置）：每 2 秒 30 張 PNG 1.46 s（1.41–1.67），CPU 11.5 s；JPEG 1.69 s（1.64–1.96）。每 1 秒 60 張 PNG 2.83 s（2.80–3.35），CPU 23.0 s；JPEG 3.10 s（2.80–3.67）。ffmpeg 逐張：每 2 秒 30 張 PNG 3.64 s（3.60–4.70）、JPEG 2.90 s（2.73–3.02）；每 1 秒 60 張 PNG 7.21 s（7.10–7.66）、JPEG 6.24 s（5.62–6.43）；CPU 與 concat 相當（11.3 s／22.2 s）。
+  - 限制因素：兩邊的 CPU 時間幾乎相同，因為兩邊做的是同一件事：每一張都從前一個關鍵格（每 8.33 秒一個，ffprobe 實測）解到目標，平均約 125 格。CPU 23.0 s ÷（60 × 約 125 格）≈ 3 ms／格，是 1080p H.264 的軟體解碼量級（推論：未以 profiler 確認走的是軟體還是硬體解碼）。concat 牆鐘較短，是因為一個程序內多核並行解碼（CPU／牆鐘約 8 倍），ffmpeg 則每張重開程序、重新探測檔案，依序執行。
+- [x] 5.2 實作 design「解碼：一個 Decoder、依時間順序、近距離往前走」的往前走：下一個時間在目前位置之後且不超過 `WALK_LIMIT` 時以 `next_frame` 往前走，否則 seek。先寫會失敗的等價測試。驗證：`cargo test -p concat-host frames` 斷言往前走與逐張 seek 的像素與 `frameTime` 在任意時間（含格點與非格點）相同；重跑 5.1 的基準，記錄前後與 `WALK_LIMIT`、`MAX_FRAMES_PER_CALL` 的最終值，寫回 design 的 Open Questions。 [after: 5.1]
+  - 紅燈：等價測試 `walking_forward_finds_the_pictures_a_seek_finds` 先寫，`take_with` 不存在，編譯失敗（E0425）；實作後 16 passed。突變確認：把 `SLACK` 改成 0 時該測試 FAILED（`at 66666`：往前走給 33333、seek 給 66667），還原後通過。測試的時間含每個格點的前 1 µs、格點、後 1 µs 與後 16 ms，跨越關鍵格（測試影片每 2 秒一個）。
+  - 往前走的建置，同一腳本 5 輪：每 2 秒 30 張 PNG 1.05 s（0.70–1.46），CPU 6.5 s；JPEG 1.22 s（1.08–1.47）。每 1 秒 60 張 PNG 1.12 s（1.08–3.59），CPU 6.7 s；JPEG 1.60 s（1.09–1.92）。同一輪的 ffmpeg 逐張：每 2 秒 PNG 3.89 s、JPEG 3.04 s；每 1 秒 PNG 7.67 s、JPEG 6.20 s。重送同一請求 0.00 s、`decoded` 0（5 輪皆是）。
+  - 限制因素：往前走時兩種間隔的 CPU 都約 6.5–7 s，等於把 60 秒共 1,800 格各解一次（≈ 3.7 ms／格），與每幾秒抽一張無關；每 1 秒一張的 CPU 是逐張 seek 的 0.29 倍。再快就要少解格子（只解關鍵格、或硬體解碼），不在本 change 範圍。
+  - 最終值：`WALK_LIMIT` 5 秒、`MAX_FRAMES_PER_CALL` 100（一頁遠低於 30 秒），已寫回 design。
+- [x] 5.3 依 design「容許誤差：PNG 逐位元相同，ffmpeg 對照以量測為準」：以腳本對 `long1080.mp4` 與 verify-concat 的 `a.mp4` 抽 `png`，與 `ffmpeg -ss <frameTime> -frames:v 1` 以相同色彩矩陣轉 RGBA 的結果比對每通道最大差與平均差；`jpeg` 與 `png` 比平均差。驗證：數字記在本任務下；超出 design 的容許誤差就修正 design 的數字並寫明原因。 [after: 5.2]
+  - 腳本 /private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/ac3a6ced-2884-4db3-830a-c1fe55d58399/scratchpad/mf/compare.py：headless 抽 `png` 與 `jpeg`，以 `frameTime` 跑 `ffmpeg -ss <frameTime> -i <file> -frames:v 1 -vf format=rgb24 -f rawvideo`。`long1080.mp4` 的 0、2、7.3、8.333333、20、33.5、59.9 秒與 `a.mp4` 的 0、0.5、1.25、2、3.9 秒：12 格全部每通道最大差 0、平均差 0。`a.mp4` 的 1.25 秒回 `frameTime` 1.233333（畫面上的那一格）。
+  - design 原本假設沒有色彩標記的素材以 BT.709 轉換，用 BT.709 參數轉的 ffmpeg 結果平均差 8.8、最大 42；改用 ffmpeg 預設轉換後逐像素相同，design 已改正。
+  - `jpeg` 對 `png` 的平均差：`long1080.mp4` 最大 1.63，`a.mp4` 最大 4.66，超過原估計的 3，design 改為 ≤ 5。
 
 ## 6. 真機驗證與收尾
 

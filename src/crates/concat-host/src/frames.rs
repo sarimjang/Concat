@@ -285,6 +285,19 @@ pub struct Taken {
     pub reused: usize,
 }
 
+/// How far ahead of the last picture a time may be and still be reached
+/// by decoding on rather than seeking, in microseconds. A seek decodes
+/// from the keyframe before its time: up to a whole group of pictures,
+/// eight seconds of them in the 1080p fixture. Walking costs the gap.
+/// Past about half a group, a seek is cheaper on average.
+pub const WALK_LIMIT: i64 = 5_000_000;
+
+/// How close after a time a picture's timestamp may be and still be the
+/// picture a seek to that time lands on: the decoder's slack, one tick of
+/// the stream's clock and never more than a millisecond. A walk that meets
+/// a picture this close seeks instead, so it never has to guess.
+const SLACK: i64 = 1_000;
+
 /// The frames of `source` at `times` (microseconds, each before its end),
 /// in `folder`: the files already there as they are, the rest decoded and
 /// written. Each is the picture on screen at its time, as a seek finds it.
@@ -293,6 +306,17 @@ pub fn take(
     source: &Source,
     format: Format,
     times: &[i64],
+) -> Result<Taken, String> {
+    take_with(folder, source, format, times, WALK_LIMIT)
+}
+
+/// [`take`], walking from one time to the next up to `walk_limit` ahead.
+fn take_with(
+    folder: &Path,
+    source: &Source,
+    format: Format,
+    times: &[i64],
+    walk_limit: i64,
 ) -> Result<Taken, String> {
     let mut written = written_in(folder, format);
     let mut wanted: Vec<i64> = times
@@ -310,24 +334,11 @@ pub fn take(
     if !wanted.is_empty() {
         std::fs::create_dir_all(folder)
             .map_err(|error| format!("could not create {}: {error}", folder.display()))?;
-        let mut options = DecodeOptions::default().in_range(source.range);
-        if source.size != source.native {
-            options = options.scaled_to(source.size.0, source.size.1);
-        }
-        let mut decoder = Decoder::open(source.path, &options).map_err(crate::media::describe)?;
+        let mut reader = Reader::open(source)?;
         for &time in &wanted {
-            decoder
-                .seek(Rational::new(time, 1_000_000))
-                .map_err(crate::media::describe)?;
-            let picture = decoder
-                .next_frame()
-                .map_err(crate::media::describe)?
-                .ok_or_else(|| format!("{} gave no picture at {} s", source.path, seconds(time)))?;
-            let frame = decoder
-                .position()
-                .map_or(time, |position| micros(position.as_f64()));
+            let (frame, picture) = reader.at(time, walk_limit)?;
             let path = folder.join(format!("{time:012}@{frame:012}.{}", format.name()));
-            write(&path, &picture, format)?;
+            write(&path, picture, format)?;
             written.insert(
                 time,
                 Took {
@@ -344,6 +355,93 @@ pub fn take(
         decoded: wanted.len(),
         reused,
     })
+}
+
+/// A decoder asked for pictures at times that only go forward, and the
+/// picture it last gave with the one after it, if it has read that far.
+struct Reader<'a> {
+    decoder: Decoder,
+    path: &'a str,
+    /// The last picture handed out, by its timestamp.
+    current: Option<(i64, Frame)>,
+    /// The picture after it, read to learn that it was past a time.
+    ahead: Option<(Option<i64>, Frame)>,
+}
+
+impl<'a> Reader<'a> {
+    fn open(source: &Source<'a>) -> Result<Reader<'a>, String> {
+        let mut options = DecodeOptions::default().in_range(source.range);
+        if source.size != source.native {
+            options = options.scaled_to(source.size.0, source.size.1);
+        }
+        Ok(Reader {
+            decoder: Decoder::open(source.path, &options).map_err(crate::media::describe)?,
+            path: source.path,
+            current: None,
+            ahead: None,
+        })
+    }
+
+    /// The picture on screen at `time` and its timestamp: decoded on from
+    /// the last when `time` is ahead of it by at most `walk_limit`, sought
+    /// otherwise.
+    fn at(&mut self, time: i64, walk_limit: i64) -> Result<(i64, &Frame), String> {
+        let walkable = self
+            .current
+            .as_ref()
+            .is_some_and(|(at, _)| *at <= time && time - *at <= walk_limit);
+        if !(walkable && self.walk(time)?) {
+            self.seek(time)?;
+        }
+        let (at, picture) = self.current.as_ref().expect("a picture");
+        Ok((*at, picture))
+    }
+
+    /// Decodes on until the next picture is past `time`. False, with
+    /// nothing decided, when a picture is stamped so near after `time`
+    /// that a seek might land on it.
+    fn walk(&mut self, time: i64) -> Result<bool, String> {
+        loop {
+            let next = match self.ahead.take() {
+                Some(next) => Some(next),
+                None => self.next()?,
+            };
+            match next {
+                None => return Ok(true),
+                Some((None, _)) => return Ok(false),
+                Some((Some(at), picture)) if at <= time => self.current = Some((at, picture)),
+                Some((Some(at), _)) if at <= time + SLACK => return Ok(false),
+                Some(next) => {
+                    self.ahead = Some(next);
+                    return Ok(true);
+                }
+            }
+        }
+    }
+
+    fn seek(&mut self, time: i64) -> Result<(), String> {
+        self.ahead = None;
+        self.decoder
+            .seek(Rational::new(time, 1_000_000))
+            .map_err(crate::media::describe)?;
+        let (at, picture) = self
+            .next()?
+            .ok_or_else(|| format!("{} gave no picture at {} s", self.path, seconds(time)))?;
+        self.current = Some((at.unwrap_or(time), picture));
+        Ok(())
+    }
+
+    /// The next picture and its timestamp, when the decoder knows it.
+    fn next(&mut self) -> Result<Option<(Option<i64>, Frame)>, String> {
+        let Some(picture) = self.decoder.next_frame().map_err(crate::media::describe)? else {
+            return Ok(None);
+        };
+        let at = self
+            .decoder
+            .position()
+            .map(|position| micros(position.as_f64()));
+        Ok(Some((at, picture)))
+    }
 }
 
 /// The frames already in `folder`, by the source time each was taken at.
@@ -726,6 +824,74 @@ mod take_tests {
             media_key(&scratch.path().join("gone.mp4").to_string_lossy()),
             None
         );
+    }
+
+    /// Twelve seconds at 30 a second, a keyframe every two (the encoder's
+    /// own spacing), frame n's red its number mod 240: a walk from one time
+    /// to the next crosses keyframes.
+    fn long_footage(dir: &Path) -> String {
+        let path = dir.join("long.mp4");
+        let mut encoder =
+            Encoder::create(&path, 64, 32, FrameRate::THIRTY, &EncodeOptions::default())
+                .expect("encodes");
+        for index in 0..360u32 {
+            let mut frame = Frame::black(64, 32);
+            frame.fill([(index % 240) as u8, (index / 240 * 120) as u8, 30, 255]);
+            encoder.write_frame(&frame).expect("writes");
+        }
+        encoder.finish().expect("finishes");
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn walking_forward_finds_the_pictures_a_seek_finds() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let path = long_footage(scratch.path());
+        let pts = |frame: i64| frame * 1_000_000 / 30;
+        let mut times = vec![0, 1, 33_333, 33_334, 66_666, 66_667, 999_999, 1_000_000];
+        for frame in [29, 30, 31, 119, 120, 121, 239, 240, 359] {
+            times.extend([
+                pts(frame) - 1,
+                pts(frame),
+                pts(frame) + 1,
+                pts(frame) + 16_000,
+            ]);
+        }
+        times.extend((0..23).map(|step| step * 500_000 + 7_000));
+        times.extend([4_100_000, 9_900_000, 11_990_000]);
+        times.retain(|&time| (0..12_000_000).contains(&time));
+        let source = Source {
+            path: &path,
+            native: (64, 32),
+            size: (64, 32),
+            range: None,
+        };
+        let sought = take_with(
+            &scratch.path().join("sought"),
+            &source,
+            Format::Png,
+            &times,
+            0,
+        )
+        .expect("seeks");
+        let walked = take_with(
+            &scratch.path().join("walked"),
+            &source,
+            Format::Png,
+            &times,
+            60_000_000,
+        )
+        .expect("walks");
+        for (seek, walk) in sought.frames.iter().zip(&walked.frames) {
+            assert_eq!(seek.source, walk.source);
+            assert_eq!(seek.frame, walk.frame, "at {}", seek.source);
+            assert!(
+                read_png(&seek.path) == read_png(&walk.path),
+                "the pictures at {} differ",
+                seek.source
+            );
+        }
+        assert_eq!(walked.decoded, sought.decoded);
     }
 
     #[test]
