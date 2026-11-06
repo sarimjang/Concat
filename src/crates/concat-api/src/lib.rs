@@ -495,6 +495,7 @@ impl Api {
     pub fn finish(&mut self) {
         self.jobs.finish();
         self.transcriptions.finish();
+        self.ocrs.finish();
     }
 
     /// Runs one request. The response is what the request is worth; a job

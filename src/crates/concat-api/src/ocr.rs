@@ -914,6 +914,7 @@ mod tests {
                     min_score: 0.9,
                     mean_score: 0.9,
                     bridged: Vec::new(),
+                    held: Vec::new(),
                 })
                 .collect(),
             report: Merger::new(
