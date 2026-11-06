@@ -85,7 +85,13 @@ const DEFAULT_PRESET: &str = "medium";
 
 /// What every build of the API serves, before what is decided by the
 /// build or the embedder is added; see [`VersionInfo::capabilities`].
-const CAPABILITIES: &[&str] = &["events", "export-queue", "source-time", "jev"];
+const CAPABILITIES: &[&str] = &[
+    "events",
+    "export-queue",
+    "source-time",
+    "jev",
+    "media-frames",
+];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
 /// object its params are with `method` naming it, and every type a request
@@ -1794,7 +1800,8 @@ mod tests {
                 "events".to_owned(),
                 "export-queue".to_owned(),
                 "source-time".to_owned(),
-                "jev".to_owned()
+                "jev".to_owned(),
+                "media-frames".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -1810,6 +1817,7 @@ mod tests {
                 "export-queue",
                 "source-time",
                 "jev",
+                "media-frames",
                 "json-rpc",
                 "grpc"
             ]),
