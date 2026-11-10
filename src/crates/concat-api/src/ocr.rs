@@ -205,6 +205,10 @@ fn fetch_into(
     for file in files {
         let target = dir.join(file.file);
         if std::fs::metadata(&target).is_ok_and(|meta| meta.len() == file.bytes) {
+            if let Err(error) = concat_host::models::verify(&target, file.sha256) {
+                let _ = std::fs::remove_file(&target);
+                return Err(format!("{}: {error}", file.file));
+            }
             before += file.bytes;
             progress(before, total);
             continue;
@@ -1013,7 +1017,25 @@ mod tests {
     }
 
     #[test]
-    fn a_model_that_fails_its_digest_is_deleted() {
+    fn an_installed_model_that_fails_its_digest_is_deleted() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let first = &concat_vision::ocr::OCR_FILES[0];
+        let dir = scratch.path().join("ocr-models");
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join(first.file);
+        let file = std::fs::File::create(&target).unwrap();
+        file.set_len(first.bytes).unwrap();
+
+        let error = fetch_into(&dir, &AtomicBool::new(false), &mut |_, _| {}).expect_err("refused");
+        assert!(
+            error.contains(first.file) && error.contains("sha256"),
+            "{error}"
+        );
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn a_download_that_fails_its_digest_is_deleted() {
         let scratch = tempfile::tempdir().expect("scratch");
         let wrong = scratch.path().join("wrong.onnx");
         std::fs::write(&wrong, b"not the detector").unwrap();
