@@ -348,7 +348,7 @@ impl Api {
                 "iou is {iou}: the overlap a match needs to join a span, above 0 and at most 1"
             )));
         }
-        let bridge = ask.bridge.unwrap_or(2.0);
+        let bridge = ask.bridge.unwrap_or(concat_vision::redact::DEFAULT_BRIDGE);
         if !(bridge.is_finite() && bridge >= 0.0) {
             return Err(ApiError::invalid(format!(
                 "bridge is {bridge}: the most seconds between two matches of one span, 0 or more"
@@ -863,11 +863,11 @@ mod tests {
         );
         assert_eq!(
             (spans[0].source_start, spans[0].source_end),
-            (0.0, 3.0),
-            "the default 30 s hold keeps it while the box stays on the dark half"
+            (0.0, 1.5),
+            "with no hold by default it ends a sample after the last match, though the box stays on the dark half"
         );
         assert_eq!(spans[0].hits, 3);
-        assert_eq!(spans[0].held.len(), 1, "{spans:?}");
+        assert!(spans[0].held.is_empty(), "{spans:?}");
         assert_eq!(document(&mut bench), before, "the document is unchanged");
         let session = bench.api.session(&bench.path).unwrap();
         assert_eq!(
