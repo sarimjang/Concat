@@ -154,6 +154,9 @@ pub enum Refusal {
     /// Another process has it - a second window, `concat --mcp`, the CLI -
     /// as its lock file says.
     Elsewhere(lock::Owner),
+    /// This process took the operating-system lock but could not finish its
+    /// owner record, so opening without a dependable lock is refused.
+    Unsafe(String),
 }
 
 impl std::fmt::Display for Refusal {
@@ -171,6 +174,7 @@ impl std::fmt::Display for Refusal {
                     None => write!(f, "open in {what}"),
                 }
             }
+            Refusal::Unsafe(why) => f.write_str(why),
         }
     }
 }
@@ -217,6 +221,7 @@ impl OpenProjects {
                 let lock = match lock::ProjectLock::acquire(Path::new(path), role) {
                     Ok(lock) => Some(lock),
                     Err(lock::LockError::Held(owner)) => return Err(Refusal::Elsewhere(owner)),
+                    Err(lock::LockError::Unsafe(why)) => return Err(Refusal::Unsafe(why)),
                     // A folder that will not take the file: a read-only
                     // one, which nobody can save over anyway. Contention
                     // is never this: it comes back as `Held`.
@@ -742,7 +747,7 @@ impl Api {
                     ". To work on it from an agent, turn on Settings > Automation in that window and run the agent with `concat --mcp window`; the project on screen stays the window's until live mode lands"
                 }
                 Refusal::Elsewhere(_) => ". Close it there first",
-                Refusal::Here(_) => "",
+                Refusal::Here(_) | Refusal::Unsafe(_) => "",
             };
             return Err(ApiError::new(
                 ErrorCode::Refused,
