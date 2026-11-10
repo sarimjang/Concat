@@ -44,6 +44,7 @@ const ATTEMPTS: usize = 4;
 pub struct ProjectLock {
     file: Option<File>,
     path: PathBuf,
+    owner: Owner,
 }
 
 /// Who holds a folder, as the lock file says.
@@ -53,6 +54,22 @@ pub struct Owner {
     pub pid: Option<u32>,
     /// What it is: "window", "api", or empty when the file does not say.
     pub role: String,
+    /// Epoch milliseconds when the holder began, when the file says.
+    pub started_ms: Option<u64>,
+}
+
+impl Owner {
+    /// This process taking a role now.
+    pub fn now(role: &str) -> Owner {
+        Owner {
+            pid: Some(std::process::id()),
+            role: role.to_owned(),
+            started_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .ok()
+                .and_then(|since| u64::try_from(since.as_millis()).ok()),
+        }
+    }
 }
 
 /// Why a folder could not be taken.
@@ -120,11 +137,13 @@ impl ProjectLock {
             if !same_file(&file, &path) {
                 continue;
             }
-            let started = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|since| since.as_millis())
-                .unwrap_or(0);
-            let text = format!("{}\n{role}\n{started}\n", std::process::id());
+            let owner = Owner::now(role);
+            let text = format!(
+                "{}\n{}\n{}\n",
+                owner.pid.unwrap_or_default(),
+                owner.role,
+                owner.started_ms.unwrap_or_default()
+            );
             if let Err(error) = record_owner(&mut file, &path, text.as_bytes()) {
                 unlock(&file);
                 return Err(error);
@@ -132,6 +151,7 @@ impl ProjectLock {
             return Ok(ProjectLock {
                 file: Some(file),
                 path,
+                owner,
             });
         }
         // Every attempt lost the file to another process letting go and
@@ -142,12 +162,18 @@ impl ProjectLock {
         Err(LockError::Held(Owner {
             pid: None,
             role: String::new(),
+            started_ms: None,
         }))
     }
 
     /// The lock file.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The owner record this lock wrote.
+    pub fn owner(&self) -> &Owner {
+        &self.owner
     }
 
     /// Who holds `folder`, if a live process does: the owner its lock file
@@ -275,6 +301,7 @@ fn owner_in(file: &mut File) -> Owner {
     Owner {
         pid: lines.next().and_then(|line| line.trim().parse().ok()),
         role: lines.next().unwrap_or_default().trim().to_owned(),
+        started_ms: lines.next().and_then(|line| line.trim().parse().ok()),
     }
 }
 
@@ -307,6 +334,9 @@ mod tests {
         let lock = ProjectLock::acquire(scratch.path(), "window").expect("taken");
         let text = std::fs::read_to_string(lock.path()).expect("written");
         assert!(text.starts_with(&format!("{}\nwindow\n", std::process::id())));
+        assert_eq!(lock.owner().pid, Some(std::process::id()));
+        assert_eq!(lock.owner().role, "window");
+        assert!(lock.owner().started_ms.is_some());
         assert_eq!(
             ProjectLock::holder(scratch.path()),
             None,
@@ -329,6 +359,22 @@ mod tests {
             ProjectLock::holder(scratch.path()),
             None,
             "the lock was released"
+        );
+    }
+
+    #[test]
+    fn malformed_owner_numbers_are_absent() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let path = scratch.path().join(FILE);
+        std::fs::write(&path, "not-a-pid\napi\nnot-a-time\n").expect("owner");
+        let mut file = File::open(path).expect("opens");
+        assert_eq!(
+            owner_in(&mut file),
+            Owner {
+                pid: None,
+                role: "api".to_owned(),
+                started_ms: None,
+            }
         );
     }
 
@@ -379,11 +425,14 @@ mod tests {
             }
         }
         let refused = ProjectLock::acquire(scratch.path(), "api").expect_err("held elsewhere");
-        let owner = Owner {
-            pid: Some(child.id()),
-            role: "window".to_owned(),
+        let LockError::Held(owner) = refused else {
+            panic!("not held: {refused:?}");
         };
-        assert_eq!(refused, LockError::Held(owner.clone()));
+        assert_eq!(
+            (owner.pid, owner.role.as_str()),
+            (Some(child.id()), "window")
+        );
+        assert!(owner.started_ms.is_some());
         assert_eq!(ProjectLock::holder(scratch.path()), Some(owner));
         // The child goes - as a crash would - and the folder is free.
         let _ = child.kill();

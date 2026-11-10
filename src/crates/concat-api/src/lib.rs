@@ -33,11 +33,11 @@ mod contract;
 mod frames;
 mod jev;
 mod job;
-mod ocr;
 pub mod message;
+mod ocr;
 pub mod rpc;
-pub mod transcription;
 mod search;
+pub mod transcription;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,18 +61,18 @@ use concat_host::{ProjectInfo, Session, Titles, lock, media, projects};
 use concat_project::model::VideoSettings;
 use concat_project::{Command, Project};
 
+pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
 pub use message::{
     API_VERSION, ApiError, Dirs, Done, Enqueued, EnqueuedJob, ErrorCode, Event, ExportSpec, Fill,
     JobState, JobStatus, PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started,
     VersionInfo, Written,
 };
 pub use message::{MAX_SOURCE_TIMES, SourceHit, SourceTime, SourceTimes};
+pub use message::{Search, Searched};
 pub use message::{
     SourceSegment, TranscriptionModels, TranscriptionStarted, TranscriptionState,
     TranscriptionStatus,
 };
-pub use message::{Search, Searched};
-pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
 pub use ocr::{OcrStarted, OcrState, OcrStatus};
 pub use search::Respond;
 pub use transcription::{
@@ -150,7 +150,7 @@ impl std::fmt::Display for Holder {
 pub enum Refusal {
     /// The other side of this process has it: the window, or the API it
     /// serves.
-    Here(Holder),
+    Here(lock::Owner),
     /// Another process has it - a second window, `concat --mcp`, the CLI -
     /// as its lock file says.
     Elsewhere(lock::Owner),
@@ -162,7 +162,18 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Refusal::Here(holder) => write!(f, "open in {holder}"),
+            Refusal::Here(owner) => {
+                let holder = if owner.role == "window" {
+                    Holder::Window
+                } else {
+                    Holder::Api
+                };
+                write!(f, "open in {holder}")?;
+                if let Some(started) = owner.started_ms {
+                    write!(f, " since {started}")?;
+                }
+                Ok(())
+            }
             Refusal::Elsewhere(owner) => {
                 let what = if owner.role == "window" {
                     "a Concat window"
@@ -183,6 +194,7 @@ impl std::fmt::Display for Refusal {
 /// keeps every other process off it.
 struct Claim {
     holder: Holder,
+    owner: lock::Owner,
     /// `None` where the folder would not take a lock file - one that
     /// cannot be written - which costs the guard, not the open.
     _lock: Option<lock::ProjectLock>,
@@ -211,7 +223,7 @@ impl OpenProjects {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match open.get(&key) {
-            Some(claim) if claim.holder != holder => Err(Refusal::Here(claim.holder)),
+            Some(claim) if claim.holder != holder => Err(Refusal::Here(claim.owner.clone())),
             Some(_) => Ok(()),
             None => {
                 let role = match holder {
@@ -227,10 +239,15 @@ impl OpenProjects {
                     // is never this: it comes back as `Held`.
                     Err(lock::LockError::Io(_)) => None,
                 };
+                let owner = lock
+                    .as_ref()
+                    .map(|lock| lock.owner().clone())
+                    .unwrap_or_else(|| lock::Owner::now(role));
                 open.insert(
                     key,
                     Claim {
                         holder,
+                        owner,
                         _lock: lock,
                     },
                 );
@@ -3060,10 +3077,16 @@ mod tests {
         open.release(&path);
         ok(api.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert_eq!(open.holder(&path), Some(Holder::Api));
+        let Err(Refusal::Here(owner)) = open.claim(&path, Holder::Window) else {
+            panic!("the window was not refused by the API owner");
+        };
         assert_eq!(
-            open.claim(&path, Holder::Window),
-            Err(Refusal::Here(Holder::Api)),
-            "and the window is refused in turn"
+            (owner.pid, owner.role.as_str()),
+            (Some(std::process::id()), "api")
+        );
+        assert!(
+            owner.started_ms.is_some(),
+            "the in-process claim has a start time"
         );
         assert!(
             Path::new(&path).join(lock::FILE).exists(),
