@@ -24,6 +24,7 @@ use std::time::SystemTime;
 
 use super::ANALYSIS_VERSION;
 use super::fit::Similarity;
+use crate::cache_file;
 
 /// The directory a media file's movement is kept in under `project`.
 /// Named like the masks' directories, by a hash of the path, with the
@@ -216,12 +217,7 @@ impl Motion {
     pub fn write(&self, dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(dir)
             .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-        let file = motion_file(dir);
-        let partial = file.with_extension("part");
-        std::fs::write(&partial, self.text())
-            .map_err(|error| format!("could not write {}: {error}", partial.display()))?;
-        std::fs::rename(&partial, &file)
-            .map_err(|error| format!("could not finish {}: {error}", file.display()))
+        cache_file::publish(&motion_file(dir), self.text().as_bytes())
     }
 
     /// The parts of `ranges` not measured yet, in order, each a stretch of
@@ -336,6 +332,31 @@ mod tests {
         assert!((back.frames[1].motion.b - motion.frames[1].motion.b).abs() < 1e-9);
         assert_eq!(back.frames[2].step, Step::Flat);
         assert!(Motion::parse("concat-stabilize 0\naspect 1\n").is_none());
+    }
+
+    #[test]
+    fn motion_is_replaced_whole_without_a_shared_partial() {
+        let dir =
+            std::env::temp_dir().join(format!("concat-motion-publish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut first = Motion {
+            aspect: 1.0,
+            ..Motion::default()
+        };
+        first.merge(&[], (0.0, 1.0));
+        first.write(&dir).unwrap();
+        let mut second = first.clone();
+        second.merge(&[], (2.0, 3.0));
+        second.write(&dir).unwrap();
+        let back = Motion::read(&dir).unwrap();
+        assert_eq!(back.covered, vec![(0.0, 1.0), (2.0, 3.0)]);
+        assert!(
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().contains(".part-"))
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
