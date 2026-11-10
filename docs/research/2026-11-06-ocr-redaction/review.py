@@ -21,7 +21,7 @@ judged last round, and render and page show them again with this result's masks 
   python3 review.py analyze --project ~/Desktop/Concat/on-and-above/concat.json \
       --result <run>/result.json --out <scratch>/rows.json [--verdicts <scored>.json --label r4]
   python3 review.py render --bin src/target/quick/concat --project ~/Desktop/Concat/on-and-above \
-      --rows <scratch>/rows.json --result <run>/result.json --review ~/Desktop/Concat/ocr-review-20261110 \
+      --rows <scratch>/rows.json --review ~/Desktop/Concat/ocr-review-20261110 \
       --scratch <scratch>
   python3 review.py page --rows <scratch>/rows.json --frames <scratch>/frames \
       --review ~/Desktop/Concat/ocr-review-20261110 --title "round 3"

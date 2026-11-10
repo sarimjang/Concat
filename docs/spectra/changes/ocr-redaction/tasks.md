@@ -62,3 +62,22 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: README「Round 2」：程式 316e5c0f、規則 75ef5af2、預設 hold 30；21 段 GT 每個取樣時刻都完整涵蓋（Codex 100%、LINE 100%）；多遮 85.0%（沒有 GT 的時刻 41.1%、GT 旁邊 43.9%），上一輪 hold 30 為 65.6%（16.6%、49.0%）；`flags.py` 對上一輪 hold 0 的 53 個洞 1,398 個時刻、hold 30 的 7 個洞 728 個時刻全部被標出；扣掉睡眠每格 0.260 s。
 - [x] 7.5 收尾：`cargo test --workspace`、golden S1–S7、journey `ocr-redaction.json`、`spectra validate`／`analyze` 無 finding、`tools/list` 總長、每個新 commit 的受影響 crate `cargo test --no-run`。 [after: 7.4]
   Evidence: `cargo test --workspace` 1674 passed、0 failed（37 組）；golden S1–S7 PASS；journey `ocr-redaction.json` PASS（run-id ocr-redaction-r3）；`spectra validate` 通過、`spectra analyze` 0 finding；`tools/list` 142,607 B（58 個工具）；316e5c0f 之後每個 commit 的 `src` 樹相同於 316e5c0f 或只改 `concat-mcp` 測試，`cargo test --no-run -p concat-vision -p concat-api -p concat-mcp` 通過；三個熱點檔對 main 0 刪除行。
+
+## 8. 第三輪：依使用者的逐圖判斷收斂
+
+- [x] 8.1 計分工具：`docs/research/2026-11-06-ocr-redaction/verdicts.py` 讀 `user-verdicts-20261110.txt` 與任一個結果，逐行判定「不行」「該遮但框太大」，並做 GT 檢查（同 `gt_compare.py`、矩形運算）；`verdict-targets.json` 存審查列（規則、時段、紅框）與 49 張「該遮」影格上手標的 `must`／`allow` 框（只有座標）。驗證：以第二輪結果跑出基準，多數不及格。
+  Evidence: 4be3d364；第二輪結果（r3）「不行」0/105、「該遮」0/49、GT 整框未遮 0；第一輪 0/105、0/49、279。
+- [x] 8.2 重播：`src/crates/concat-api/tests/ocr_replay.rs`（`#[ignore]`）把一次整集 OCR 的每格框與錨點分數錄下，之後以任意規則重新合併，不再讀影格。驗證：第二輪的程式與規則重播 0–3,490 s，時段與第二輪整集結果逐一相同。
+  Evidence: 50e8b0f0；整集錄製 20,462 格 4,901.6 s（辨識 417,684、沿用 1,413,488，與第二輪相同）；HEAD 程式＋第二輪規則重播 0–3,490 s 的時段與 r3 相同。
+- [x] 8.3 依 design「第三輪」修改 `redact.rs`：時段不再往回延；`persist`；`fit`（`pad`、`rowsAt`、`gap`）；`regions: "intersect"` 與時段跟著區域切段；預設 `hold` 0、`persist` 0、`bridge` 4。先寫會失敗的測試。驗證：`cargo test -p concat-vision redact`，每個新行為的變體各讓對應測試失敗。 [after: 8.2]
+  Evidence: 7da04adc、0486c5a2、514cc6ea、0c671245；`cargo test -p concat-vision redact` 20 passed；把 persist 上限、fit、跟著區域切段、inside 各自停用時，對應測試失敗（各 1 個）。`concat-api` 的 `a_job_runs_to_the_end_and_changes_no_project` 改為 hold 0 的結果（0–1.5 s、無 held），本 change 自己的測試。
+- [x] 8.4 規則（`gt_run.py`）：Codex 側欄以頂部選單、標題與頁尾為錨點、取交集、`fit` 只取清單的列；LINE 不變；Meet 只遮人像方格列；拿掉分享畫面規則。在重播上迭代到逐圖判斷與 GT 私密部分都過關。 [after: 8.3]
+  Evidence: 5d8c40e7、514cc6ea、5bec7a57；整集重播「不行」93／105、「該遮」45／49；不用 `fit` 時 34／49。
+- [x] 8.5 GT 的私密部分：在影格上核對每段 GT 何時、哪裡真的有私密內容（`gt-private.json`），把手做框的提早、延後與超出視窗的部分分開列。 [after: 8.4]
+  Evidence: `gt-private.json`（5bec7a57；21 段、8,357 個取樣時刻，342 個沒有私密內容）；核對找出 Meet 的另外兩種版面、子母畫面與分享選擇框，規則因此新增 `inside` 與三條 Meet 規則。
+- [x] 8.6 以最終程式與預設值重跑整集（背景、輪詢、扣掉睡眠），`verdicts.py` 與 `gt_compare.py` 對照第一、二輪。 [after: 8.5]
+  Evidence: 10:09–11:30 整集 4,837.4 s、0.236 s／格、pmset 無睡眠；「不行」93／105、「該遮」45／49、GT 私密部分未遮 2（c2515 4,293.0–4,293.5 s）、GT 整框未遮 7,959、有遮罩 4,218.5 s（無 GT 151 s）、GT 外面積時間 12.0%；第一輪 0／105、0／49、279、8,291.5 s、4,115 s、90.5%，第二輪 0／105、0／49、0、7,664 s、3,487.5 s、89.3%。
+- [x] 8.7 審查頁 `~/Desktop/Concat/ocr-review-20261110/`：`review.py` 產生逐圖判斷按鈕與上次判斷時刻的重看；原審查資料夾不動；原專案 mtime 不變。 [after: 8.6]
+  Evidence: `~/Desktop/Concat/ocr-review-20261110/review.html`（9 列、上次判斷的 109 個時刻重看、254 張圖、15.1 MB）與 `project/`；`on-and-above` 與其 `concat.json` 的 mtime 1793078599／1792832461 前後相同。
+- [x] 8.8 收尾：`cargo test --workspace`、golden S1–S7、journey `ocr-redaction.json`、`spectra validate`／`analyze`、`tools/list` 總長、每個新 commit 的 `cargo test --no-run`；design、spec、MCP.md、README 更新。 [after: 8.7]
+  Evidence: `cargo test --workspace` 1,679 passed、0 failed（e3d4e1fa）；golden S1–S7 PASS；journey `ocr-redaction.json` PASS；`spectra validate` valid、`analyze` 0 findings；`tools/list` 145,572 bytes；50e8b0f0、7da04adc、0486c5a2、5d8c40e7、514cc6ea、0c671245、e3d4e1fa 各自 `cargo test --no-run -p concat-vision -p concat-api -p concat-mcp` 通過。

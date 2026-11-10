@@ -109,3 +109,75 @@ and a workspace test and the golden run shared the machine at 15:37–16:15. Bot
 417,684 boxes and reused 1,413,488, so the OCR work is identical; on the same slice back to back the
 new merger is not slower. While the machine sleeps, the status wait (monotonic clock) does not
 return, which is why progress lines stop.
+
+## Round 3: the user's frame-by-frame verdicts (whole episode)
+
+The user judged 169 frames of the round-2 review (`user-verdicts-20261110.txt`): 105 不行 (nothing
+private there, the mask should not be on), 49 該遮但框太大 (private, mask too big), 15 可以. They are
+the regression set now:
+
+- `verdicts.py` scores any result against them. 不行 passes when the masks at that moment cover at
+  most 1% of the review row's red box (outside what another verdict allows at the same moment).
+  該遮 passes when the private content hand-marked on the frame (`must`, in `verdict-targets.json`)
+  is ≥ 98% covered and at most 15% of the mask lies outside where a mask may reach (`allow`: the
+  sidebar column, the tile strip, minus windows laid over them); 15% is a 265 × 700 sidebar with
+  15 px of slack on every side. It also runs the ground-truth check by rectangle arithmetic
+  (0.2 s for the episode) and, with `--private`, checks only the private part of each clip.
+- `gt-private.json`: the hand-made clips start 1.5–3 s before their window (c2507 14 s), end
+  0.5–1 s after it, and reach past it (Codex boxes to x 885 against a sidebar ending at 853; the
+  browser clips cover the whole right panel). Per clip, when and where something private is on
+  screen, checked on frames; 342 of the 8,357 sampled moments show nothing private.
+- `concat-api/tests/ocr_replay.rs` (ignored) records OCR's boxes and anchor scores for every sample
+  once (20,462 samples, 4,901.6 s) and merges the recording again under any rules in seconds; round
+  2's code and rules replayed give round 2's spans exactly.
+
+Final run: code at e3d4e1fa (the binary was built from a tree with the same Rust sources, sha1
+`d559661a…`), rules as in `gt_run.py` at 5bec7a57, defaults `hold` 0, `persist` 0, `bridge` 4,
+`every` 0.5. Scored by `verdicts.py --private gt-private.json`; round 1 is its run with unbounded hold.
+
+| | Round 1 | Round 2 | Round 3 |
+| --- | --- | --- | --- |
+| 不行 with no mask left | 0/105 | 0/105 | 93/105 |
+| 該遮 passing (private ≥ 98% covered, ≤ 15% outside) | 0/49 | 0/49 | 45/49 |
+| GT samples whose whole hand-made box is not masked | 279 | 0 | 7,959 of 8,357 |
+| GT samples whose private part is not masked | 0 | 0 | 2 |
+| Time any mask is on | 8,291.5 s | 7,664 s | 4,218.5 s |
+| of it, no GT active | 4,115 s | 3,487.5 s | 151 s |
+| Mask area-time outside GT | 90.5% | 89.3% | 12.0% |
+
+`gt_compare.py` on the same result (comparable with the tables above): area-time outside GT 11.4%
+(no GT active 5.1%, beside GT 6.3%); time any span is on 4,200.5 s, of it no GT 143.5 s; Codex GT
+seconds fully covered 3.3%, LINE 31.1%, because the hand-made boxes reach past the windows.
+
+The 7,959 are by design: masks keep to the sidebar, the LINE window and Meet's tiles, and start at
+the sample before the first match. The two exposed samples are c2515 4,293.0–4,293.5 s: Meet
+re-lays out while the presenter shares their own screen, and a half-size mirror of the tile strip
+inside the shared screen shows for a second beyond the mirror region of `meet-grid`.
+
+Of the 16 verdicts not met, 12 are the sample before a span's first match or after its last: the
+window is not yet (or no longer) there at that frame, and the one-sample margin is kept for the
+half second between samples. The others: #13 (a slide's screenshot of another app, no rule),
+#54 (footer only under Finder: the region reaches 48 px past the footer's text, 23% outside), #67
+(Finder over Codex leaves only the top menu, 3% of the box), #9 (the sidebar box a few px wider than
+the marked column, 1%).
+
+Rules (`gt_run.py`): `codex-sidebar` intersects the regions of its top menu (`新對話`, and `已排程`,
+`外掛程式` that do not open), heading (`已釘選`) and footer (`語音`, `minScore` 0.5: it scores 0.05–0.18
+on long Meet captions), then `fit` `{pad 24, rowsAt 13, gap 40}`; `line-search` unchanged; Meet's
+tile by layout with `inside`: `meet-tiles` (strip), `meet-grid` (grid beside a shared screen, and
+its mirror), `meet-pip` (picture-in-picture, also from the first line `還有另外 N 位` when the text
+wraps), `meet-picker` (Chrome's share picker over the strip). The shared-screen rule is gone.
+
+The replay harness was checked on HEAD's engine with round 2's rules over 0–3,490 s; the final
+rules were replayed over the whole episode without the two anchors the recording lacks (`還有另外`,
+`分享的內容`), which were probe-recorded on 2,120–2,160 and 4,270–4,300 s, and the run above is the
+real OCR.
+
+### Time
+
+| Run | Wall | Asleep (pmset) | Awake per sample |
+| --- | --- | --- | --- |
+| Round 3, final, 10:09–11:30 | 4,837.4 s | 0 | 0.236 s |
+
+The workspace tests, the golden comparison and a journey ran on the machine during the first
+40 minutes. Recognized 417,684 boxes and reused 1,413,488, as in rounds 1 and 2.
