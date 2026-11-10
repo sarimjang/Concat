@@ -116,7 +116,7 @@ def active(spans, t):
     return [
         as_list(s["rect"])
         for s in spans
-        if s["sourceStart"] <= t + 1e-9 and t - 1e-9 <= s["sourceEnd"]
+        if s["sourceStart"] <= t + 1e-9 and t < s["sourceEnd"] - 1e-9
     ]
 
 

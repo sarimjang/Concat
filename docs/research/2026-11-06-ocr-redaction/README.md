@@ -202,3 +202,7 @@ The replay recording lacks the `還有另外` and `分享的內容` anchors. Rep
 ### Round 4 follow-up: sampled edges
 
 The fourth review found eight Codex samples at the outside edge of a span that should not be masked. `codex-sidebar` now uses both `leadBelow: 0.5` and `trailBelow: 0.5`. A clear isolated first/last match excludes the sampled picture outside the window, while adjacent spans of the same rule keep their overlap so a region-shape change does not expose the list. Real OCR slices covering 4,265–4,350, 6,575–6,700, 7,715–8,050, 8,510–9,000 and 9,145–9,250 s had zero private samples exposed. The focused review contained only those eight changed moments; all eight were accepted by the user.
+
+### Independent verification fixes
+
+Independent runtime verification found that the real installed-model branch only checked file sizes, bypassing the digest check in `fetch_into`. `Paddle::installed` now verifies all three pinned SHA-256 values; a mismatch names and deletes the file before a job is created. It also found that the scorer treated `sourceEnd` as active although redaction Layers use half-open intervals. `verdicts.py` now uses `[sourceStart, sourceEnd)`. The one-sample `meet-relayout` rule uses `hold: 0.5`, producing 4,293.0–4,294.0 s so the rendered 4,293.5 s picture is covered; a real OCR slice reports zero private samples exposed.

@@ -126,8 +126,9 @@ pub struct OcrStatus {
 /// How the recognizer is reached: its models fetched, loaded for rules.
 /// The API's own is PP-OCRv5 on the CPU; a test lends a fake one.
 pub trait OcrEngine: Send + Sync {
-    /// Whether the models are on disk.
-    fn installed(&self, dirs: &AppDirs) -> bool;
+    /// Whether the models are on disk and match their pinned digests.
+    /// A corrupt installed file is deleted and refused.
+    fn installed(&self, dirs: &AppDirs) -> Result<bool, String>;
     /// Fetches the models that are missing, reporting (received, total).
     fn fetch(
         &self,
@@ -157,8 +158,19 @@ impl Paddle {
 }
 
 impl OcrEngine for Paddle {
-    fn installed(&self, dirs: &AppDirs) -> bool {
-        concat_vision::ocr::installed(&Paddle::dir(dirs))
+    fn installed(&self, dirs: &AppDirs) -> Result<bool, String> {
+        let dir = Paddle::dir(dirs);
+        for file in &concat_vision::ocr::OCR_FILES {
+            let target = dir.join(file.file);
+            if !std::fs::metadata(&target).is_ok_and(|meta| meta.len() == file.bytes) {
+                return Ok(false);
+            }
+            if let Err(error) = concat_host::models::verify(&target, file.sha256) {
+                let _ = std::fs::remove_file(&target);
+                return Err(format!("{}: {error}", file.file));
+            }
+        }
+        Ok(true)
     }
 
     fn fetch(
@@ -427,7 +439,7 @@ impl Api {
             samples: times.len() as u32,
         };
         let engine = Arc::clone(&self.ocrs.engine);
-        let installed = engine.installed(&self.dirs);
+        let installed = engine.installed(&self.dirs).map_err(ApiError::failed)?;
         let cancel = Arc::new(AtomicBool::new(false));
         *self
             .ocrs
@@ -678,8 +690,8 @@ mod tests {
     }
 
     impl OcrEngine for Bright {
-        fn installed(&self, _: &AppDirs) -> bool {
-            self.installed
+        fn installed(&self, _: &AppDirs) -> Result<bool, String> {
+            Ok(self.installed)
         }
         fn fetch(
             &self,
@@ -1018,15 +1030,15 @@ mod tests {
 
     #[test]
     fn an_installed_model_that_fails_its_digest_is_deleted() {
-        let scratch = tempfile::tempdir().expect("scratch");
+        let bench = bench();
         let first = &concat_vision::ocr::OCR_FILES[0];
-        let dir = scratch.path().join("ocr-models");
+        let dir = Paddle::dir(&bench.api.dirs);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join(first.file);
         let file = std::fs::File::create(&target).unwrap();
         file.set_len(first.bytes).unwrap();
 
-        let error = fetch_into(&dir, &AtomicBool::new(false), &mut |_, _| {}).expect_err("refused");
+        let error = Paddle.installed(&bench.api.dirs).expect_err("refused");
         assert!(
             error.contains(first.file) && error.contains("sha256"),
             "{error}"

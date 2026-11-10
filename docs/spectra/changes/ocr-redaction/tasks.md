@@ -92,4 +92,4 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: 整集 4,341.1 s、0.2122 s／格，無睡眠；「不行」93/105、「該遮」45/49、無 GT 遮罩 150.5 s、GT 外面積時間 11.9%。
 - [x] 9.4 產生第四輪審查頁；使用者指出 8 個 Codex 邊界取樣格不該遮，新增對稱的 `trailBelow`，並讓 `leadBelow`／`trailBelow` 只裁孤立邊界，不裁同規則相鄰框之間的重疊。只含 8 個修正時刻的精簡審查頁全數「可以」。
   Evidence: `~/Desktop/Concat/ocr-review-20261111-fixes/`（8 個時刻、16 張前後圖）；真實 OCR 五個切片私密未遮 0。
-- [ ] 9.5 fresh verifier 驗收；通過才 archive 與 merge。
+- [ ] 9.5 fresh verifier 驗收；第一次驗收抓到熱點刪除行與既存模型未驗 SHA，第二次驗收抓到真實 `installed` 入口仍跳過 SHA，以及計分器錯把半開區間的 `sourceEnd` 算有效。修正後須第三次驗收通過才 archive 與 merge。

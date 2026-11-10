@@ -62,6 +62,7 @@ RULES = [
     # self-share mirror) is private. Only that text position is this rule's; its region is the
     # stage, [515, 205, 1672, 960], from the text; 0.5 s, the one moment this layout is seen.
     {"id": "meet-relayout", "keywords": ["位使用者"], "minScore": 0.2, "leadBelow": 0.5,
+     "hold": 0.5,
      "inside": {"x0": 1400, "y0": 300, "x1": 1520, "y1": 350},
      "region": {"left": -882, "top": -116, "right": 157, "bottom": 616}},
     # A narrower picture-in-picture window breaks the tile's text after 位, so its first
