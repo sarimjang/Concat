@@ -111,15 +111,23 @@ fn record() {
         writeln!(out, "{}", json!({"t": t, "b": boxes})).unwrap();
         count += 1;
         if count % 200 == 0 {
-            eprintln!("{count}/{} {:.0} s", times.len(), began.elapsed().as_secs_f64());
+            eprintln!(
+                "{count}/{} {:.0} s",
+                times.len(),
+                began.elapsed().as_secs_f64()
+            );
             out.flush().unwrap();
         }
         true
     })
     .expect("frames");
     let (recognized, reused) = reader.counts();
-    writeln!(out, "{}", json!({"recognized": recognized, "reused": reused,
-                               "seconds": began.elapsed().as_secs_f64()}))
+    writeln!(
+        out,
+        "{}",
+        json!({"recognized": recognized, "reused": reused,
+                               "seconds": began.elapsed().as_secs_f64()})
+    )
     .unwrap();
 }
 
@@ -157,7 +165,10 @@ fn replay() {
             start,
             end,
             iou: 0.3,
-            bridge: std::env::var("CONCAT_OCR_BRIDGE").map_or(2.0, |b| b.parse().unwrap()),
+            bridge: std::env::var("CONCAT_OCR_BRIDGE")
+                .map_or(concat_vision::redact::DEFAULT_BRIDGE, |b| {
+                    b.parse().unwrap()
+                }),
             frame,
         },
     );

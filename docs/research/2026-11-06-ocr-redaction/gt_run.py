@@ -21,25 +21,26 @@ VERIFY = HERE.parents[2] / ".claude/skills/verify-concat/scripts/concat-verify.p
 MODELS = "Library/Application Support/app.concat.editor/ocr-models"
 FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobile_rec.yml"]
 
+# Round 3: each anchor's region bounds the whole private area from that text
+# ("regions": "intersect"), so the sidebar is cut to where its top menu and footer
+# agree; "fit" keeps to the list rows that go on from the anchors. The shared-screen
+# rule of round 2 is gone: the verdicts keep only Meet's participant tiles.
+TOP = {"left": -12, "top": -45, "right": 185, "bottom": 750}
 RULES = [
-    {"id": "codex-pinned", "keywords": ["已釘選", "已钉选"],
-     "region": {"left": -140, "top": -100, "right": 330, "bottom": 640},
+    {"id": "codex-sidebar", "keywords": ["已釘選", "已钉选"], "regions": "intersect",
+     "region": {"left": -16, "top": -30, "right": 215, "bottom": 700},
+     "fit": {"pad": 12, "rowsAt": 13, "gap": 40},
      "anchors": [
-         {"keywords": ["新對話", "新对话"],
-          "region": {"left": -150, "top": -20, "right": 350, "bottom": 815}},
-         {"keywords": ["語音", "语音"],
-          "region": {"left": -305, "top": -710, "right": 215, "bottom": 75}},
+         {"keywords": ["新對話", "新对话"], "region": TOP},
+         {"keywords": ["已排程", "已排程"], "region": {**TOP, "top": -110}, "opens": False},
+         {"keywords": ["外掛程式", "外挂程式", "外挂程序"], "region": {**TOP, "top": -140}, "opens": False},
+         {"keywords": ["語音", "语音"], "minScore": 0.5,
+          "region": {"left": -166, "top": -780, "right": 14, "bottom": 12}},
      ]},
     {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
-    {"id": "shared-tab", "keywords": ["改為共用", "改为共用"],
-     "region": {"left": -840, "top": "frame", "right": "frame", "bottom": "frame"},
-     "anchors": [
-         {"keywords": ["位使用者"], "minScore": 0.2,
-          "region": {"left": -970, "top": "frame", "right": "frame", "bottom": "frame"}},
-         {"keywords": ["搜尋聊天", "搜寻聊天"], "opens": False,
-          "region": {"left": -110, "top": "frame", "right": "frame", "bottom": "frame"}},
-     ]},
+    {"id": "meet-tiles", "keywords": ["位使用者"], "minScore": 0.2,
+     "region": {"left": -877, "top": -111, "right": 156, "bottom": 59}},
 ]
 
 def load_session():
@@ -58,8 +59,8 @@ def main():
     parser.add_argument("--media", default="m1")
     parser.add_argument("--start", type=float)
     parser.add_argument("--end", type=float)
-    parser.add_argument("--every", type=float, default=0.5)
-    parser.add_argument("--bridge", type=float, default=2.0)
+    parser.add_argument("--every", type=float, help="the engine's default when absent")
+    parser.add_argument("--bridge", type=float, help="the engine's default when absent")
     parser.add_argument("--rules", help="a JSON file of rules; RULES above when absent")
     args = parser.parse_args()
 
@@ -80,8 +81,10 @@ def main():
         session.handshake()
         opened = session.tool("project_open", {"path": str(copy)})
         assert not opened.get("isError"), opened
-        call = {"path": str(copy), "mediaId": args.media, "rules": rules, "every": args.every,
-                "bridge": args.bridge, "timeoutSeconds": 600}
+        call = {"path": str(copy), "mediaId": args.media, "rules": rules, "timeoutSeconds": 600}
+        for name in ("every", "bridge"):
+            if getattr(args, name) is not None:
+                call[name] = getattr(args, name)
         if args.start is not None:
             call["start"] = args.start
         if args.end is not None:
