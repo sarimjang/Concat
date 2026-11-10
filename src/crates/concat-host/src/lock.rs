@@ -64,6 +64,9 @@ pub enum LockError {
     /// The lock file could not be made or locked: a folder that cannot be
     /// written, a file system without locks.
     Io(String),
+    /// The operating-system lock was taken, but its owner record could not
+    /// be written. The folder must be refused rather than opened unlocked.
+    Unsafe(String),
 }
 
 impl std::fmt::Display for LockError {
@@ -73,7 +76,7 @@ impl std::fmt::Display for LockError {
                 Some(pid) => write!(f, "open in another Concat (process {pid})"),
                 None => f.write_str("open in another Concat"),
             },
-            LockError::Io(why) => f.write_str(why),
+            LockError::Io(why) | LockError::Unsafe(why) => f.write_str(why),
         }
     }
 }
@@ -122,11 +125,10 @@ impl ProjectLock {
                 .map(|since| since.as_millis())
                 .unwrap_or(0);
             let text = format!("{}\n{role}\n{started}\n", std::process::id());
-            file.set_len(0)
-                .and_then(|()| file.seek(SeekFrom::Start(0)).map(|_| ()))
-                .and_then(|()| file.write_all(text.as_bytes()))
-                .and_then(|()| file.flush())
-                .map_err(|error| could_not(&error))?;
+            if let Err(error) = record_owner(&mut file, &path, text.as_bytes()) {
+                unlock(&file);
+                return Err(error);
+            }
             return Ok(ProjectLock {
                 file: Some(file),
                 path,
@@ -162,6 +164,31 @@ impl ProjectLock {
             Err(TryLockError::Error(_)) => None,
         }
     }
+}
+
+fn record_owner(file: &mut File, path: &Path, text: &[u8]) -> Result<(), LockError> {
+    #[cfg(test)]
+    if FAIL_OWNER_WRITE.with(std::cell::Cell::get) {
+        return Err(LockError::Unsafe(format!(
+            "{} was locked but its owner could not be recorded: injected failure",
+            path.display()
+        )));
+    }
+    file.set_len(0)
+        .and_then(|()| file.seek(SeekFrom::Start(0)).map(|_| ()))
+        .and_then(|()| file.write_all(text))
+        .and_then(|()| file.flush())
+        .map_err(|error| {
+            LockError::Unsafe(format!(
+                "{} was locked but its owner could not be recorded: {error}",
+                path.display()
+            ))
+        })
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_OWNER_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 impl Drop for ProjectLock {
@@ -289,6 +316,20 @@ mod tests {
         assert!(!scratch.path().join(FILE).exists(), "the file goes with it");
         let again = ProjectLock::acquire(scratch.path(), "api").expect("free again");
         drop(again);
+    }
+
+    #[test]
+    fn a_lock_whose_owner_cannot_be_written_is_refused_as_unsafe() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        FAIL_OWNER_WRITE.with(|fail| fail.set(true));
+        let error = ProjectLock::acquire(scratch.path(), "api").expect_err("refused");
+        FAIL_OWNER_WRITE.with(|fail| fail.set(false));
+        assert!(matches!(error, LockError::Unsafe(_)), "{error:?}");
+        assert_eq!(
+            ProjectLock::holder(scratch.path()),
+            None,
+            "the lock was released"
+        );
     }
 
     #[test]
