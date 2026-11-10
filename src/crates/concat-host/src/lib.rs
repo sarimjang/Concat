@@ -19,6 +19,7 @@
 //! Nothing here knows about a window. Long work reports through callbacks
 //! and cancels through flags, and the caller decides which thread it runs on.
 
+pub mod analysis_lock;
 pub mod brush;
 pub mod capcut;
 pub mod cards;
@@ -55,6 +56,7 @@ pub mod titles;
 pub mod updates;
 pub mod voices;
 
+pub use analysis_lock::AnalysisLease;
 pub use brush::{Brushes, RegionRequest};
 pub use cutout::{AnalyseRequest, Cutouts};
 pub use dirs::AppDirs;

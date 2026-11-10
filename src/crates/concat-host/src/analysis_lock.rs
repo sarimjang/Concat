@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat contributors
+
+//! One analysis writer per canonical cache directory, across every registry
+//! in this process and every Concat process.
+
+use std::collections::HashSet;
+use std::fs::{File, OpenOptions, TryLockError};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Duration;
+
+const LOCK_FILE: &str = ".analysis.lock";
+const RECHECK: Duration = Duration::from_millis(50);
+
+struct Local {
+    held: HashSet<PathBuf>,
+}
+
+fn local() -> &'static (Mutex<Local>, Condvar) {
+    static LOCAL: OnceLock<(Mutex<Local>, Condvar)> = OnceLock::new();
+    LOCAL.get_or_init(|| {
+        (
+            Mutex::new(Local {
+                held: HashSet::new(),
+            }),
+            Condvar::new(),
+        )
+    })
+}
+
+/// Exclusive permission to write one canonical analysis cache directory.
+/// The lock file stays; the operating-system lock and local key are released
+/// with this value.
+pub struct AnalysisLease {
+    key: PathBuf,
+    file: File,
+}
+
+impl AnalysisLease {
+    /// Waits for this process and other processes to leave `directory`.
+    /// `Ok(None)` means cancellation won before the lease.
+    pub fn acquire(directory: &Path, cancel: &AtomicBool) -> Result<Option<AnalysisLease>, String> {
+        std::fs::create_dir_all(directory)
+            .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
+        let key = directory
+            .canonicalize()
+            .map_err(|error| format!("could not resolve {}: {error}", directory.display()))?;
+        let (state, turn) = local();
+        let mut state = state
+            .lock()
+            .map_err(|_| "the analysis lease register is broken".to_owned())?;
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            if state.held.insert(key.clone()) {
+                break;
+            }
+            state = turn
+                .wait_timeout(state, RECHECK)
+                .map_err(|_| "the analysis lease register is broken".to_owned())?
+                .0;
+        }
+        drop(state);
+
+        let result = Self::lock_file(&key, cancel);
+        match result {
+            Ok(Some(file)) => Ok(Some(AnalysisLease { key, file })),
+            Ok(None) => {
+                release_local(&key);
+                Ok(None)
+            }
+            Err(error) => {
+                release_local(&key);
+                Err(error)
+            }
+        }
+    }
+
+    fn lock_file(directory: &Path, cancel: &AtomicBool) -> Result<Option<File>, String> {
+        let path = directory.join(LOCK_FILE);
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(|error| format!("could not open {}: {error}", path.display()))?;
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Ok(None);
+            }
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(file)),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(RECHECK),
+                Err(TryLockError::Error(error)) => {
+                    return Err(format!("could not lock {}: {error}", path.display()));
+                }
+            }
+        }
+    }
+
+    /// Canonical cache directory held by this lease.
+    pub fn directory(&self) -> &Path {
+        &self.key
+    }
+}
+
+fn release_local(key: &Path) {
+    let (state, turn) = local();
+    if let Ok(mut state) = state.lock() {
+        state.held.remove(key);
+        turn.notify_all();
+    }
+}
+
+impl Drop for AnalysisLease {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+        release_local(&self.key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+    use std::sync::Arc;
+    use std::sync::mpsc;
+
+    fn flag() -> Arc<AtomicBool> {
+        Arc::new(AtomicBool::new(false))
+    }
+
+    #[test]
+    fn one_local_writer_per_key_and_different_keys_run_together() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let first = scratch.path().join("a");
+        let other = scratch.path().join("b");
+        let held = AnalysisLease::acquire(&first, &flag()).unwrap().unwrap();
+        let parallel = AnalysisLease::acquire(&other, &flag()).unwrap().unwrap();
+        assert_eq!(parallel.directory(), other.canonicalize().unwrap());
+
+        let (sent, received) = mpsc::channel();
+        let waiting = first.clone();
+        let thread = std::thread::spawn(move || {
+            let lease = AnalysisLease::acquire(&waiting, &flag()).unwrap();
+            sent.send(lease).unwrap();
+        });
+        assert!(received.recv_timeout(Duration::from_millis(120)).is_err());
+        drop(held);
+        assert!(
+            received
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .is_some()
+        );
+        thread.join().unwrap();
+        drop(parallel);
+        assert!(first.join(LOCK_FILE).is_file(), "the lock file persists");
+    }
+
+    #[test]
+    fn waiting_can_be_cancelled() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let key = scratch.path().join("cache");
+        let held = AnalysisLease::acquire(&key, &flag()).unwrap().unwrap();
+        let cancel = flag();
+        let raised = Arc::clone(&cancel);
+        let waiting = key.clone();
+        let thread = std::thread::spawn(move || AnalysisLease::acquire(&waiting, &raised).unwrap());
+        std::thread::sleep(Duration::from_millis(100));
+        cancel.store(true, Ordering::Relaxed);
+        assert!(thread.join().unwrap().is_none());
+        drop(held);
+    }
+
+    #[test]
+    fn another_process_waits_and_a_crash_releases_the_os_lock() {
+        if let Ok(directory) = std::env::var("CONCAT_ANALYSIS_LOCK_CHILD") {
+            let _lease = AnalysisLease::acquire(Path::new(&directory), &AtomicBool::new(false))
+                .unwrap()
+                .unwrap();
+            println!("held");
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            return;
+        }
+        let scratch = tempfile::tempdir().expect("scratch");
+        let directory = scratch.path().join("cache");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "analysis_lock::tests::another_process_waits_and_a_crash_releases_the_os_lock",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("CONCAT_ANALYSIS_LOCK_CHILD", &directory)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("child");
+        let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert!(std::io::BufRead::read_line(&mut output, &mut line).unwrap() > 0);
+            if line.trim_end().ends_with("held") {
+                break;
+            }
+        }
+        let cancel = flag();
+        let raised = Arc::clone(&cancel);
+        let waiting = directory.clone();
+        let thread = std::thread::spawn(move || AnalysisLease::acquire(&waiting, &raised).unwrap());
+        std::thread::sleep(Duration::from_millis(100));
+        cancel.store(true, Ordering::Relaxed);
+        assert!(
+            thread.join().unwrap().is_none(),
+            "the child holds the OS lock"
+        );
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            AnalysisLease::acquire(&directory, &flag())
+                .unwrap()
+                .is_some()
+        );
+    }
+}

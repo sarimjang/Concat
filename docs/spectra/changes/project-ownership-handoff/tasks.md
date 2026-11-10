@@ -11,7 +11,7 @@
 
 ## 3. 跨 registry 分析 lease
 
-- [ ] 3.1 實作 `Analysis cache writer lease` 與設計決策「Cache lease 同時處理同行程與跨行程 writer」：每個 canonical cache key 有 process-global queue 與持久 `.analysis.lock` OS lease；等待可取消，lock file 不靠刪除維持正確性。驗證：同行程與 child-process 測試證明同 key 只有一個 holder、不同 key 可並行、取消可退出、crash 會釋放 OS lock。
+- [x] 3.1 實作 `Analysis cache writer lease` 與設計決策「Cache lease 同時處理同行程與跨行程 writer」：每個 canonical cache key 有 process-global queue 與持久 `.analysis.lock` OS lease；等待可取消，lock file 不靠刪除維持正確性。驗證：同行程與 child-process 測試證明同 key 只有一個 holder、不同 key 可並行、取消可退出、crash 會釋放 OS lock。
 - [ ] 3.2 cutout 在 model selection／missing 重算前、stabilize 在 missing 重算前取得 lease；取得後重新 open store，讓等待者跳過已完成工作。驗證：兩份 `Cutouts` 與兩份 `Stabilizers` registry 同時請求相同 key，第二份不重做已完成分析。[after: 3.1]
 
 ## 4. Atomic cache publication
