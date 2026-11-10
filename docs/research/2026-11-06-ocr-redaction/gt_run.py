@@ -24,8 +24,8 @@ FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobil
 # Round 3: each anchor's region bounds the whole private area from that text
 # ("regions": "intersect"), so the sidebar is cut to where its top menu and footer
 # agree; "fit" keeps to the list rows that go on from the anchors. The footer's text after
-# 語音 changes length (its box ends anywhere from 808 to 848 px), so its region reaches 36 px
-# past it (the list rows end by 840) and the top menu's region trims it. The shared-screen
+# 語音 changes length (its box ends 808–848 px, or 679–718 with the window moved left), so its region reaches 48 px
+# past it (the rows end by 840, or 720) and the top menu's region trims it. The shared-screen
 # rule of round 2 is gone: the verdicts keep only Meet's participant tiles. The fit's 24 px pad
 # is about a row: a row half under a window laid over the list is not read, and still shows.
 TOP = {"left": -12, "top": -45, "right": 185, "bottom": 750}
@@ -38,12 +38,31 @@ RULES = [
          {"keywords": ["已排程", "已排程"], "region": {**TOP, "top": -110}, "opens": False},
          {"keywords": ["外掛程式", "外挂程式", "外挂程序"], "region": {**TOP, "top": -140}, "opens": False},
          {"keywords": ["語音", "语音"], "minScore": 0.5,
-          "region": {"left": -166, "top": -780, "right": 36, "bottom": 12}},
+          "region": {"left": -166, "top": -780, "right": 48, "bottom": 12}},
      ]},
     {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
+    # Meet's 還有另外 N 位使用者 tile, in three layouts told apart by where it is: the
+    # strip of tiles over a presentation, the grid beside a shared screen (with the
+    # grid seen again inside the shared screen), and the picture-in-picture window.
     {"id": "meet-tiles", "keywords": ["位使用者"], "minScore": 0.2,
+     "inside": {"x0": 0, "y0": 0, "x1": 1920, "y1": 560},
      "region": {"left": -877, "top": -111, "right": 156, "bottom": 59}},
+    {"id": "meet-grid", "keywords": ["位使用者"], "minScore": 0.2,
+     "inside": {"x0": 1400, "y0": 600, "x1": 1920, "y1": 860},
+     "region": {"left": -171, "top": -549, "right": 19, "bottom": 183},
+     "anchors": [{"keywords": ["位使用者"], "minScore": 0.2,
+                  "region": {"left": -691, "top": -364, "right": -443, "bottom": 43}}]},
+    # A narrower picture-in-picture window breaks the tile's text after 位, so its first
+    # line, 還有另外 N 位 (CTC 0.14-0.82 there), is the anchor.
+    {"id": "meet-pip", "keywords": ["位使用者"], "minScore": 0.2,
+     "inside": {"x0": 1400, "y0": 860, "x1": 1920, "y1": 1080},
+     "region": {"left": -14, "top": -185, "right": 162, "bottom": 56},
+     "anchors": [{"keywords": ["還有另外", "还有另外"], "minScore": 0.1,
+                  "region": {"left": -110, "top": -195, "right": 110, "bottom": 48}}]},
+    # Chrome's share picker over a Meet strip leaves the strip's ends showing either side.
+    {"id": "meet-picker", "keywords": ["分享的內容", "分享的内容"],
+     "region": {"left": -434, "top": 112, "right": 407, "bottom": 281}},
 ]
 
 def load_session():

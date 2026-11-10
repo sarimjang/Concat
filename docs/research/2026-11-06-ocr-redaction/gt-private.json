@@ -1,0 +1,182 @@
+{"about": "Per GT clip, stretches (0.5 s grid of the clip start) with the private rects visible on screen in full-res px [x0,y0,x1,y1]; [] means nothing private. Codex: sidebar list from below the fixed menu to the account footer, minus areas covered by other windows. LINE: the LINE window. Meet: participant tiles only (tile strip, PiP tile grid, or the tile grid plus legible mirrored tiles in the self-share). Checked by eye from contact sheets and gridded crops by an audit agent; edges within ~10 px. Codex rects then cut to the content's edges, checked on frames 5818.5, 5900, 8100 and 9210: in the usual layout the list rows and footer end by x 840 and y 884 (rects end at 842, 894), in the layout moved left by x 716 and y 943 (rects end at 722, 948); the audit had drawn them to the column's divider and the window's bottom edge, where there is only background.",
+ "clips": {
+  "c2507": [
+   {"from": 2121.0, "to": 2134.5, "private": [], "evidence": "Chrome/Calendar/Drive pages; Meet PiP collapsed to a one-line self-sharing bar at times (host self only, judged not private; flagged); checked 1 s sheet + crops 2121, 2130"},
+   {"from": 2135.0, "to": 2135.0, "private": [[1512, 698, 1815, 958]], "evidence": "Meet PiP window with participant tile grid bottom right over Calendar; crop 2135"},
+   {"from": 2135.5, "to": 2135.5, "private": [], "evidence": "PiP hidden during page switch; crop 2135.5"},
+   {"from": 2136.0, "to": 2143.0, "private": [[1512, 698, 1815, 958]], "evidence": "Meet PiP tile grid bottom right (above dock) over Drive/Chrome; crops 2136, 2140, 2143"},
+   {"from": 2143.5, "to": 2144.0, "private": [], "evidence": "crossfade not legible (2143.5), then Meet window with empty tile strip (2144); crops"},
+   {"from": 2144.5, "to": 2153.0, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip; crops 2144.5, 2148"}
+  ],
+  "c2508": [
+   {"from": 2153.27, "to": 2153.27, "private": [[515, 258, 1672, 456]], "evidence": "crossfade Meet->Chrome, tile names still legible; crop"},
+   {"from": 2153.77, "to": 2154.77, "private": [], "evidence": "Chrome slide only; crop 2154.77"},
+   {"from": 2155.27, "to": 2159.27, "private": [[458, 86, 1531, 954]], "evidence": "LINE window (edges measured on 2155.27/2170 crops)"}
+  ],
+  "c2509": [
+   {"from": 2159.5, "to": 2187.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; 1 s sheet, crop 2170"},
+   {"from": 2188.0, "to": 2188.0, "private": [[458, 86, 1531, 954], [515, 258, 1672, 456]], "evidence": "crossfade LINE->Meet, both legible; crop 2188"},
+   {"from": 2188.5, "to": 2191.5, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip; 1 s sheet"}
+  ],
+  "c2510": [
+   {"from": 2191.61, "to": 2249.61, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip, stable; 2 s sheet, crop 2240"}
+  ],
+  "c2511": [
+   {"from": 2249.77, "to": 2252.77, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip; 0.5 s sheet"},
+   {"from": 2253.27, "to": 2253.27, "private": [[458, 86, 1531, 954], [515, 258, 1672, 456]], "evidence": "crossfade Meet->LINE; crop 2253.27"},
+   {"from": 2253.77, "to": 2254.27, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"},
+   {"from": 2254.77, "to": 2254.77, "private": [[458, 86, 1531, 954], [515, 258, 1672, 456]], "evidence": "crossfade LINE->Meet; sheet"},
+   {"from": 2255.27, "to": 2255.77, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip; sheet"},
+   {"from": 2256.27, "to": 2256.27, "private": [[458, 86, 1531, 954], [515, 258, 1672, 456]], "evidence": "crossfade Meet->LINE; sheet"},
+   {"from": 2256.77, "to": 2258.77, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"}
+  ],
+  "c2512": [
+   {"from": 2259.0, "to": 2261.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; 0.5 s sheet"}
+  ],
+  "c2513": [
+   {"from": 3158.0, "to": 3159.0, "private": [[515, 258, 1672, 456]], "evidence": "Meet tile strip; 0.5 s sheet"},
+   {"from": 3159.5, "to": 3160.5, "private": [], "evidence": "crossfade Meet->Chrome slide, tiles not legible (crop 3159.5), then Chrome slide (crop 3160.5)"},
+   {"from": 3161.0, "to": 3167.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window (popup menu inside it at 3166); crop 3163"},
+   {"from": 3168.0, "to": 3171.0, "private": [], "evidence": "Chrome slide; 0.5 s sheet"},
+   {"from": 3171.5, "to": 3173.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"}
+  ],
+  "c2515": [
+   {"from": 4274.0, "to": 4275.0, "private": [], "evidence": "Chrome slide; sheet"},
+   {"from": 4275.5, "to": 4277.5, "private": [[587, 255, 842, 894]], "evidence": "Codex sidebar, early layout with only the new-chat item above the list (list starts ~y255); crop 4276"},
+   {"from": 4278.0, "to": 4279.0, "private": [], "evidence": "Chrome slide; 0.5 s sheet"},
+   {"from": 4279.5, "to": 4282.5, "private": [[515, 258, 1672, 456]], "evidence": "Meet window (OCR missed) with tile strip; crop 4281"},
+   {"from": 4283.0, "to": 4292.5, "private": [[515, 258, 935, 456], [1535, 258, 1672, 456]], "evidence": "Meet behind a share-picker dialog; tile strip uncovered left and right of the dialog; crop 4285"},
+   {"from": 4293.0, "to": 4293.5, "private": [[515, 205, 1672, 960]], "evidence": "Meet relayout with recursive self-share mirror; tiles across the stage; crop 4293/4293.5"},
+   {"from": 4294.0, "to": 4297.0, "private": [], "evidence": "crossfade to Chrome slide, then slide; sheet"},
+   {"from": 4297.5, "to": 4305.5, "private": [[587, 255, 842, 894]], "evidence": "Codex sidebar, early layout (list scrolled up under new-chat item, from ~y255); crops 4299, 4304.5"},
+   {"from": 4306.0, "to": 4334.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sidebar sheet 0.5 s, crop 4320"},
+   {"from": 4335.0, "to": 4336.5, "private": [[587, 385, 650, 894]], "evidence": "open-file dialog covers Codex sidebar except a thin left strip of the list; crop 4335.5"},
+   {"from": 4337.0, "to": 4344.0, "private": [[587, 385, 652, 743], [587, 743, 842, 894]], "evidence": "new-folder dialog over Codex; list visible left of and below the dialog; crop 4340"},
+   {"from": 4344.5, "to": 4347.5, "private": [], "evidence": "large file dialog covers the whole sidebar list and footer; crop 4346"},
+   {"from": 4348.0, "to": 4370.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"},
+   {"from": 4370.5, "to": 4374.0, "private": [], "evidence": "Chrome slide; 0.5 s sheet"},
+   {"from": 4374.5, "to": 4998.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sidebar sheet every 15 s, crop 4700"},
+   {"from": 4998.5, "to": 4998.5, "private": [[587, 385, 842, 894], [1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "crossfade Codex->Meet, both legible; crop 4998.5"},
+   {"from": 4999.0, "to": 5004.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed): tile grid at right plus legible tiles in the self-share mirror; crop 5002"},
+   {"from": 5005.0, "to": 5190.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sidebar sheet"},
+   {"from": 5191.0, "to": 5203.5, "private": [[587, 710, 842, 894]], "evidence": "Finder window covers the top of the sidebar; only the lower list rows and footer uncovered; crops 5193, 5201"}
+  ],
+  "c2516": [
+   {"from": 5312.0, "to": 5313.5, "private": [], "evidence": "Terminal in front; sheet"},
+   {"from": 5314.0, "to": 5328.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crop 5314"},
+   {"from": 5328.5, "to": 5330.5, "private": [[587, 710, 842, 894]], "evidence": "Finder over the top of the sidebar; crop 5329.5"},
+   {"from": 5331.0, "to": 5692.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sidebar sheet every 15 s"},
+   {"from": 5693.0, "to": 5693.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed): tile grid + self-share mirror tiles; sheet"},
+   {"from": 5694.0, "to": 5694.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar; sheet"},
+   {"from": 5694.5, "to": 5696.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "crossfade to Meet (tiles legible) then Meet; crops 5694.5, 5695"},
+   {"from": 5697.0, "to": 5787.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"},
+   {"from": 5788.0, "to": 5789.0, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed), 5789 dimmed crossfade still legible; sheet"},
+   {"from": 5789.5, "to": 5804.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); Raycast popup at 5802.5-5804 only touches the divider"},
+   {"from": 5804.5, "to": 6081.0, "private": [[587, 710, 842, 894]], "evidence": "Finder (and Raycast over Finder at times) covers the sidebar top; only rows below y~710 and the footer uncovered; crops 5807, 5822, 5837, 5900, 6000, 6080; boundaries on 0.5 s sheets"},
+   {"from": 6081.5, "to": 6188.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sheet"},
+   {"from": 6188.5, "to": 6189.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed); sheet"},
+   {"from": 6190.0, "to": 6191.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"}
+  ],
+  "c2517": [
+   {"from": 5234.0, "to": 5234.0, "private": [[458, 86, 1531, 954]], "evidence": "LINE window (OCR missed); crop 5234"},
+   {"from": 5234.5, "to": 5236.0, "private": [[458, 86, 1531, 165], [458, 86, 547, 954], [458, 713, 1531, 954]], "evidence": "Finder over the LINE window; LINE uncovered above, left and below it; crop 5235"},
+   {"from": 5236.5, "to": 5254.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; 0.5 s sheet"},
+   {"from": 5255.0, "to": 5257.5, "private": [[458, 86, 1531, 165], [458, 86, 547, 954], [458, 713, 1531, 954]], "evidence": "Finder over the LINE window; crop 5256"},
+   {"from": 5258.0, "to": 5259.0, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"},
+   {"from": 5259.5, "to": 5259.5, "private": [], "evidence": "Chrome slide; sheet"}
+  ],
+  "c2518": [
+   {"from": 5288.0, "to": 5290.5, "private": [], "evidence": "Chrome (Drive) in front, no LINE; crop 5289"},
+   {"from": 5291.0, "to": 5291.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"}
+  ],
+  "c2520": [
+   {"from": 6496.0, "to": 6498.0, "private": [], "evidence": "Finder over a Chrome slide, Codex not on screen; crop 6497"},
+   {"from": 6498.5, "to": 6514.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); create-project dialog at 6512-6514 sits right of the sidebar; crop 6513"},
+   {"from": 6514.5, "to": 6536.0, "private": [], "evidence": "large file dialog covers the whole sidebar list and footer; crop 6520, boundaries on 0.5 s sheets"},
+   {"from": 6536.5, "to": 6539.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"}
+  ],
+  "c2521": [
+   {"from": 6588.0, "to": 6589.0, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 6589.5, "to": 6676.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); sidebar sheet every 20 s, crop 6600"},
+   {"from": 6677.0, "to": 6679.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 6680.0, "to": 6681.0, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "crossfade into Meet then Meet (OCR missed); sheet"},
+   {"from": 6681.5, "to": 6682.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 6683.0, "to": 6785.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"},
+   {"from": 6785.5, "to": 6815.0, "private": [[587, 710, 842, 894]], "evidence": "Finder covers the sidebar top; crop 6800"},
+   {"from": 6815.5, "to": 6939.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"},
+   {"from": 6940.0, "to": 6942.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed); crop 6941"},
+   {"from": 6943.0, "to": 7438.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crops 7000, 7300"},
+   {"from": 7439.0, "to": 7440.0, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed); sheet"},
+   {"from": 7440.5, "to": 7726.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crop 7600"},
+   {"from": 7727.0, "to": 7967.0, "private": [[460, 330, 722, 948]], "evidence": "Codex sidebar, window moved left (list below fixed menu to account footer); crops 7800, 7960; sheet every 6 s"},
+   {"from": 7967.5, "to": 7967.5, "private": [], "evidence": "Terminal; sheet"}
+  ],
+  "c2522": [
+   {"from": 7998.0, "to": 8000.0, "private": [], "evidence": "Chrome slide; sheet"},
+   {"from": 8000.5, "to": 8016.0, "private": [[460, 330, 722, 948]], "evidence": "Codex sidebar, window moved left (list below fixed menu to account footer); sheet every 5-6 s"},
+   {"from": 8016.5, "to": 8020.0, "private": [[460, 330, 672, 948]], "evidence": "file dialog over Codex; list visible left of it; crop 8018"},
+   {"from": 8020.5, "to": 8188.0, "private": [[460, 330, 722, 948]], "evidence": "Codex sidebar, window moved left (list below fixed menu to account footer)"},
+   {"from": 8188.5, "to": 8221.0, "private": [[460, 330, 539, 948], [460, 716, 722, 948]], "evidence": "Finder over most of the sidebar; list visible in a left strip and below it; crop 8200"},
+   {"from": 8221.5, "to": 8224.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8225.0, "to": 8225.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (proposal sighting)"},
+   {"from": 8225.5, "to": 8225.5, "private": [], "evidence": "Terminal; crop 8225.5"}
+  ],
+  "c2523": [
+   {"from": 8304.0, "to": 8306.0, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8306.5, "to": 8355.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crops 8310-8370 strip"},
+   {"from": 8355.5, "to": 8365.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8366.0, "to": 8377.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"}
+  ],
+  "c2524": [
+   {"from": 8524.0, "to": 8525.0, "private": [], "evidence": "Chrome slide; sheet"},
+   {"from": 8525.5, "to": 8543.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crop 8530"},
+   {"from": 8544.0, "to": 8554.0, "private": [], "evidence": "Chrome slides and terminal; sheet"},
+   {"from": 8554.5, "to": 8582.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crop 8560"},
+   {"from": 8582.5, "to": 8583.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8584.0, "to": 8674.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crops 8600, 8650"},
+   {"from": 8675.0, "to": 8677.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8678.0, "to": 8683.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window (OCR missed); crop 8680"},
+   {"from": 8684.0, "to": 8688.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8689.0, "to": 8690.0, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet (OCR missed); crops 8689, 8689.5, 8690"},
+   {"from": 8690.5, "to": 8692.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8693.0, "to": 8693.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer)"}
+  ],
+  "c2525": [
+   {"from": 8732.0, "to": 8734.5, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8735.0, "to": 8735.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"},
+   {"from": 8735.5, "to": 8736.0, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8736.5, "to": 8745.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"},
+   {"from": 8745.5, "to": 8762.0, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8762.5, "to": 8777.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"},
+   {"from": 8777.5, "to": 8795.5, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8796.0, "to": 8816.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"},
+   {"from": 8817.0, "to": 8818.0, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8818.5, "to": 8829.0, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"},
+   {"from": 8829.5, "to": 8836.5, "private": [], "evidence": "Chrome slides, Drive, dialogs, ChatGPT app, web page; Codex not on screen; 1 s sheet + 0.5 s around 8745-8763, 8829-8837"},
+   {"from": 8837.0, "to": 8841.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu); crops 8740-8838 strip, 8800"}
+  ],
+  "c2526": [
+   {"from": 8926.0, "to": 8927.0, "private": [], "evidence": "Chrome page; sheet"},
+   {"from": 8927.5, "to": 8985.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crops 8930, 8985"}
+  ],
+  "c2527": [
+   {"from": 9156.0, "to": 9157.0, "private": [], "evidence": "Chrome slide; sheet"},
+   {"from": 9157.5, "to": 9188.5, "private": [[587, 385, 842, 894]], "evidence": "Codex sidebar (5-item fixed menu; list from pinned header to account footer); crop 9175"},
+   {"from": 9189.0, "to": 9189.5, "private": [[460, 313, 722, 948]], "evidence": "Codex window moving between positions; checked 9189.5 (and 9210): the window is already in the layout moved left, its list ending by x 716"},
+   {"from": 9190.0, "to": 9192.5, "private": [[460, 330, 722, 948]], "evidence": "Codex sidebar, window moved left (list below fixed menu to account footer); crop 9190"},
+   {"from": 9193.0, "to": 9231.5, "private": [[460, 200, 722, 948]], "evidence": "Codex sidebar, list scrolled to project groups directly under the new-chat item (from ~y200) to the account footer; crops 9200, 9226; 1 s sheet"}
+  ],
+  "c2528": [
+   {"from": 6548.0, "to": 6549.0, "private": [], "evidence": "Terminal; 0.5 s sheet"},
+   {"from": 6549.5, "to": 6550.5, "private": [[587, 385, 842, 894]], "evidence": "Codex window with sidebar (OCR missed); crop 6550"},
+   {"from": 6551.0, "to": 6553.0, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; sheet"},
+   {"from": 6553.5, "to": 6561.5, "private": [[1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "Meet tile grid + self-share mirror tiles; crop 6557"},
+   {"from": 6562.0, "to": 6562.0, "private": [[458, 86, 1531, 954], [1360, 205, 1672, 960], [840, 390, 1210, 820]], "evidence": "crossfade Meet->LINE; sheet"},
+   {"from": 6562.5, "to": 6577.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; crop 6565"}
+  ],
+  "c2529": [
+   {"from": 8676.0, "to": 8677.5, "private": [], "evidence": "Terminal; sheet"},
+   {"from": 8678.0, "to": 8683.5, "private": [[458, 86, 1531, 954]], "evidence": "LINE window; crop 8680"}
+  ]
+ }
+}
