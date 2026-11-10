@@ -53,6 +53,9 @@ pub mod mask;
 pub mod models;
 pub mod onnx;
 #[cfg(feature = "infer")]
+pub mod ocr;
+pub mod redact;
+#[cfg(feature = "infer")]
 pub mod runtime;
 #[cfg(feature = "infer")]
 pub mod segment;

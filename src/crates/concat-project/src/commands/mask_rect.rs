@@ -8,7 +8,7 @@ use crate::mask_rect::{MaskSpace, Placement, RectInput, to_mask};
 use crate::model::MaskShape;
 
 /// The placement properties a key can move.
-const PLACEMENT: [KeyProperty; 4] = [
+pub(super) const PLACEMENT: [KeyProperty; 4] = [
     KeyProperty::Scale,
     KeyProperty::OffsetX,
     KeyProperty::OffsetY,

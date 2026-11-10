@@ -1217,6 +1217,7 @@ dependencies = [
  "concat-host",
  "concat-media",
  "concat-project",
+ "concat-vision",
  "png 0.17.16",
  "schemars",
  "serde",
@@ -1425,6 +1426,9 @@ dependencies = [
  "concat-project",
  "ort",
  "png 0.17.16",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

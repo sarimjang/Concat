@@ -63,7 +63,7 @@ Evidence: concat-project/src/model.rs:960-967, concat-project/src/model.rs:992-1
 
 The system SHALL set a clip's mask only through the `updateClip` command's `patch.mask` (absent = unchanged, `null` = remove, value = replace after `ClipMask::tidy`), SHALL refuse the whole command with `NotANumber` when any mask number is non-finite, and SHALL keep the clip's mask keys when the mask is removed.
 
-Evidence: concat-project/src/commands/mod.rs:136-148, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1303-1313, concat-project/src/commands/mod.rs:1395-1397
+Evidence: concat-project/src/commands/mod.rs:138-150, concat-project/src/commands/properties.rs:64-66, concat-project/src/commands/mod.rs:1347-1357, concat-project/src/commands/mod.rs:1446-1448
 
 #### Scenario: Removing the mask keeps its keys
 
@@ -80,7 +80,7 @@ Evidence: concat-project/src/commands/mod.rs:136-148, concat-project/src/command
 
 The system SHALL expose MCP tool `clip_mask` with exactly the arguments `path`, `clipId`, `mask` (the `ClipMask` schema or `null`), SHALL reject any other argument as unknown, and SHALL translate the call into an `updateClip` edit whose patch contains only `mask`, without converting any coordinates.
 
-Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:337-347, concat-mcp/src/tools.rs:751-765, concat-mcp/src/tools.rs:871-893
+Evidence: concat-mcp/src/tools.rs:4-11, concat-mcp/src/tools.rs:340-350, concat-mcp/src/tools.rs:851-865, concat-mcp/src/tools.rs:971-993
 
 #### Scenario: Extra argument rejected
 
@@ -160,7 +160,7 @@ Evidence: concat-export/src/flatten.rs:52-59, concat-export/src/flatten.rs:69-85
 
 The system SHALL provide the edit command `setClipMaskRect` with fields `clipId`, `rect` (`x0`, `y0`, `x1`, `y1`), `space` (exactly one of `output-frame`, `clip-picture`, `media-source`), `unit` (exactly one of `px`, `fraction`; `mask-units` is not accepted), and optional `atTime` (timeline seconds), `shape` (`rectangle` by default, or `circle`, `heart`, `star`) and `invert` (false by default). It SHALL replace the clip's mask with `ClipMask::of(shape)` whose `x`, `y`, `width`, `height` and `rotation` are converted from the rectangle over the clip's `Geometry.fitted` picture, with `invert` as given and `roundness` and `feather` zero, and SHALL write no field other than `Clip.mask`. In `output-frame` the origin is the frame's top-left corner and a fraction is of the frame's width or height; in `clip-picture` the origin is the picture's centre and a `px` is a pixel of `Geometry.fitted`, a fraction one of its width or height; in `media-source` the origin is the media's top-left corner and a `px` is a pixel of the media item's probed size, before crop and flips; y is down in all three. The conversion SHALL be: picture size `(fw, fh)` and its centred corner computed as `Geometry::of` computes them; for `media-source`, each edge taken through the crop rectangle and then mirrored when the clip is flipped; for `output-frame`, the rectangle's centre taken relative to the placed picture centre, turned back by the clip's rotation and divided by the per-axis scale (scale times stretch), its size divided by the scale, and the mask's `rotation` set to minus the clip's rotation; and finally `x` = centre x / `fw`, `y` = centre y / `fh`, `width` and `height` = size / min(`fw`, `fh`).
 
-Evidence: concat-project/src/mask_rect.rs:121-248, concat-project/src/commands/mask_rect.rs:33-147, concat-project/src/commands/mod.rs:1003-1034, concat-project/src/commands/mod.rs:1481, concat-core/src/mask.rs:318-353, concat-render/src/plan.rs:1146-1177
+Evidence: concat-project/src/mask_rect.rs:121-248, concat-project/src/commands/mask_rect.rs:33-147, concat-project/src/commands/mod.rs:1005-1036, concat-project/src/commands/mod.rs:1532, concat-core/src/mask.rs:318-353, concat-render/src/plan.rs:1146-1177
 
 #### Scenario: A box on a picture that fills the frame
 
@@ -216,7 +216,7 @@ Evidence: concat-project/src/commands/mask_rect.rs:82-125
 
 The system SHALL refuse `setClipMaskRect` with `CommandError::MaskRect`, whose message says why, and change nothing, when: the clip does not exist on the active timeline; the clip is not a `Video`, `Image` or `Layer` clip (a `Text`, `Shape`, `Transition`, `ChapterOverlay`, `SoundLayer` or `Audio` clip has no picture a box can mask, and the message no longer lists a layer); the clip is a `Layer` and the space is `media-source`, with a message that a layer has no media; the clip's media has no known width and height; `x0 >= x1` or `y0 >= y1`; `shape` is `linear` or `mirror`; any of `maskX`, `maskY`, `maskWidth`, `maskHeight`, `maskRotation` is keyed; the space is `media-source` and the clip is stabilized; the space is `output-frame` and the clip is stretched unequally and turned by other than a multiple of 90 degrees; the box has no overlap of positive width and height with its space's picture (the output frame `0..W × 0..H` for `output-frame`, `Geometry.fitted` centred on its origin for `clip-picture`, the media's own size for `media-source`, each divided by its size for `fraction`), a box that only touches an edge counting as no overlap, while a box partly off the picture is converted as before; or the converted mask falls outside the range `ClipMask` holds (`x` and `y` within ±2, `width` and `height` within 0.01..4). A non-finite number SHALL be refused with `NotANumber`.
 
-Evidence: concat-project/src/commands/mask_rect.rs:47-81, concat-project/src/mask_rect.rs:121-133, concat-project/src/mask_rect.rs:142-162, concat-project/src/mask_rect.rs:231-248, concat-project/src/mask_rect.rs:492-568, concat-project/src/commands/mask_rect.rs:376-423, concat-project/src/commands/mask_rect.rs:532-697, concat-project/src/commands/mod.rs:1093-1099, concat-project/src/commands/mod.rs:1365-1367
+Evidence: concat-project/src/commands/mask_rect.rs:47-81, concat-project/src/mask_rect.rs:121-133, concat-project/src/mask_rect.rs:142-162, concat-project/src/mask_rect.rs:231-248, concat-project/src/mask_rect.rs:545-621, concat-project/src/commands/mask_rect.rs:376-423, concat-project/src/commands/mask_rect.rs:532-697, concat-project/src/commands/mod.rs:1130-1143, concat-project/src/commands/mod.rs:1409-1411
 
 #### Scenario: A title or a sound layer has no picture to mask
 
@@ -261,7 +261,7 @@ Evidence: concat-project/src/commands/mask_rect.rs:143-146, concat-project/src/c
 
 The system SHALL accept `setClipMaskRect` on a `Layer` clip and convert the box over the layer's picture, which is the output frame (effect-layers DD-5): the conversion SHALL be the one `Setting a mask from a pixel rectangle` defines with `Geometry.fitted` equal to the output frame `W × H` at the frame's top-left corner, no crop, no flips and the identity placement, so for `output-frame` `x` = ((x0 + x1)/2 − W/2)/W, `y` = ((y0 + y1)/2 − H/2)/H, `width` = (x1 − x0)/min(W, H), `height` = (y1 − y0)/min(W, H) and `rotation` 0, each edge first multiplied by W or H for `fraction`; `clip-picture` SHALL be the same frame with its origin at the centre. The layer's `scale`, `offsetX`, `offsetY`, `rotation`, `stretchX` and `stretchY`, and keys on them, SHALL NOT be read, so the layer needs no `atTime`; an `atTime` given is still refused outside the layer's span. Every other refusal of `Pixel rectangle refusals` and the undo step of `Pixel rectangle edits are one undo step` SHALL apply to a layer as to a picture clip, the output frame being its picture for the off-picture refusal. Video and Image conversion SHALL be unchanged.
 
-Evidence: concat-project/src/commands/mask_rect.rs:51-71, concat-project/src/commands/mask_rect.rs:96-125, concat-project/src/mask_rect.rs:12-16, concat-project/src/mask_rect.rs:121-248, concat-project/src/commands/mod.rs:1003-1021, concat-project/src/commands/mask_rect.rs:450-596
+Evidence: concat-project/src/commands/mask_rect.rs:51-71, concat-project/src/commands/mask_rect.rs:96-125, concat-project/src/mask_rect.rs:12-16, concat-project/src/mask_rect.rs:121-248, concat-project/src/commands/mod.rs:1005-1023, concat-project/src/commands/mask_rect.rs:450-596
 
 #### Scenario: A frame box on a layer is the box on the frame
 

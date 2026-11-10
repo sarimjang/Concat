@@ -97,6 +97,8 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "timeline.mapSourceTime" => of::<SourceTimes>(generator),
         "timeline.chapters" => of::<concat_project::commands::Chapters>(generator),
         "media.frames" => of::<crate::frames::MediaFrames>(generator),
+        "ocr.start" => of::<crate::ocr::OcrStarted>(generator),
+        "ocr.status" | "ocr.cancel" => of::<crate::ocr::OcrStatus>(generator),
         "transcription.models" => of::<TranscriptionModels>(generator),
         "transcription.start" => of::<TranscriptionStarted>(generator),
         "transcription.status" | "transcription.cancel" => of::<TranscriptionStatus>(generator),

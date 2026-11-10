@@ -12,6 +12,8 @@ concat-project.workspace = true
 concat-effects.workspace = true
 concat-export.workspace = true
 concat-host.workspace = true
+# What OCR found and how it is merged into spans to redact.
+concat-vision = { workspace = true, features = ["infer"] }
 # The process-wide decode preference, set as the window sets it.
 concat-media.workspace = true
 serde = { version = "1", features = ["derive"] }

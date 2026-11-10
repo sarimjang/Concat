@@ -1,0 +1,181 @@
+{
+ "job": "o1",
+ "state": "finished",
+ "samples": 20462,
+ "count": 3,
+ "spans": [
+  {
+   "bridged": [],
+   "hits": 22,
+   "id": "s1",
+   "meanScore": 0.111844023798235,
+   "minScore": 0.11184402379823502,
+   "rect": {
+    "x0": 516.125,
+    "x1": 1043.875,
+    "y0": 547.3299560546875,
+    "y1": 1080.0
+   },
+   "rule": "codex-pinned",
+   "samples": 407,
+   "sourceEnd": 2143.5,
+   "sourceStart": 1939.5,
+   "held": [
+    {
+     "from": 1940.0,
+     "to": 2059.5
+    },
+    {
+     "from": 2071.0,
+     "to": 2143.0
+    }
+   ]
+  },
+  {
+   "bridged": [],
+   "hits": 200,
+   "id": "s2",
+   "meanScore": 0.704157256655465,
+   "minScore": 0.057532096416583495,
+   "rect": {
+    "x0": 433.8709716796875,
+    "x1": 1852.8951416015625,
+    "y0": 56.71015930175781,
+    "y1": 984.7604370117188
+   },
+   "rule": "line-search",
+   "samples": 16392,
+   "sourceEnd": 10230.581,
+   "sourceStart": 2034.5,
+   "held": [
+    {
+     "from": 2035.0,
+     "to": 2154.5
+    },
+    {
+     "from": 2188.0,
+     "to": 2253.0
+    }
+   ]
+  },
+  {
+   "bridged": [],
+   "hits": 6754,
+   "id": "s3",
+   "meanScore": 0.40692563415111377,
+   "minScore": 0.05473788780850593,
+   "rect": {
+    "x0": 328.22222900390625,
+    "x1": 981.7777709960938,
+    "y0": 170.32452392578125,
+    "y1": 1080.0
+   },
+   "rule": "codex-pinned",
+   "samples": 12098,
+   "sourceEnd": 10230.581,
+   "sourceStart": 4181.5,
+   "held": [
+    {
+     "from": 4182.0,
+     "to": 4301.5
+    },
+    {
+     "from": 4303.0,
+     "to": 4305.5
+    }
+   ]
+  }
+ ],
+ "report": {
+  "edgeUncertainty": 0.5,
+  "end": 10230.581,
+  "every": 0.5,
+  "recognized": 417684,
+  "reused": 1413488,
+  "reviewTotal": 85,
+  "rules": [
+   {
+    "hits": 6776,
+    "id": "codex-pinned",
+    "spans": 2
+   },
+   {
+    "hits": 200,
+    "id": "line-search",
+    "spans": 1
+   }
+  ],
+  "samples": 20462,
+  "start": 0.0,
+  "review": [
+   {
+    "at": 1940.0,
+    "boxes": 15,
+    "kind": "textRemains",
+    "rect": {
+     "x0": 516.125,
+     "x1": 1043.875,
+     "y0": 547.3299560546875,
+     "y1": 1080.0
+    },
+    "rule": "codex-pinned",
+    "span": "s1"
+   },
+   {
+    "at": 1940.0,
+    "kind": "held",
+    "rule": "codex-pinned",
+    "span": "s1",
+    "to": 2059.5
+   },
+   {
+    "at": 2035.0,
+    "boxes": 119,
+    "kind": "textRemains",
+    "rect": {
+     "x0": 433.8709716796875,
+     "x1": 1852.8951416015625,
+     "y0": 56.71015930175781,
+     "y1": 984.7604370117188
+    },
+    "rule": "line-search",
+    "span": "s2"
+   },
+   {
+    "at": 2035.0,
+    "kind": "held",
+    "rule": "line-search",
+    "span": "s2",
+    "to": 2154.5
+   },
+   {
+    "at": 2071.0,
+    "kind": "held",
+    "rule": "codex-pinned",
+    "span": "s1",
+    "to": 2143.0
+   },
+   {
+    "at": 2188.0,
+    "kind": "held",
+    "rule": "line-search",
+    "span": "s2",
+    "to": 2253.0
+   },
+   {
+    "at": 2255.0,
+    "kind": "held",
+    "rule": "line-search",
+    "span": "s2",
+    "to": 2256.0
+   },
+   {
+    "at": 2256.5,
+    "kind": "lowScore",
+    "rule": "line-search",
+    "score": 0.08034881995952751,
+    "span": "s2"
+   }
+  ]
+ }
+}

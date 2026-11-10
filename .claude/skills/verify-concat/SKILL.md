@@ -91,6 +91,9 @@ $H run .claude/skills/verify-concat/features/journeys/media-frames.json
 # (the engine then downloads tiny, about 78 MB, the one download a run may cause), `running` when --place put it there.
 $H run --run-id transcription-fetch --var FIRST=fetching .claude/skills/verify-concat/features/journeys/transcription-tiny.json
 $H run --run-id transcription-tiny --var FIRST=running --place "<root>/fixtures/models/ggml-tiny.bin=Library/Application Support/app.concat.editor/whisper-models/ggml-tiny.bin" .claude/skills/verify-concat/features/journeys/transcription-tiny.json
+# ocr-redaction needs a build whose concat_version lists `ocr-redaction`, `<root>/fixtures/ocr/synth.mp4` from
+# docs/research/2026-11-06-ocr-redaction/synth.py, and the three PP-OCRv5 files (design.md lists their sha256) placed:
+$H run --run-id ocr-redaction --place "<models>/PP-OCRv5_mobile_det.onnx=Library/Application Support/app.concat.editor/ocr-models/PP-OCRv5_mobile_det.onnx" --place "<models>/PP-OCRv5_mobile_rec.onnx=Library/Application Support/app.concat.editor/ocr-models/PP-OCRv5_mobile_rec.onnx" --place "<models>/PP-OCRv5_mobile_rec.yml=Library/Application Support/app.concat.editor/ocr-models/PP-OCRv5_mobile_rec.yml" .claude/skills/verify-concat/features/journeys/ocr-redaction.json
 ```
 
 A journey is `{"name", "engine"?, "steps": [...]}`. Step kinds:

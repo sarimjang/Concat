@@ -161,6 +161,87 @@ fn hits_at(playing: &[Playing], source: f64) -> Vec<SourceHit> {
     hits.into_iter().map(|(_, _, hit)| hit).collect()
 }
 
+/// One place a span of source seconds plays on a timeline.
+#[derive(Clone, PartialEq, Debug)]
+pub struct SpanHit {
+    /// The clip that plays it.
+    pub clip_id: String,
+    /// The clip's lane.
+    pub track_id: String,
+    /// Timeline seconds at which the clip starts showing the span: the
+    /// clip's own start where the span began before the clip's in-point.
+    pub timeline_start: f64,
+    /// Timeline seconds at which it stops: the clip's own end where the
+    /// span runs past what the clip plays.
+    pub timeline_end: f64,
+    /// The clip's lane is hidden; see [`SourceHit::hidden`].
+    pub hidden: bool,
+}
+
+/// Every place the span `source_start..source_end`, seconds into media
+/// item `media_id`, plays on `timeline`: for each clip
+/// [`map_source_times`] would answer with, the part of the span the clip
+/// plays, its ends mapped by the engine. A span the timeline cut out has
+/// no hits; one cut in two has a hit in each piece. Ordered as
+/// [`map_source_times`] orders an instant's hits, by start.
+pub fn map_source_span(
+    timeline: &Timeline,
+    media_id: &str,
+    source_start: f64,
+    source_end: f64,
+) -> Vec<SpanHit> {
+    if source_start.is_nan() || source_end.is_nan() || source_start >= source_end {
+        return Vec::new();
+    }
+    let (Some(from), Some(to)) = (
+        Rational::approximate(source_start.max(0.0)),
+        Rational::approximate(source_end.min(SOURCE_REACH)),
+    ) else {
+        return Vec::new();
+    };
+    let mut hits: Vec<(Rational, usize, SpanHit)> = timeline
+        .clips
+        .iter()
+        .filter_map(|clip| {
+            let offset = plays(clip, media_id)?;
+            let lane = timeline
+                .tracks
+                .iter()
+                .position(|track| track.id == clip.track_id)?;
+            let engine = engine_clip(clip);
+            let clip_end = engine.start + engine.duration;
+            let first = engine.source_time_at(engine.start)?;
+            let last = first + engine.source_duration();
+            let (from, to) = (from - offset, to - offset);
+            if from >= last || to <= first {
+                return None;
+            }
+            let start = if from <= first {
+                engine.start
+            } else {
+                engine.timeline_time_of(from)?
+            };
+            let end = if to >= last {
+                clip_end
+            } else {
+                engine.timeline_time_of(to)?
+            };
+            (start < end).then(|| {
+                let hit = SpanHit {
+                    clip_id: clip.id.clone(),
+                    track_id: clip.track_id.clone(),
+                    timeline_start: start.as_f64(),
+                    timeline_end: end.as_f64(),
+                    hidden: !timeline.tracks[lane].visible,
+                };
+                (start, lane, hit)
+            })
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    hits.into_iter().map(|(_, _, hit)| hit).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -481,5 +562,152 @@ mod tests {
         assert_ne!(hits[0].clip_id, clip, "the sound, a lane up, first");
         assert_eq!(hits[1].clip_id, clip);
         assert!(hits.iter().all(|hit| hit.timeline_time == 2.0));
+    }
+
+    fn spans(hits: &[SpanHit]) -> Vec<(&str, f64, f64)> {
+        hits.iter()
+            .map(|hit| (hit.clip_id.as_str(), hit.timeline_start, hit.timeline_end))
+            .collect()
+    }
+
+    #[test]
+    fn a_span_over_footage_cut_in_two_is_found_in_both_pieces() {
+        let timeline = Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![
+                Arc::new(cut("first", "T1", "M", 0.0, 10.0, 5.0)),
+                Arc::new(cut("second", "T1", "M", 20.0, 15.0, 25.0)),
+            ],
+            ..Timeline::default()
+        };
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 10.0, 30.0)),
+            [("first", 5.0, 10.0), ("second", 20.0, 25.0)]
+        );
+        assert!(
+            map_source_span(&timeline, "M", 16.0, 24.0).is_empty(),
+            "cut out"
+        );
+        assert!(
+            map_source_span(&timeline, "M", 15.0, 25.0).is_empty(),
+            "the ends only touch"
+        );
+        let hit = &map_source_span(&timeline, "M", 6.0, 8.0)[0];
+        assert_eq!(
+            (
+                hit.track_id.as_str(),
+                hit.hidden,
+                hit.timeline_start,
+                hit.timeline_end
+            ),
+            ("T1", false, 1.0, 3.0)
+        );
+    }
+
+    #[test]
+    fn a_span_at_double_speed_takes_half_the_time() {
+        let mut fast = cut("fast", "T1", "M", 100.0, 30.0, 0.0);
+        fast.speed = 2.0;
+        let timeline = Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![Arc::new(fast)],
+            ..Timeline::default()
+        };
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 10.0, 20.0)),
+            [("fast", 105.0, 110.0)]
+        );
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 50.0, 90.0)),
+            [("fast", 125.0, 130.0)],
+            "to the clip's end"
+        );
+    }
+
+    #[test]
+    fn a_span_on_a_speed_curve_ends_where_the_engine_maps_its_ends() {
+        let mut ramped = cut("r", "T2", "M", 4.0, 2.0, 1.0);
+        ramped.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ]);
+        let engine = engine_clip(&ramped);
+        let timeline = Timeline {
+            tracks: vec![lane("T2", false)],
+            clips: vec![Arc::new(ramped.clone())],
+            ..Timeline::default()
+        };
+        let at = |source: f64| {
+            engine
+                .timeline_time_of(Rational::approximate(source).expect("exact"))
+                .expect("shown")
+                .as_f64()
+        };
+        let hits = map_source_span(&timeline, "M", 1.5, 2.5);
+        assert_eq!(spans(&hits), [("r", at(1.5), at(2.5))]);
+        assert!(hits[0].hidden, "the lane is hidden");
+        // From before the in-point to past the out-point: the whole clip.
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 0.0, 100.0)),
+            [("r", 4.0, 6.0)]
+        );
+    }
+
+    #[test]
+    fn an_enhanced_copy_maps_a_span_as_it_maps_its_instants() {
+        let mut shown = cut("e", "T1", "C", 0.0, 4.0, 3.0);
+        shown.enhanced = Some(Enhanced {
+            original: "M".to_owned(),
+            copy: "C".to_owned(),
+            on: true,
+            offset: 10.0,
+        });
+        let timeline = Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![Arc::new(shown)],
+            ..Timeline::default()
+        };
+        let instants = map_source_times(&timeline, "M", &[14.0, 16.0]);
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 14.0, 16.0)),
+            [(
+                "e",
+                instants[0][0].timeline_time,
+                instants[1][0].timeline_time
+            )]
+        );
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", 0.0, 100.0)),
+            [("e", 0.0, 4.0)]
+        );
+    }
+
+    #[test]
+    fn a_span_that_is_empty_backwards_or_not_a_number_has_no_hits() {
+        let timeline = with_a_and_b();
+        for (start, end) in [
+            (12.0, 12.0),
+            (14.0, 12.0),
+            (f64::NAN, 15.0),
+            (12.0, f64::NAN),
+            (-5.0, -1.0),
+        ] {
+            assert!(
+                map_source_span(&timeline, "M", start, end).is_empty(),
+                "{start}..{end}"
+            );
+        }
+        assert_eq!(
+            spans(&map_source_span(&timeline, "M", -5.0, 12.0)),
+            [("A", 0.0, 2.0)]
+        );
     }
 }

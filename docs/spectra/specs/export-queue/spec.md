@@ -10,7 +10,7 @@ Lets a caller submit several exports at once and have them run one after another
 
 The system SHALL run the jobs queued on one `Exporter` slot one at a time, in the order they were accepted, each claiming the slot when every job accepted before it has claimed it and ended. A job with `queue: true` accepted while the slot is free and nothing is queued holds the slot before its call replies. While any job is queued, a claim that does not wait (the window's export, a consolidation, `export.run` without `queue`) is refused, so no job runs ahead of a queued one.
 
-Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:1001-1061
+Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, concat-api/src/lib.rs:1033-1093
 
 #### Scenario: Three episodes queued
 
@@ -36,7 +36,7 @@ Evidence: concat-host/src/jobs.rs:95-115, concat-host/src/jobs.rs:179-210, conca
 
 The system SHALL accept `export.enqueue{path, release, jobs}`, where `jobs` is a list of `ExportSpec`s (their own `queue` and `release` are ignored), by validating every spec as `export.run` would, and only if all pass, accepting them all as queued jobs in list order and replying `Enqueued{jobs, released, reason}` with one `{job, output}` per spec; whether the project was released is the one batch-level `released`. An empty `jobs` list, or two specs with the same `output`, fails with `Invalid`. If a spec fails validation, the call fails with that spec's error, its message naming the spec as `jobs[i]`, and no job is created, queued or released. If creating the jobs fails after every spec passed validation (for example a job thread cannot be started), the jobs of the batch already created are cancelled, the call fails with `Failed` naming `jobs[i]`, and nothing is released. The release decision is taken once, after all the jobs are accepted. The MCP tool `export_queue` wraps it, with `release` true when left out.
 
-Evidence: concat-api/src/lib.rs:846-914, concat-api/src/message.rs:247-255, concat-api/src/message.rs:600-627
+Evidence: concat-api/src/lib.rs:878-946, concat-api/src/message.rs:247-255, concat-api/src/message.rs:649-676
 
 #### Scenario: Three timelines in one call
 
@@ -58,7 +58,7 @@ Evidence: concat-api/src/lib.rs:846-914, concat-api/src/message.rs:247-255, conc
 
 The system SHALL start the next queued job whether the job before it ended done, failed or cancelled. A job's failure or cancellation changes no other job's state.
 
-Evidence: concat-api/src/lib.rs:1337-1434, concat-host/src/jobs.rs:236-245
+Evidence: concat-api/src/lib.rs:1369-1466, concat-host/src/jobs.rs:236-245
 
 #### Scenario: Failure in the middle
 
@@ -70,7 +70,7 @@ Evidence: concat-api/src/lib.rs:1337-1434, concat-host/src/jobs.rs:236-245
 
 The system SHALL answer `export.list` with this API's job statuses (the same `JobStatus` shape as `export.status`): queued and running jobs in job-number order first, then finished jobs newest first, at most the 32 finished ones the Book keeps. The MCP tool `export_list` returns the same list.
 
-Evidence: concat-api/src/lib.rs:404-415, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:538
+Evidence: concat-api/src/lib.rs:410-421, concat-api/src/job.rs:196-206, concat-mcp/src/tools.rs:541
 
 #### Scenario: Mixed states
 
@@ -82,7 +82,7 @@ Evidence: concat-api/src/lib.rs:404-415, concat-api/src/job.rs:196-206, concat-m
 
 The system SHALL list the capability `export-queue` in the `version` reply (MCP `concat_version`) of every build that accepts `timelineId`, `queue` and `release` on `export.run` and answers `export.enqueue` and `export.list`, so a caller can tell such a build from an older one, which ignores the unknown fields.
 
-Evidence: concat-api/src/lib.rs:87, concat-api/src/lib.rs:358
+Evidence: concat-api/src/lib.rs:89, concat-api/src/lib.rs:363
 
 #### Scenario: Checking before using the queue
 
@@ -94,7 +94,7 @@ Evidence: concat-api/src/lib.rs:87, concat-api/src/lib.rs:358
 
 The system SHALL, when an API's jobs are stopped as a whole (`Stopper::cancel_all` at server shutdown, or the headless MCP server finishing), raise the flags of all its queued and running jobs and wake the queued ones, so every queued job ends as `cancelled` without rendering and the running one ends at its next check; joining the job threads does not wait for another holder of the shared slot to end.
 
-Evidence: concat-api/src/lib.rs:296-326, concat-api/src/job.rs:224-235, concat-server/src/lib.rs:364-400
+Evidence: concat-api/src/lib.rs:301-331, concat-api/src/job.rs:224-235, concat-server/src/lib.rs:364-400
 
 #### Scenario: Headless MCP exits with a queue
 

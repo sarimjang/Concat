@@ -371,6 +371,33 @@ fn take_with(
     })
 }
 
+/// The pictures of `source` at `times` (microseconds, ascending, each
+/// before its end), handed to `see` in order with the picture's timestamp,
+/// or why that one could not be decoded; nothing is written. The walk is
+/// [`take`]'s, so a picture is the one [`take`] would write. `see` answers
+/// false to stop. A picture that fails is followed by a seek.
+pub fn each(
+    source: &Source,
+    times: &[i64],
+    see: &mut dyn FnMut(i64, Result<(i64, &Frame), String>) -> bool,
+) -> Result<(), String> {
+    let mut reader = Reader::open(source)?;
+    for &time in times {
+        let more = match reader.at(time, WALK_LIMIT) {
+            Ok(picture) => see(time, Ok(picture)),
+            Err(error) => {
+                reader.current = None;
+                reader.ahead = None;
+                see(time, Err(error))
+            }
+        };
+        if !more {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// A decoder asked for pictures at times that only go forward, and the
 /// picture it last gave with the one after it, if it has read that far.
 struct Reader<'a> {
@@ -982,6 +1009,49 @@ mod take_tests {
             );
         }
         assert_eq!(walked.decoded, sought.decoded);
+    }
+
+    #[test]
+    fn each_hands_over_the_pictures_take_writes() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let path = long_footage(scratch.path());
+        let times: Vec<i64> = (0..24).map(|step| step * 500_000).collect();
+        let source = Source {
+            path: &path,
+            native: (64, 32),
+            size: (64, 32),
+            range: None,
+        };
+        let taken =
+            take(&scratch.path().join("taken"), &source, Format::Png, &times).expect("takes");
+        let mut handed = Vec::new();
+        each(&source, &times, &mut |time, picture| {
+            let (frame, picture) = picture.expect("decodes");
+            handed.push((
+                time,
+                frame,
+                picture.width(),
+                picture.height(),
+                picture.pixels().to_vec(),
+            ));
+            true
+        })
+        .expect("walks");
+        assert_eq!(handed.len(), taken.frames.len());
+        for (took, (time, frame, width, height, pixels)) in taken.frames.iter().zip(handed) {
+            assert_eq!((took.source, took.frame), (time, frame));
+            assert!(
+                read_png(&took.path) == (width, height, pixels),
+                "the picture at {time} differs"
+            );
+        }
+        let mut seen = 0;
+        each(&source, &times, &mut |_, _| {
+            seen += 1;
+            seen < 3
+        })
+        .expect("stops");
+        assert_eq!(seen, 3, "false stops the walk");
     }
 
     #[test]

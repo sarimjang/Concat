@@ -10,7 +10,7 @@
 
 The API SHALL offer the method `media.frames` taking `path` (an open project folder), `mediaId` (a video item of that project's bin) and exactly one of `every` (seconds between frames, with optional `start`, default 0, and `end`, default the media's length, both `sourceTime` seconds) or `times` (a list of `sourceTime` seconds). With `every`, frame k SHALL be at `start + k × every` for every integer k ≥ 0 whose time is before `end`. Every time SHALL be rounded to the microsecond before it is used. Each frame SHALL be the picture on screen at its time: the last decoded picture whose timestamp is at or before it, the same picture `Decoder::seek` lands on. The reply SHALL list the frames in the order the times were asked, each with its `sourceTime`, the `frameTime` (the picture's own timestamp, rounded to the microsecond) and the `path` of its file, and SHALL carry `format`, `mediaId`, `media` and `frame` sizes and `scale`. `format` SHALL be `jpeg` (the default, quality 2) or `png` (8-bit RGBA, the decoded pixels exactly). The method SHALL NOT change the project document, its undo history or its unsaved state.
 
-Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:619-643, concat-api/src/frames.rs:102-249, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:318-459, concat-host/src/frames.rs:500-533
+Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:626-650, concat-api/src/frames.rs:102-249, concat-host/src/frames.rs:71-161, concat-host/src/frames.rs:318-486, concat-host/src/frames.rs:527-560
 
 #### Scenario: Every two seconds
 
@@ -32,7 +32,7 @@ Evidence: concat-api/src/message.rs:378-410, concat-api/src/lib.rs:619-643, conc
 
 Without `size`, a frame SHALL be decoded at the media's displayed size, which is the bin item's `width × height`, and `scale` SHALL be 1, so a pixel box measured on it is a `media-source` px box. With `size`, the frame's longer side SHALL be `size` px and the shorter side its proportional share rounded to the nearest pixel (at least 1); the reply SHALL state `media` (the bin item's width and height), `frame` (the file's width and height) and `scale` (`frame.width / media.width`). Frames SHALL never be larger than the media.
 
-Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:386-397, concat-api/src/frames.rs:172-218
+Evidence: concat-host/src/frames.rs:203-224, concat-host/src/frames.rs:413-424, concat-api/src/frames.rs:172-218
 
 #### Scenario: Native size
 
@@ -71,7 +71,7 @@ Evidence: concat-host/src/frames.rs:164-175, concat-api/src/frames.rs:27, concat
 
 Frame files SHALL be written under `<project>/cache/frames/<media-key>/<width>x<height>-<format>[-<range>]/`, where `media-key` names the media file by its path, size and modification time, `-<range>` (`-full` or `-limited`) is there when the bin item's color range is set over the file's tag, and each file is named by its `sourceTime` and `frameTime` in microseconds. A frame whose file is already there SHALL be returned without decoding, so a bin setting that changes the decoded pixels SHALL change the folder; the reply SHALL count `decoded` and `reused` frames. A file SHALL be written under a temporary name and renamed into place only when complete. Each call SHALL first remove the folders under `cache/frames/` whose `media-key` matches no item now in the bin. Only real folders inside the project's own `cache/frames/` SHALL be removed: a link inside it SHALL be left with what it points at, and nothing SHALL be removed when `cache` or `cache/frames` is itself a link. Nothing SHALL be removed either nothing SHALL be removed while any bin item's file cannot be read (a drive that is offline), since that item has no key to keep its frames by. Writes SHALL be refused when the project folder is outside where the API writes, and refused with code `refused`, before anything is removed or written, when the frames' folder resolves through a link to anywhere outside the project's own `cache/frames/`, whether or not the API has write roots.
 
-Evidence: concat-host/src/frames.rs:229-266, concat-host/src/frames.rs:328-372, concat-host/src/frames.rs:464-562, concat-api/src/frames.rs:175-209
+Evidence: concat-host/src/frames.rs:229-266, concat-host/src/frames.rs:328-372, concat-host/src/frames.rs:491-589, concat-api/src/frames.rs:175-209
 
 #### Scenario: Sending the same request twice
 
@@ -136,7 +136,7 @@ Evidence: concat-api/src/frames.rs:108-174, concat-api/src/frames.rs:146, concat
 
 The MCP server SHALL offer the tool `media_frames` whose arguments are `media.frames`'s params, annotated read-only, not destructive and idempotent, since it writes only into the project's own cache under names it chooses. The system SHALL list the capability `media-frames` in the `version` reply (MCP `concat_version`) of every build that answers `media.frames`. When the server goes through a Concat window whose `version` lacks `media-frames`, the tool SHALL be refused with code `invalid` and a message that names `media-frames` and tells the agent to update Concat, and no request SHALL be sent to the window; a window that refuses `media.frames` as an unknown variant SHALL be answered the same way.
 
-Evidence: concat-mcp/src/tools.rs:669-676, concat-mcp/src/tools.rs:680-698, concat-mcp/src/tools.rs:1054-1056, concat-mcp/src/backend.rs:76-78, concat-api/src/lib.rs:86-94
+Evidence: concat-mcp/src/tools.rs:672-679, concat-mcp/src/tools.rs:780-798, concat-mcp/src/tools.rs:1181-1183, concat-mcp/src/backend.rs:76-78, concat-api/src/lib.rs:88-97
 
 #### Scenario: Listing the tool
 
