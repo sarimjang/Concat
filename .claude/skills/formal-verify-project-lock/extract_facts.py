@@ -8,6 +8,7 @@ Prints TLC constant lines on stdout, one fact per line:
     CheckSameFile = TRUE
     IoClaimsWithoutLock = TRUE
     ExhaustionRefuses = TRUE
+    OwnerWriteFailureRefuses = TRUE
 then, on stderr, `fingerprint <sha256>` of the covered code with comments
 and whitespace stripped.
 
@@ -126,6 +127,13 @@ def main():
         not in s_claim
     ):
         fail("claim's handling of LockError::Held")
+    owner_write_refuses = (
+        "ifletErr(error)=record_owner(&mutfile,&path,text.as_bytes())"
+        in s_acq
+        and "unlock(&file);returnErr(error);" in s_acq
+        and "Err(lock::LockError::Unsafe(why))=>returnErr(Refusal::Unsafe(why))"
+        in s_claim
+    )
     if ".remove(&key)" not in strip(release):
         fail("release must remove the claim (dropping its ProjectLock)")
 
@@ -134,6 +142,7 @@ def main():
     print(f"CheckSameFile = {tla(check_same)}")
     print(f"IoClaimsWithoutLock = {tla(io_claims)}")
     print(f"ExhaustionRefuses = {tla(exhaustion_refuses)}")
+    print(f"OwnerWriteFailureRefuses = {tla(owner_write_refuses)}")
 
     covered = "\n".join(
         strip(x)

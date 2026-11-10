@@ -9,7 +9,7 @@
 (* order in which two processes' calls can interleave. Unix only (flock,   *)
 (* inode compare in same_file); the Windows branches are not modeled.      *)
 (*                                                                         *)
-(* The five BOOLEAN/number constants below are not chosen by hand: run.sh  *)
+(* The six BOOLEAN/number constants below are not chosen by hand: run.sh   *)
 (* reads them out of the Rust source on every run (extract_facts.py).      *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
@@ -20,7 +20,8 @@ CONSTANTS
     RemoveBeforeUnlock,  \* lock.rs:171  Drop: remove_file before unlock?
     CheckSameFile,       \* lock.rs:117  `if !same_file(&file, &path) { continue; }` present?
     IoClaimsWithoutLock, \* lib.rs:189   `Err(lock::LockError::Io(_)) => None` present?
-    ExhaustionRefuses,   \* lock.rs:140  attempts used up -> `Err(LockError::Held(..))`, not Io?
+    ExhaustionRefuses,   \* attempts used up -> Held, not Io?
+    OwnerWriteFailureRefuses, \* owner write failure unlocks and Refusal::Unsafe?
     MaxSessions,         \* bound: how many times each process opens the project
     MaxInodes            \* bound: how many concat.lock files may ever be created
 
@@ -110,14 +111,21 @@ TryLock(p) ==
               /\ UNCHANGED flock
     /\ UNCHANGED <<path, nextInode, attempt, sessions>>
 
-\* lock.rs:117-132  same_file compares the fd's inode with stat(path). The
-\* write of pid/role (lock.rs:120-129) only changes the file's bytes, never
-\* the path or a lock, so it is folded into the Ok branch.
+\* same_file compares the fd's inode with stat(path). Owner-record writing
+\* either succeeds and returns a held ProjectLock, or fails and releases the
+\* flock before claim refuses; the model explores both outcomes.
 SameFile(p) ==
     /\ pc[p] = "same"
     /\ IF path = fd[p]
-         THEN /\ pc' = [pc EXCEPT ![p] = "held"]       \* lock.rs:130 Ok
-              /\ UNCHANGED <<flock, fd, attempt>>
+         THEN \/ /\ pc' = [pc EXCEPT ![p] = "held"]    \* owner write succeeds
+                   /\ UNCHANGED <<flock, fd, attempt>>
+              \/ /\ flock' = CloseFd(p)                 \* owner write fails
+                   /\ fd' = [fd EXCEPT ![p] = 0]
+                   /\ pc' = [pc EXCEPT ![p] =
+                                IF OwnerWriteFailureRefuses
+                                  THEN "idle"
+                                  ELSE IF IoClaimsWithoutLock THEN "nolock" ELSE "idle"]
+                   /\ UNCHANGED attempt
          ELSE \* lock.rs:118 continue: `file` dropped, its flock goes with it
               /\ flock' = CloseFd(p)
               /\ fd' = [fd EXCEPT ![p] = 0]

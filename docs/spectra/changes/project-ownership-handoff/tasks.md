@@ -1,7 +1,7 @@
 ## 1. 占用資訊與 claim 安全
 
 - [x] 1.1 實作 `Holders and refusals`、`OpenProjects::claim`、`Cross-process lock file`、`Lock owner parsing`，並落實設計決策「占用資訊用一個可序列化 owner 形狀傳到底」：lock owner 與同行程 claim 都帶可選開始時間，格式損壞仍可讀，其餘拒絕形狀一致。驗證：`concat-host` lock parser 與 `concat-api` claim/refusal 測試涵蓋 pid、role、開始時間、唯讀 claim 與 unsafe owner-write refusal。
-- [ ] 1.2 更新 formal project-lock 模型與 reviewed-code hash，納入 owner metadata 與 unsafe refusal 狀態。驗證：實作與模型共同審查後，`.claude/skills/formal-verify-project-lock/run.sh` 通過。[after: 1.1]
+- [x] 1.2 更新 formal project-lock 模型與 reviewed-code hash，納入 owner metadata 與 unsafe refusal 狀態。驗證：實作與模型共同審查後，`.claude/skills/formal-verify-project-lock/run.sh` 通過。[after: 1.1]
 
 ## 2. 安全的視窗接手
 

@@ -31,19 +31,20 @@ Needs `java` (any JDK >= 11), `python3`, `curl` the first time. It downloads `tl
 ## How the model is tied to the code
 
 - `ProjectLock.tla` - the model. Each action is one system call in the code and carries the `file:line` it stands for.
-- `extract_facts.py` - reads five facts out of the current source on every run and feeds them to TLC as constants, so editing the code changes what is checked:
+- `extract_facts.py` - reads six facts out of the current source on every run and feeds them to TLC as constants, so editing the code changes what is checked:
   - `Attempts` <- `const ATTEMPTS` (lock.rs:40)
   - `RemoveBeforeUnlock` <- whether `Drop for ProjectLock` calls `remove_file(&self.path)` before `unlock(&file)` (lock.rs:171-175)
   - `CheckSameFile` <- whether `if !same_file(&file, &path) { continue; }` follows `try_lock(&file, true)` in `acquire` (lock.rs:109-119)
   - `IoClaimsWithoutLock` <- whether `OpenProjects::claim` maps `Err(lock::LockError::Io(_)) => None` (lib.rs:189)
-  - `ExhaustionRefuses` <- whether `acquire`, once `ATTEMPTS` are used up, returns `Err(LockError::Held(..))` (refused by `claim` as `Refusal::Elsewhere`) rather than `Err(could_not(..))` = `Io` (lock.rs:135-143)
+  - `ExhaustionRefuses` <- whether `acquire`, once `ATTEMPTS` are used up, returns `Err(LockError::Held(..))` (refused by `claim` as `Refusal::Elsewhere`) rather than `Err(could_not(..))` = `Io`
+  - `OwnerWriteFailureRefuses` <- whether owner-record failure explicitly unlocks and returns `LockError::Unsafe`, and `claim` maps that to `Refusal::Unsafe` rather than a no-lock claim
 - `fingerprint.txt` - sha256 of the covered code with comments and whitespace removed. Any other edit to the covered functions gives exit 3 until someone re-reads the model against the code.
 
 The five facts are all the script sees. Everything else the model says depends on a human or agent having checked it against the code at the sync commit.
 
 ## Coverage record
 
-**Sync commit:** `1d201e5f082f250b7f186b62b2f4f0f387e71499` (the model was last confirmed to describe the code at this commit; `fingerprint.txt` matches it).
+**Sync commit:** `b293ce22fdd7c8a897b6b687e92e558e1ec1058a` (the model was last confirmed to describe the code at this commit; `fingerprint.txt` matches it).
 
 | File | Covered |
 | --- | --- |
@@ -79,6 +80,10 @@ Model: N processes, one folder, the file `<folder>/concat.lock` as an inode that
 
 `ClaimExclusion` used to fail: a second process B whose `acquire` lost the file `ATTEMPTS` (4) times in a row to A closing and reopening the project got `LockError::Io("another process kept taking and letting go of it")`, and `claim` mapped every `Io` to `None` (the read-only path) and returned `Ok` - two editors, B with no lock. `acquire` now ends an exhausted loop with `LockError::Held` with an unknown owner, so `claim` refuses with `Refusal::Elsewhere`; only a genuine `Io` (the file cannot be made or locked) still claims with no lock. `ClaimExclusion` is in the must-pass list of both checks; `ExhaustionRefuses = FALSE` (the old code) brings the 42-state counterexample back as a plain `FAIL`. Do not weaken `ClaimExclusion` to make a change pass.
 
+## Fixed finding F2 (concat-egy.2.10)
+
+Owner-record writing used to return `LockError::Io` after the OS lock had already been taken. `OpenProjects::claim` treated every `Io` as a read-only folder and registered a no-lock claim, so a metadata write failure could create an editor without cross-process exclusion. The code now unlocks and returns `LockError::Unsafe`; claim refuses it. `OwnerWriteFailureRefuses = FALSE` lets TLC explore the former no-lock branch and violates `ClaimExclusion`.
+
 ## Reading a failure: real bug or modeling error?
 
 Read every TLC result with the pstack `/pstack:statechart` skill (give it `ProjectLock.tla` and the `<check>.cfg` that sits next to the `<check>.log` the run printed): it tells each violation as its shortest path in plain words, and when the check passes it draws how the folder moves between states. Then:
@@ -105,7 +110,7 @@ If several changes landed without rechecking, `/pstack:maintain-formal-verificat
 - `run.sh` passes `-deadlock` to TLC: every process has a bounded number of opens, so states where all have stopped are expected, not deadlocks. "No permanent occupation" is checked by `FreeWhenAllIdle` and `NoOrphanLock` instead; there is no liveness (fairness) property.
 - Unix only: `flock` semantics and the inode compare in unix `same_file`. The Windows branches (`LockFileEx` on one byte, `same_file` = `path.exists()`, `PermissionDenied` retry) are not modeled.
 - Assumes the file system honours `flock` and that `open`/`flock`/`stat`/`unlink` succeed. Every other `LockError::Io` (read-only folder, `ENOLCK`, a failed write) is out of scope; note that each of them still ends in a claim with no lock (lib.rs:189).
-- The write of pid/role into the file (lock.rs:120-129) is folded into the Ok step: it changes bytes, never the path or a lock.
+- Owner-record writing is modeled as nondeterministic success or failure. Success enters `held`; failure releases the fd/flock and, when `OwnerWriteFailureRefuses` is true, returns idle/refused rather than `nolock`.
 - One folder, one canonical path. `key_of` canonicalization, symlinks or two spellings of one folder are not modeled.
 - The in-process layer (window and API sharing one `Mutex<BTreeMap>` in `OpenProjects`) is assumed serialized and is not modeled; `Refusal::Here` is not checked.
 - Not covered: what a refused caller does next (studio.rs / `adopt` error paths), autosave, export jobs, the `Session` itself.
