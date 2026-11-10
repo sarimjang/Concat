@@ -983,7 +983,9 @@ impl Merger {
             .iter()
             .enumerate()
             .filter(|(index, open)| {
-                open.rule == rule && !joined.get(*index).copied().unwrap_or(false)
+                open.rule == rule
+                    && !joined.get(*index).copied().unwrap_or(false)
+                    && (open.after.is_none() || time - open.matched <= self.settings.bridge + 1e-9)
             })
             .map(|(index, open)| {
                 (
@@ -1703,12 +1705,12 @@ mod tests {
     #[test]
     fn hold_still_applies_when_bridge_is_zero() {
         let box_ = rect(100.0, 100.0, 200.0, 130.0);
-        let mut rule = rule("r", None);
-        rule.hold = 2.0;
+        let mut held_rule = rule("r", None);
+        held_rule.hold = 2.0;
         let mut settings = settings(4.0);
         settings.bridge = 0.0;
         let found = run(
-            vec![rule],
+            vec![held_rule],
             settings,
             &[
                 (1.0, vec![seen(box_, 0.9)]),
@@ -1717,6 +1719,25 @@ mod tests {
             ],
         );
         assert_eq!(found.spans[0].held, vec![Stretch { from: 1.5, to: 2.0 }]);
+
+        let separated = run(
+            vec![{
+                let mut rule = rule("r", None);
+                rule.hold = 2.0;
+                rule
+            }],
+            settings,
+            &[
+                (1.0, vec![seen(box_, 0.9)]),
+                (1.5, Vec::new()),
+                (2.0, vec![seen(box_, 0.9)]),
+            ],
+        );
+        assert_eq!(
+            separated.spans.len(),
+            2,
+            "an empty gap is not hold or bridge"
+        );
     }
 
     #[test]

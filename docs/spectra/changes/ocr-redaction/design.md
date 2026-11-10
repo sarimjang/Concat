@@ -289,7 +289,7 @@ Meet 在 4,293.0–4,293.5 s 自我分享時短暫重新排版，新增只認該
 
 第四輪審查後，使用者另指出 8 個 Codex 開頭或結尾取樣格不該遮。`codex-sidebar` 同時設定 `leadBelow: 0.5` 與 `trailBelow: 0.5`：孤立、清楚的邊界不蓋外側取樣格，但同規則的下一個框在相鄰格開始時仍保留重疊，避免視窗內框形改變時露出內容。真實 OCR 在五個受影響片段的私密未遮皆為 0；只含這 8 個時刻的精簡審查頁全數獲使用者判定「可以」。
 
-獨立驗收進一步指出契約問題：已存在且大小正確的模型必須在 `installed` 入口驗 SHA，錯誤時刪除、建立 `failed` job 並點名檔案；spans 與 Layer 一樣是半開區間 `[sourceStart, sourceEnd)`，計分不可把 `sourceEnd` 當作仍有效。`meet-relayout` 因此以 `hold: 0.5` 把 4,293.5 s 的取樣格納入，實際 span 為 4,293.0–4,294.0 s。`bridge: 0` 不得提前關掉仍可由 hold／persist 延續的 span；映射後短於引擎最小 clip 長度的遮罩拒絕，而不是偷偷延長。4,302.0 s 的固定功能選單不是私密內容，`gt-private.json` 將該格的私密範圍修到真正的 pinned thread 清單。
+獨立驗收進一步指出契約問題：已存在且大小正確的模型必須在 `installed` 入口驗 SHA，錯誤時刪除、建立 `failed` job 並點名檔案；spans 與 Layer 一樣是半開區間 `[sourceStart, sourceEnd)`，計分不可把 `sourceEnd` 當作仍有效。`meet-relayout` 因此以 `hold: 0.5` 把 4,293.5 s 的取樣格納入，實際 span 為 4,293.0–4,294.0 s。`bridge: 0` 不得提前關掉仍可由 hold／persist 延續的 span，但一旦進入沒有文字的 `textRemains`／空白狀態，後續命中必須開新段，不能借 hold／persist 跨空白重接；映射後短於引擎最小 clip 長度的遮罩拒絕，而不是偷偷延長。4,302.0 s 的固定功能選單不是私密內容，`gt-private.json` 將該格的私密範圍修到真正的 pinned thread 清單。
 
 ## Implementation Contract
 
