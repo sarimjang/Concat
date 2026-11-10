@@ -162,9 +162,17 @@ fn writing() -> &'static Mutex<HashSet<PathBuf>> {
 /// longer are. Nothing else sweeps this folder, and a proxy is a
 /// quarter-size copy of every file over HD the project ever held
 /// (audit 2026-09-23, #15). One being written is left for its writer.
-/// Returns how many files went.
+/// Returns how many files went. Nothing goes when `cache` or
+/// `cache/proxy` is a link, and links inside the proxy folder are left as
+/// they are: a sweep never follows a path outside the project's cache.
 pub fn sweep(project: &Path, keep: &HashSet<PathBuf>) -> usize {
     let dir = project.join("cache").join("proxy");
+    let real = project
+        .canonicalize()
+        .is_ok_and(|project| dir.canonicalize().ok() == Some(project.join("cache").join("proxy")));
+    if !real {
+        return 0;
+    }
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return 0;
     };
@@ -174,7 +182,8 @@ pub fn sweep(project: &Path, keep: &HashSet<PathBuf>) -> usize {
     let mut removed = 0;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|extension| extension == "mp4")
+        if entry.file_type().is_ok_and(|kind| kind.is_file())
+            && path.extension().is_some_and(|extension| extension == "mp4")
             && !keep.contains(&path)
             && !writing.contains(&path)
             && std::fs::remove_file(&path).is_ok()
@@ -466,6 +475,53 @@ mod tests {
             .is_none()
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sweep_never_follows_a_linked_proxy_folder() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        std::fs::create_dir_all(project.join("cache")).expect("cache");
+        let elsewhere = scratch.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).expect("elsewhere");
+        let sentinel = elsewhere.join("sentinel.mp4");
+        std::fs::write(&sentinel, b"keep").expect("writes");
+        std::os::unix::fs::symlink(&elsewhere, project.join("cache").join("proxy")).expect("links");
+
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed cache/proxy out");
+    }
+
+    #[test]
+    fn a_sweep_never_follows_a_linked_cache_folder() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        std::fs::create_dir_all(&project).expect("project");
+        let elsewhere = scratch.path().join("elsewhere");
+        let proxy = elsewhere.join("proxy");
+        std::fs::create_dir_all(&proxy).expect("proxy");
+        let sentinel = proxy.join("sentinel.mp4");
+        std::fs::write(&sentinel, b"keep").expect("writes");
+        std::os::unix::fs::symlink(&elsewhere, project.join("cache")).expect("links");
+
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed cache out");
+    }
+
+    #[test]
+    fn a_sweep_leaves_a_link_inside_proxy_and_what_it_points_at() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let project = scratch.path().join("Cut");
+        let proxy = project.join("cache").join("proxy");
+        std::fs::create_dir_all(&proxy).expect("proxy");
+        let sentinel = scratch.path().join("sentinel.mp4");
+        std::fs::write(&sentinel, b"keep").expect("writes");
+        let link = proxy.join("stale.mp4");
+        std::os::unix::fs::symlink(&sentinel, &link).expect("links");
+
+        assert_eq!(sweep(&project, &HashSet::new()), 0);
+        assert!(sentinel.is_file(), "the sweep followed a file link");
+        assert!(link.symlink_metadata().is_ok(), "only real files go");
     }
 
     #[test]
