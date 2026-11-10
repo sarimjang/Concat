@@ -26,7 +26,7 @@ Evidence: concat-project/src/model.rs:68-79, concat-project/src/model.rs:2292-22
 
 The system SHALL create a sound layer through `Command::AddLayerClip` (command `addLayerClip`, MCP tool `effect_layer_add`) with `sound = true`: a clip of kind `SoundLayer` whose `filters` is exactly `[effect_id]` at its default params and whose `video_effects` is empty. Duration defaults to 5 seconds and is floored at the minimum clip duration; with no `trackId` it goes on the first free lane above the highest lane occupied over its span (a new top lane when none is free), the same placement as a picture layer; a named lane that does not exist fails with `TrackGone`; the start is moved to the nearest free start on the lane; an empty name becomes `effect_id`. `effect_id` is not checked to exist or to be an audio package. The MCP tool forwards its arguments to `addLayerClip` unchanged.
 
-Evidence: concat-project/src/commands/mod.rs:43, concat-project/src/commands/mod.rs:415-441, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1062-1087, concat-mcp/src/tools.rs:404-409
+Evidence: concat-project/src/commands/mod.rs:45, concat-project/src/commands/mod.rs:417-443, concat-project/src/commands/clips.rs:202-249, concat-project/src/commands/clips.rs:1062-1087, concat-mcp/src/tools.rs:407-412
 
 #### Scenario: Sound layer added with defaults
 
@@ -171,7 +171,7 @@ Evidence: concat-project/src/commands/properties.rs:65-66, concat-export/src/fla
 
 - A sound layer counts toward the export's length: `timeline_extent` takes the end of every resolved clip, including hidden and muted `SoundLayer` clips, so a sound layer past the last picture or sound extends the file with the bare canvas (the timeline's canvas colour, laid over black unless the codec keeps alpha; see export-pipeline "Alpha codecs and the canvas") and silence (concat-export/src/lib.rs:1230-1237).
 - `AddLayerClip` does not check that `effect_id` exists or that it is an audio package when `sound = true`; a picture package composes to an empty chain, so the layer is a silent no-op with no error (concat-project/src/commands/clips.rs:202-249, concat-effects/src/catalogue.rs:1277-1285). Already listed in BOUNDARIES.
-- Sound-layer chain parameters cannot be keyframed: the audio chain is composed from each entry's static `params`, and `setEffectKey` addresses `video_effects` only (concat-effects/src/catalogue.rs:1286, concat-project/src/commands/mod.rs:540).
+- Sound-layer chain parameters cannot be keyframed: the audio chain is composed from each entry's static `params`, and `setEffectKey` addresses `video_effects` only (concat-effects/src/catalogue.rs:1286, concat-project/src/commands/mod.rs:542).
 - A sound layer can still drift from the material it treats: with `linkage` off, or when a lane other than the main lane is rippled, the ripple moves only that lane; with `linkage` on, a sound layer that runs across a ripple on the main lane stays where it was, and one over a main-lane clip whose speed changes is not remapped to the new speed (concat-project/src/commands/clips.rs:927-964, concat-project/src/commands/properties.rs:527-537; concat-egy.3.2, BOUNDARIES D-3).
 - A head trim cannot lengthen a sound layer (or any media-less clip) because the clamp `-source_start / speed` is 0 for it (concat-project/src/commands/clips.rs:368-370).
 - A `mask` can be written on a sound layer and is silently ignored (concat-project/src/commands/properties.rs:65-66).

@@ -80,7 +80,7 @@ Evidence: concat-vision/src/apply.rs:15-43, concat-vision/src/apply.rs:70-110, c
 
 The system SHALL analyse footage at `MASK_RATE = 10` masks per second of source, on a 100 ms grid; the missing instants for a source range SHALL be every grid instant from `floor(from)` to `ceil(to)` that has no mask file. A still image SHALL be analysed as one mask at 0 ms.
 
-Evidence: concat-vision/src/lib.rs:74-77, concat-vision/src/store.rs:243-260, concat-host/src/cutout.rs:274-310
+Evidence: concat-vision/src/lib.rs:77-80, concat-vision/src/store.rs:243-260, concat-host/src/cutout.rs:274-310
 
 #### Scenario: One second of footage
 
@@ -102,7 +102,7 @@ Evidence: concat-host/src/cutout.rs:155-200, concat-host/src/cutout.rs:212-234
 
 The system SHALL segment with one of three models: the compiled-in MediaPipe selfie model (`selfie-256`, 256×256), the downloaded RVM MobileNetV3 person matting model (long edge up to 512, recurrent state across a run), or the downloaded IS-Net object model (1024×1024, stored at half size). Subject `person` SHALL use the person model, falling back to the compiled-in model when the download fails for a reason other than cancellation; subject `object` SHALL use the object model; subject `auto` SHALL use whatever model the store records, or else try the person model on the first frame of the run and switch to the object model for the whole run when that mask is blank, recording the choice in the store.
 
-Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:79-84, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:485-500
+Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:82-87, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:485-500
 
 #### Scenario: Auto with no person
 
@@ -129,7 +129,7 @@ Evidence: concat-vision/src/models.rs:22-105, concat-vision/src/models.rs:127-14
 
 The system SHALL run models through ONNX Runtime (`ort`) only when the `infer` feature is enabled (the renderer reads masks without it), registering CoreML ahead of CPU on Apple targets, NNAPI ahead of CPU on Android, and the CPU provider only on every other target (including Windows), with intra-op threads set to available parallelism clamped to 1..8. On an Intel Mac the runtime SHALL be loaded dynamically at first use and refused when this macOS cannot run it. Enhance SHALL run on whichever of two engines answers a window faster in the running app, each warmed on one window and timed as the better of the next two: the network read from the model file and run by Concat's own wgpu compute shaders (`concat_vision::compact`, `concat_render::upscale`), or ONNX Runtime. ONNX Runtime SHALL be raced only on Apple targets or when no GPU opens, and SHALL load Enhance with its height and width fixed to the window side (`Model::from_file_fixed`), on Apple asking CoreML for an ML Program with static input shapes and fast-prediction specialization on the CPU and GPU, then the CPU; when neither engine loads, Enhance fails.
 
-Evidence: concat-vision/Cargo.toml:10-14, concat-vision/Cargo.toml:26-60, concat-vision/src/lib.rs:47-70, concat-vision/src/runtime.rs:56-139, concat-vision/src/runtime.rs:191-238, concat-host/src/enhance.rs:581-626, concat-host/src/enhance.rs:628-698, concat-vision/src/enhance.rs:485-494, concat-vision/src/runtime.rs:99-109, concat-vision/src/runtime.rs:203-225, concat-render/src/upscale.rs:227-265
+Evidence: concat-vision/Cargo.toml:10-14, concat-vision/Cargo.toml:29-63, concat-vision/src/lib.rs:47-73, concat-vision/src/runtime.rs:56-139, concat-vision/src/runtime.rs:201-248, concat-host/src/enhance.rs:581-626, concat-host/src/enhance.rs:628-698, concat-vision/src/enhance.rs:485-494, concat-vision/src/runtime.rs:99-109, concat-vision/src/runtime.rs:213-235, concat-render/src/upscale.rs:227-265
 
 #### Scenario: Windows session
 
@@ -151,7 +151,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:825-836, concat-api/src/lib.rs:1036-1047, concat-api/src/lib.rs:1068-1092, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:857-868, concat-api/src/lib.rs:1068-1079, concat-api/src/lib.rs:1100-1124, concat-api/src/job.rs:63-72
 
 #### Scenario: Export with an un-analysed cutout
 
@@ -162,7 +162,7 @@ Evidence: concat-api/src/lib.rs:825-836, concat-api/src/lib.rs:1036-1047, concat
 
 The system SHALL set or clear a clip's cutout with `Command::SetClipCutout` (tidied on the way in; unknown clip id is a no-op), and SHALL accept `Command::SetClipStabilize` with settings only on `Video` clips (a no-op for any other kind).
 
-Evidence: concat-project/src/commands/mod.rs:574-591, concat-project/src/commands/properties.rs:183-209
+Evidence: concat-project/src/commands/mod.rs:576-593, concat-project/src/commands/properties.rs:183-209
 
 #### Scenario: Stabilize on an image
 

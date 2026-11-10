@@ -22,7 +22,7 @@ Evidence: concat-host/src/templates.rs:4-19, concat-host/src/templates.rs:28-30,
 
 The system SHALL pack an open project into a new bundle named after the requested name, SHALL refuse a name whose bundle already exists, SHALL blank the path of every placeholder media, SHALL copy every other media file and every font into `assets/` with a bundle-relative path, SHALL refuse a non-placeholder media item with an empty path, and SHALL write a poster on a best-effort basis. This SHALL be reachable through RPC `template.save`.
 
-Evidence: concat-host/src/templates.rs:91-142, concat-host/src/templates.rs:147-164, concat-api/src/message.rs:193-200, concat-api/src/lib.rs:514-516, concat-api/src/lib.rs:747-762
+Evidence: concat-host/src/templates.rs:91-142, concat-host/src/templates.rs:147-164, concat-api/src/message.rs:193-200, concat-api/src/lib.rs:521-523, concat-api/src/lib.rs:779-794
 
 #### Scenario: Duplicate name
 
@@ -39,7 +39,7 @@ Evidence: concat-host/src/templates.rs:91-142, concat-host/src/templates.rs:147-
 
 The system SHALL list every parseable bundle in name order, skipping folders that do not parse, and SHALL describe each with path, name, output width/height, frame rate fraction, poster presence, and its slots; slots SHALL be the placeholder media, each with `mediaId`, `name`, `kind` and `seconds` (the sum of timeline durations of its clips on the active timeline, or the first timeline), ordered by the earliest clip start on that timeline. This SHALL be exposed as RPC `template.list` and MCP `template_list`.
 
-Evidence: concat-host/src/templates.rs:33-67, concat-host/src/templates.rs:170-180, concat-host/src/templates.rs:183-224, concat-host/src/templates.rs:230-267, concat-api/src/lib.rs:507, concat-mcp/src/tools.rs:430-443
+Evidence: concat-host/src/templates.rs:33-67, concat-host/src/templates.rs:170-180, concat-host/src/templates.rs:183-224, concat-host/src/templates.rs:230-267, concat-api/src/lib.rs:514, concat-mcp/src/tools.rs:433-446
 
 #### Scenario: Broken bundle
 
@@ -56,7 +56,7 @@ Evidence: concat-host/src/templates.rs:33-67, concat-host/src/templates.rs:170-1
 
 The system SHALL instantiate a template into a new project folder only when every slot has a fill, SHALL probe every fill file before creating anything (RPC/MCP path), SHALL copy the bundle's assets into the project and rewrite `assets/` paths to project-local absolute paths, SHALL upgrade retired effect links and mask effects, SHALL apply all fills as one `Command::Batch` of `Command::FillSlot`, SHALL save the document, and SHALL then open the project and return its summary. Fills SHALL take only `{mediaId, file}` pairs.
 
-Evidence: concat-host/src/templates.rs:274-365, concat-api/src/message.rs:179-192, concat-api/src/message.rs:255-265, concat-api/src/lib.rs:720-744, concat-mcp/src/tools.rs:444-450
+Evidence: concat-host/src/templates.rs:274-365, concat-api/src/message.rs:179-192, concat-api/src/message.rs:255-265, concat-api/src/lib.rs:752-776, concat-mcp/src/tools.rs:447-453
 
 #### Scenario: Missing fill
 
@@ -73,7 +73,7 @@ Evidence: concat-host/src/templates.rs:274-365, concat-api/src/message.rs:179-19
 
 The system SHALL, for `Command::FillSlot`, fail with `SlotGone` when the media id is unknown and `NotASlot` when the media is not a placeholder; otherwise it SHALL replace the media's identity (path, name, duration, kind, dimensions, rates, codecs, audio, color space) under the same id, clear `placeholder`, and on every timeline that uses the id reset each clip's `source_start` to 0, set its kind and name from the new file, and clear its `audio_stream`, while keeping each clip's timeline `start`, `duration` and speed.
 
-Evidence: concat-project/src/commands/mod.rs:301-310, concat-project/src/commands/mod.rs:1061-1066, concat-project/src/commands/media.rs:86-146
+Evidence: concat-project/src/commands/mod.rs:303-312, concat-project/src/commands/mod.rs:1098-1103, concat-project/src/commands/media.rs:86-146
 
 #### Scenario: Filling a slot keeps template timing
 
@@ -90,7 +90,7 @@ Evidence: concat-project/src/commands/mod.rs:301-310, concat-project/src/command
 
 The system SHALL map MCP `title_add` to `Command::AddTextClip`, which places one Text clip at `start` timeline seconds (floored at 0) for `duration` seconds (4 s when absent, floored at the minimum clip duration) with a `TextStyle` (default when absent) and `offset_y` as a frame-height fraction clamped like a transform offset; with no `trackId` and `above: true` it SHALL land on the first free lane above the occupied ones, minting a new top lane when none is free; the start SHALL be moved to the nearest free start on the chosen lane; the new clip id SHALL be returned as `createdId`.
 
-Evidence: concat-mcp/src/tools.rs:376-381, concat-project/src/commands/mod.rs:41, concat-project/src/commands/mod.rs:366-392, concat-project/src/commands/clips.rs:122-163, concat-project/src/placement.rs:42-49
+Evidence: concat-mcp/src/tools.rs:379-384, concat-project/src/commands/mod.rs:43, concat-project/src/commands/mod.rs:368-394, concat-project/src/commands/clips.rs:122-163, concat-project/src/placement.rs:42-49
 
 #### Scenario: Title without duration
 
