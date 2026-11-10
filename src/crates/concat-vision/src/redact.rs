@@ -821,7 +821,11 @@ impl Merger {
         let bridge = self.settings.bridge;
         let (still, done): (Vec<Open>, Vec<Open>) = std::mem::take(&mut self.open)
             .into_iter()
-            .partition(|open| !open.ended && time - open.last <= bridge + 1e-9);
+            .partition(|open| {
+                let rule = &self.rules[open.rule];
+                let keep = bridge.max(rule.hold).max(rule.persist);
+                !open.ended && time - open.last <= keep + 1e-9
+            });
         for open in done {
             if open.after.is_some_and(|run| run.boxes > 0) {
                 self.watching.push(self.closed.len());
@@ -1694,6 +1698,25 @@ mod tests {
             .map(|r| (r.at, r.to))
             .collect();
         assert_eq!(remains, vec![(Some(2.0), Some(4.5))]);
+    }
+
+    #[test]
+    fn hold_still_applies_when_bridge_is_zero() {
+        let box_ = rect(100.0, 100.0, 200.0, 130.0);
+        let mut rule = rule("r", None);
+        rule.hold = 2.0;
+        let mut settings = settings(4.0);
+        settings.bridge = 0.0;
+        let found = run(
+            vec![rule],
+            settings,
+            &[
+                (1.0, vec![seen(box_, 0.9)]),
+                (1.5, vec![seen(box_, 0.0)]),
+                (2.0, vec![seen(box_, 0.0)]),
+            ],
+        );
+        assert_eq!(found.spans[0].held, vec![Stretch { from: 1.5, to: 2.0 }]);
     }
 
     #[test]

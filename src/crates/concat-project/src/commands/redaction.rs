@@ -124,9 +124,16 @@ pub(super) fn apply(
                 invert: false,
             })
             .map_err(|reason| refuse(format!("Span {index} over clip {}: {reason}", clip.id)))?;
+            let duration = hit.timeline_end - hit.timeline_start;
+            if duration < MIN_CLIP_DURATION {
+                return Err(refuse(format!(
+                    "Span {index} maps to {duration:.6} seconds on clip {}: make it at least {MIN_CLIP_DURATION:.6} seconds",
+                    clip.id
+                )));
+            }
             planned.push(Planned {
                 start: hit.timeline_start,
-                duration: (hit.timeline_end - hit.timeline_start).max(MIN_CLIP_DURATION),
+                duration,
                 mask,
             });
         }
@@ -651,6 +658,11 @@ mod tests {
             &mut editor,
             redact(&media, &[(20.0, 10.0, BOX)]),
             "sourceStart",
+        );
+        refused(
+            &mut editor,
+            redact(&media, &[(10.0, 10.001, BOX)]),
+            "make it at least",
         );
         refused(
             &mut editor,

@@ -439,25 +439,38 @@ impl Api {
             samples: times.len() as u32,
         };
         let engine = Arc::clone(&self.ocrs.engine);
-        let installed = engine.installed(&self.dirs).map_err(ApiError::failed)?;
+        let installed = engine.installed(&self.dirs);
         let cancel = Arc::new(AtomicBool::new(false));
+        let (state, error, installed) = match installed {
+            Ok(installed) => (
+                if installed {
+                    OcrState::Running
+                } else {
+                    OcrState::Fetching
+                },
+                None,
+                installed,
+            ),
+            Err(error) => (OcrState::Failed, Some(error), false),
+        };
+        let failed = error.is_some();
         *self
             .ocrs
             .job
             .lock()
             .map_err(|_| ApiError::failed("the OCR record is broken"))? = Some(Job {
             started: started.clone(),
-            state: if installed {
-                OcrState::Running
-            } else {
-                OcrState::Fetching
-            },
+            state,
             read: 0,
             received: None,
-            error: None,
+            error,
             found: None,
             cancel: Arc::clone(&cancel),
         });
+        if failed {
+            self.ocrs.started += 1;
+            return Ok(started);
+        }
         let work = Work {
             engine,
             dirs: self.dirs.clone(),
@@ -1030,7 +1043,7 @@ mod tests {
 
     #[test]
     fn an_installed_model_that_fails_its_digest_is_deleted() {
-        let bench = bench();
+        let mut bench = bench();
         let first = &concat_vision::ocr::OCR_FILES[0];
         let dir = Paddle::dir(&bench.api.dirs);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1042,6 +1055,18 @@ mod tests {
         assert!(
             error.contains(first.file) && error.contains("sha256"),
             "{error}"
+        );
+        assert!(!target.exists());
+
+        let file = std::fs::File::create(&target).unwrap();
+        file.set_len(first.bytes).unwrap();
+        let started = start(&mut bench, None, serde_json::json!({})).expect("a failed job starts");
+        let status = bench.api.ocr_status(Some(&started.job), None).unwrap();
+        assert_eq!(status.state, OcrState::Failed);
+        assert!(
+            status
+                .error
+                .is_some_and(|error| error.contains(first.file) && error.contains("sha256"))
         );
         assert!(!target.exists());
     }

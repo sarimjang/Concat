@@ -201,7 +201,7 @@ The edit command `addRedactionLayers {mediaId, spans[{sourceStart, sourceEnd, re
 ---
 ### Requirement: addRedactionLayers refusals
 
-`addRedactionLayers` SHALL be refused, changing nothing, when `spans` is empty, `mediaId` is not in the bin, a span has `sourceStart` not before `sourceEnd` or a negative time, a `rect` does not have `x0 < x1` and `y0 < y1`, `effectId` is empty, or a clip a span reaches has keys on its placement, is stabilized, or is stretched and turned off a right angle. Each refusal SHALL be a sentence naming what to change.
+`addRedactionLayers` SHALL be refused, changing nothing, when `spans` is empty, `mediaId` is not in the bin, a span has `sourceStart` not before `sourceEnd`, maps to less than the engine's minimum clip duration, or has a negative time, a `rect` does not have `x0 < x1` and `y0 < y1`, `effectId` is empty, or a clip a span reaches has keys on its placement, is stabilized, or is stretched and turned off a right angle. Each refusal SHALL be a sentence naming what to change.
 
 #### Scenario: Nothing found writes nothing
 
