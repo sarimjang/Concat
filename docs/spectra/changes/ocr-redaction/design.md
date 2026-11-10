@@ -287,6 +287,8 @@ Meet 在 4,293.0–4,293.5 s 自我分享時短暫重新排版，新增只認該
 
 重播錄影沒有 `還有另外` 與 `分享的內容` 兩個錨點，因此重播只用來調 `leadBelow` 與 `meet-relayout`；`meet-pip`、`meet-picker` 與最終零漏遮由真實 OCR 切片和整集結果驗證。
 
+第四輪審查後，使用者另指出 8 個 Codex 開頭或結尾取樣格不該遮。`codex-sidebar` 同時設定 `leadBelow: 0.5` 與 `trailBelow: 0.5`：孤立、清楚的邊界不蓋外側取樣格，但同規則的下一個框在相鄰格開始時仍保留重疊，避免視窗內框形改變時露出內容。真實 OCR 在五個受影響片段的私密未遮皆為 0；只含這 8 個時刻的精簡審查頁全數獲使用者判定「可以」。
+
 ## Implementation Contract
 
 - 行為：agent 經 `ocr_redaction` 啟動偵測，等到 `finished`，取得 `spans` 與 `report`；把 `spans`（可刪改）交給 `edit_apply` 的 `addRedactionLayers`；預覽與輸出在每個時段、每個播到該素材的 clip 上，對應的畫面區域被 pixelate。

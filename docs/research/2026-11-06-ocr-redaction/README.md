@@ -198,3 +198,7 @@ The final run uses code `feac8552` and the rules in `gt_run.py`. `line-search` h
 At 5,203.5 s the LINE-sized mask is gone. The remaining Codex mask reaches about 40 px into the empty left edge of the main pane, so the old verdict scorer still reports 19.9% outside its marked allowance (down from 96.4%). Reducing the footer envelope from 48 to 32 px still scores 15.5% there and, in real OCR slices, exposes 214 private samples around 7,950–8,100 s and 7 around 9,189–9,192 s. The 48 px envelope is retained for privacy.
 
 The replay recording lacks the `還有另外` and `分享的內容` anchors. Replay was used for the other rules; real OCR slices verified 0–40, 2,100–2,160, 4,170–4,420, 5,080–5,325 and 5,180–5,230 s. The whole episode ran in 4,341.1 s for 20,462 samples (0.2122 s/sample), under `caffeinate`; `pmset` recorded no sleep in the run window.
+
+### Round 4 follow-up: sampled edges
+
+The fourth review found eight Codex samples at the outside edge of a span that should not be masked. `codex-sidebar` now uses both `leadBelow: 0.5` and `trailBelow: 0.5`. A clear isolated first/last match excludes the sampled picture outside the window, while adjacent spans of the same rule keep their overlap so a region-shape change does not expose the list. Real OCR slices covering 4,265–4,350, 6,575–6,700, 7,715–8,050, 8,510–9,000 and 9,145–9,250 s had zero private samples exposed. The focused review contained only those eight changed moments; all eight were accepted by the user.

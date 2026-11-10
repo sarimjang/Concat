@@ -158,6 +158,13 @@ pub struct Rule {
     /// whole. Left out, every span starts one sample before. 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead_below: Option<f64>,
+    /// A span whose last match scores at least this ends one microsecond
+    /// before the next sample, instead of on it. The unseen interval stays
+    /// covered, while the next sampled picture is not. A faint last match
+    /// keeps the full safety margin. Left out, every span ends on the next
+    /// sample. 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail_below: Option<f64>,
     /// Fit each match's region to the text in it; left out, the region is
     /// used as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -273,13 +280,18 @@ impl Rule {
                 ));
             }
         }
-        if let Some(below) = self.lead_below
-            && !(below > 0.0 && below <= 1.0)
-        {
-            return Err(format!(
-                "rule {:?} leadBelow is {below}: it is a score from 0 to 1, above 0",
-                self.id
-            ));
+        for (name, below) in [
+            ("leadBelow", self.lead_below),
+            ("trailBelow", self.trail_below),
+        ] {
+            if let Some(below) = below
+                && !(below > 0.0 && below <= 1.0)
+            {
+                return Err(format!(
+                    "rule {:?} {name} is {below}: it is a score from 0 to 1, above 0",
+                    self.id
+                ));
+            }
         }
         if let Some(fit) = self.fit {
             for (name, value) in [
@@ -685,6 +697,8 @@ struct Open {
     first: f64,
     /// The best score of the first match.
     first_score: f64,
+    /// The best score of the latest match.
+    last_score: f64,
     last: f64,
     /// The latest sample that matched.
     matched: f64,
@@ -1047,6 +1061,7 @@ impl Merger {
                 }
                 open.last = time;
                 open.matched = time;
+                open.last_score = score;
                 open.last_region = region;
                 open.rect = union(open.rect, region);
                 open.marks = marks;
@@ -1107,6 +1122,7 @@ impl Merger {
                 rule,
                 first: time,
                 first_score: score,
+                last_score: score,
                 last: time,
                 matched: time,
                 last_region: region,
@@ -1181,8 +1197,40 @@ impl Merger {
                 .cloned()
                 .unwrap_or_default()
         };
+        let isolated_starts: Vec<bool> = self
+            .closed
+            .iter()
+            .enumerate()
+            .map(|(index, open)| {
+                !self.closed.iter().enumerate().any(|(other_index, other)| {
+                    other_index != index
+                        && other.rule == open.rule
+                        && other.last < open.first
+                        && other.last >= open.first - every * 1.5 - 1e-9
+                })
+            })
+            .collect();
+        let isolated_ends: Vec<bool> = self
+            .closed
+            .iter()
+            .enumerate()
+            .map(|(index, open)| {
+                !self.closed.iter().enumerate().any(|(other_index, other)| {
+                    other_index != index
+                        && other.rule == open.rule
+                        && other.first >= open.last - 1e-9
+                        && other.first <= open.last + every * 1.5 + 1e-9
+                })
+            })
+            .collect();
         let mut spans = Vec::with_capacity(self.closed.len());
-        for (number, open) in self.closed.into_iter().enumerate() {
+        for (number, ((open, isolated_start), isolated_end)) in self
+            .closed
+            .into_iter()
+            .zip(isolated_starts)
+            .zip(isolated_ends)
+            .enumerate()
+        {
             let id = format!("s{}", number + 1);
             let rule = self.rules[open.rule].id.clone();
             tallies[open.rule].spans += 1;
@@ -1225,13 +1273,21 @@ impl Merger {
                 review.push(entry);
             }
             let lead = match self.rules[open.rule].lead_below {
-                Some(below) if open.first_score >= below => 0.0,
+                Some(below) if isolated_start && open.first_score >= below => 0.0,
+                _ => every,
+            };
+            let trail = match self.rules[open.rule].trail_below {
+                Some(below)
+                    if isolated_end && open.last == open.matched && open.last_score >= below =>
+                {
+                    (every - 0.000_001).max(0.0)
+                }
                 _ => every,
             };
             spans.push(Span {
                 rule,
                 source_start: (open.first - lead).max(start),
-                source_end: (open.last + every).min(end),
+                source_end: (open.last + trail).min(end),
                 rect: open.rect,
                 hits: open.hits,
                 samples: ((open.last - open.first) / every).round() as u32 + 1,
@@ -1322,6 +1378,7 @@ mod tests {
             hold: 0.0,
             persist: DEFAULT_PERSIST,
             lead_below: None,
+            trail_below: None,
             fit: None,
             regions: Combine::Union,
             inside: None,
@@ -1753,20 +1810,35 @@ mod tests {
     }
 
     #[test]
-    fn a_clear_first_match_starts_its_span_at_the_match_and_an_unclear_one_a_sample_before() {
+    fn clear_edge_matches_need_no_margin_and_unclear_ones_keep_it() {
         let clear = [(2.0, vec![seen(rect(100.0, 100.0, 200.0, 130.0), 0.9)])];
         let faint = [(2.0, vec![seen(rect(100.0, 100.0, 200.0, 130.0), 0.3)])];
         let mut below = rule("r", None);
         below.lead_below = Some(0.5);
-        let start = |rules: Vec<Rule>, samples: &[(f64, Vec<Seen>)]| {
-            run(rules, settings(10.0), samples).spans[0].source_start
+        below.trail_below = Some(0.5);
+        let span = |rules: Vec<Rule>, samples: &[(f64, Vec<Seen>)]| {
+            let span = run(rules, settings(10.0), samples).spans.remove(0);
+            (span.source_start, span.source_end)
         };
-        assert_eq!(start(vec![rule("r", None)], &clear), 1.5);
-        assert_eq!(start(vec![below.clone()], &clear), 2.0);
-        assert_eq!(start(vec![below.clone()], &faint), 1.5);
+        assert_eq!(span(vec![rule("r", None)], &clear), (1.5, 2.5));
+        assert_eq!(span(vec![below.clone()], &clear), (2.0, 2.499_999));
+        assert_eq!(span(vec![below.clone()], &faint), (1.5, 2.5));
+        let moving = [
+            (2.0, vec![seen(rect(100.0, 100.0, 200.0, 130.0), 0.9)]),
+            (2.5, vec![seen(rect(400.0, 100.0, 500.0, 130.0), 0.9)]),
+        ];
+        let spans = run(vec![below.clone()], settings(10.0), &moving).spans;
+        assert_eq!((spans[0].source_start, spans[0].source_end), (2.0, 2.5));
+        assert_eq!(
+            (spans[1].source_start, spans[1].source_end),
+            (2.0, 2.999_999)
+        );
         assert!(below.check().is_ok());
         below.lead_below = Some(0.0);
         assert!(below.check().unwrap_err().contains("leadBelow"));
+        below.lead_below = Some(0.5);
+        below.trail_below = Some(0.0);
+        assert!(below.check().unwrap_err().contains("trailBelow"));
     }
 
     /// A sidebar: its heading at the top, a footer at the bottom, and the

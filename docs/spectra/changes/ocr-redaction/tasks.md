@@ -90,4 +90,6 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: 真實 OCR 切片 4,170–4,420、5,080–5,325、0–40、2,100–2,160、5,180–5,230；`meet-relayout` 只在 4,293.0 s 命中。
 - [x] 9.3 最終整集與私密 GT 計分：20,462 格，私密部分未遮為 0；保留 Codex 頁尾右側 48 px，因 32 px 變體在真實切片造成 221 個私密取樣格露出。
   Evidence: 整集 4,341.1 s、0.2122 s／格，無睡眠；「不行」93/105、「該遮」45/49、無 GT 遮罩 150.5 s、GT 外面積時間 11.9%。
-- [ ] 9.4 產生第四輪審查頁，由使用者確認後派 fresh verifier；驗收通過才 archive 與 merge。
+- [x] 9.4 產生第四輪審查頁；使用者指出 8 個 Codex 邊界取樣格不該遮，新增對稱的 `trailBelow`，並讓 `leadBelow`／`trailBelow` 只裁孤立邊界，不裁同規則相鄰框之間的重疊。只含 8 個修正時刻的精簡審查頁全數「可以」。
+  Evidence: `~/Desktop/Concat/ocr-review-20261111-fixes/`（8 個時刻、16 張前後圖）；真實 OCR 五個切片私密未遮 0。
+- [ ] 9.5 fresh verifier 驗收；通過才 archive 與 merge。

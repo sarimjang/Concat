@@ -31,6 +31,7 @@ FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobil
 TOP = {"left": -12, "top": -45, "right": 185, "bottom": 750}
 RULES = [
     {"id": "codex-sidebar", "keywords": ["已釘選", "已钉选"], "regions": "intersect",
+     "leadBelow": 0.5, "trailBelow": 0.5,
      "region": {"left": -16, "top": -30, "right": 215, "bottom": 700},
      "fit": {"pad": 24, "rowsAt": 13, "gap": 40},
      "anchors": [
