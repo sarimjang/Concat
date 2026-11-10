@@ -4,6 +4,40 @@
 
 use super::*;
 
+/// A target claim belongs to no session until opening succeeds. Every early
+/// return releases it; `keep` hands it to the new session.
+struct TargetClaim {
+    open: concat_api::OpenProjects,
+    path: String,
+    release: bool,
+}
+
+impl TargetClaim {
+    fn acquire(
+        open: concat_api::OpenProjects,
+        path: &str,
+    ) -> Result<TargetClaim, concat_api::Refusal> {
+        open.claim(path, concat_api::Holder::Window)?;
+        Ok(TargetClaim {
+            open,
+            path: path.to_owned(),
+            release: true,
+        })
+    }
+
+    fn keep(mut self) {
+        self.release = false;
+    }
+}
+
+impl Drop for TargetClaim {
+    fn drop(&mut self) {
+        if self.release {
+            self.open.release(&self.path);
+        }
+    }
+}
+
 impl Studio {
     // ── projects ──
 
@@ -11,29 +45,17 @@ impl Studio {
     /// says why it could not.
     pub fn open_project(&mut self, info: ProjectInfo) -> Result<(), String> {
         log::info!("project: opening {}", info.path);
-        // File › Open and Recents from a window with a project in it: that
-        // project is closed first, as a close would - saved, its folder let
-        // go, its jobs stopped. Swapping the session alone dropped what the
-        // last autosave had not written yet and kept the old folder locked
-        // against every other Concat for the rest of the run. A save that
-        // fails keeps it open and the other one shut.
-        if let Some(open) = self
+        // Claim the target before closing what is on screen. An occupied
+        // target or a failed save therefore leaves the current project open.
+        if self
             .session
             .as_ref()
-            .map(|session| session.path().to_owned())
+            .is_some_and(|session| same_folder(session.path(), &info.path))
         {
-            if same_folder(&open, &info.path) {
-                return Ok(());
-            }
-            self.save_and_release()
-                .map_err(|error| tf("studio.couldNotSave", &[&error]))?;
+            return Ok(());
         }
-        match self
-            .host
-            .open_projects
-            .claim(&info.path, concat_api::Holder::Window)
-        {
-            Ok(()) => {}
+        let target = match TargetClaim::acquire(self.host.open_projects.clone(), &info.path) {
+            Ok(target) => target,
             Err(concat_api::Refusal::Here(_)) => {
                 return Err(t("studio.projectOpenThroughRemote"));
             }
@@ -48,6 +70,11 @@ impl Studio {
                 log::warn!("project: {} is held by process {pid}", info.path);
                 return Err(tf("studio.projectOpenElsewhere", &[&pid]));
             }
+            Err(concat_api::Refusal::Unsafe(why)) => return Err(why),
+        };
+        if self.session.is_some() {
+            self.save_and_release()
+                .map_err(|error| tf("studio.couldNotSave", &[&error]))?;
         }
         match Session::open_info(&info) {
             Ok(session) => {
@@ -77,6 +104,7 @@ impl Studio {
                     log::info!("{swept} stale proxies swept from {}", project_dir.display());
                 }
                 self.session = Some(session);
+                target.keep();
                 // The relink dialog belongs to the project that opened it;
                 // this project's own check follows below.
                 self.relink = Default::default();
@@ -178,10 +206,7 @@ impl Studio {
                 }
                 Ok(())
             }
-            Err(error) => {
-                self.host.open_projects.release(&info.path);
-                Err(error)
-            }
+            Err(error) => Err(error),
         }
     }
 
@@ -457,5 +482,35 @@ impl Studio {
                 self.lanes = pane;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod target_claim_tests {
+    use super::*;
+
+    #[test]
+    fn an_uncommitted_target_claim_is_released_and_a_kept_one_is_not() {
+        let scratch =
+            std::env::temp_dir().join(format!("concat-target-claim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        let first = scratch.join("First");
+        let second = scratch.join("Second");
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        let open = concat_api::OpenProjects::default();
+
+        drop(TargetClaim::acquire(open.clone(), first.to_str().unwrap()).unwrap());
+        assert_eq!(open.holder(first.to_str().unwrap()), None);
+
+        TargetClaim::acquire(open.clone(), second.to_str().unwrap())
+            .unwrap()
+            .keep();
+        assert_eq!(
+            open.holder(second.to_str().unwrap()),
+            Some(concat_api::Holder::Window)
+        );
+        open.release(second.to_str().unwrap());
+        let _ = std::fs::remove_dir_all(scratch);
     }
 }

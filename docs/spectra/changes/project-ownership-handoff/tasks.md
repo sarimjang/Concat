@@ -5,7 +5,7 @@
 
 ## 2. 安全的視窗接手
 
-- [ ] 2.1 實作 `Opening a target does not discard the current project on failure` 與修改後的 `Window opens a project`，落實「先取得目標，再釋放目前專案」：目標先 claim；目前專案儲存或目標 session 建立失敗時只釋放目標 claim，保留目前 session。驗證：單元／整合測試涵蓋目標被占用、目前專案儲存失敗與目標 session 開啟失敗。
+- [x] 2.1 實作 `Opening a target does not discard the current project on failure` 與修改後的 `Window opens a project`，落實「先取得目標，再釋放目前專案」：目標先 claim；目前專案儲存或目標 session 建立失敗時只釋放目標 claim，保留目前 session。驗證：單元／整合測試涵蓋目標被占用、目前專案儲存失敗與目標 session 開啟失敗。
 - [ ] 2.2 實作 `Window takeover of an embedded API session` 與「只允許接手同一行程的 API holder」：顯示 API owner／開始時間，確認後在 worker 經 `Hub` 呼叫 `project.close{save:true}`，回 UI 時驗 request token，再由視窗 claim/open。驗證：可控制 Hub 的測試證明 API 編輯已保存、API 變 not-open、過時 callback 無作用，save/close error 仍保留 API claim。[after: 1.1, 2.1]
 - [ ] 2.3 新增本地化的 holder、時間、接手與錯誤文字，Recent/Open UI 對另一行程只顯示資訊、不顯示接手動作。驗證：locale completeness 加 window-mode journey／人工截圖確認同一行程與另一行程兩種對話框。[after: 2.2]
 
