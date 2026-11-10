@@ -181,3 +181,20 @@ real OCR.
 
 The workspace tests, the golden comparison and a journey ran on the machine during the first
 40 minutes. Recognized 417,684 boxes and reused 1,413,488, as in rounds 1 and 2.
+
+## Round 4: Finder boundary and Meet relayout
+
+The final run uses code `feac8552` and the rules in `gt_run.py`. `line-search` has `leadBelow: 0.5`: a clear first hit starts at that sample instead of half a second earlier, while low-score crossfades keep the safety margin. A one-position `meet-relayout` rule covers the self-share layout at 4,293.0–4,293.5 s. `meet-pip` uses the same threshold so the user-accepted unredacted intro ends at 34.0 s instead of being covered from 33.5 s.
+
+| | Round 3 | Round 4 |
+| --- | --- | --- |
+| 不行 with no mask left | 93/105 | 93/105 |
+| 該遮 passing | 45/49 | 45/49 |
+| GT private samples exposed | 2 | 0 |
+| Time any mask is on | 4,218.5 s | 4,216.5 s |
+| Of it, no GT active | 151.0 s | 150.5 s |
+| Mask area-time outside GT | 12.0% | 11.9% |
+
+At 5,203.5 s the LINE-sized mask is gone. The remaining Codex mask reaches about 40 px into the empty left edge of the main pane, so the old verdict scorer still reports 19.9% outside its marked allowance (down from 96.4%). Reducing the footer envelope from 48 to 32 px still scores 15.5% there and, in real OCR slices, exposes 214 private samples around 7,950–8,100 s and 7 around 9,189–9,192 s. The 48 px envelope is retained for privacy.
+
+The replay recording lacks the `還有另外` and `分享的內容` anchors. Replay was used for the other rules; real OCR slices verified 0–40, 2,100–2,160, 4,170–4,420, 5,080–5,325 and 5,180–5,230 s. The whole episode ran in 4,341.1 s for 20,462 samples (0.2122 s/sample), under `caffeinate`; `pmset` recorded no sleep in the run window.

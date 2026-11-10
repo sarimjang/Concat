@@ -40,7 +40,10 @@ RULES = [
          {"keywords": ["語音", "语音"], "minScore": 0.5,
           "region": {"left": -166, "top": -780, "right": 48, "bottom": 12}},
      ]},
-    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
+    # leadBelow: a clear first match (LINE's search box at 5204 s, score 0.63 or more) starts the
+    # span at the match, so Finder over the area on the sample before (5203.5 s) is not covered;
+    # a faint one (crossfades at 2253.5 s and 6562.5 s, 0.07 to 0.39) keeps the sample before.
+    {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"], "leadBelow": 0.5,
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
     # Meet's 還有另外 N 位使用者 tile, in three layouts told apart by where it is: the
     # strip of tiles over a presentation, the grid beside a shared screen (with the
@@ -53,9 +56,16 @@ RULES = [
      "region": {"left": -171, "top": -549, "right": 19, "bottom": 183},
      "anchors": [{"keywords": ["位使用者"], "minScore": 0.2,
                   "region": {"left": -691, "top": -364, "right": -443, "bottom": 43}}]},
+    # Round 4: Meet re-lays out while the presenter shares its own screen (4293.0 s): the strip's
+    # tile text sits 48 px higher than it does in a strip, and the stage (strip, grid and the
+    # self-share mirror) is private. Only that text position is this rule's; its region is the
+    # stage, [515, 205, 1672, 960], from the text; 0.5 s, the one moment this layout is seen.
+    {"id": "meet-relayout", "keywords": ["位使用者"], "minScore": 0.2, "leadBelow": 0.5,
+     "inside": {"x0": 1400, "y0": 300, "x1": 1520, "y1": 350},
+     "region": {"left": -882, "top": -116, "right": 157, "bottom": 616}},
     # A narrower picture-in-picture window breaks the tile's text after 位, so its first
     # line, 還有另外 N 位 (CTC 0.14-0.82 there), is the anchor.
-    {"id": "meet-pip", "keywords": ["位使用者"], "minScore": 0.2,
+    {"id": "meet-pip", "keywords": ["位使用者"], "minScore": 0.2, "leadBelow": 0.5,
      "inside": {"x0": 1400, "y0": 860, "x1": 1920, "y1": 1080},
      "region": {"left": -14, "top": -185, "right": 162, "bottom": 56},
      "anchors": [{"keywords": ["還有另外", "还有另外"], "minScore": 0.1,

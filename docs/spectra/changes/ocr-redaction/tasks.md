@@ -81,3 +81,13 @@ CARGO_HOME="$HOME/.cargo" HOME=<scratch>/test-home nice -n 19 cargo test -p <cra
   Evidence: `~/Desktop/Concat/ocr-review-20261110/review.html`（9 列、上次判斷的 109 個時刻重看、254 張圖、15.1 MB）與 `project/`；`on-and-above` 與其 `concat.json` 的 mtime 1793078599／1792832461 前後相同。
 - [x] 8.8 收尾：`cargo test --workspace`、golden S1–S7、journey `ocr-redaction.json`、`spectra validate`／`analyze`、`tools/list` 總長、每個新 commit 的 `cargo test --no-run`；design、spec、MCP.md、README 更新。 [after: 8.7]
   Evidence: `cargo test --workspace` 1,679 passed、0 failed（e3d4e1fa）；golden S1–S7 PASS；journey `ocr-redaction.json` PASS；`spectra validate` valid、`analyze` 0 findings；`tools/list` 145,572 bytes；50e8b0f0、7da04adc、0486c5a2、5d8c40e7、514cc6ea、0c671245、e3d4e1fa 各自 `cargo test --no-run -p concat-vision -p concat-api -p concat-mcp` 通過。
+
+## 9. 第四輪：Finder 與 Meet 重排版收尾
+
+- [x] 9.1 新增規則欄位 `leadBelow`：首次命中分數低於門檻時保留前一個取樣格，清楚命中時從該格開始。`line-search: 0.5` 讓 5,203.5 s 不再遮 Finder，並保留兩個 LINE 淡入。先寫行為測試。
+  Evidence: feac8552；`cargo test -p concat-vision redact` 21 passed；`cargo test --no-run -p concat-vision -p concat-api -p concat-mcp` 通過。
+- [x] 9.2 規則新增 `meet-relayout`，補 4,293.0–4,293.5 s；片頭依使用者決定不遮，`meet-pip` 以 `leadBelow: 0.5` 從 34.0 s 開始。受影響時段前後切片的私密未遮皆為 0。
+  Evidence: 真實 OCR 切片 4,170–4,420、5,080–5,325、0–40、2,100–2,160、5,180–5,230；`meet-relayout` 只在 4,293.0 s 命中。
+- [x] 9.3 最終整集與私密 GT 計分：20,462 格，私密部分未遮為 0；保留 Codex 頁尾右側 48 px，因 32 px 變體在真實切片造成 221 個私密取樣格露出。
+  Evidence: 整集 4,341.1 s、0.2122 s／格，無睡眠；「不行」93/105、「該遮」45/49、無 GT 遮罩 150.5 s、GT 外面積時間 11.9%。
+- [ ] 9.4 產生第四輪審查頁，由使用者確認後派 fresh verifier；驗收通過才 archive 與 merge。
