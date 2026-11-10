@@ -150,6 +150,14 @@ pub struct Rule {
     /// [`MAX_HOLD`]).
     #[serde(default = "default_persist")]
     pub persist: f64,
+    /// A span whose first match scores below this starts one sample before
+    /// the match, as every span does; a clearer first match starts it at the
+    /// match, so the sample before, where a window laid over the area may
+    /// still be on top, is not covered. Recognition is late in the first
+    /// frames of a window that is fading in, and clear when it has come in
+    /// whole. Left out, every span starts one sample before. 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_below: Option<f64>,
     /// Fit each match's region to the text in it; left out, the region is
     /// used as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -264,6 +272,14 @@ impl Rule {
                     self.id
                 ));
             }
+        }
+        if let Some(below) = self.lead_below
+            && !(below > 0.0 && below <= 1.0)
+        {
+            return Err(format!(
+                "rule {:?} leadBelow is {below}: it is a score from 0 to 1, above 0",
+                self.id
+            ));
         }
         if let Some(fit) = self.fit {
             for (name, value) in [
@@ -667,6 +683,8 @@ struct Lost {
 struct Open {
     rule: usize,
     first: f64,
+    /// The best score of the first match.
+    first_score: f64,
     last: f64,
     /// The latest sample that matched.
     matched: f64,
@@ -1088,6 +1106,7 @@ impl Merger {
             self.open.push(Open {
                 rule,
                 first: time,
+                first_score: score,
                 last: time,
                 matched: time,
                 last_region: region,
@@ -1205,9 +1224,13 @@ impl Merger {
                 entry.score = low.score;
                 review.push(entry);
             }
+            let lead = match self.rules[open.rule].lead_below {
+                Some(below) if open.first_score >= below => 0.0,
+                _ => every,
+            };
             spans.push(Span {
                 rule,
-                source_start: (open.first - every).max(start),
+                source_start: (open.first - lead).max(start),
                 source_end: (open.last + every).min(end),
                 rect: open.rect,
                 hits: open.hits,
@@ -1298,6 +1321,7 @@ mod tests {
             anchors: Vec::new(),
             hold: 0.0,
             persist: DEFAULT_PERSIST,
+            lead_below: None,
             fit: None,
             regions: Combine::Union,
             inside: None,
@@ -1726,6 +1750,23 @@ mod tests {
         low.min_score = Some(0.0);
         assert!(low.check().unwrap_err().contains("minScore"));
         assert!(rule("r", None).check().is_ok());
+    }
+
+    #[test]
+    fn a_clear_first_match_starts_its_span_at_the_match_and_an_unclear_one_a_sample_before() {
+        let clear = [(2.0, vec![seen(rect(100.0, 100.0, 200.0, 130.0), 0.9)])];
+        let faint = [(2.0, vec![seen(rect(100.0, 100.0, 200.0, 130.0), 0.3)])];
+        let mut below = rule("r", None);
+        below.lead_below = Some(0.5);
+        let start = |rules: Vec<Rule>, samples: &[(f64, Vec<Seen>)]| {
+            run(rules, settings(10.0), samples).spans[0].source_start
+        };
+        assert_eq!(start(vec![rule("r", None)], &clear), 1.5);
+        assert_eq!(start(vec![below.clone()], &clear), 2.0);
+        assert_eq!(start(vec![below.clone()], &faint), 1.5);
+        assert!(below.check().is_ok());
+        below.lead_below = Some(0.0);
+        assert!(below.check().unwrap_err().contains("leadBelow"));
     }
 
     /// A sidebar: its heading at the top, a footer at the bottom, and the
