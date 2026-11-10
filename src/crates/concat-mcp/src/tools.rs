@@ -1933,11 +1933,7 @@ mod tests {
             .find(|tool| tool["name"] == "effects_list")
             .expect("effects_list");
         let properties = &tool["inputSchema"]["properties"];
-        assert_eq!(
-            properties["query"]["type"],
-            json!(["string", "null"]),
-            "{properties}"
-        );
+        assert_eq!(properties["query"]["type"], json!(["string", "null"]), "{properties}");
         assert!(properties.get("kind").is_some());
     }
 
