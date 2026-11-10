@@ -76,7 +76,10 @@ impl AnalysisLease {
 
         let result = Self::lock_file(&key, cancel, stop);
         match result {
-            Ok(Some(file)) => Ok(Some(AnalysisLease { key, file })),
+            Ok(Some(file)) => {
+                cleanup_partials(&key);
+                Ok(Some(AnalysisLease { key, file }))
+            }
             Ok(None) => {
                 release_local(&key);
                 Ok(None)
@@ -118,6 +121,22 @@ impl AnalysisLease {
     /// Canonical cache directory held by this lease.
     pub fn directory(&self) -> &Path {
         &self.key
+    }
+}
+
+fn cleanup_partials(directory: &Path) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let partial = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.contains(".part-"));
+        let file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        if partial && file {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -173,6 +192,34 @@ mod tests {
         thread.join().unwrap();
         drop(parallel);
         assert!(first.join(LOCK_FILE).is_file(), "the lock file persists");
+    }
+
+    #[test]
+    fn acquiring_cleans_stale_partials_but_not_formal_files_or_links() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let directory = scratch.path().join("cache");
+        std::fs::create_dir_all(&directory).unwrap();
+        let stale = directory.join("motion.part-999999-1");
+        let formal = directory.join("motion");
+        std::fs::write(&stale, b"partial").unwrap();
+        std::fs::write(&formal, b"formal").unwrap();
+        #[cfg(unix)]
+        let link = {
+            let link = directory.join("linked.part-999999-2");
+            std::os::unix::fs::symlink(&formal, &link).unwrap();
+            Some(link)
+        };
+        #[cfg(not(unix))]
+        let link: Option<PathBuf> = None;
+
+        let _lease = AnalysisLease::acquire(&directory, &flag())
+            .unwrap()
+            .unwrap();
+        assert!(!stale.exists());
+        assert_eq!(std::fs::read(&formal).unwrap(), b"formal");
+        if let Some(link) = link {
+            assert!(link.symlink_metadata().is_ok());
+        }
     }
 
     #[test]

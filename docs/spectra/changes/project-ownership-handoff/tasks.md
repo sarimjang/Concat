@@ -18,7 +18,7 @@
 
 - [x] 4.1 實作 `Analysis cache publication is atomic` 與修改後的 `Mask cache layout`，落實「正式 cache 檔以同目錄唯一暫存檔 atomic publish」：mask/model 以 writer-unique partial + rename 發布，成功後才更新 `times` 與 memory cache，讀者／missing scan 忽略 partial。驗證：barrier 測試在 partial write 中讀取、writer 中止後沒有正式 mask、下一 writer 可完成。[after: 3.1]
 - [x] 4.2 實作修改後的 `Camera stabilization tracking`：motion 使用 writer-unique partial；lease 內重讀最新正式 store 再 merge，避免 disjoint writer 遺失 covered range。驗證：並行 disjoint ranges 與 interrupted writer 測試產出可解析、包含全部完成範圍的 motion，且沒有共用 partial path。[after: 3.1]
-- [ ] 4.3 新增 best-effort stale partial cleanup；不得刪除 live/new writer partial，正確性不依賴清理成功。驗證：時間／owner fixtures 保留 live/new partial、移除 stale partial、正式檔不變。[after: 4.1, 4.2]
+- [x] 4.3 新增 best-effort stale partial cleanup；不得刪除 live/new writer partial，正確性不依賴清理成功。驗證：時間／owner fixtures 保留 live/new partial、移除 stale partial、正式檔不變。[after: 4.1, 4.2]
 
 ## 5. 雙 registry／雙行程驗證與收尾
 
