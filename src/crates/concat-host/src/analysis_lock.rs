@@ -238,6 +238,63 @@ mod tests {
     }
 
     #[test]
+    fn api_and_window_writers_reopen_complete_mask_and_motion_caches() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let masks = scratch.path().join("masks");
+        let api_mask = AnalysisLease::acquire(&masks, &flag()).unwrap().unwrap();
+        let waiting_masks = masks.clone();
+        let window_mask = std::thread::spawn(move || {
+            let _lease = AnalysisLease::acquire(&waiting_masks, &flag())
+                .unwrap()
+                .unwrap();
+            let mut store = concat_vision::MaskStore::open(&waiting_masks);
+            let missing = store.missing(0.0, 0.2);
+            assert_eq!(missing, vec![200]);
+            store
+                .put(200, &concat_vision::Mask::filled(4, 4, 30))
+                .unwrap();
+        });
+        let mut store = concat_vision::MaskStore::open(&masks);
+        store
+            .put(0, &concat_vision::Mask::filled(4, 4, 10))
+            .unwrap();
+        store
+            .put(100, &concat_vision::Mask::filled(4, 4, 20))
+            .unwrap();
+        drop(api_mask);
+        window_mask.join().unwrap();
+        let masks_done = concat_vision::MaskStore::open(&masks);
+        assert_eq!(masks_done.len(), 3);
+        assert_eq!(masks_done.mask_at(0.2).unwrap().at(0, 0), 30);
+
+        let motion_dir = scratch.path().join("motion");
+        let api_motion = AnalysisLease::acquire(&motion_dir, &flag())
+            .unwrap()
+            .unwrap();
+        let waiting_motion = motion_dir.clone();
+        let window_motion = std::thread::spawn(move || {
+            let _lease = AnalysisLease::acquire(&waiting_motion, &flag())
+                .unwrap()
+                .unwrap();
+            let mut motion = concat_vision::stabilize::Motion::read(&waiting_motion)
+                .map(|motion| (*motion).clone())
+                .unwrap_or_default();
+            motion.merge(&[], (2.0, 3.0));
+            motion.write(&waiting_motion).unwrap();
+        });
+        let mut motion = concat_vision::stabilize::Motion {
+            aspect: 16.0 / 9.0,
+            ..Default::default()
+        };
+        motion.merge(&[], (0.0, 1.0));
+        motion.write(&motion_dir).unwrap();
+        drop(api_motion);
+        window_motion.join().unwrap();
+        let motion = concat_vision::stabilize::Motion::read(&motion_dir).unwrap();
+        assert_eq!(motion.covered, vec![(0.0, 1.0), (2.0, 3.0)]);
+    }
+
+    #[test]
     fn another_process_waits_and_a_crash_releases_the_os_lock() {
         if let Ok(directory) = std::env::var("CONCAT_ANALYSIS_LOCK_CHILD") {
             let _lease = AnalysisLease::acquire(Path::new(&directory), &AtomicBool::new(false))

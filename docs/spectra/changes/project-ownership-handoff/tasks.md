@@ -22,6 +22,6 @@
 
 ## 5. 雙 registry／雙行程驗證與收尾
 
-- [ ] 5.1 落實「測試以兩份 registry 與兩個 process 驗證，不只測 helper」：重現 API export pre-analysis → project release → window reopen/auto-analysis，斷言 mask 全部可解碼、motion ranges 完整且無 silent fallback。驗證：deterministic integration test 在 baseline 失敗、在 lease/publication protocol 通過。[after: 2.2, 3.2, 4.1, 4.2]
+- [x] 5.1 落實「測試以兩份 registry 與兩個 process 驗證，不只測 helper」：重現 API export pre-analysis → project release → window reopen/auto-analysis，斷言 mask 全部可解碼、motion ranges 完整且無 silent fallback。驗證：deterministic integration test 在 baseline 失敗、在 lease/publication protocol 通過。[after: 2.2, 3.2, 4.1, 4.2]
 - [ ] 5.2 新增雙行程 cache contention journey 與 takeover window journey，在正式 RPC/UI surface 驗 OS lock、holder 資訊與 saved-edit handoff；所有 evidence root 與專案複本只在 scratch。[after: 2.3, 5.1]
 - [ ] 5.3 跑 workspace tests、project-lock formal check、golden S1–S7、既有 export/project ownership/cutout/stabilize journeys、Spectra validate/analyze，並確認使用者專案與真實 app data mtime 未變。[after: 1.2, 5.2]
