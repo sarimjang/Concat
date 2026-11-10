@@ -1986,6 +1986,36 @@ mod tests {
             vec![sight(HEADING, [0.9, 0.0]), sight(FOOTER, [0.0, 0.9])]
         });
         assert_eq!(wide.spans[0].rect, rect(90.0, 0.0, 360.0, 820.0));
+        let follows = push_all(vec![envelope_again()], 10.0, |t| {
+            if t < 5.0 {
+                vec![sight(HEADING, [0.9, 0.0]), sight(FOOTER, [0.0, 0.9])]
+            } else {
+                vec![sight(HEADING, [0.9, 0.0])]
+            }
+        });
+        let parts: Vec<_> = follows
+            .spans
+            .iter()
+            .map(|span| (span.source_start, span.source_end, span.rect))
+            .collect();
+        assert_eq!(
+            parts,
+            vec![
+                (0.0, 5.0, rect(90.0, 90.0, 360.0, 530.0)),
+                (4.5, 10.0, rect(90.0, 90.0, 360.0, 820.0)),
+            ],
+            "a span ends where its area changes and the next starts with the new one"
+        );
+    }
+
+    fn envelope_again() -> Rule {
+        serde_json::from_value(serde_json::json!({
+            "id": "sidebar", "keywords": ["已釘選"], "hold": 0, "regions": "intersect",
+            "region": {"left": -10, "top": -10, "right": 200, "bottom": 700},
+            "anchors": [{"keywords": ["語音"],
+                         "region": {"left": -10, "top": -700, "right": 200, "bottom": 20}}]
+        }))
+        .unwrap()
     }
 
     #[test]
