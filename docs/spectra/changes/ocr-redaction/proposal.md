@@ -59,6 +59,7 @@
 - src/crates/concat-host/src/frames.rs：只新增記憶體內逐格解碼的公開函式
 - src/crates/concat-api/src/ocr.rs（新）：job、請求驗證、模型下載
 - src/crates/concat-api/src/message.rs、src/crates/concat-api/src/lib.rs：只新增 variant、路由與 capability
+- src/crates/concat-api/tests/ocr_replay.rs（新，`#[ignore]`）：整集 OCR 錄一次、以任意規則重播合併（第三輪的迭代工具）
 - src/crates/concat-project/src/commands/redaction.rs（新）、src/crates/concat-project/src/commands/mod.rs（只新增）
 - src/crates/concat-mcp/src/tools.rs、src/crates/concat-mcp/src/backend.rs（只新增）
 - docs/MCP.md

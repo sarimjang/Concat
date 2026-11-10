@@ -6,7 +6,7 @@
 
 ### Requirement: OCR job over a media item by source time
 
-The API SHALL offer `ocr.start` taking `path` (an open project folder), `mediaId` (a video item of that project's bin), `rules` (one or more keyword rules), and optional `start` (default 0), `end` (default the media's length), `every` (default 0.5, at least 0.04), `iou` (default 0.3) and `bridge` (default 2), all times `sourceTime` seconds. It SHALL start one background job and reply `{job, mediaId, start, end, every, samples}`, where sample k is at `start + k × every` rounded to the microsecond, for every k whose time is before `end`, and each sample is the picture on screen at its time (as `media.frames` defines it). While a job runs, another `ocr.start` SHALL be refused as `busy`. `ocr.status {job?, from?}` SHALL report `state` as one of `fetching`, `running`, `finished`, `failed` or `cancelled`, with `done` of `samples` while running, and when finished the spans from index `from` (default 0), at most 200, with `next` when more remain, and the report. `ocr.cancel {job?}` SHALL stop the job, which then reports `cancelled`. The job SHALL NOT change the project document, its undo history or its unsaved state, and SHALL write no frame files. No frame, picture or text SHALL leave the machine.
+The API SHALL offer `ocr.start` taking `path` (an open project folder), `mediaId` (a video item of that project's bin), `rules` (one or more keyword rules), and optional `start` (default 0), `end` (default the media's length), `every` (default 0.5, at least 0.04), `iou` (default 0.3) and `bridge` (default 4), all times `sourceTime` seconds. It SHALL start one background job and reply `{job, mediaId, start, end, every, samples}`, where sample k is at `start + k × every` rounded to the microsecond, for every k whose time is before `end`, and each sample is the picture on screen at its time (as `media.frames` defines it). While a job runs, another `ocr.start` SHALL be refused as `busy`. `ocr.status {job?, from?}` SHALL report `state` as one of `fetching`, `running`, `finished`, `failed` or `cancelled`, with `done` of `samples` while running, and when finished the spans from index `from` (default 0), at most 200, with `next` when more remain, and the report. `ocr.cancel {job?}` SHALL stop the job, which then reports `cancelled`. The job SHALL NOT change the project document, its undo history or its unsaved state, and SHALL write no frame files. No frame, picture or text SHALL leave the machine.
 
 #### Scenario: A job runs to the end
 
@@ -36,7 +36,7 @@ The OCR models SHALL be the PaddlePaddle PP-OCRv5 mobile detection and mobile re
 ---
 ### Requirement: Keyword rules are data
 
-Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05), optional `region`, optional `anchors` and optional `hold` (seconds, 0 to 600, default 30). Each anchor SHALL have `keywords` checked as the rule's, optional `minScore` and `region` as the rule's, and optional `opens` (default true). A detected text box SHALL match a rule's keyword or one of its anchors when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
+Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, each at least two characters), optional `minScore` (default 0.05), optional `region`, optional `anchors`, optional `hold` (seconds, 0 to 600, default 0), optional `persist` (seconds, 0 to 600, default 0), optional `regions` (`union`, the default, or `intersect`), optional `fit` `{pad, rowsAt?, gap?}` (px, each 0 or more) and optional `inside` `{x0, y0, x1, y1}` (`media-source` px, x0 < x1 and y0 < y1): with `inside`, a text box SHALL match the rule's keyword or anchors only when its centre is inside that area. Each anchor SHALL have `keywords` checked as the rule's, optional `minScore` and `region` as the rule's, and optional `opens` (default true). A detected text box SHALL match a rule's keyword or one of its anchors when the keyword's score in that box is at least `minScore`. The score SHALL be computed from the recognition model's per-step class probabilities: the best alignment of the keyword as a substring of the box's sequence, scored as the geometric mean of each keyword character's probability along it, with a step between two keyword characters that is neither blank nor the earlier character lowering the score. Spellings of equal length SHALL be merged position by position into sets of characters, so a box mixing them matches; spellings of different lengths SHALL be scored separately and the highest kept. A score is in 0..=1.
 
 #### Scenario: Traditional keyword read as simplified
 
@@ -48,15 +48,15 @@ Each rule SHALL have an `id`, `keywords` (one or more spellings of one keyword, 
 - **WHEN** a box reads `Pull Request`
 - **THEN** its score for that rule is below 0.01
 
-#### Scenario: Default hold
+#### Scenario: Default hold and persist
 
-- **WHEN** a rule gives no `hold`
-- **THEN** its `hold` is 30 seconds
+- **WHEN** a rule gives no `hold` and no `persist`
+- **THEN** its `hold` and its `persist` are 0 seconds: a span ends at the sample after its last match, unless `bridge` joins it to a later one
 
 ---
 ### Requirement: Anchors keep a span while its keyword is gone
 
-A rule's own keyword and region SHALL be its first anchor, and each entry of `anchors` a further one, its region taken from its own text box. On a sample, the regions of one rule's matches, through any of its anchors, that overlap by `iou` SHALL be one match whose region is their union, joining or opening a span as one match does. An anchor with `opens: false` SHALL join an open span of its rule and SHALL NOT open one. While a span goes on through matches without an anchor that matched it earlier, `review` SHALL carry an `anchorLost` entry from the first such match to the last (folded while they are at most `bridge` plus one and a half `every` apart) whose `missing` names those anchors by their first spelling.
+A rule's own keyword and region SHALL be its first anchor, and each entry of `anchors` a further one, its region taken from its own text box. On a sample, the regions of one rule's matches, through any of its anchors, that overlap by `iou` SHALL be one match whose region is their union, joining or opening a span as one match does. With `regions` `intersect`, matches whose regions overlap by at least `iou` of the smaller one SHALL be one match whose region is their intersection (each anchor's region then bounds the whole area from its text, and anchors seen together cut it to where they agree), such a match SHALL join an open span when its region overlaps the span's last region by `iou` of the smaller one, and when its region's intersection over union with the span's `rect` is below 0.8 the span SHALL end at this sample and a new span start here with the new region. An anchor with `opens: false` SHALL join an open span of its rule and SHALL NOT open one. While a span goes on through matches without an anchor that matched it earlier, `review` SHALL carry an `anchorLost` entry from the first such match to the last (folded while they are at most `bridge` plus one and a half `every` apart) whose `missing` names those anchors by their first spelling.
 
 ##### Example: A heading covered while the footer stays
 
@@ -68,6 +68,18 @@ A rule's own keyword and region SHALL be its first anchor, and each entry of `an
 
 - **WHEN** an anchor with `opens: false` is seen from 0 s and the rule's keyword first at 10 s
 - **THEN** the span starts at 9.5 s
+
+#### Scenario: One word in two layouts is two rules
+
+- **GIVEN** a rule with `inside` (0, 0)–(1920, 500)
+- **WHEN** its keyword is seen at (100, 100)–(160, 120) from 0 to 2.0 s and at (100, 700)–(160, 720) from 2.5 to 4.5 s
+- **THEN** there is one span, 0–2.5 s: the lower sighting is outside the area and matches nothing
+
+#### Scenario: Intersected regions are where the anchors agree
+
+- **GIVEN** a rule with `regions` `intersect` whose heading's region reaches 700 px down and whose footer's reaches 700 px up
+- **WHEN** heading and footer are seen together from 0 to 4.5 s, then the heading alone to 9.5 s
+- **THEN** the first span covers from the heading's region top to the footer's region bottom, 0–5.0 s, and a second span covers the heading's whole region, 4.5–10.0 s
 
 ---
 ### Requirement: A match becomes a region by the rule's edges
@@ -85,6 +97,17 @@ A rule's `region` SHALL have `left`, `top`, `right` and `bottom`, each a number 
 
 - **WHEN** a rule has no `region` and matches a box (10, 20)–(110, 50)
 - **THEN** the region is (10, 20)–(110, 50)
+
+#### Scenario: A fitted region keeps to the text in it
+
+- **WHEN** a rule has `fit` `{pad: 8}`, its region from a heading at (100, 100)–(160, 120) is (90, 90)–(360, 520), and the sample's text boxes centred in that region are the heading and four rows spanning (100, 130)–(300, 240), while a box at (1000, 130)–(1100, 150) lies outside it
+- **THEN** the match's region is (92, 92)–(308, 248): the box around the heading and the rows, 8 px out on every side, kept inside the region
+
+#### Scenario: A fit on rows leaves out a window laid over the list
+
+- **GIVEN** a match's region (90, 100)–(360, 530) from a footer, `fit` `{pad: 10, rowsAt: 20, gap: 40}`
+- **WHEN** the region holds three rows with left edge 110 just above the footer, a box with left edge 150 (another window's text) and a box with left edge 112 that is 160 px above the rows
+- **THEN** the match's region is (90, 390)–(360, 520): from the top of the three rows to the bottom of the footer, 10 px out, as wide as the region; the box off the rows' edge is not a row, and the far one is not reached through boxes at most 40 px apart
 
 ---
 ### Requirement: Matches merge into source-time spans that leave no gap
@@ -105,13 +128,13 @@ For each rule, matches SHALL be taken in sample order; a match SHALL join an ope
 ---
 ### Requirement: A span is kept without a match while its text stays
 
-On a sample with no match for an open span, the span SHALL go on as `persisted` when at least three text boxes of its latest match (those whose centre is inside that match's region) have a box on this sample with intersection over union at least 0.5. Otherwise, when the rule's `hold` is above 0, it SHALL go on as `held` when at least one text box is inside the region of its latest match and the sample is at most `hold` seconds after that match. When a span opens, it SHALL begin at the earliest of the samples just before its first match that each have a text box inside the region and are at most `hold` seconds before it. Persisted and held samples SHALL be listed in the span's `persisted` and `held` and in `review` as `persisted` and `held` entries. After the last sample a span is kept for, and before the first, the samples that run on with text inside its last region, up to 600 s from the span, SHALL be reported as one `textRemains` entry from `at` to `to` with the box count on the sample next to the span.
+On a sample with no match for an open span, the span SHALL go on as `persisted` when the sample is at most the rule's `persist` seconds after its latest match and at least three text boxes of that match (those whose centre is inside that match's region) have a box on this sample with intersection over union at least 0.5. Otherwise, when the rule's `hold` is above 0, it SHALL go on as `held` when at least one text box is inside the region of its latest match and the sample is at most `hold` seconds after that match. A span SHALL begin at the sample before its first match: text inside its region before then SHALL only be reported, never covered: it is often another window. Persisted and held samples SHALL be listed in the span's `persisted` and `held` and in `review` as `persisted` and `held` entries. After the last sample a span is kept for, and before the first, the samples that run on with text inside its last region, up to 600 s from the span, SHALL be reported as one `textRemains` entry from `at` to `to` with the box count on the sample next to the span.
 
 ##### Example: A heading scrolls away while its list stays
 
 - **GIVEN** `every` 0.5, a rule with `hold` 10 whose heading matches only at 30.0 s, and a text box inside its region at every sample from 0 to 59.5 s
 - **WHEN** the matches merge
-- **THEN** the span is 19.5–40.5 s, its `held` lists 20.0–29.5 s and 30.5–40.0 s, and `review` has `textRemains` from 0 to 19.5 s and from 40.5 to 59.5 s
+- **THEN** the span is 29.5–40.5 s, its `held` lists 30.5–40.0 s, and `review` has `textRemains` from 0 to 29.5 s and from 40.5 to 59.5 s
 
 #### Scenario: No hold
 
@@ -120,8 +143,13 @@ On a sample with no match for an open span, the span SHALL go on as `persisted` 
 
 #### Scenario: Rows left standing
 
-- **WHEN** a heading is covered while three rows of its list stay where they were, and the rows move 25 s later
+- **WHEN** a heading is covered while three rows of its list stay where they were, and the rows move 25 s later, with `persist` 600
 - **THEN** the span is `persisted` over those 25 s and `textRemains` follows the moved rows
+
+#### Scenario: Rows standing longer than persist
+
+- **WHEN** a rule with `persist` 10 and `hold` 0 last matches at 4.5 s and three rows of that match stand to 60 s
+- **THEN** the span is `persisted` from 5.0 to 14.5 s and ends at 15.0 s
 
 ---
 ### Requirement: The coverage report names where to look

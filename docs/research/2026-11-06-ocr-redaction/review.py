@@ -11,15 +11,20 @@ Three steps, each rerunnable:
            <review>/project, adds a timeline playing the whole media from 0 (timeline time
            is source time), renders frames before and after `addRedactionLayers` (one call
            per rule), adds a marker per row, saves. Frames go to a scratch folder.
-  page     outlines the boxes on the rendered frames, writes <review>/review.html.
+  page     outlines the boxes on the rendered frames, writes <review>/review.html with a
+           verdict bar under every figure (可以 / 不行 / 該遮但框太大 and a note, kept in the
+           browser, copied or downloaded as text in the user-verdicts format).
+
+With --verdicts (verdicts.py --json of this result), analyze also lists the moments the user
+judged last round, and render and page show them again with this result's masks and score.
 
   python3 review.py analyze --project ~/Desktop/Concat/on-and-above/concat.json \
-      --result <run>/result.json --out <scratch>/rows.json
+      --result <run>/result.json --out <scratch>/rows.json [--verdicts <scored>.json --label r4]
   python3 review.py render --bin src/target/quick/concat --project ~/Desktop/Concat/on-and-above \
-      --rows <scratch>/rows.json --result <run>/result.json --review ~/Desktop/Concat/ocr-review-20261106 \
+      --rows <scratch>/rows.json --result <run>/result.json --review ~/Desktop/Concat/ocr-review-20261110 \
       --scratch <scratch>
   python3 review.py page --rows <scratch>/rows.json --frames <scratch>/frames \
-      --review ~/Desktop/Concat/ocr-review-20261106
+      --review ~/Desktop/Concat/ocr-review-20261110 --title "round 3"
 
 No frame is written into this repository; the frames and the page live under --review
 and --scratch.
@@ -219,13 +224,23 @@ def analyze(args):
            "short": {"rows": len(short_rows), "seconds": sum(r["seconds"] for r in short_rows),
                      "byRule": {k: sum(r["seconds"] for r in short_rows if r["rule"] == k)
                                 for k in sorted({r["rule"] for r in short_rows})}},
-           "spatial": [r for r in spatial if r["seconds"] >= SHORT]}
+           "spatial": [r for r in spatial if r["seconds"] >= SHORT],
+           "recheck": recheck(args.verdicts, args.label) if args.verdicts else []}
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=1))
     print(json.dumps({"base": {k: base[k] for k in ("redactedSeconds", "noTruthSeconds", "uncoveredSamples")},
                       "rows": len(long_rows), "short": out["short"], "spatial": len(out["spatial"]),
                       "caps": [{"cap": c["cap"], **{m: {k: c[m][k] for k in ("noTruthSeconds", "uncoveredSamples")}
                                                      for m in ("causal", "nearest")}} for c in caps]},
                      ensure_ascii=False))
+
+
+def recheck(path, label):
+    """The moments the user judged, with this result's score for each of their verdicts."""
+    scored = json.loads(Path(path).read_text())[label]["verdicts"]
+    by_time = {}
+    for v in scored:
+        by_time.setdefault(v["t"], []).append(v)
+    return [{"t": t, "verdicts": vs} for t, vs in sorted(by_time.items())]
 
 
 def frame_times(row):
@@ -265,7 +280,8 @@ def render(args):
         return tool("edit_apply", {"command": command})
 
     listed = listed_rows(rows)
-    shots = [(i, t) for i, row in enumerate(listed) for t in frame_times(row)]
+    shots = [(f"{i:02d}", t) for i, row in enumerate(listed) for t in frame_times(row)]
+    shots += [("v", item["t"]) for item in rows.get("recheck", [])]
     try:
         session.handshake()
         tool("project_open", {})
@@ -285,7 +301,7 @@ def render(args):
                           "spans": [s for s in rows["spans"] if s["rule"] == rule]})
             began = time.time()
             for n, (i, t) in enumerate(shots):
-                out = frames / f"{phase}-{i:02d}-{t:.1f}.png"
+                out = frames / f"{phase}-{i}-{t:.1f}.png"
                 if not out.exists():
                     tool("preview_frame", {"time": t, "width": 960, "height": 540, "output": str(out)})
                 print(f"{phase} {n + 1}/{len(shots)} {time.time() - began:.0f} s", flush=True)
@@ -319,7 +335,7 @@ def causes_tc(causes):
     return "、".join(f"{CAUSE_TC[k]} {secs(v)}" for k, v in order)
 
 
-def annotate(src, dst, row, gts, t):
+def annotate(src, dst, rects, gts, t):
     from PIL import Image, ImageDraw
     image = Image.open(src).convert("RGB")
     sx, sy = image.width / FRAME_W, image.height / FRAME_H
@@ -327,9 +343,90 @@ def annotate(src, dst, row, gts, t):
     for g in active_truth(gts, t):
         x0, y0, x1, y1 = g["rect"]
         draw.rectangle([x0 * sx, y0 * sy, x1 * sx - 1, y1 * sy - 1], outline=(0, 200, 90), width=2)
-    r = row["rect"]
-    draw.rectangle([r["x0"] * sx, r["y0"] * sy, r["x1"] * sx - 1, r["y1"] * sy - 1], outline=(255, 40, 40), width=3)
+    for r in rects:
+        draw.rectangle([r["x0"] * sx, r["y0"] * sy, r["x1"] * sx - 1, r["y1"] * sy - 1], outline=(255, 40, 40), width=3)
     image.save(dst, "JPEG", quality=78)
+
+
+VERDICT_CSS = """
+.verdict{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 20px;padding:8px;border:1px dashed var(--muted);border-radius:8px}
+.verdict button{font-size:14px;padding:5px 10px;border-radius:6px;border:1px solid var(--muted);background:var(--card);color:var(--fg);cursor:pointer}
+.verdict button.on[data-v="ok"]{background:#2e7d32;color:#fff;border-color:#2e7d32}
+.verdict button.on[data-v="remove"]{background:#c62828;color:#fff;border-color:#c62828}
+.verdict button.on[data-v="shrink"]{background:#ef6c00;color:#fff;border-color:#ef6c00}
+.verdict input{flex:1;min-width:160px;font-size:13px;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
+.secall{font-size:13px;margin:4px 0 8px;color:var(--muted)}
+.secall button{font-size:12px;padding:3px 8px;margin-left:4px;cursor:pointer}
+#vbar{position:fixed;left:0;right:0;bottom:0;background:#222;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:9}
+#vbar button{font-size:15px;padding:6px 12px;border-radius:6px;border:0;cursor:pointer}
+#vout{width:100%;height:90px;display:none;font-size:12px}
+body{padding-bottom:140px}
+"""
+
+VERDICT_JS = """
+(function(){
+var PAGE=__PAGE__, KEY=PAGE+"-fig", st={};
+try{st=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}count()}
+var LABEL={ok:"可以",remove:"不行（不該遮）",shrink:"該遮但框太大"};
+var items=[];
+[].forEach.call(document.querySelectorAll('section[id^="r"],section[id^="v"]'),function(sec){
+  var title=((sec.querySelector("h3")||{}).textContent||sec.id).trim();
+  var figs=[].slice.call(sec.querySelectorAll("figure"));
+  var painters=[];
+  figs.forEach(function(fig,i){
+    var id=sec.id+"-"+(i+1), cap=((fig.querySelector("figcaption")||{}).textContent||"").split("左：")[0].trim();
+    var box=document.createElement("div"); box.className="verdict";
+    var tag=document.createElement("span"); tag.textContent="此圖 "+cap+"："; tag.style.fontSize="13px"; box.appendChild(tag);
+    Object.keys(LABEL).forEach(function(v){
+      var b=document.createElement("button"); b.textContent=LABEL[v]; b.dataset.v=v;
+      b.onclick=function(){ st[id]=st[id]||{}; st[id].v=(st[id].v===v?null:v); paint(); save(); };
+      box.appendChild(b);
+    });
+    var n=document.createElement("input"); n.placeholder="備註（選填）";
+    n.value=(st[id]&&st[id].note)||""; n.oninput=function(){st[id]=st[id]||{}; st[id].note=n.value; save();};
+    box.appendChild(n);
+    function paint(){[].forEach.call(box.querySelectorAll("button"),function(b){b.classList.toggle("on",!!(st[id]&&st[id].v===b.dataset.v))})}
+    paint(); painters.push(function(v){st[id]=st[id]||{}; st[id].v=v; paint();});
+    fig.parentNode.insertBefore(box,fig.nextSibling);
+    items.push({id:id,title:title,cap:cap});
+  });
+  if(figs.length>1){
+    var all=document.createElement("div"); all.className="secall"; all.textContent="這一段全部套用：";
+    Object.keys(LABEL).forEach(function(v){var b=document.createElement("button"); b.textContent=LABEL[v];
+      b.onclick=function(){painters.forEach(function(f){f(v)}); save();}; all.appendChild(b);});
+    var h=sec.querySelector("h3"); if(h){h.parentNode.insertBefore(all,h.nextSibling)}
+  }
+});
+var bar=document.createElement("div"); bar.id="vbar";
+bar.innerHTML='<span id="vcount"></span><button id="vcopy" style="background:#4caf50;color:#fff">複製結果給 Claude</button><button id="vdl" style="background:#1976d2;color:#fff">下載結果檔</button><textarea id="vout" readonly></textarea>';
+document.body.appendChild(bar);
+function text(){
+  var lines=["OCR 審查結果（逐圖，"+PAGE+"）"];
+  items.forEach(function(it){var x=st[it.id]; if(!x||(!x.v&&!x.note))return;
+    lines.push(it.title+" ｜ 圖 "+it.cap+" → "+(x.v?LABEL[x.v]:"（未選）")+(x.note?"；備註："+x.note:""));});
+  return lines.join("\\n");
+}
+function count(){var d=items.filter(function(it){return st[it.id]&&st[it.id].v}).length;
+  document.getElementById("vcount").textContent="已判斷 "+d+" / "+items.length+" 張圖";}
+function flash(m){var c=document.getElementById("vcount"); c.textContent=m; setTimeout(count,3000)}
+document.getElementById("vcopy").onclick=function(){
+  var t=text(), o=document.getElementById("vout"); o.value=t; o.style.display="block";
+  if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){flash("已複製，回到 Claude 貼上即可")},function(){o.select();flash("請手動複製下方文字")})}else{o.select()}
+};
+document.getElementById("vdl").onclick=function(){
+  var blob=new Blob([JSON.stringify({page:PAGE,granularity:"figure",verdicts:st,text:text()},null,2)],{type:"application/json"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="ocr-review-verdicts.json"; a.click();
+  flash("已存到「下載」資料夾：ocr-review-verdicts.json");
+};
+count();
+})();
+"""
+
+
+def verdict_ui(page_name):
+    """The verdict bar under each figure, as the round-2 page had it injected by hand."""
+    return f"<style>{VERDICT_CSS}</style>\n<script>{VERDICT_JS.replace('__PAGE__', json.dumps(page_name))}</script>"
 
 
 def page(args):
@@ -349,7 +446,7 @@ def page(args):
             pair = []
             for phase in ("before", "after"):
                 name = f"{i + 1:02d}-{t:.1f}-{phase}.jpg"
-                annotate(frames / f"{phase}-{i:02d}-{t:.1f}.png", img / name, row, gts, t)
+                annotate(frames / f"{phase}-{i:02d}-{t:.1f}.png", img / name, [row["rect"]], gts, t)
                 pair.append(f'<img loading="lazy" src="img/{name}" alt="{phase} {hms(t)}">')
             out.append(f'<figure><div class="pair">{"".join(pair)}</div>'
                        f'<figcaption>{hms(t)}（{t:.1f} s）左：原始畫面　右：Concat 渲染的打碼</figcaption></figure>')
@@ -367,6 +464,35 @@ def page(args):
                 f"<li>遮罩佔畫面 {row['screenShare'] * 100:.0f}%（x {row['rect']['x0']:.0f}–{row['rect']['x1']:.0f}，"
                 f"y {row['rect']['y0']:.0f}–{row['rect']['y1']:.0f}）</li>{extra}</ul>{figure(i, row)}</section>")
 
+    verdict_word = {"no": "不行（不該遮）", "big": "該遮但框太大"}
+
+    def again(n, item):
+        t = item["t"]
+        rects = [sp["rect"] for sp in rows["spans"] if sp["sourceStart"] <= t <= sp["sourceEnd"]]
+        pair = []
+        for phase in ("before", "after"):
+            name = f"v-{t:.1f}-{phase}.jpg"
+            annotate(frames / f"{phase}-v-{t:.1f}.png", img / name, rects, gts, t)
+            pair.append(f'<img loading="lazy" src="img/{name}" alt="{phase} {hms(t)}">')
+        lines = "".join(
+            f"<li>#{v['row']}（{esc(v['rule'])}）上次判斷「{verdict_word[v['verdict']]}」"
+            f"{('，備註：' + esc(v['note'])) if v['note'] else ''} → 本輪"
+            f"{'<b>符合</b>' if v['pass'] else '<b>不符合</b>：' + esc(v['why'])}</li>"
+            for v in item["verdicts"])
+        return (f'<section id="v{n + 1}"><h3>上次判斷的時刻 {hms(t)}（{t:.1f} s）</h3><ul>{lines}</ul>'
+                f'<figure><div class="pair">{"".join(pair)}</div><figcaption>{hms(t)}（{t:.1f} s）'
+                f"左：原始畫面　右：Concat 渲染的打碼（紅框：此刻所有 OCR 遮罩）</figcaption></figure></section>")
+
+    recheck_items = rows.get("recheck", [])
+    recheck_pass = sum(v["pass"] for item in recheck_items for v in item["verdicts"])
+    recheck_total = sum(len(item["verdicts"]) for item in recheck_items)
+    recheck_html = ""
+    if recheck_items:
+        recheck_html = (f"<h2>上次逐圖判斷的時刻，換成本輪的遮罩</h2><p class=\"muted\">上次判斷「不行」或「該遮但框太大」的 "
+                        f"{recheck_total} 張圖（{len(recheck_items)} 個時刻），本輪符合 {recheck_pass} 張。判定方法見 "
+                        f"<code>verdicts.py</code>：「不行」是該列的紅框裡沒有遮罩；「該遮但框太大」是私密內容被蓋住、"
+                        f"遮罩超出允許範圍不到 15%。</p>" + "".join(again(n, item) for n, item in enumerate(recheck_items)))
+
     def line(i, row):
         kind = "時間" if row["kind"] == "time" else "空間"
         return (f'<tr><td><a href="#r{i + 1}">#{i + 1}</a></td><td>{kind}</td><td>{hms(row["from"])}–{hms(row["to"])}</td>'
@@ -383,19 +509,28 @@ def page(args):
             return "無"
         return "、".join(f"{r['id']} {r['uncovered']} 個（{hms(r['firstUncovered'][0])} 起）" for r in c["leaking"])
 
-    cap_rows = [f"<tr><td>不設上限（現況）</td><td class=n>{secs(base['noTruthSeconds'])}</td><td class=n>0</td>"
-                f"<td class=n>{base['uncoveredSamples']}</td><td>無</td><td class=n>{base['uncoveredSamples']}</td></tr>"]
+    cap_rows = [(f"<tr><td>不設上限（現況）</td><td class=n>{secs(base['noTruthSeconds'])}</td><td class=n>0</td>"
+                 f"<td class=n>{base['uncoveredSamples']}</td><td>無</td><td class=n>{base['uncoveredSamples']}</td></tr>")]
     for c in rows["caps"]:
         a, b = c["causal"], c["nearest"]
         cap_rows.append(f"<tr><td>{c['cap']} s</td><td class=n>{secs(a['noTruthSeconds'])}</td>"
                         f"<td class=n>{secs(base['noTruthSeconds'] - a['noTruthSeconds'])}</td>"
                         f"<td class=n>{a['uncoveredSamples']}</td><td>{leaks(a)}</td>"
                         f"<td class=n>{b['uncoveredSamples']}</td></tr>")
+    caps_html = ""
+    if any(sp.get("persisted") for sp in rows["spans"]):
+        caps_html = f"""<h3>如果給「沿用」設上限（估計值）</h3>
+<div class="box scroll"><table>
+<tr><th>上限</th><th class=n>無 GT 秒數</th><th class=n>少遮</th><th class=n>漏遮取樣點</th><th>漏遮的 GT 段</th><th class=n>漏遮（寬鬆算法）</th></tr>
+{''.join(cap_rows)}</table>
+<p class="muted">估計值，不是重跑 OCR。用最終結果，把每個時段裡「沿用」的取樣點只留下距上一次命中 N 秒以內的部分，再用 <code>gt_compare.py</code> 的覆蓋判定重算。寬鬆算法是 <code>gt_compare.py --hold-cap</code> 的做法（離前後任一命中 N 秒內都留），漏遮只會更少，是下限。<code>--hold-cap</code> 本身只截 <code>held</code>，不截 <code>persisted</code>，所以這裡把沿用併入 held 來算。</p></div>
+
+"""
     short = rows["short"]
     short_rule = "、".join(f"<code>{esc(k)}</code> {secs(v)}" for k, v in short["byRule"].items())
     body = f"""<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OCR 多遮審查</title>
+<title>OCR 多遮審查 {esc(args.title)}</title>
 <style>
 :root {{ --bg:#fbfbfa; --fg:#1d1d1f; --muted:#6b6b70; --line:#e2e2e0; --card:#fff; --accent:#c62828; }}
 @media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ --bg:#161617; --fg:#ececec; --muted:#9a9aa0; --line:#333336; --card:#1f1f21; --accent:#ff6b6b; }} }}
@@ -421,13 +556,13 @@ figcaption {{ font-size:13px; color:var(--muted); margin-top:4px; }}
 a {{ color:var(--accent); }}
 @media (max-width:700px) {{ .pair {{ grid-template-columns:1fr; }} }}
 </style></head><body><main>
-<h1>OCR 自動打碼：多遮審查</h1>
-<p class="muted">素材：經理人 AI Agentic工作術（10,230.6 s）。OCR 結果：round 2 final rules（24 個時段）。對照：專案裡 21 段手做馬賽克（GT）。時間一律是素材原始時間。</p>
+<h1>OCR 自動打碼：多遮審查（{esc(args.title)}）</h1>
+<p class="muted">素材：經理人 AI Agentic工作術（10,230.6 s）。OCR 結果：{esc(args.title)}（{len(rows['spans'])} 個時段）。對照：專案裡 21 段手做馬賽克（GT）。時間一律是素材原始時間。</p>
 
 <div class="box"><b>在 Concat 打開審查專案</b><ol>
-<li>用 <code>change/ocr-redaction</code> 分支建出的 Concat（舊版可能讀不懂打碼 Layer）開啟專案資料夾 <code>~/Desktop/Concat/ocr-review-20261106/project</code>。</li>
+<li>用 <code>change/ocr-redaction</code> 分支建出的 Concat（舊版可能讀不懂打碼 Layer）開啟專案資料夾 <code>{esc(str(review / 'project'))}</code>。</li>
 <li>視窗標題仍會顯示專案名稱 on-and-above，這是複本，不是原專案。切到時間軸分頁「OCR 審查（素材原時間）」。這條時間軸從 0 s 播整支素材，時間軸時間等於素材時間，所以下表的時間可以直接跳。</li>
-<li>最上面幾條 lane 是 OCR 打碼 Layer，名稱是 <code>OCR codex-pinned</code>、<code>OCR line-search</code>、<code>OCR shared-tab</code>。</li>
+<li>最上面幾條 lane 是 OCR 打碼 Layer，名稱是 {'、'.join(f'<code>OCR {esc(k)}</code>' for k in rows['perRule'])}。</li>
 <li>每列多遮在起點有一個標記「#編號 …」，編號和本頁相同。</li>
 <li>原本的 EP1–EP3 時間軸沒改過；手做馬賽克（GT）在那三條時間軸上。素材是以絕對路徑引用，沒有複製。</li>
 </ol></div>
@@ -446,14 +581,9 @@ a {{ color:var(--accent); }}
 
 <h3>依原因（時間多遮，逐時段加總）</h3>
 <div class="box scroll"><table><tr><th>原因</th><th class=n>秒數</th></tr>{cause_rows}</table>
-<p class="muted">逐時段加總，時段重疊處重複計算。命中＝那一刻讀到規則的關鍵字或 anchor；保留＝沒讀到，但框內還有字，最多 30 s；沿用＝畫面靜止，沿用上一次的框，沒有時間上限。</p></div>
+<p class="muted">逐時段加總，時段重疊處重複計算。命中＝那一刻讀到規則的關鍵字或 anchor（含前後各一個取樣格，以及 bridge 秒內兩次命中之間）；保留＝沒讀到，但框內還有字，最多為規則的 hold 秒；沿用＝上一次命中的框仍在原位，最多為規則的 persist 秒。</p></div>
 
-<h3>如果給「沿用」設上限（估計值）</h3>
-<div class="box scroll"><table>
-<tr><th>上限</th><th class=n>無 GT 秒數</th><th class=n>少遮</th><th class=n>漏遮取樣點</th><th>漏遮的 GT 段</th><th class=n>漏遮（寬鬆算法）</th></tr>
-{''.join(cap_rows)}</table>
-<p class="muted">估計值，不是重跑 OCR。用最終結果，把每個時段裡「沿用」的取樣點只留下距上一次命中 N 秒以內的部分，再用 <code>gt_compare.py</code> 的覆蓋判定重算。寬鬆算法是 <code>gt_compare.py --hold-cap</code> 的做法（離前後任一命中 N 秒內都留），漏遮只會更少，是下限。<code>--hold-cap</code> 本身只截 <code>held</code>，不截 <code>persisted</code>，所以這裡把沿用併入 held 來算。</p></div>
-
+{caps_html}
 <h2>多遮清單</h2>
 <p class="muted">時間多遮：時段開著、但沒有任何 GT 段在那一刻有效，依秒數排序。空間多遮：GT 有效、但框外多遮平均至少佔畫面 {SPATIAL_SHOW * 100:.0f}%，依「秒數 × 框外比例」排序。短於 {SHORT:.0f} s 的時間碎段 {short['rows']} 段、共 {secs(short['seconds'])}（{short_rule}），不逐列列出。</p>
 <div class="box scroll"><table>
@@ -461,7 +591,10 @@ a {{ color:var(--accent); }}
 {''.join(line(i, r) for i, r in enumerate(listed))}</table></div>
 <p class="key muted"><span style="border-color:#ff2828"></span>OCR 遮罩框　<span style="border-color:#00c85a"></span>同一刻的 GT 框。框線是本頁加上的標註；右圖的馬賽克是 Concat <code>preview_frame</code> 實際渲染（套用 <code>addRedactionLayers</code> 寫入的 Layer）。</p>
 {''.join(section(i, r) for i, r in enumerate(listed))}
-</main></body></html>
+{recheck_html}
+</main>
+{verdict_ui(review.name)}
+</body></html>
 """
     (review / "review.html").write_text(body)
     print(json.dumps({"sections": len(listed), "images": len(list(img.glob('*.jpg'))),
@@ -478,8 +611,11 @@ if __name__ == "__main__":
     r = sub.add_parser("render")
     for name in ("--bin", "--project", "--rows", "--review", "--scratch"):
         r.add_argument(name, required=True)
+    a.add_argument("--verdicts", help="verdicts.py --json output scoring this result")
+    a.add_argument("--label", help="the result's label in that file")
     p = sub.add_parser("page")
     for name in ("--rows", "--frames", "--review"):
         p.add_argument(name, required=True)
+    p.add_argument("--title", default="")
     args = parser.parse_args()
     {"analyze": analyze, "render": render, "page": page}[args.step](args)
