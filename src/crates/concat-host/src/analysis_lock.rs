@@ -295,6 +295,66 @@ mod tests {
     }
 
     #[test]
+    fn another_process_publishes_before_the_waiter_reopens_the_store() {
+        if let Ok(directory) = std::env::var("CONCAT_CACHE_WRITER_CHILD") {
+            let directory = PathBuf::from(directory);
+            let _lease = AnalysisLease::acquire(&directory, &AtomicBool::new(false))
+                .unwrap()
+                .unwrap();
+            let mut store = concat_vision::MaskStore::open(&directory);
+            store
+                .put(0, &concat_vision::Mask::filled(4, 4, 10))
+                .unwrap();
+            println!("published");
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            return;
+        }
+        let scratch = tempfile::tempdir().expect("scratch");
+        let directory = scratch.path().join("masks");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "analysis_lock::tests::another_process_publishes_before_the_waiter_reopens_the_store",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("CONCAT_CACHE_WRITER_CHILD", &directory)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("child");
+        let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert!(std::io::BufRead::read_line(&mut output, &mut line).unwrap() > 0);
+            if line.trim_end().ends_with("published") {
+                break;
+            }
+        }
+        let (sent, received) = mpsc::channel();
+        let waiting = directory.clone();
+        let thread = std::thread::spawn(move || {
+            let _lease = AnalysisLease::acquire(&waiting, &flag()).unwrap().unwrap();
+            let mut store = concat_vision::MaskStore::open(&waiting);
+            assert_eq!(store.mask_at(0.0).unwrap().at(0, 0), 10);
+            store
+                .put(100, &concat_vision::Mask::filled(4, 4, 20))
+                .unwrap();
+            sent.send(()).unwrap();
+        });
+        assert!(received.recv_timeout(Duration::from_millis(120)).is_err());
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        received.recv_timeout(Duration::from_secs(2)).unwrap();
+        thread.join().unwrap();
+        let store = concat_vision::MaskStore::open(&directory);
+        assert_eq!(store.len(), 2);
+        assert_eq!(store.mask_at(0.1).unwrap().at(0, 0), 20);
+    }
+
+    #[test]
     fn another_process_waits_and_a_crash_releases_the_os_lock() {
         if let Ok(directory) = std::env::var("CONCAT_ANALYSIS_LOCK_CHILD") {
             let _lease = AnalysisLease::acquire(Path::new(&directory), &AtomicBool::new(false))
