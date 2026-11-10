@@ -170,7 +170,8 @@ pub struct Fit {
     pub pad: f64,
     /// Only text boxes whose left edge is this many px right of the
     /// region's left edge (within [`ROW_TOLERANCE`]): the rows of a list,
-    /// not a window laid over it. Left out, every box centred in the region.
+    /// not a window laid over it; the region is then cut only top and
+    /// bottom, keeping its width. Left out, every box centred in the region.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows_at: Option<f64>,
     /// Only text reached from the anchors through boxes at most this many
@@ -615,10 +616,21 @@ fn fitted(region: MaskRect, seeds: &[MaskRect], boxes: &[Seen], fit: Fit) -> Mas
         return region;
     };
     let pad = fit.pad;
+    // A list keeps its column's width: a row's text ends anywhere, and
+    // what is right-aligned in it (a time, a badge) is not a row.
+    let across = fit.rows_at.is_none();
     MaskRect {
-        x0: (text.x0 - pad).max(region.x0),
+        x0: if across {
+            (text.x0 - pad).max(region.x0)
+        } else {
+            region.x0
+        },
         y0: (text.y0 - pad).max(region.y0),
-        x1: (text.x1 + pad).min(region.x1),
+        x1: if across {
+            (text.x1 + pad).min(region.x1)
+        } else {
+            region.x1
+        },
         y1: (text.y1 + pad).min(region.y1),
     }
 }
@@ -1949,8 +1961,8 @@ mod tests {
         });
         assert_eq!(
             found.spans[0].rect,
-            rect(90.0, 390.0, 310.0, 520.0),
-            "the rows that go on from the footer; not a window's text off the rows' edge, nor a row 160 px away"
+            rect(90.0, 390.0, 360.0, 520.0),
+            "the column's width, from the rows that go on from the footer; not a window's text off the rows' edge, nor a row 160 px away"
         );
     }
 
@@ -2019,7 +2031,8 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_holds_and_persists_for_nothing_unless_it_says_otherwise_and_its_anchors_are_checked() {
+    fn a_rule_holds_and_persists_for_nothing_unless_it_says_otherwise_and_its_anchors_are_checked()
+    {
         let plain: Rule = serde_json::from_value(serde_json::json!({
             "id": "r", "keywords": ["已釘選"], "anchors": [{"keywords": ["語音"]}]
         }))

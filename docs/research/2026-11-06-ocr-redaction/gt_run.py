@@ -23,19 +23,22 @@ FILES = ["PP-OCRv5_mobile_det.onnx", "PP-OCRv5_mobile_rec.onnx", "PP-OCRv5_mobil
 
 # Round 3: each anchor's region bounds the whole private area from that text
 # ("regions": "intersect"), so the sidebar is cut to where its top menu and footer
-# agree; "fit" keeps to the list rows that go on from the anchors. The shared-screen
-# rule of round 2 is gone: the verdicts keep only Meet's participant tiles.
+# agree; "fit" keeps to the list rows that go on from the anchors. The footer's text after
+# 語音 changes length (its box ends anywhere from 808 to 848 px), so its region reaches 36 px
+# past it (the list rows end by 840) and the top menu's region trims it. The shared-screen
+# rule of round 2 is gone: the verdicts keep only Meet's participant tiles. The fit's 24 px pad
+# is about a row: a row half under a window laid over the list is not read, and still shows.
 TOP = {"left": -12, "top": -45, "right": 185, "bottom": 750}
 RULES = [
     {"id": "codex-sidebar", "keywords": ["已釘選", "已钉选"], "regions": "intersect",
      "region": {"left": -16, "top": -30, "right": 215, "bottom": 700},
-     "fit": {"pad": 12, "rowsAt": 13, "gap": 40},
+     "fit": {"pad": 24, "rowsAt": 13, "gap": 40},
      "anchors": [
          {"keywords": ["新對話", "新对话"], "region": TOP},
          {"keywords": ["已排程", "已排程"], "region": {**TOP, "top": -110}, "opens": False},
          {"keywords": ["外掛程式", "外挂程式", "外挂程序"], "region": {**TOP, "top": -140}, "opens": False},
          {"keywords": ["語音", "语音"], "minScore": 0.5,
-          "region": {"left": -166, "top": -780, "right": 14, "bottom": 12}},
+          "region": {"left": -166, "top": -780, "right": 36, "bottom": 12}},
      ]},
     {"id": "line-search", "keywords": ["搜尋聊天", "搜寻聊天"],
      "region": {"left": -100, "top": -100, "right": 1190, "bottom": 800}},
