@@ -157,6 +157,11 @@ pub struct Rule {
     /// How the regions of anchors seen on one sample combine.
     #[serde(default, skip_serializing_if = "Combine::is_union")]
     pub regions: Combine,
+    /// Only text whose box's centre is inside this area, `media-source` px,
+    /// matches the rule: one word in two layouts (a tile strip at the top,
+    /// a grid at the side) is two rules. Left out, the whole frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside: Option<MaskRect>,
 }
 
 /// A region cut down to the text in it: the box around the matched anchors'
@@ -243,6 +248,14 @@ impl Rule {
             return Err(
                 "a rule's id is empty: name it, so spans can say which rule made them".to_owned(),
             );
+        }
+        if let Some(area) = self.inside
+            && !(area.x0 < area.x1 && area.y0 < area.y1)
+        {
+            return Err(format!(
+                "rule {:?} inside is {area:?}: x0 must be left of x1 and y0 above y1",
+                self.id
+            ));
         }
         for (name, value) in [("hold", self.hold), ("persist", self.persist)] {
             if !(0.0..=MAX_HOLD).contains(&value) {
@@ -809,6 +822,11 @@ impl Merger {
             for index in 0..self.anchors.len() {
                 let (rule, anchor) = &self.anchors[index];
                 let (rule, threshold, opens) = (*rule, anchor.threshold(), anchor.opens);
+                if let Some(area) = self.rules[rule].inside
+                    && !holds(area, centre(seen.rect))
+                {
+                    continue;
+                }
                 let score = seen.scores.get(index).copied().unwrap_or(0.0);
                 if score >= threshold {
                     let Some(region) = place(anchor.region, seen.rect, self.settings.frame) else {
@@ -1282,6 +1300,7 @@ mod tests {
             persist: DEFAULT_PERSIST,
             fit: None,
             regions: Combine::Union,
+            inside: None,
         }
     }
 
@@ -1964,6 +1983,37 @@ mod tests {
             rect(90.0, 390.0, 360.0, 520.0),
             "the column's width, from the rows that go on from the footer; not a window's text off the rows' edge, nor a row 160 px away"
         );
+    }
+
+    #[test]
+    fn a_rule_inside_an_area_reads_only_text_there() {
+        let strip: Rule = serde_json::from_value(serde_json::json!({
+            "id": "tiles", "keywords": ["已釘選"],
+            "inside": {"x0": 0, "y0": 0, "x1": 1920, "y1": 500},
+            "region": {"left": -50, "top": -50, "right": 50, "bottom": 50}
+        }))
+        .unwrap();
+        let low = rect(100.0, 700.0, 160.0, 720.0);
+        let found = push_all(vec![strip.clone()], 5.0, |t| {
+            if t < 2.5 {
+                vec![sight(HEADING, [0.9, 0.0])]
+            } else {
+                vec![sight(low, [0.9, 0.0])]
+            }
+        });
+        let parts: Vec<_> = found
+            .spans
+            .iter()
+            .map(|span| (span.source_start, span.source_end, span.rect))
+            .collect();
+        assert_eq!(
+            parts,
+            vec![(0.0, 2.5, rect(50.0, 50.0, 210.0, 170.0))],
+            "the same word lower down is another layout, read by another rule"
+        );
+        let mut outside = strip;
+        outside.inside = Some(rect(0.0, 0.0, 1920.0, -1.0));
+        assert!(outside.check().unwrap_err().contains("inside"));
     }
 
     #[test]
