@@ -2424,6 +2424,12 @@ pub enum Confirm {
     RemoveTrack { track_id: String },
     /// Exporting over a file that is already at `path`.
     ReplaceExport { path: String },
+    /// Taking a project from this window's embedded API after it saves and
+    /// closes its session.
+    TakeOverProject {
+        path: String,
+        owner: concat_host::lock::Owner,
+    },
     /// Quitting though the project could not be saved, for `error`. A
     /// close that cannot write the project keeps the window, and without
     /// this a disk unplugged, full or read-only made a window that would
@@ -3700,7 +3706,10 @@ mod tests {
         };
 
         assert!(listed(PackageKind::Effect, "馬賽克", None).is_empty());
-        let pixelate = ranking(&[("concat.pixelate", 0.99), ("concat.zoom-blur", 0.004)], 0.006);
+        let pixelate = ranking(
+            &[("concat.pixelate", 0.99), ("concat.zoom-blur", 0.004)],
+            0.006,
+        );
         assert_eq!(
             listed(PackageKind::Effect, "馬賽克", Some(&pixelate)),
             ["concat.pixelate"]
@@ -3710,7 +3719,8 @@ mod tests {
 
         let plain = listed(PackageKind::Effect, "pixel", None);
         assert_eq!(plain.len(), 2, "{plain:?}");
-        let saturation_first = ranking(&[("concat.saturation", 0.6), ("concat.pixelate", 0.3)], 0.1);
+        let saturation_first =
+            ranking(&[("concat.saturation", 0.6), ("concat.pixelate", 0.3)], 0.1);
         assert_eq!(
             listed(PackageKind::Effect, "pixel", Some(&saturation_first)),
             ["concat.saturation", "concat.pixelate"]

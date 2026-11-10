@@ -56,8 +56,19 @@ impl Studio {
         }
         let target = match TargetClaim::acquire(self.host.open_projects.clone(), &info.path) {
             Ok(target) => target,
-            Err(concat_api::Refusal::Here(_)) => {
-                return Err(t("studio.projectOpenThroughRemote"));
+            Err(concat_api::Refusal::Here(owner)) if owner.role == "api" => {
+                self.confirm = Some(Confirm::TakeOverProject {
+                    path: info.path.clone(),
+                    owner,
+                });
+                return Ok(());
+            }
+            Err(concat_api::Refusal::Here(owner)) => {
+                return Err(format!(
+                    "{}: {}",
+                    info.path,
+                    concat_api::Refusal::Here(owner)
+                ));
             }
             // Another process has it - a second window, an agent's
             // `concat --mcp`, the CLI - and two saving one folder lose
@@ -281,6 +292,47 @@ impl Studio {
         self.save_and_release().inspect_err(|error| {
             self.notify(&tf("studio.couldNotSave", &[error]), true);
         })
+    }
+
+    /// Starts a confirmed handoff from the embedded API without blocking
+    /// the UI thread. The project epoch drops a stale answer after the user
+    /// has opened or closed another project.
+    pub(super) fn take_over_project(&mut self, path: String) {
+        let Some(hub) = self.host.server.as_ref().map(|server| server.hub().clone()) else {
+            self.notify(&t("studio.projectTakeoverUnavailable"), true);
+            return;
+        };
+        let epoch = crate::host::project_epoch();
+        let asked = path.clone();
+        let spawned = std::thread::Builder::new()
+            .name("concat project takeover".to_owned())
+            .spawn(move || {
+                let response = hub.call(concat_api::Request::ProjectClose {
+                    path: asked.clone(),
+                    save: true,
+                });
+                crate::host::on_ui_in_project(epoch, move |studio, _, _| {
+                    studio.finish_project_takeover(asked, response);
+                });
+            });
+        if let Err(error) = spawned {
+            log::warn!("project: takeover worker: {error}");
+            self.notify(&t("studio.projectTakeoverUnavailable"), true);
+        }
+    }
+
+    fn finish_project_takeover(&mut self, path: String, response: concat_api::Response) {
+        match response {
+            concat_api::Response::Result(_) => {
+                match projects::open(&path).and_then(|info| self.open_project(info)) {
+                    Ok(()) => {}
+                    Err(error) => self.notify(&error, true),
+                }
+            }
+            concat_api::Response::Error(error) => {
+                self.notify(&tf("studio.projectTakeoverFailed", &[&error.message]), true);
+            }
+        }
     }
 
     /// [`Studio::close_project`] without the notice: the project saved, then

@@ -83,6 +83,9 @@ impl Studio {
                     crate::panes::export::ExportMsg::Overwrite,
                 ));
             }
+            Some(Confirm::TakeOverProject { path, .. }) => {
+                self.take_over_project(path);
+            }
             Some(Confirm::Restart) => {
                 let project = self
                     .session
@@ -175,6 +178,25 @@ impl Studio {
                 action: t("export.replace").into(),
                 ..Default::default()
             },
+            Confirm::TakeOverProject { owner, .. } => {
+                let holder = if owner.role == "api" {
+                    t("studio.projectHolderApi")
+                } else {
+                    t("studio.projectHolderWindow")
+                };
+                let since = owner
+                    .started_ms
+                    .map(crate::format::when_phrase)
+                    .unwrap_or_else(|| t("studio.projectHolderUnknownTime"));
+                crate::ui::ConfirmData {
+                    open: true,
+                    title: t("studio.projectTakeoverTitle").into(),
+                    message: tf("studio.projectTakeoverMessage", &[&holder, &since]).into(),
+                    action: t("studio.projectTakeoverAction").into(),
+                    calm: true,
+                    ..Default::default()
+                }
+            }
             Confirm::QuitWithoutSaving { error } => crate::ui::ConfirmData {
                 open: true,
                 title: t("close.unsavedTitle").into(),
