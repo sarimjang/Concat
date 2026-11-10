@@ -283,11 +283,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_directories_are_named_by_the_identifier() {
-        let dirs = AppDirs::locate().expect("locates");
+    fn the_directory_paths_are_named_without_adopting_a_real_home() {
+        let scratch = tempfile::tempdir().expect("scratch home");
+        let support = scratch.path().join("Library").join("Application Support");
+        let former = support.join(FORMER_IDENTIFIER);
+        std::fs::create_dir_all(&former).expect("former folder");
+        let sentinel = former.join("settings.json");
+        std::fs::write(&sentinel, b"{}").expect("settings");
+
+        let dirs = apple(scratch.path(), false);
         assert!(dirs.config.ends_with(IDENTIFIER));
         assert!(dirs.data.ends_with(IDENTIFIER));
         assert!(dirs.config.is_absolute());
+        assert!(sentinel.is_file(), "forming paths must not adopt a folder");
+        assert!(
+            !dirs.config.exists(),
+            "forming paths must not create a folder"
+        );
     }
 
     /// A Mac and an iPhone keep their directories where Apple says to;
