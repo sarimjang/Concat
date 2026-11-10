@@ -42,6 +42,15 @@ impl AnalysisLease {
     /// Waits for this process and other processes to leave `directory`.
     /// `Ok(None)` means cancellation won before the lease.
     pub fn acquire(directory: &Path, cancel: &AtomicBool) -> Result<Option<AnalysisLease>, String> {
+        Self::acquire_until(directory, cancel, cancel)
+    }
+
+    /// As [`AnalysisLease::acquire`], cancelled when either flag is raised.
+    pub fn acquire_until(
+        directory: &Path,
+        cancel: &AtomicBool,
+        stop: &AtomicBool,
+    ) -> Result<Option<AnalysisLease>, String> {
         std::fs::create_dir_all(directory)
             .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
         let key = directory
@@ -52,7 +61,7 @@ impl AnalysisLease {
             .lock()
             .map_err(|_| "the analysis lease register is broken".to_owned())?;
         loop {
-            if cancel.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed) {
                 return Ok(None);
             }
             if state.held.insert(key.clone()) {
@@ -65,7 +74,7 @@ impl AnalysisLease {
         }
         drop(state);
 
-        let result = Self::lock_file(&key, cancel);
+        let result = Self::lock_file(&key, cancel, stop);
         match result {
             Ok(Some(file)) => Ok(Some(AnalysisLease { key, file })),
             Ok(None) => {
@@ -79,7 +88,11 @@ impl AnalysisLease {
         }
     }
 
-    fn lock_file(directory: &Path, cancel: &AtomicBool) -> Result<Option<File>, String> {
+    fn lock_file(
+        directory: &Path,
+        cancel: &AtomicBool,
+        stop: &AtomicBool,
+    ) -> Result<Option<File>, String> {
         let path = directory.join(LOCK_FILE);
         let file = OpenOptions::new()
             .read(true)
@@ -89,7 +102,7 @@ impl AnalysisLease {
             .open(&path)
             .map_err(|error| format!("could not open {}: {error}", path.display()))?;
         loop {
-            if cancel.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed) {
                 return Ok(None);
             }
             match file.try_lock() {
