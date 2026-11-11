@@ -23,8 +23,8 @@ use concat_effects::manifest::Kind;
 use serde_json::Value;
 
 use super::{
-    Answer, BandThresholds, JevClient, JevConfig, JevJudgement, JevReply, JevRequest,
-    NoulCriteria, Question, RuleVerdict, Unavailable,
+    Answer, BandThresholds, JevClient, JevConfig, JevJudgement, JevReply, JevRequest, NoulCriteria,
+    Question, RuleVerdict, Unavailable,
 };
 
 /// The Choice's option for "none of these".
@@ -263,8 +263,9 @@ pub fn request(key: &SearchKey, candidates: &[Candidate]) -> JevRequest {
                         "Does any effect in `catalogue` give the result that `search` asks for?"
                             .to_owned(),
                     criteria: Some(NoulCriteria {
-                        yes: "At least one effect in `catalogue` gives the result `search` asks for."
-                            .to_owned(),
+                        yes:
+                            "At least one effect in `catalogue` gives the result `search` asks for."
+                                .to_owned(),
                         no: "No effect in `catalogue` gives the result `search` asks for."
                             .to_owned(),
                     }),
@@ -547,7 +548,8 @@ mod tests {
                 })
                 .count()
         };
-        for (query, found, asked) in [("馬賽克", 0, true), ("blur", 7, false), ("echo", 2, true)] {
+        for (query, found, asked) in [("馬賽克", 0, true), ("blur", 7, false), ("echo", 2, true)]
+        {
             assert_eq!(matches(query), found, "{query}");
             assert_eq!(wants_jev(query, matches(query)), asked, "{query}");
         }
@@ -576,9 +578,13 @@ mod tests {
             "usage": {"input_tokens": 2000}
         });
         let fake = Fake::answering(vec![Reply::ok(answer.to_string())]);
-        let client = JevClient::new(Some(Secret::new("ts_search").expect("key")), config(), &dirs)
-            .with_endpoint(&fake.url)
-            .expect("loopback");
+        let client = JevClient::new(
+            Some(Secret::new("ts_search").expect("key")),
+            config(),
+            &dirs,
+        )
+        .with_endpoint(&fake.url)
+        .expect("loopback");
         let key = SearchKey::new(Some(Kind::Filter), " 暖色 ");
         let ranking = ask(&client, &key, &filters).expect("answered");
         assert_eq!(ranking.picks(), vec!["concat.warm"]);
@@ -653,13 +659,43 @@ mod tests {
         };
         // An effect wins: its text holds the query, does not, or cannot be told.
         let cases = [
-            ("pixel", &[("pixelate", 0.9), (NO_MATCH, 0.1)][..], "concat.pixelate", "auto"),
-            ("mosaic", &[("pixelate", 0.1), ("vignette", 0.15), (NO_MATCH, 0.05)][..], "concat.vignette", "reject"),
-            ("馬賽克", &[("pixelate", 0.99), (NO_MATCH, 0.01)][..], "concat.pixelate", "review"),
+            (
+                "pixel",
+                &[("pixelate", 0.9), (NO_MATCH, 0.1)][..],
+                "concat.pixelate",
+                "auto",
+            ),
+            (
+                "mosaic",
+                &[("pixelate", 0.1), ("vignette", 0.15), (NO_MATCH, 0.05)][..],
+                "concat.vignette",
+                "reject",
+            ),
+            (
+                "馬賽克",
+                &[("pixelate", 0.99), (NO_MATCH, 0.01)][..],
+                "concat.pixelate",
+                "review",
+            ),
             // no_match wins: nothing holds the query, something does, or cannot be told.
-            ("zzqx", &[("pixelate", 0.1), (NO_MATCH, 0.9)][..], NO_MATCH, "auto"),
-            ("blur", &[("pixelate", 0.1), (NO_MATCH, 0.9)][..], NO_MATCH, "review"),
-            ("畫面晃動", &[("motion-blur", 0.42), (NO_MATCH, 0.54)][..], NO_MATCH, "review"),
+            (
+                "zzqx",
+                &[("pixelate", 0.1), (NO_MATCH, 0.9)][..],
+                NO_MATCH,
+                "auto",
+            ),
+            (
+                "blur",
+                &[("pixelate", 0.1), (NO_MATCH, 0.9)][..],
+                NO_MATCH,
+                "review",
+            ),
+            (
+                "畫面晃動",
+                &[("motion-blur", 0.42), (NO_MATCH, 0.54)][..],
+                NO_MATCH,
+                "review",
+            ),
         ];
         for (query, answer, decision, band) in cases {
             let judgement = judge(query, answer);
@@ -687,7 +723,10 @@ mod tests {
             panic!("a search thread that panics");
         });
         assert!(panicked.join().is_err());
-        assert!(asking.take().is_some(), "a thread that panicked gave its place back");
+        assert!(
+            asking.take().is_some(),
+            "a thread that panicked gave its place back"
+        );
     }
 
     #[test]

@@ -57,7 +57,11 @@ impl Api {
     /// a search that has to ask Jev, and hands both back otherwise, for
     /// the caller to [`dispatch`](Api::dispatch). What the hub calls first,
     /// so that a search waiting on Jev holds up no other request.
-    pub fn search_later(&mut self, request: Request, respond: Respond) -> Option<(Request, Respond)> {
+    pub fn search_later(
+        &mut self,
+        request: Request,
+        respond: Respond,
+    ) -> Option<(Request, Respond)> {
         match request {
             Request::CatalogueList {
                 kind,
@@ -84,7 +88,11 @@ impl Api {
     }
 
     /// [`Request::CatalogueList`] with a `query`, waited on here.
-    pub(crate) fn search_now(&mut self, kind: Option<&str>, query: &str) -> Result<Reply, ApiError> {
+    pub(crate) fn search_now(
+        &mut self,
+        kind: Option<&str>,
+        query: &str,
+    ) -> Result<Reply, ApiError> {
         let (sent, answer) = mpsc::channel();
         self.search(
             kind,
@@ -302,7 +310,9 @@ mod tests {
                         if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
                             break;
                         }
-                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        if let Some(value) =
+                            line.to_ascii_lowercase().strip_prefix("content-length:")
+                        {
                             length = value.trim().parse().unwrap_or(0);
                         }
                     }
@@ -320,7 +330,10 @@ mod tests {
                     let probabilities: serde_json::Map<String, Value> = options
                         .keys()
                         .map(|option| {
-                            let p = answer.iter().find(|(id, _)| id == option).map_or(0.0, |a| a.1);
+                            let p = answer
+                                .iter()
+                                .find(|(id, _)| id == option)
+                                .map_or(0.0, |a| a.1);
                             (option.clone(), json!(p))
                         })
                         .collect();
@@ -364,7 +377,9 @@ mod tests {
             query: Some(query.to_owned()),
         };
         match api.dispatch(request) {
-            Response::Result(reply @ Reply::Search(_)) => serde_json::to_value(reply).expect("JSON"),
+            Response::Result(reply @ Reply::Search(_)) => {
+                serde_json::to_value(reply).expect("JSON")
+            }
             Response::Result(_) => panic!("not a search"),
             Response::Error(error) => panic!("refused: {error}"),
         }
@@ -386,16 +401,28 @@ mod tests {
         }
         let (mut api, _scratch) = api_asking(None);
         let chinese = searched(&mut api, Some("effect"), "馬賽克");
-        assert_eq!(chinese, json!({"packages": [], "jev": {"state": "fallback", "reason": "no_key"}}));
+        assert_eq!(
+            chinese,
+            json!({"packages": [], "jev": {"state": "fallback", "reason": "no_key"}})
+        );
         let blur = searched(&mut api, None, "blur");
-        assert_eq!(blur["jev"], json!({"state": "fallback", "reason": "enough_matches"}));
+        assert_eq!(
+            blur["jev"],
+            json!({"state": "fallback", "reason": "enough_matches"})
+        );
         assert_eq!(ids(&blur).len(), 7);
         assert!(ids(&blur).contains(&"concat.gaussian-blur"));
         assert!(matches!(
-            api.dispatch(Request::CatalogueList { kind: Some("sticker".into()), query: Some("x".into()) }),
+            api.dispatch(Request::CatalogueList {
+                kind: Some("sticker".into()),
+                query: Some("x".into())
+            }),
             Response::Error(_)
         ));
-        match api.dispatch(Request::CatalogueList { kind: None, query: None }) {
+        match api.dispatch(Request::CatalogueList {
+            kind: None,
+            query: None,
+        }) {
             Response::Result(Reply::Packages(list)) => assert!(list.len() >= 127),
             _ => panic!("the plain list"),
         }
@@ -403,7 +430,11 @@ mod tests {
 
     #[test]
     fn a_chinese_search_finds_pixelate_through_jev() {
-        let url = stand_in(Some(&[("pixelate", 0.99), ("zoom-blur", 0.004), ("no_match", 0.006)]));
+        let url = stand_in(Some(&[
+            ("pixelate", 0.99),
+            ("zoom-blur", 0.004),
+            ("no_match", 0.006),
+        ]));
         let (mut api, _scratch) = api_asking(Some(&url));
         let found = searched(&mut api, Some("effect"), "馬賽克");
         assert_eq!(ids(&found), ["concat.pixelate"]);
@@ -454,7 +485,9 @@ mod tests {
         let mut busy = 0;
         let mut timeout = 0;
         for _ in 0..search::MOST_ASKING + 2 {
-            let (response, took) = answers.recv_timeout(Duration::from_secs(5)).expect("an answer");
+            let (response, took) = answers
+                .recv_timeout(Duration::from_secs(5))
+                .expect("an answer");
             match reason(response).as_str() {
                 "busy" => {
                     busy += 1;
@@ -467,7 +500,11 @@ mod tests {
         assert_eq!((busy, timeout), (2, search::MOST_ASKING));
 
         // Their threads have ended: a new search asks Jev again.
-        let again = searched(&mut api.lock().expect("the api"), Some("effect"), "馬賽克 again");
+        let again = searched(
+            &mut api.lock().expect("the api"),
+            Some("effect"),
+            "馬賽克 again",
+        );
         assert_eq!(again["jev"]["reason"], "timeout");
     }
 
@@ -493,25 +530,44 @@ mod tests {
                     let _ = sent.send(response);
                 }),
             );
-            let response = answers.recv_timeout(Duration::from_secs(5)).expect("an answer, not a hang");
-            let Response::Result(reply) = response else { panic!("refused") };
+            let response = answers
+                .recv_timeout(Duration::from_secs(5))
+                .expect("an answer, not a hang");
+            let Response::Result(reply) = response else {
+                panic!("refused")
+            };
             assert_eq!(
                 serde_json::to_value(reply).expect("JSON"),
                 json!({"packages": [], "jev": {"state": "fallback", "reason": "busy"}})
             );
         }
-        assert_eq!(ASKED.load(Ordering::SeqCst), 2, "asked again after the panic");
+        assert_eq!(
+            ASKED.load(Ordering::SeqCst),
+            2,
+            "asked again after the panic"
+        );
     }
 
     #[test]
     fn past_the_budget_a_chinese_search_falls_back_and_sends_nothing() {
         // Thirty million tokens, US$1.26: past the search's dollar a month.
-        let (url, connections) = stand_in_spending(Some(&[("pixelate", 0.99), ("no_match", 0.01)]), 30_000_000);
+        let (url, connections) =
+            stand_in_spending(Some(&[("pixelate", 0.99), ("no_match", 0.01)]), 30_000_000);
         let (mut api, _scratch) = api_asking(Some(&url));
-        assert_eq!(searched(&mut api, Some("effect"), "馬賽克")["jev"]["state"], "ranked");
+        assert_eq!(
+            searched(&mut api, Some("effect"), "馬賽克")["jev"]["state"],
+            "ranked"
+        );
         let found = searched(&mut api, Some("effect"), "畫面晃動");
-        assert_eq!(found, json!({"packages": [], "jev": {"state": "fallback", "reason": "budget_exceeded"}}));
-        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 1, "nothing sent past the budget");
+        assert_eq!(
+            found,
+            json!({"packages": [], "jev": {"state": "fallback", "reason": "budget_exceeded"}})
+        );
+        assert_eq!(
+            connections.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "nothing sent past the budget"
+        );
     }
 
     #[test]
@@ -520,7 +576,14 @@ mod tests {
         let (mut api, _scratch) = api_asking(Some(&url));
         let began = Instant::now();
         let found = searched(&mut api, Some("effect"), "馬賽克");
-        assert_eq!(found["jev"], json!({"state": "fallback", "reason": "timeout"}));
-        assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+        assert_eq!(
+            found["jev"],
+            json!({"state": "fallback", "reason": "timeout"})
+        );
+        assert!(
+            began.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            began.elapsed()
+        );
     }
 }

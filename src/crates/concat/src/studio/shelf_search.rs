@@ -49,9 +49,11 @@ impl ShelfSearch {
 impl Studio {
     /// Typing went on: the tabs are searched once it pauses.
     pub(super) fn search_after_pause(&mut self) {
-        self.search.pause.start(slint::TimerMode::SingleShot, PAUSE, || {
-            crate::host::Shell::with(|shell, _| shell.studio.borrow_mut().search_tabs());
-        });
+        self.search
+            .pause
+            .start(slint::TimerMode::SingleShot, PAUSE, || {
+                crate::host::Shell::with(|shell, _| shell.studio.borrow_mut().search_tabs());
+            });
     }
 
     /// Asks Jev about each tab's query that the substring search cannot
@@ -60,7 +62,8 @@ impl Studio {
         for (shelf, kind) in SHELF_KINDS.into_iter().enumerate() {
             let view = &self.library[shelf];
             let key = SearchKey::new(Some(kind), &view.query);
-            if view.favourites || key.query.is_empty() || self.search.cache.ranking(&key).is_some() {
+            if view.favourites || key.query.is_empty() || self.search.cache.ranking(&key).is_some()
+            {
                 continue;
             }
             let candidates = search::candidates(Catalogue::builtin(), Some(kind));

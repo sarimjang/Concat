@@ -558,9 +558,11 @@ mod tests {
             }
         );
         assert_eq!(
-            Call::parse(r#"{"jsonrpc":"2.0","id":5,"method":"catalogue.list","params":{"query":"馬賽克"}}"#)
-                .expect("a call")
-                .request,
+            Call::parse(
+                r#"{"jsonrpc":"2.0","id":5,"method":"catalogue.list","params":{"query":"馬賽克"}}"#
+            )
+            .expect("a call")
+            .request,
             Request::CatalogueList {
                 kind: None,
                 query: Some("馬賽克".to_owned())
