@@ -177,15 +177,15 @@ impl Stabilizers {
         let dir = Self::dir(request);
         let _lease = AnalysisLease::acquire_until(&dir, &raise, stop)?
             .ok_or_else(|| "stabilization analysis cancelled".to_owned())?;
-        let wanted = Self::outstanding(request);
+        // From disk, not the renderer's cache: what another writer published
+        // before this lease was taken is what this one adds to.
+        let mut motion = Motion::read_fresh(&dir).unwrap_or_default();
+        let wanted = motion.missing(&request.ranges);
         let total: f64 = wanted.iter().map(|(a, b)| b - a).sum();
         if wanted.is_empty() || total <= 0.0 {
             return Ok(0);
         }
         let _wire = Tripwire::arm(&dir);
-        let mut motion = Motion::read(&dir)
-            .map(|motion| (*motion).clone())
-            .unwrap_or_default();
         let size = analysis_size(request)?;
         if motion.aspect <= 0.0 {
             motion.aspect = f64::from(size.0) / f64::from(size.1);
@@ -308,6 +308,50 @@ mod tests {
         assert_eq!(reported, 0);
         assert!(!stabilizers.is_busy(), "the slot is free again");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A filesystem whose times are coarse (HFS+, FAT) can show a newly
+    /// published `motion` with the time and length of the one before it.
+    /// The renderer's cache cannot tell them apart; the measurement under
+    /// the lease must still see what the other writer published.
+    #[test]
+    fn a_rewrite_the_cache_cannot_tell_apart_is_read_from_disk_under_the_lease() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let request = StabilizeRequest {
+            project: scratch.path().to_path_buf(),
+            media_path: "/nowhere/shaky.mov".to_owned(),
+            media_size: Some((64, 36)),
+            ranges: vec![(0.0, 1.0)],
+        };
+        let dir = Stabilizers::dir(&request);
+        let file = dir.join("motion");
+        let published = |range: (f64, f64)| {
+            let mut motion = Motion::default();
+            motion.aspect = 16.0 / 9.0;
+            motion.merge(&[], range);
+            motion.write(&dir).unwrap();
+        };
+
+        published((2.0, 3.0));
+        let before = std::fs::metadata(&file).unwrap();
+        assert!(Motion::read(&dir).is_some(), "the cache now holds it");
+
+        // Another writer publishes the wanted stretch: same length, and the
+        // same time as far as a coarse filesystem can say.
+        published((0.0, 1.0));
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), before.len());
+
+        assert_eq!(
+            Stabilizers::new().analyse(&request, &mut |_| {}),
+            Ok(0),
+            "the published stretch is not measured again"
+        );
     }
 
     #[test]
