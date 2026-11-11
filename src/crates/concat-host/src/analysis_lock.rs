@@ -285,9 +285,8 @@ mod tests {
             let _lease = AnalysisLease::acquire(&waiting_motion, &flag())
                 .unwrap()
                 .unwrap();
-            let mut motion = concat_vision::stabilize::Motion::read(&waiting_motion)
-                .map(|motion| (*motion).clone())
-                .unwrap_or_default();
+            let mut motion =
+                concat_vision::stabilize::Motion::read_fresh(&waiting_motion).unwrap_or_default();
             motion.merge(&[], (2.0, 3.0));
             motion.write(&waiting_motion).unwrap();
         });
@@ -409,9 +408,7 @@ mod tests {
         let waiting = directory.clone();
         let thread = std::thread::spawn(move || {
             let _lease = AnalysisLease::acquire(&waiting, &flag()).unwrap().unwrap();
-            let mut motion = Motion::read(&waiting)
-                .map(|motion| (*motion).clone())
-                .expect("the other process's motion");
+            let mut motion = Motion::read_fresh(&waiting).expect("the other process's motion");
             assert_eq!(motion.covered, vec![(0.0, 1.0)]);
             motion.merge(&[], (1.0, 2.0));
             motion.write(&waiting).unwrap();

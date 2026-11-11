@@ -146,6 +146,16 @@ impl Motion {
         Some(motion)
     }
 
+    /// The movement in `dir` as it is on disk now, past [`Motion::read`]'s
+    /// cache. A writer holding the analysis lease merges into this: on a
+    /// filesystem with coarse times, a file another writer just published
+    /// can carry the time and length of the one before it, and the cache
+    /// would hand back the old one.
+    pub fn read_fresh(dir: &Path) -> Option<Motion> {
+        let text = std::fs::read_to_string(motion_file(dir)).ok()?;
+        Motion::parse(&text)
+    }
+
     /// The text form, read back. `None` for a file of another version or
     /// none at all.
     pub fn parse(text: &str) -> Option<Motion> {
