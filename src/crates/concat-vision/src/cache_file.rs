@@ -7,7 +7,21 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Publishes `bytes` at `path`, forced to the disk first: a power cut
+/// leaves the old file or the new one, whole.
 pub(crate) fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_then_replace(path, bytes, true)
+}
+
+/// [`publish`] without forcing the bytes to the disk. A crash still shows
+/// readers the old file or the new one, whole; a power cut can leave the
+/// new name on bytes that never landed, so a caller must take a file
+/// that does not read back as not there.
+pub(crate) fn publish_unsynced(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_then_replace(path, bytes, false)
+}
+
+fn write_then_replace(path: &Path, bytes: &[u8], sync: bool) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let name = path
         .file_name()
@@ -25,7 +39,7 @@ pub(crate) fn publish(path: &Path, bytes: &[u8]) -> Result<(), String> {
             .open(&partial)
             .map_err(|error| format!("could not create {}: {error}", partial.display()))?;
         file.write_all(bytes)
-            .and_then(|()| file.sync_all())
+            .and_then(|()| if sync { file.sync_all() } else { Ok(()) })
             .map_err(|error| format!("could not write {}: {error}", partial.display()))?;
         replace(&partial, path)
             .map_err(|error| format!("could not publish {}: {error}", path.display()))

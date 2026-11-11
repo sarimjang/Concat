@@ -264,7 +264,11 @@ impl MaskStore {
         std::fs::create_dir_all(&self.dir)
             .map_err(|error| format!("could not create {}: {error}", self.dir.display()))?;
         let file = mask_file(&self.dir, millis);
-        cache_file::publish(&file, &mask.to_png())?;
+        // Not forced to the disk: ten a second of footage, each a full
+        // flush on macOS (about 7 ms), made a 1080p analysis 10-30% slower
+        // with the built-in model (concat-i3n).
+        // A mask torn by a power cut is removed when read, then redone.
+        cache_file::publish_unsynced(&file, &mask.to_png())?;
         if let Err(index) = self.times.binary_search(&millis) {
             self.times.insert(index, millis);
         }
@@ -393,7 +397,14 @@ fn load(file: &Path) -> Option<Arc<Mask>> {
         return Some(hit);
     }
     let bytes = std::fs::read(file).ok()?;
-    let mask = Arc::new(Mask::from_png(&bytes)?);
+    let Some(mask) = Mask::from_png(&bytes) else {
+        // Masks are published unsynced (see `MaskStore::put`), so a power
+        // cut can leave one named but torn. It goes, so the next analysis
+        // finds the instant missing instead of the frame staying uncut.
+        let _ = std::fs::remove_file(file);
+        return None;
+    };
+    let mask = Arc::new(mask);
     if let Ok(mut cache) = mask_cache().lock() {
         cache.put(file.to_path_buf(), Arc::clone(&mask));
     }
@@ -455,6 +466,28 @@ mod tests {
 
         assert_eq!(reopened.missing(0.0, 0.2), Vec::<u64>::new());
         assert_eq!(reopened.missing(0.0, 0.45), vec![300, 400]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Masks are published without forcing them to the disk, so a power
+    /// cut can leave one named but not whole. Read, it goes, and the next
+    /// analysis finds the instant missing and makes it again.
+    #[test]
+    fn a_mask_that_does_not_decode_is_removed_and_analysed_again() {
+        let dir = scratch("torn");
+        std::fs::create_dir_all(&dir).unwrap();
+        let torn = mask_file(&dir, 100);
+        std::fs::write(&torn, b"").unwrap();
+        let store = MaskStore::open(&dir);
+        assert_eq!(
+            store.missing(0.1, 0.1),
+            Vec::<u64>::new(),
+            "named, so taken as there"
+        );
+
+        assert!(store.mask_at(0.1).is_none());
+        assert!(!torn.exists(), "the torn file is gone");
+        assert_eq!(MaskStore::open(&dir).missing(0.1, 0.1), vec![100]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
