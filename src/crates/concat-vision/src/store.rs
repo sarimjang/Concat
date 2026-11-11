@@ -471,6 +471,44 @@ mod tests {
     }
 
     #[test]
+    fn a_reader_never_sees_a_mask_being_written() {
+        let dir = scratch("reader");
+        std::fs::create_dir_all(&dir).unwrap();
+        let writing = dir.clone();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let writer = std::thread::spawn(move || {
+            let mut store = MaskStore::open(&writing);
+            let mut value = 1u8;
+            while !stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                for millis in [0, 100, 200] {
+                    store
+                        .put(millis, &Mask::filled(256, 256, value))
+                        .expect("writes");
+                }
+                value = value.wrapping_add(1).max(1);
+            }
+        });
+        let began = std::time::Instant::now();
+        let mut seen = 0usize;
+        while began.elapsed() < std::time::Duration::from_millis(400) {
+            // Read the files themselves, past the in-memory cache: every
+            // name the store lists is a whole picture of one value.
+            for millis in MaskStore::open(&dir).times.clone() {
+                let bytes = std::fs::read(mask_file(&dir, millis)).expect("listed, so there");
+                let mask = Mask::from_png(&bytes).expect("a whole PNG");
+                let first = mask.at(0, 0);
+                assert_eq!(mask.at(255, 255), first, "one write, not two");
+                seen += 1;
+            }
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        writer.join().unwrap();
+        assert!(seen > 0, "the reader looked while the writer wrote");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_single_mask_answers_for_every_instant() {
         let dir = scratch("still");
         let mut store = MaskStore::open(&dir);

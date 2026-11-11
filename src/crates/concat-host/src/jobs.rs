@@ -292,14 +292,17 @@ impl Tripwire {
     /// Whether a job on `dir` was running when its process died: the mark
     /// is there and the process that left it is not running any more. A
     /// second Concat open beside the first sees the first's mark as a job
-    /// running, not as a death. Only meaningful while no job on `dir` is
-    /// running in this process.
+    /// running, not as a death. A mark of this process's own is a job
+    /// running here when that job holds the directory's analysis lease -
+    /// an embedded API's analysis the window took the project over from -
+    /// and a death otherwise.
     pub fn tripped(dir: &std::path::Path) -> bool {
         let Ok(text) = std::fs::read_to_string(dir.join(Self::FILE)) else {
             return false;
         };
         match text.trim().parse::<u32>() {
-            Ok(pid) => pid == std::process::id() || !alive(pid),
+            Ok(pid) if pid == std::process::id() => !crate::analysis_lock::held_here(dir),
+            Ok(pid) => !alive(pid),
             // A mark with no process in it was left by a death.
             Err(_) => true,
         }

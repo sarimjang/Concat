@@ -124,6 +124,15 @@ impl AnalysisLease {
     }
 }
 
+/// Whether a lease on `directory` is held in this process right now.
+pub fn held_here(directory: &Path) -> bool {
+    let Ok(key) = directory.canonicalize() else {
+        return false;
+    };
+    let (state, _) = local();
+    state.lock().is_ok_and(|state| state.held.contains(&key))
+}
+
 fn cleanup_partials(directory: &Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
@@ -352,6 +361,74 @@ mod tests {
         let store = concat_vision::MaskStore::open(&directory);
         assert_eq!(store.len(), 2);
         assert_eq!(store.mask_at(0.1).unwrap().at(0, 0), 20);
+    }
+
+    #[test]
+    fn another_process_publishes_motion_before_the_waiter_rereads_it() {
+        use concat_vision::stabilize::Motion;
+        if let Ok(directory) = std::env::var("CONCAT_MOTION_WRITER_CHILD") {
+            let directory = PathBuf::from(directory);
+            let _lease = AnalysisLease::acquire(&directory, &AtomicBool::new(false))
+                .unwrap()
+                .unwrap();
+            let mut motion = Motion {
+                aspect: 16.0 / 9.0,
+                ..Default::default()
+            };
+            motion.merge(&[], (0.0, 1.0));
+            motion.write(&directory).unwrap();
+            println!("published");
+            let mut line = String::new();
+            let _ = std::io::stdin().read_line(&mut line);
+            return;
+        }
+        let scratch = tempfile::tempdir().expect("scratch");
+        let directory = scratch.path().join("motion");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "analysis_lock::tests::another_process_publishes_motion_before_the_waiter_rereads_it",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("CONCAT_MOTION_WRITER_CHILD", &directory)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("child");
+        let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert!(std::io::BufRead::read_line(&mut output, &mut line).unwrap() > 0);
+            if line.trim_end().ends_with("published") {
+                break;
+            }
+        }
+        let (sent, received) = mpsc::channel();
+        let waiting = directory.clone();
+        let thread = std::thread::spawn(move || {
+            let _lease = AnalysisLease::acquire(&waiting, &flag()).unwrap().unwrap();
+            let mut motion = Motion::read(&waiting)
+                .map(|motion| (*motion).clone())
+                .expect("the other process's motion");
+            assert_eq!(motion.covered, vec![(0.0, 1.0)]);
+            motion.merge(&[], (1.0, 2.0));
+            motion.write(&waiting).unwrap();
+            sent.send(()).unwrap();
+        });
+        assert!(received.recv_timeout(Duration::from_millis(120)).is_err());
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        received.recv_timeout(Duration::from_secs(2)).unwrap();
+        thread.join().unwrap();
+        let motion = Motion::read(&directory).unwrap();
+        assert!(
+            motion.missing(&[(0.0, 2.0)]).is_empty(),
+            "covered: {:?}",
+            motion.covered
+        );
+        assert_eq!(motion.aspect, 16.0 / 9.0, "the first writer's work kept");
     }
 
     #[test]
