@@ -141,9 +141,10 @@ impl JevClient {
     /// the UI's sync path or the Api's hub thread (see [`JevClient`]).
     ///
     /// Refused before anything is sent without a key, when no place among
-    /// the calls in flight comes free in time, and when this month's spend
-    /// has reached the budget or cannot be read. An answered call adds its
-    /// line to the usage file.
+    /// the calls in flight comes free in time, when this month's spend has
+    /// reached the budget or cannot be read, and when this month's usage
+    /// file cannot be opened to add the call's line. An answered call adds
+    /// its line to that file.
     pub fn ask(&self, request: &JevRequest) -> Result<JevReply, Unavailable> {
         let began = Instant::now();
         let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
@@ -152,6 +153,7 @@ impl JevClient {
         // to wait.
         let _slot = self.slot()?;
         self.within_budget()?;
+        let mut usage = self.open_usage()?;
         let body = wire::body(&self.config.model, request);
         let response = self.call(began, key, "POST", "/v1/systemone", Some(&body))?;
         let bytes = read_body(response)?;
@@ -169,7 +171,7 @@ impl JevClient {
             // one, and is logged as it is: escaping it would change it after
             // the key was hidden.
             log::debug!("jev: {tokens} input tokens, model {model}");
-            self.record(&model, tokens);
+            self.record(&mut usage, &model, tokens);
         }
         let mut reply = wire::reply(&bytes, request)?;
         reply.model = scrubbed(&reply.model, key, NAME_LIMIT);
@@ -225,15 +227,31 @@ impl JevClient {
         Ok(())
     }
 
-    /// Adds a call's line to this month's usage file. A line that cannot be
-    /// written is logged and the answer still returned: losing the record of
-    /// one call is better than losing the call.
-    fn record(&self, model: &str, tokens: u64) {
+    /// This month's usage file, open to add the call's line, before the
+    /// call is sent; [`Unavailable::BudgetUnknown`] when it cannot be
+    /// opened, since a call that cannot be recorded leaves the budget
+    /// unable to refuse the next one.
+    fn open_usage(&self) -> Result<ledger::Usage, Unavailable> {
         let now = SystemTime::now();
-        if let Err(error) = self.ledger.record(now, model, tokens) {
+        self.ledger.open(now).map_err(|error| {
+            log::warn!(
+                "jev: {} cannot be written, so the budget cannot be kept: {error}",
+                self.ledger.file(now).display()
+            );
+            log::debug!("jev: not sent: budget_unknown");
+            Unavailable::BudgetUnknown
+        })
+    }
+
+    /// Adds a call's line to the usage file opened before it was sent. A
+    /// line that cannot be written now is logged and the answer still
+    /// returned: the call is paid for, and losing its record is better
+    /// than losing it.
+    fn record(&self, usage: &mut ledger::Usage, model: &str, tokens: u64) {
+        if let Err(error) = usage.add(SystemTime::now(), model, tokens) {
             log::warn!(
                 "jev: a call's usage could not be added to {}: {error}",
-                self.ledger.file(now).display()
+                usage.path().display()
             );
         }
     }
@@ -984,9 +1002,12 @@ mod tests {
         assert!((before..before + 60).contains(&seconds), "{seconds}");
     }
 
+    /// A usage folder this user cannot write would let every call through
+    /// unrecorded, and the budget never refuse: the call is refused before
+    /// anything is sent.
     #[cfg(unix)]
     #[test]
-    fn an_answer_outlives_a_usage_file_that_cannot_be_written() {
+    fn a_usage_folder_that_cannot_be_written_refuses_the_call() {
         use std::os::unix::fs::PermissionsExt;
         let (_folder, dirs) = scratch();
         let folder = dirs.data.join("jev-usage");
@@ -997,11 +1018,12 @@ mod tests {
             eprintln!("skipped: this user writes into a read-only folder, as root does");
             return;
         }
-        let fake = Fake::answering(vec![Reply::ok(answer("jev-1.14.0", 2563))]);
-        let reply = client(&fake.url, JevConfig::default(), &dirs).ask(&search());
+        let port = Untouched::new();
+        let outcome = client(&port.url, JevConfig::default(), &dirs).ask(&search());
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755))
             .expect("reopened");
-        assert_eq!(reply.expect("answered").input_tokens, 2563);
+        assert_eq!(outcome, Err(Unavailable::BudgetUnknown));
+        assert!(!port.connected());
     }
 
     /// A response that was billed is counted, though its answers cannot
@@ -1413,8 +1435,11 @@ mod tests {
             ("POST", "GET")
         );
         assert!(!elsewhere.connected());
-        // The answer the redirect carried was not read, so not billed.
-        assert!(!dirs.data.join("jev-usage").exists());
+        // The answer the redirect carried was not read, so not billed: the
+        // usage file the call opened before it was sent has no line.
+        assert_eq!(client.spend().expect("read").input_tokens, 0);
+        let usage = Ledger::new(&dirs).file(SystemTime::now());
+        assert_eq!(std::fs::read_to_string(usage).expect("opened"), "");
     }
 
     /// A key the server repeats as a model's name is hidden wherever that
