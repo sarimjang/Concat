@@ -8,14 +8,17 @@ As-is baseline of who may hold a project folder open: the in-process register (`
 
 ### Requirement: Holders and refusals
 
-The system SHALL identify an in-process holder as `Holder::Window` ("the window") or `Holder::Api` ("the API"), and SHALL express a failed claim as `Refusal::Here(holder)` (the other side of this process holds it) or `Refusal::Elsewhere(owner)` (another process holds it, `owner` read from its lock file). `Refusal` displays as "open in the window" / "open in the API", or "open in a Concat window" / "open in another Concat process" with "(process PID)" appended when the lock file names a pid.
-
-Evidence: concat-api/src/lib.rs:126-174
+The system SHALL identify an in-process holder as `Holder::Window` ("the window") or `Holder::Api` ("the API"). Every holder description SHALL include its role, an optional pid, and optional epoch-millisecond start time. A failed claim SHALL be `Refusal::Here(owner)` for the other side of this process, `Refusal::Elsewhere(owner)` for another process, or `Refusal::Unsafe(reason)` when an OS lock was obtained but its owner record could not be completed. Refusal display SHALL name the holder and include pid/start time when present; unsafe refusal SHALL display its actionable reason.
 
 #### Scenario: Refusal text for another window
 
-- **WHEN** a claim is refused because another process whose lock role is "window" with pid 4242 holds the folder
-- **THEN** the refusal reads "open in a Concat window (process 4242)"
+- **WHEN** another process's window with pid 4242 and start time 1730000000000 holds the folder
+- **THEN** the refusal identifies a Concat window, pid 4242 and that start time
+
+#### Scenario: Embedded API owner
+
+- **WHEN** the embedded API has held a folder since 1730000000000
+- **THEN** `Refusal::Here` carries role API and that start time for the window handoff UI
 
 ---
 ### Requirement: Claim keyed by canonical path
@@ -32,24 +35,17 @@ Evidence: concat-api/src/lib.rs:191-193, concat-api/src/lib.rs:1295-1299
 ---
 ### Requirement: OpenProjects::claim
 
-The system SHALL, when claiming a folder for a holder: return Ok if the same holder already holds it; return `Refusal::Here(other)` if the other in-process holder holds it; otherwise take `concat.lock` with role "window" or "api" and register the claim. A lock held by another process yields `Refusal::Elsewhere(owner)`; so does contention that outlasts the lock's retry attempts (another process kept taking and letting go of `concat.lock`), which `acquire` reports as `LockError::Held` with an unknown owner (no pid, empty role), and which registers no claim. Only a lock that fails with an I/O error (folder not writable, no locking support) still registers the claim, without a lock.
+The system SHALL key claims by canonical folder and record holder plus start time. Claiming again as the same holder SHALL succeed. The other in-process holder SHALL return `Refusal::Here` with its owner data. Otherwise the system SHALL acquire `concat.lock` and register the claim. A live/contended lock SHALL return `Refusal::Elsewhere`; a post-lock owner-write failure SHALL return `Refusal::Unsafe` and register no claim. Failure to create/open/lock a genuinely non-writable folder SHALL register a read-only claim without a cross-process lock; no post-lock failure SHALL do so.
 
-Evidence: concat-api/src/lib.rs:196-231, concat-host/src/lock.rs:135-143
+#### Scenario: Unsafe owner record
 
-#### Scenario: Claim the same folder twice as the same holder
-
-- **WHEN** the API claims a folder it already holds
-- **THEN** the claim succeeds and no new lock is taken
+- **WHEN** the OS lock is acquired but pid/role/start time cannot be written
+- **THEN** the lock is released, the claim is refused as unsafe, and no in-process claim is registered
 
 #### Scenario: Read-only folder
 
-- **WHEN** a folder's `concat.lock` cannot be created
-- **THEN** the claim succeeds with no cross-process guard
-
-#### Scenario: Contention exhausts the lock's attempts
-
-- **WHEN** another process closes and reopens the folder on every one of the claim's lock attempts, so each lock taken is on a file that is no longer at the path
-- **THEN** the claim is refused with `Refusal::Elsewhere` and no claim is registered, rather than succeeding with no lock
+- **WHEN** the lock file cannot be created because the folder is read-only
+- **THEN** the claim succeeds without a cross-process guard
 
 ---
 ### Requirement: Release and holder query
@@ -66,31 +62,22 @@ Evidence: concat-api/src/lib.rs:232-250
 ---
 ### Requirement: Cross-process lock file
 
-The system SHALL guard a folder across processes with `concat.lock` in that folder: opened read/write/create without truncation, locked exclusively without waiting (`flock` via `File::try_lock` on Unix, `LockFileEx` on one byte on Windows), re-checked to still be the file at the path, retried up to 4 times, then rewritten as `PID\nROLE\nSTARTED_MS\n`. Dropping the lock removes the file first and then unlocks. Because the lock is the OS's, a crashed process releases it and the next opener takes over the leftover file.
+The system SHALL guard a folder with `concat.lock`, an exclusive OS lock and owner text `PID\nROLE\nSTARTED_MS\n`. Acquisition SHALL re-check file identity and retry identity races. A failure after taking the OS lock but before fully flushing owner text SHALL explicitly unlock and return an unsafe error. Dropping a successful lock SHALL remove the file and unlock. A crashed process SHALL release its OS lock so a later opener can take over its leftover file.
 
-Evidence: concat-host/src/lock.rs:1-27, concat-host/src/lock.rs:34-40, concat-host/src/lock.rs:81-141, concat-host/src/lock.rs:160-170
+#### Scenario: Owner write fails after locking
 
-#### Scenario: Stale lock file from a crashed process
-
-- **WHEN** `concat.lock` exists but no live process holds the OS lock on it
-- **THEN** `acquire` succeeds and overwrites the file with its own pid, role and start time
-
-#### Scenario: Live holder
-
-- **WHEN** another live process holds the OS lock
-- **THEN** `acquire` returns `LockError::Held(owner)`
+- **WHEN** lock acquisition succeeds and writing or flushing owner text fails
+- **THEN** acquisition returns unsafe, releases the OS lock, and does not return a `ProjectLock`
 
 ---
 ### Requirement: Lock owner parsing
 
-The system SHALL read a held lock file's owner as only its first two lines: `pid` (parsed as u32, absent if unparsable) and `role` ("window", "api", or empty). The third line (start time) is written but not parsed. `ProjectLock::holder(folder)` probes with a shared lock and reports the owner unless nobody or this process holds it; it is called only from tests.
-
-Evidence: concat-host/src/lock.rs:49-56, concat-host/src/lock.rs:143-158, concat-host/src/lock.rs:235-245, concat-host/src/lock.rs:265, concat-host/src/lock.rs:277
+The system SHALL parse a held lock file's first three lines as optional u32 pid, role string, and optional u64 epoch-millisecond start time. `ProjectLock::holder` SHALL report that owner unless nobody or this process holds it. Malformed fields SHALL be absent rather than making the lock unreadable.
 
 #### Scenario: Owner of a lock written by this build
 
-- **WHEN** a refused process reads a lock file containing "4242\napi\n1730000000000\n"
-- **THEN** the owner is pid 4242, role "api", and the start time is ignored
+- **WHEN** a held lock contains `4242\napi\n1730000000000\n`
+- **THEN** its owner has pid 4242, role `api`, and start time 1730000000000
 
 ---
 ### Requirement: API project.open claims as the API
@@ -129,14 +116,17 @@ Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:714-729, concat
 ---
 ### Requirement: Window opens a project
 
-The system SHALL, in `Studio::open_project`, return Ok without change if the requested folder is already the one on screen; otherwise first save and release the project on screen (a failed save returns "studio.couldNotSave" and keeps it open), then claim the new folder as `Holder::Window`. `Refusal::Here(_)` returns the localized `studio.projectOpenThroughRemote` text, discarding which holder it was; `Refusal::Elsewhere(owner)` logs a warning and returns `studio.projectOpenElsewhere` with the pid (or "?"). Callers show the error as a failure toast via `Studio::notify`.
+The window SHALL leave the current project open until the target has been claimed or a takeover has released its embedded API holder. Same-process API refusal SHALL display owner and takeover UI; another process SHALL display owner details without forced takeover. After target claim, the window SHALL save/release the current project and open the target. Every asynchronous takeover completion SHALL verify it still belongs to the requested target before mutating UI/session state.
 
-Evidence: concat/src/studio/project_files.rs:12-51, concat/src/studio/project_files.rs:263-281, concat/src/studio/publish.rs:14-18, concat/src/panes/start.rs:337-340, concat/src/lib.rs:2669-2680, concat/locales/en.json:744-745
+#### Scenario: Recent project held by embedded API
 
-#### Scenario: Recent project held by the embedded API
+- **WHEN** the user chooses a recent project held by the embedded API
+- **THEN** the current project remains open while a dialog shows the API holder and offers takeover
 
-- **WHEN** the user picks a recent project that the window's own API server has open
-- **THEN** the project on screen (if any) has already been saved and released, and a failure toast "This project is open through the Remote API" is shown
+#### Scenario: Stale takeover callback
+
+- **WHEN** the user starts takeover for B and changes navigation before the worker responds
+- **THEN** the stale response does not open B or alter the newer UI state
 
 ---
 ### Requirement: Window release of a project
@@ -234,6 +224,41 @@ Evidence: concat-api/src/lib.rs:862-873, concat-api/src/job.rs:216-222, concat-h
 | no | yes | no | true | `released: false`, `reason: "analysis-cache"` |
 | yes | no | yes | true | `released: false`, `reason: "analysis-cache"` |
 | no | no | no | false or absent | `released: false`, no `reason` |
+
+---
+### Requirement: Window takeover of an embedded API session
+
+When the embedded API holds a project the window is asked to open, the system SHALL offer a user-confirmed takeover. The takeover SHALL run off the UI thread and SHALL send the existing API `project.close` operation with `save: true`. Only after that operation succeeds and releases the API claim SHALL the window claim and open the project. A save, close, Hub, claim, or session-open failure SHALL be shown to the user and SHALL NOT create two holders; failure before release SHALL leave the API session and its claim intact.
+
+#### Scenario: Take over unsaved API edits
+
+- **WHEN** the embedded API has unsaved edits in project P and the user confirms takeover from the window
+- **THEN** the API saves P, closes its session and releases its claim before the window claims P, and the window document contains the API edits
+
+#### Scenario: API save fails during takeover
+
+- **WHEN** the user confirms takeover but the API cannot save P
+- **THEN** the window reports the failure, does not claim or open P, and the API remains P's holder with its session intact
+
+#### Scenario: Another process holds the project
+
+- **WHEN** a different process holds P
+- **THEN** the window shows its owner information and instructions to close it there, and does not offer or perform forced takeover
+
+---
+### Requirement: Opening a target does not discard the current project on failure
+
+The window SHALL claim a target project before saving and releasing the project currently on screen. If the target claim fails, the current project SHALL remain open and unchanged. If saving the current project fails after the target claim succeeds, the target claim SHALL be released and the current project SHALL remain open. If opening the target session fails, its claim SHALL be released.
+
+#### Scenario: Target is occupied
+
+- **WHEN** project A is on screen and the user tries to open occupied project B
+- **THEN** A remains on screen and held by the window while the refusal for B is shown
+
+#### Scenario: Current save fails
+
+- **WHEN** B is successfully claimed but saving A fails
+- **THEN** B's claim is released and A remains on screen
 
 ## Known Gaps
 
