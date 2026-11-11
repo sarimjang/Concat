@@ -179,15 +179,7 @@ impl Studio {
                 ..Default::default()
             },
             Confirm::TakeOverProject { owner, .. } => {
-                let holder = if owner.role == "api" {
-                    t("studio.projectHolderApi")
-                } else {
-                    t("studio.projectHolderWindow")
-                };
-                let since = owner
-                    .started_ms
-                    .map(crate::format::when_phrase)
-                    .unwrap_or_else(|| t("studio.projectHolderUnknownTime"));
+                let (holder, since) = super::project_files::holder_words(owner);
                 crate::ui::ConfirmData {
                     open: true,
                     title: t("studio.projectTakeoverTitle").into(),

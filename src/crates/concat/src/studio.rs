@@ -1005,6 +1005,9 @@ pub struct Studio {
     pub relink: crate::panes::relink::RelinkPane,
     /// What the confirmation sheet is asking about, while it is up.
     pub confirm: Option<Confirm>,
+    /// The latest takeover asked of the embedded API. An answer for any
+    /// other number arrived after the user asked for something newer.
+    pub(crate) takeover: u64,
     /// The clip whose incoming transition is selected, while no clip is:
     /// a transition is picked on its own, not as part of the clip it rides
     /// into. Read through [`Studio::selected_transition`], which holds it
@@ -2715,6 +2718,7 @@ impl Studio {
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),
             confirm: None,
+            takeover: 0,
             transition_selected: None,
             open_menu: -1,
             menu_bar_token: 0,

@@ -38,6 +38,21 @@ impl Drop for TargetClaim {
     }
 }
 
+/// Who holds a project and since when, as the takeover dialog and the
+/// refusal notice name them: "the Remote API", "5 minutes ago".
+pub(super) fn holder_words(owner: &concat_host::lock::Owner) -> (String, String) {
+    let who = match owner.role.as_str() {
+        "api" => t("studio.projectHolderApi"),
+        "window" => t("studio.projectHolderWindow"),
+        _ => t("studio.projectHolderOther"),
+    };
+    let when = owner
+        .started_ms
+        .map(crate::format::when_phrase)
+        .unwrap_or_else(|| t("studio.projectHolderUnknownTime"));
+    (who, when)
+}
+
 impl Studio {
     // ── projects ──
 
@@ -79,146 +94,145 @@ impl Studio {
                     .map(|pid| pid.to_string())
                     .unwrap_or_else(|| "?".to_owned());
                 log::warn!("project: {} is held by process {pid}", info.path);
-                return Err(tf("studio.projectOpenElsewhere", &[&pid]));
+                let (who, when) = holder_words(&owner);
+                return Err(tf("studio.projectOpenElsewhere", &[&pid, &who, &when]));
             }
             Err(concat_api::Refusal::Unsafe(why)) => return Err(why),
         };
+        // Read the target before letting go of the current project: a target
+        // that will not load releases only its claim and leaves this one open.
+        let session = Session::open_info(&info)?;
         if self.session.is_some() {
             self.save_and_release()
                 .map_err(|error| tf("studio.couldNotSave", &[&error]))?;
         }
-        match Session::open_info(&info) {
-            Ok(session) => {
-                if let Err(error) = projects::remember(&self.host.dirs.config, &info) {
-                    log::warn!("{error}");
-                }
-                self.pause();
-                // The proxies of media no longer in the project, or read
-                // as a range they no longer are, go now: nothing else
-                // sweeps cache/proxy.
-                let project_dir = std::path::Path::new(session.path());
-                let kept: HashSet<std::path::PathBuf> = session
-                    .project()
-                    .media
-                    .iter()
-                    .filter_map(|item| {
-                        concat_host::proxy::path_for(
-                            project_dir,
-                            &item.path,
-                            item.color_range.map(concat_export::engine_range),
-                            item.color_space.is_hdr(),
-                        )
-                    })
-                    .collect();
-                let swept = concat_host::proxy::sweep(project_dir, &kept);
-                if swept > 0 {
-                    log::info!("{swept} stale proxies swept from {}", project_dir.display());
-                }
-                self.session = Some(session);
-                target.keep();
-                // The relink dialog belongs to the project that opened it;
-                // this project's own check follows below.
-                self.relink = Default::default();
-                crate::host::next_project_epoch();
-                self.forget_art();
-                self.art_failed.clear();
-                self.art_stamp = None;
-                self.proxied.clear();
-                self.echo = None;
-                self.dirty = false;
-                self.project_name = info.name.clone();
-                self.export.name = projects::folder_name(&info.name);
-                self.selection.clear();
-                self.transition_selected = None;
-                self.media.selected.clear();
-                self.playhead = 0.0;
-                self.handle(crate::panes::Msg::Timeline(
-                    crate::panes::timeline::TimelineMsg::Reset,
-                ));
-                self.on_start = false;
-                self.handle(crate::panes::Msg::Monitor(
-                    crate::panes::monitor::MonitorMsg::Opened,
-                ));
-                self.recents = projects::recents(&self.host.dirs.config);
-                self.host.monitor.clear();
-                self.audition = None;
-                self.revision += 1;
-                self.flat = None;
-                self.sync_audio();
-                self.request_media_art();
-                self.request_preview();
-                self.ensure_cutouts();
-                self.ensure_stabilizers();
-                self.ensure_regions();
+        if let Err(error) = projects::remember(&self.host.dirs.config, &info) {
+            log::warn!("{error}");
+        }
+        self.pause();
+        // The proxies of media no longer in the project, or read
+        // as a range they no longer are, go now: nothing else
+        // sweeps cache/proxy.
+        let project_dir = std::path::Path::new(session.path());
+        let kept: HashSet<std::path::PathBuf> = session
+            .project()
+            .media
+            .iter()
+            .filter_map(|item| {
+                concat_host::proxy::path_for(
+                    project_dir,
+                    &item.path,
+                    item.color_range.map(concat_export::engine_range),
+                    item.color_space.is_hdr(),
+                )
+            })
+            .collect();
+        let swept = concat_host::proxy::sweep(project_dir, &kept);
+        if swept > 0 {
+            log::info!("{swept} stale proxies swept from {}", project_dir.display());
+        }
+        self.session = Some(session);
+        target.keep();
+        // The relink dialog belongs to the project that opened it;
+        // this project's own check follows below.
+        self.relink = Default::default();
+        crate::host::next_project_epoch();
+        self.forget_art();
+        self.art_failed.clear();
+        self.art_stamp = None;
+        self.proxied.clear();
+        self.echo = None;
+        self.dirty = false;
+        self.project_name = info.name.clone();
+        self.export.name = projects::folder_name(&info.name);
+        self.selection.clear();
+        self.transition_selected = None;
+        self.media.selected.clear();
+        self.playhead = 0.0;
+        self.handle(crate::panes::Msg::Timeline(
+            crate::panes::timeline::TimelineMsg::Reset,
+        ));
+        self.on_start = false;
+        self.handle(crate::panes::Msg::Monitor(
+            crate::panes::monitor::MonitorMsg::Opened,
+        ));
+        self.recents = projects::recents(&self.host.dirs.config);
+        self.host.monitor.clear();
+        self.audition = None;
+        self.revision += 1;
+        self.flat = None;
+        self.sync_audio();
+        self.request_media_art();
+        self.request_preview();
+        self.ensure_cutouts();
+        self.ensure_stabilizers();
+        self.ensure_regions();
 
-                // Effects this build no longer has, named once as the project
-                // opens: their links stay in the clips, marked not installed.
-                let retired = self
-                    .session
-                    .as_ref()
-                    .map(|session| retired_effects(session.project()))
-                    .unwrap_or_default();
-                if !retired.is_empty() {
-                    self.notify(&tf("studio.retiredEffects", &[&retired.join(", ")]), false);
-                }
-                // Effects that open as the ones standing in for them: the
-                // document changes when it is next saved, so say so.
-                let upgraded = self
-                    .session
-                    .as_ref()
-                    .map(|session| upgraded_effects(session.upgraded()))
-                    .unwrap_or_default();
-                if !upgraded.is_empty() {
-                    self.notify(
-                        &tf("studio.upgradedEffects", &[&upgraded.join(", ")]),
-                        false,
-                    );
-                }
-                // Clips that played backwards or moved by a preset in an
-                // earlier version, which this one does not read: named,
-                // with the way back where there is one.
-                let retired = self
-                    .session
-                    .as_ref()
-                    .map(|session| session.retired().clone())
-                    .unwrap_or_default();
-                if !retired.reversed.is_empty() {
-                    self.notify(
-                        &tf("studio.clipsNowForwards", &[&few(&retired.reversed)]),
-                        false,
-                    );
-                }
-                if !retired.animated.is_empty() {
-                    self.notify(
-                        &tf("studio.clipsLostAnimations", &[&few(&retired.animated)]),
-                        false,
-                    );
-                }
+        // Effects this build no longer has, named once as the project
+        // opens: their links stay in the clips, marked not installed.
+        let retired = self
+            .session
+            .as_ref()
+            .map(|session| retired_effects(session.project()))
+            .unwrap_or_default();
+        if !retired.is_empty() {
+            self.notify(&tf("studio.retiredEffects", &[&retired.join(", ")]), false);
+        }
+        // Effects that open as the ones standing in for them: the
+        // document changes when it is next saved, so say so.
+        let upgraded = self
+            .session
+            .as_ref()
+            .map(|session| upgraded_effects(session.upgraded()))
+            .unwrap_or_default();
+        if !upgraded.is_empty() {
+            self.notify(
+                &tf("studio.upgradedEffects", &[&upgraded.join(", ")]),
+                false,
+            );
+        }
+        // Clips that played backwards or moved by a preset in an
+        // earlier version, which this one does not read: named,
+        // with the way back where there is one.
+        let retired = self
+            .session
+            .as_ref()
+            .map(|session| session.retired().clone())
+            .unwrap_or_default();
+        if !retired.reversed.is_empty() {
+            self.notify(
+                &tf("studio.clipsNowForwards", &[&few(&retired.reversed)]),
+                false,
+            );
+        }
+        if !retired.animated.is_empty() {
+            self.notify(
+                &tf("studio.clipsLostAnimations", &[&few(&retired.animated)]),
+                false,
+            );
+        }
 
-                // Log missing media to file for debugging
-                if let Some(session) = &self.session {
-                    let missing = session.project().missing_media();
-                    if !missing.is_empty() {
-                        let log_path = std::path::Path::new(&info.path)
-                            .join("cache")
-                            .join("missing_media.log");
-                        if let Ok(mut file) = std::fs::File::create(&log_path) {
-                            use std::io::Write;
-                            let _ = writeln!(file, "{} media files missing:", missing.len());
-                            for m in &missing {
-                                let _ = writeln!(file, "  - {} ({})", m.name, m.path);
-                            }
-                        }
-
-                        self.handle(crate::panes::Msg::Relink(
-                            crate::panes::relink::RelinkMsg::Show(missing),
-                        ));
+        // Log missing media to file for debugging
+        if let Some(session) = &self.session {
+            let missing = session.project().missing_media();
+            if !missing.is_empty() {
+                let log_path = std::path::Path::new(&info.path)
+                    .join("cache")
+                    .join("missing_media.log");
+                if let Ok(mut file) = std::fs::File::create(&log_path) {
+                    use std::io::Write;
+                    let _ = writeln!(file, "{} media files missing:", missing.len());
+                    for m in &missing {
+                        let _ = writeln!(file, "  - {} ({})", m.name, m.path);
                     }
                 }
-                Ok(())
+
+                self.handle(crate::panes::Msg::Relink(
+                    crate::panes::relink::RelinkMsg::Show(missing),
+                ));
             }
-            Err(error) => Err(error),
         }
+        Ok(())
     }
 
     /// Looks for media the open project can no longer find, and opens the
@@ -296,13 +310,16 @@ impl Studio {
 
     /// Starts a confirmed handoff from the embedded API without blocking
     /// the UI thread. The project epoch drops a stale answer after the user
-    /// has opened or closed another project.
+    /// has opened or closed another project, and the takeover number one
+    /// after the user asked to take over another.
     pub(super) fn take_over_project(&mut self, path: String) {
         let Some(hub) = self.host.server.as_ref().map(|server| server.hub().clone()) else {
             self.notify(&t("studio.projectTakeoverUnavailable"), true);
             return;
         };
         let epoch = crate::host::project_epoch();
+        self.takeover += 1;
+        let ticket = self.takeover;
         let asked = path.clone();
         let spawned = std::thread::Builder::new()
             .name("concat project takeover".to_owned())
@@ -312,7 +329,7 @@ impl Studio {
                     save: true,
                 });
                 crate::host::on_ui_in_project(epoch, move |studio, _, _| {
-                    studio.finish_project_takeover(asked, response);
+                    studio.finish_project_takeover(ticket, asked, response);
                 });
             });
         if let Err(error) = spawned {
@@ -321,7 +338,18 @@ impl Studio {
         }
     }
 
-    fn finish_project_takeover(&mut self, path: String, response: concat_api::Response) {
+    fn finish_project_takeover(
+        &mut self,
+        ticket: u64,
+        path: String,
+        response: concat_api::Response,
+    ) {
+        // A newer takeover was asked for meanwhile: that one opens, this
+        // one only let the API go of its project.
+        if ticket != self.takeover {
+            log::info!("project: takeover of {path} superseded, not opening");
+            return;
+        }
         match response {
             concat_api::Response::Result(_) => {
                 match projects::open(&path).and_then(|info| self.open_project(info)) {

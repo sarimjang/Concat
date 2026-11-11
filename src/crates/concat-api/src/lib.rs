@@ -169,24 +169,90 @@ impl std::fmt::Display for Refusal {
                     Holder::Api
                 };
                 write!(f, "open in {holder}")?;
-                if let Some(started) = owner.started_ms {
-                    write!(f, " since {started}")?;
+                if let Some(held) = owner.started_ms.map(held_for) {
+                    write!(f, " (held {held})")?;
                 }
                 Ok(())
             }
             Refusal::Elsewhere(owner) => {
-                let what = if owner.role == "window" {
-                    "a Concat window"
-                } else {
-                    "another Concat process"
+                let what = match owner.role.as_str() {
+                    "window" => "a Concat window",
+                    "api" => "another Concat process's API",
+                    _ => "another Concat process",
                 };
-                match owner.pid {
-                    Some(pid) => write!(f, "open in {what} (process {pid})"),
-                    None => write!(f, "open in {what}"),
+                write!(f, "open in {what}")?;
+                let held = owner.started_ms.map(held_for);
+                match (owner.pid, held) {
+                    (Some(pid), Some(held)) => write!(f, " (process {pid}, held {held})"),
+                    (Some(pid), None) => write!(f, " (process {pid})"),
+                    (None, Some(held)) => write!(f, " (held {held})"),
+                    (None, None) => Ok(()),
                 }
             }
             Refusal::Unsafe(why) => f.write_str(why),
         }
+    }
+}
+
+/// How long a holder that began at `started_ms` (epoch milliseconds) has
+/// held its project, in words a person or an agent reads: "for 12 minutes".
+fn held_for(started_ms: u64) -> String {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_millis() as u64)
+        .unwrap_or(0);
+    held_between(started_ms, now_ms)
+}
+
+fn held_between(started_ms: u64, now_ms: u64) -> String {
+    let minutes = now_ms.saturating_sub(started_ms) / 60_000;
+    let (count, unit) = match minutes {
+        0 => return "for under a minute".to_owned(),
+        m if m < 60 => (m, "minute"),
+        m if m < 48 * 60 => (m / 60, "hour"),
+        m => (m / (24 * 60), "day"),
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("for {count} {unit}{plural}")
+}
+
+#[cfg(test)]
+mod refusal_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_hold_reads_as_a_duration_not_a_timestamp() {
+        let start = 1_730_000_000_000;
+        assert_eq!(held_between(start, start + 30_000), "for under a minute");
+        assert_eq!(held_between(start, start + 60_000), "for 1 minute");
+        assert_eq!(held_between(start, start + 12 * 60_000), "for 12 minutes");
+        assert_eq!(held_between(start, start + 3 * 3_600_000), "for 3 hours");
+        assert_eq!(held_between(start, start + 3 * 86_400_000), "for 3 days");
+        // A clock that went backwards is not a negative hold.
+        assert_eq!(held_between(start, start - 5_000), "for under a minute");
+    }
+
+    #[test]
+    fn another_process_refusal_names_its_role_process_and_hold() {
+        let owner = lock::Owner {
+            pid: Some(4242),
+            role: "window".to_owned(),
+            started_ms: Some(1_730_000_000_000),
+        };
+        let text = Refusal::Elsewhere(owner).to_string();
+        assert!(
+            text.starts_with("open in a Concat window (process 4242, held for "),
+            "{text}"
+        );
+        assert!(!text.contains("1730000000000"), "{text}");
+
+        let text = Refusal::Elsewhere(lock::Owner {
+            pid: Some(4242),
+            role: "api".to_owned(),
+            started_ms: None,
+        })
+        .to_string();
+        assert_eq!(text, "open in another Concat process's API (process 4242)");
     }
 }
 
