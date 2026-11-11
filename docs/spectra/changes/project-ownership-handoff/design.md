@@ -58,7 +58,7 @@
 
 mask PNG 先寫 `<millis>.png.part-<pid>-<counter>`，flush 完成後 rename 成 `<millis>.png`；`times` 與記憶體 cache 只在 rename 成功後更新。正式 PNG 本身就是完成標記，讀者不掃 `.part-*`。
 
-motion 寫 `motion.part-<pid>-<counter>`；在 lease 內從最新正式 `motion` 建立/合併結果後 atomic rename。失敗刪除自己的 partial，不碰其他 writer 的檔案。開啟 store 時忽略並可 best-effort 清理過期 unique partial。
+motion 寫 `motion.part-<pid>-<counter>`；在 lease 內從最新正式 `motion` 建立/合併結果後 atomic rename。失敗刪除自己的 partial，不碰其他 writer 的檔案。取得 analysis lease 後，立即刪除該 cache 目錄頂層所有 `.part-*`：只有持 lease 的 writer 會在此目錄寫 partial，所以此時看到的 partial 必然來自已中止的 writer。筆刷資料寫在 `strokes/` 子目錄，不在清理範圍。讀者一律忽略 partial，正確性不依賴清理成功。
 
 `model` 檔也在同一 lease 內更新；不同模型不可能同時 clear/write 同一 store。
 
@@ -67,6 +67,10 @@ motion 寫 `motion.part-<pid>-<counter>`；在 lease 內從最新正式 `motion`
 同行程整合測試建立兩個 `Cutouts` 或 `Stabilizers`，同時要求同一 cache key，使用 barrier 放大競態；斷言只發布完整檔、結果包含兩邊要求的範圍且沒有 partial 被讀取。
 
 跨行程測試由同一 test binary 的 child mode 啟動兩個 writer，驗證 OS lease。另以 writer 在 publish 前終止，驗證正式檔未出現、下一 writer 可完成。
+
+同行程中，另一份 registry 持 lease 的分析仍在進行時，它留下的 running 標記帶本行程 pid；`Tripwire::tripped` 只有在本行程沒有持有該目錄 lease 時，才把本行程 pid 的標記視為 crash。否則視窗會跳過自動分析並顯示假的「已略過」通知。`concat-host/tests/analysis_handoff.rs` 以兩份真實服務驗證此情境。
+
+`verify-concat` journey 一次只能驅動一個 headless engine、不能操作視窗，因此跨行程競爭由 cargo 跨行程測試證明，視窗接手由 human-verify checkpoint 證明（tasks 5.4）。
 
 ## Implementation Contract
 
@@ -81,6 +85,12 @@ motion 寫 `motion.part-<pid>-<counter>`；在 lease 內從最新正式 `motion`
 ## Risks / Trade-offs
 
 - 長片分析會長時間持有單一 cache key lease；同 key 的第二個分析等待，但不同 key 不受影響。量測等待時間與取消延遲，確認 50 ms 輪詢足夠。
-- lock holder crash 會留下 `.analysis.lock` 與 partial 檔；OS lock 自動釋放，正式讀者忽略 partial。磁碟清理是 best effort，正確性不依賴清理成功。
+- lock holder crash 會留下 `.analysis.lock` 與 partial 檔；OS lock 自動釋放，正式讀者忽略 partial。下一個取得 lease 的 writer 會清掉殘留 partial；正確性不依賴清理成功。
 - 接手需要 background Hub call 與 UI 回呼，若視窗在等待時關閉／切換，回呼必須以 request token 或目標 path 驗證仍是同一次操作。
 - Windows rename 對已存在目標與檔案分享模式較嚴格；atomic publish helper 要用既有跨平台 replace 慣例或先在 lock 內安全替換，並有 Windows-compatible 測試語意。
+
+## 修訂紀錄（2026-11-11）
+
+- **Supersedes**「開啟 store 時 best-effort 清理過期 unique partial（以時間／owner 判斷）」→ 改為「取得 lease 後清除該目錄頂層全部 partial」。依據：lease 保證取得時沒有其他 live writer；實作即為此規則（tasks 4.4）。
+- **Supersedes** tasks 5.2 的「雙行程 cache contention journey 與 takeover window journey」→ 改為 cargo 跨行程測試加 human-verify checkpoint（tasks 5.4）。依據：現有 journey 工具不支援兩個 engine 與視窗；經 user 同意。
+- 接手回覆以每次請求的號碼（`Studio.takeover`）驗證，取代只看 project epoch（tasks 2.5）；目標 session 先載入再釋放目前專案（tasks 2.4）。
