@@ -28,9 +28,9 @@
 
 - [x] 5.1 落實「測試以兩份 registry 與兩個 process 驗證，不只測 helper」：重現 API export pre-analysis → project release → window reopen/auto-analysis，斷言 mask 全部可解碼、motion ranges 完整且無 silent fallback。驗證：deterministic integration test 在 baseline 失敗、在 lease/publication protocol 通過。[after: 2.2, 3.2, 4.1, 4.2]
 - [x] 5.2 新增雙行程 cache contention journey 與 takeover window journey，在正式 RPC/UI surface 驗 OS lock、holder 資訊與 saved-edit handoff；所有 evidence root 與專案複本只在 scratch。[after: 2.3, 5.1]
-- [ ] 5.3 跑 workspace tests、project-lock formal check、golden S1–S7、既有 export/project ownership/cutout/stabilize journeys、Spectra validate/analyze，並確認使用者專案與真實 app data mtime 未變。[after: 1.2, 5.2]
+- [x] 5.3 跑 workspace tests、project-lock formal check、golden S1–S7、既有 export/project ownership/cutout/stabilize journeys、Spectra validate/analyze，並確認使用者專案與真實 app data mtime 未變。[after: 1.2, 5.2]
 - [x] 5.4 以替代方式完成 5.2（取代原 journey 做法，見下方變更說明）：(a) 跨行程快取競爭由 cargo 測試證明——`concat-host` `analysis_lock` 的跨行程 mask 測試與 `another_process_publishes_motion_before_the_waiter_rereads_it`；(b) 視窗接手由下方 human-verify checkpoint 證明，結果寫入本 change 的 `verification.md`。驗證：(a) 測試通過，(b) `verification.md` 記錄 user 的確認結果；兩者完成後勾選 5.2 與本項。[after: 2.4, 2.5, 2.6, 5.1]
-- [ ] 5.5 重跑 5.3 的全部檢查，把結果摘要（指令、通過數、失敗數、日期）寫入 `verification.md`；原始證據只留在 scratch。驗證：`verification.md` 含每項檢查的結果；全部通過後勾選 5.3 與本項。[after: 4.4, 5.4]
+- [x] 5.5 重跑 5.3 的全部檢查，把結果摘要（指令、通過數、失敗數、日期）寫入 `verification.md`；原始證據只留在 scratch。驗證：`verification.md` 含每項檢查的結果；全部通過後勾選 5.3 與本項。[after: 4.4, 5.4]
 
 ## checkpoint human-verify: 視窗接手內嵌 API 的專案
 

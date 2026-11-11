@@ -27,6 +27,18 @@
 - 同行程雙 registry：`concat-host/tests/analysis_handoff.rs`（commit `48808fd9`）
 - 結果：`cargo test -p concat-host -p concat-vision` 全數通過（2026-11-11）
 
-## 完整檢查（tasks 5.5）
+## 完整檢查（tasks 5.5，2026-11-11）
 
-待重跑後填入。
+Branch binary：`aabe51e9`（程式與 `a489c86e` 相同，之後只有文件）。全部以暫存 HOME 執行；原始證據只留在 scratch。
+
+| 檢查 | 指令 | 結果 |
+| --- | --- | --- |
+| workspace 測試 | `cargo test --workspace -j 4` | 1705 passed、0 failed、17 ignored |
+| project-lock formal | `.claude/skills/formal-verify-project-lock/run.sh` | PASS：two-processes、three-processes；模型與程式一致 |
+| verify-concat doctor | `concat-verify.py doctor` | DOCTOR OK |
+| golden S1–S7 | `golden.py capture --codec prores-4444`（基準 `3971aa8e`）→ `golden.py compare` | 7/7 PASS |
+| journeys | `concat-verify.py run`（18 個） | 17 通過；`ocr-redaction` 無法驗證（缺合成影片與 PP-OCRv5 模型，本機沒有；本 change 未改 OCR 程式）；`transcription-tiny` 略過（需下載 whisper 模型） |
+| Spectra | `spectra validate` / `analyze`（branch 的獨立 clone） | valid；0 Critical、0 Warning |
+| user 真實 app data | helper 每次執行前後比對 `automation.json` mtime | 未變 |
+
+Golden 基準用 `3971aa8e` 而非 main HEAD `52647f92`：`52647f92` 的 `concat` crate 編譯不過（`project_files.rs` 未處理 `Refusal::Unsafe`，記為 concat-egy.2.15，本 branch 已處理）。兩者之間只有專案鎖的改動，不影響匯出畫面。h264 無損匯出在本機不是 x264，依 2026-11-05 同步的做法改用 ProRes 4444。
