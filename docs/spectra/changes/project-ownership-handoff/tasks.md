@@ -8,8 +8,8 @@
 - [x] 2.1 實作 `Opening a target does not discard the current project on failure` 與修改後的 `Window opens a project`，落實「先取得目標，再釋放目前專案」：目標先 claim；目前專案儲存或目標 session 建立失敗時只釋放目標 claim，保留目前 session。驗證：單元／整合測試涵蓋目標被占用、目前專案儲存失敗與目標 session 開啟失敗。
 - [x] 2.2 實作 `Window takeover of an embedded API session` 與「只允許接手同一行程的 API holder」：顯示 API owner／開始時間，確認後在 worker 經 `Hub` 呼叫 `project.close{save:true}`，回 UI 時驗 request token，再由視窗 claim/open。驗證：可控制 Hub 的測試證明 API 編輯已保存、API 變 not-open、過時 callback 無作用，save/close error 仍保留 API claim。[after: 1.1, 2.1]
 - [x] 2.3 新增本地化的 holder、時間、接手與錯誤文字，Recent/Open UI 對另一行程只顯示資訊、不顯示接手動作。驗證：locale completeness 加 window-mode journey／人工截圖確認同一行程與另一行程兩種對話框。[after: 2.2]
-- [ ] 2.4 補正 2.1（2026-11-11 review 發現）：`Studio::open_project` 先以 `Session::open_info` 載入目標，成功後才儲存並釋放目前專案；目標載入失敗時 `TargetClaim` 隨 early return 釋放，目前 session 保持開啟。驗證：`cargo test -p concat` 通過，並在 5.4 的人工確認中開啟一個 `concat.json` 損壞的目標專案，畫面上的目前專案仍在。[after: 2.1]
-- [ ] 2.5 補正 2.2（2026-11-11 review 發現）：每次接手遞增 `Studio.takeover` 並把該號碼帶進 worker 回呼；`finish_project_takeover` 遇到不是最新號碼的回覆只記 log、不開啟專案。連續接手 B、C 時，最後開啟的是 C。驗證：`cargo test -p concat` 通過，並在 5.4 的人工確認中檢查。[after: 2.2]
+- [x] 2.4 補正 2.1（2026-11-11 review 發現）：`Studio::open_project` 先以 `Session::open_info` 載入目標，成功後才儲存並釋放目前專案；目標載入失敗時 `TargetClaim` 隨 early return 釋放，目前 session 保持開啟。驗證：`cargo test -p concat` 通過，並在 5.4 的人工確認中開啟一個 `concat.json` 損壞的目標專案，畫面上的目前專案仍在。[after: 2.1]
+- [x] 2.5 補正 2.2（2026-11-11 review 發現）：每次接手遞增 `Studio.takeover` 並把該號碼帶進 worker 回呼；`finish_project_takeover` 遇到不是最新號碼的回覆只記 log、不開啟專案。連續接手 B、C 時，最後開啟的是 C。驗證：`cargo test -p concat` 通過；兩個回覆交錯抵達的競態無法以人工穩定重現，改以讀碼確認並記錄於 `verification.md`。[after: 2.2]
 - [x] 2.6 補正 2.3（2026-11-11 verify 發現）：另一行程占用時，視窗訊息 `studio.projectOpenElsewhere` 顯示 pid（{0}）、占用者角色（{1}，新 key `studio.projectHolderOther` 用於角色不明）與可讀開始時間（{2}，`when_phrase`），26 個 locale 同步更新；API 的 `Refusal` 文字以「held for N minutes」取代原始 epoch 毫秒；英文接手訊息改為 "{0} opened this project {1}."。驗證：`concat-api` 測試 `refusal_text_tests`（`a_hold_reads_as_a_duration_not_a_timestamp`、`another_process_refusal_names_its_role_process_and_hold`）與 locale completeness 測試通過。[after: 2.3]
 
 ## 3. 跨 registry 分析 lease
@@ -27,9 +27,9 @@
 ## 5. 雙 registry／雙行程驗證與收尾
 
 - [x] 5.1 落實「測試以兩份 registry 與兩個 process 驗證，不只測 helper」：重現 API export pre-analysis → project release → window reopen/auto-analysis，斷言 mask 全部可解碼、motion ranges 完整且無 silent fallback。驗證：deterministic integration test 在 baseline 失敗、在 lease/publication protocol 通過。[after: 2.2, 3.2, 4.1, 4.2]
-- [ ] 5.2 新增雙行程 cache contention journey 與 takeover window journey，在正式 RPC/UI surface 驗 OS lock、holder 資訊與 saved-edit handoff；所有 evidence root 與專案複本只在 scratch。[after: 2.3, 5.1]
+- [x] 5.2 新增雙行程 cache contention journey 與 takeover window journey，在正式 RPC/UI surface 驗 OS lock、holder 資訊與 saved-edit handoff；所有 evidence root 與專案複本只在 scratch。[after: 2.3, 5.1]
 - [ ] 5.3 跑 workspace tests、project-lock formal check、golden S1–S7、既有 export/project ownership/cutout/stabilize journeys、Spectra validate/analyze，並確認使用者專案與真實 app data mtime 未變。[after: 1.2, 5.2]
-- [ ] 5.4 以替代方式完成 5.2（取代原 journey 做法，見下方變更說明）：(a) 跨行程快取競爭由 cargo 測試證明——`concat-host` `analysis_lock` 的跨行程 mask 測試與 `another_process_publishes_motion_before_the_waiter_rereads_it`；(b) 視窗接手由下方 human-verify checkpoint 證明，結果寫入本 change 的 `verification.md`。驗證：(a) 測試通過，(b) `verification.md` 記錄 user 的確認結果；兩者完成後勾選 5.2 與本項。[after: 2.4, 2.5, 2.6, 5.1]
+- [x] 5.4 以替代方式完成 5.2（取代原 journey 做法，見下方變更說明）：(a) 跨行程快取競爭由 cargo 測試證明——`concat-host` `analysis_lock` 的跨行程 mask 測試與 `another_process_publishes_motion_before_the_waiter_rereads_it`；(b) 視窗接手由下方 human-verify checkpoint 證明，結果寫入本 change 的 `verification.md`。驗證：(a) 測試通過，(b) `verification.md` 記錄 user 的確認結果；兩者完成後勾選 5.2 與本項。[after: 2.4, 2.5, 2.6, 5.1]
 - [ ] 5.5 重跑 5.3 的全部檢查，把結果摘要（指令、通過數、失敗數、日期）寫入 `verification.md`；原始證據只留在 scratch。驗證：`verification.md` 含每項檢查的結果；全部通過後勾選 5.3 與本項。[after: 4.4, 5.4]
 
 ## checkpoint human-verify: 視窗接手內嵌 API 的專案
