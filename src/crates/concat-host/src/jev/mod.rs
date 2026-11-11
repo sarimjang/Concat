@@ -1026,6 +1026,28 @@ mod tests {
         assert!(!port.connected());
     }
 
+    /// The same for this month's file alone closed to writing, in a folder
+    /// that is not: it reads, so the spend is known, but cannot take a line.
+    #[cfg(unix)]
+    #[test]
+    fn a_usage_file_that_cannot_be_appended_to_refuses_the_call() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_folder, dirs) = scratch();
+        spent(&dirs, 10);
+        let file = Ledger::new(&dirs).file(SystemTime::now());
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).expect("closed");
+        if std::fs::OpenOptions::new().append(true).open(&file).is_ok() {
+            eprintln!("skipped: this user appends to a read-only file, as root does");
+            return;
+        }
+        let port = Untouched::new();
+        assert_eq!(
+            client(&port.url, JevConfig::default(), &dirs).ask(&search()),
+            Err(Unavailable::BudgetUnknown)
+        );
+        assert!(!port.connected());
+    }
+
     /// A response that was billed is counted, though its answers cannot
     /// be read.
     #[test]
