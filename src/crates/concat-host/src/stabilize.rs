@@ -31,6 +31,7 @@ use concat_project::model::{ClipKind, Project};
 use concat_vision::stabilize::track::{Gray, Measured, Tracker};
 use concat_vision::stabilize::{ANALYSIS_SIDE, FrameMotion, Motion, Similarity, Step, motion_dir};
 
+use crate::AnalysisLease;
 use crate::jobs::{SingleFlight, Tripwire};
 
 /// What one analysis covers: one media file, the stretches of it clips
@@ -174,6 +175,8 @@ impl Stabilizers {
             reported(fraction);
         };
         let dir = Self::dir(request);
+        let _lease = AnalysisLease::acquire_until(&dir, &raise, stop)?
+            .ok_or_else(|| "stabilization analysis cancelled".to_owned())?;
         let wanted = Self::outstanding(request);
         let total: f64 = wanted.iter().map(|(a, b)| b - a).sum();
         if wanted.is_empty() || total <= 0.0 {
@@ -305,6 +308,38 @@ mod tests {
         assert_eq!(reported, 0);
         assert!(!stabilizers.is_busy(), "the slot is free again");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_waiter_reopens_motion_after_the_lease() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let request = StabilizeRequest {
+            project: scratch.path().to_path_buf(),
+            media_path: "/media/shaky.mov".to_owned(),
+            media_size: Some((64, 36)),
+            ranges: vec![(0.0, 1.0)],
+        };
+        let dir = Stabilizers::dir(&request);
+        let held = AnalysisLease::acquire(&dir, &AtomicBool::new(false))
+            .unwrap()
+            .unwrap();
+        let waiting = request.clone();
+        let thread = std::thread::spawn(move || {
+            let dir = Stabilizers::dir(&waiting);
+            let _lease = AnalysisLease::acquire(&dir, &AtomicBool::new(false))
+                .unwrap()
+                .unwrap();
+            Stabilizers::outstanding(&waiting)
+        });
+        let mut motion = Motion::default();
+        motion.aspect = 16.0 / 9.0;
+        motion.merge(&[], (0.0, 1.0));
+        motion.write(&dir).unwrap();
+        drop(held);
+        assert!(
+            thread.join().unwrap().is_empty(),
+            "the covered range is not redone"
+        );
     }
 
     #[test]

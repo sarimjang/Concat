@@ -33,6 +33,8 @@ use concat_project::model::{MediaKind, Project, Subject};
 use concat_vision::segment::Kind;
 use concat_vision::{MASK_RATE, MaskStore, ModelId, Segmenter, mask_dir, models};
 
+use crate::AnalysisLease;
+
 use crate::jobs::{SingleFlight, Tripwire};
 
 /// What one analysis covers.
@@ -213,11 +215,11 @@ impl Cutouts {
     /// A store made by a model the subject would not pick now needs all
     /// of them again.
     pub fn outstanding(request: &AnalyseRequest) -> usize {
-        let store = MaskStore::open(&mask_dir(
-            &request.project,
-            &request.media_path,
-            request.subject,
-        ));
+        let store = MaskStore::open(&Self::dir(request));
+        Self::outstanding_in(request, &store)
+    }
+
+    fn outstanding_in(request: &AnalyseRequest, store: &MaskStore) -> usize {
         let stale = match (request.subject, store.model()) {
             (_, None) => false,
             (Subject::Person, Some(model)) => model == ModelId::Object.name(),
@@ -267,15 +269,16 @@ impl Cutouts {
             }
             reported(step);
         };
-        let mut store = MaskStore::open(&mask_dir(
-            &request.project,
-            &request.media_path,
-            request.subject,
-        ));
-        if Self::outstanding(request) == usize::MAX {
-            store.clear();
+        let dir = Self::dir(request);
+        let _lease = AnalysisLease::acquire_until(&dir, &cancel, stop)?
+            .ok_or_else(|| "cutout analysis cancelled".to_owned())?;
+        let mut store = MaskStore::open(&dir);
+        match Self::outstanding_in(request, &store) {
+            0 => return Ok(0),
+            usize::MAX => store.clear(),
+            _ => {}
         }
-        let _wire = Tripwire::arm(&Self::dir(request));
+        let _wire = Tripwire::arm(&dir);
 
         // The model the subject names, or for automatic the one the
         // store already records; the first frame decides otherwise.
@@ -495,6 +498,42 @@ mod tests {
         assert_eq!(reported, 0, "no model loaded, no frame read");
         assert!(!cutouts.is_busy(), "the slot is free again");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_waiter_reopens_the_mask_store_after_the_lease() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let request = AnalyseRequest {
+            project: scratch.path().to_path_buf(),
+            media_path: "/media/still.png".to_owned(),
+            media_size: (64, 36),
+            still: true,
+            subject: Subject::Person,
+            ranges: vec![(0.0, 1.0)],
+        };
+        let dir = Cutouts::dir(&request);
+        let held = AnalysisLease::acquire(&dir, &AtomicBool::new(false))
+            .unwrap()
+            .unwrap();
+        let waiting = request.clone();
+        let thread = std::thread::spawn(move || {
+            let dir = Cutouts::dir(&waiting);
+            let _lease = AnalysisLease::acquire(&dir, &AtomicBool::new(false))
+                .unwrap()
+                .unwrap();
+            let store = MaskStore::open(&dir);
+            Cutouts::outstanding_in(&waiting, &store)
+        });
+        let mut store = MaskStore::open(&dir);
+        store
+            .put(0, &concat_vision::Mask::filled(2, 2, 255))
+            .unwrap();
+        drop(held);
+        assert_eq!(
+            thread.join().unwrap(),
+            0,
+            "the completed mask is not redone"
+        );
     }
 
     #[test]

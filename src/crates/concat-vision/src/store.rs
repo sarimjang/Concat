@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use concat_project::model::{Cutout, CutoutMode, Stroke, Subject};
 
-use crate::{MASK_RATE, Mask, strokes};
+use crate::{MASK_RATE, Mask, cache_file, strokes};
 
 /// A mask further than this from the instant asked for is nobody's answer:
 /// two and a half analysis steps, so a gap in the cache reads as "not yet"
@@ -134,8 +134,7 @@ impl MaskStore {
         }
         std::fs::create_dir_all(&self.dir)
             .map_err(|error| format!("could not create {}: {error}", self.dir.display()))?;
-        std::fs::write(model_file(&self.dir), name)
-            .map_err(|error| format!("could not write {}: {error}", self.dir.display()))?;
+        cache_file::publish(&model_file(&self.dir), name.as_bytes())?;
         self.model = Some(name.to_owned());
         Ok(())
     }
@@ -265,8 +264,7 @@ impl MaskStore {
         std::fs::create_dir_all(&self.dir)
             .map_err(|error| format!("could not create {}: {error}", self.dir.display()))?;
         let file = mask_file(&self.dir, millis);
-        std::fs::write(&file, mask.to_png())
-            .map_err(|error| format!("could not write {}: {error}", file.display()))?;
+        cache_file::publish(&file, &mask.to_png())?;
         if let Err(index) = self.times.binary_search(&millis) {
             self.times.insert(index, millis);
         }
@@ -447,9 +445,66 @@ mod tests {
         // Beyond reach of every analysed instant: not yet.
         assert_eq!(reopened.nearest_millis(9.0), None);
         assert_eq!(reopened.mask_at(0.21).map(|m| m.at(0, 0)), Some(30));
+        assert!(
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().contains(".part-")),
+            "successful publishes leave no partial"
+        );
 
         assert_eq!(reopened.missing(0.0, 0.2), Vec::<u64>::new());
         assert_eq!(reopened.missing(0.0, 0.45), vec![300, 400]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn partial_cache_files_are_not_masks_or_models() {
+        let dir = scratch("partial");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("000000100.png.part-42-7"), b"partial").unwrap();
+        std::fs::write(dir.join("model.part-42-8"), b"person").unwrap();
+        let store = MaskStore::open(&dir);
+        assert!(store.is_empty());
+        assert_eq!(store.model(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_reader_never_sees_a_mask_being_written() {
+        let dir = scratch("reader");
+        std::fs::create_dir_all(&dir).unwrap();
+        let writing = dir.clone();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let writer = std::thread::spawn(move || {
+            let mut store = MaskStore::open(&writing);
+            let mut value = 1u8;
+            while !stopped.load(std::sync::atomic::Ordering::Relaxed) {
+                for millis in [0, 100, 200] {
+                    store
+                        .put(millis, &Mask::filled(256, 256, value))
+                        .expect("writes");
+                }
+                value = value.wrapping_add(1).max(1);
+            }
+        });
+        let began = std::time::Instant::now();
+        let mut seen = 0usize;
+        while began.elapsed() < std::time::Duration::from_millis(400) {
+            // Read the files themselves, past the in-memory cache: every
+            // name the store lists is a whole picture of one value.
+            for millis in MaskStore::open(&dir).times.clone() {
+                let bytes = std::fs::read(mask_file(&dir, millis)).expect("listed, so there");
+                let mask = Mask::from_png(&bytes).expect("a whole PNG");
+                let first = mask.at(0, 0);
+                assert_eq!(mask.at(255, 255), first, "one write, not two");
+                seen += 1;
+            }
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        writer.join().unwrap();
+        assert!(seen > 0, "the reader looked while the writer wrote");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

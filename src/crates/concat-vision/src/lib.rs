@@ -47,13 +47,14 @@
 pub mod apply;
 #[cfg(feature = "infer")]
 pub mod brush;
+mod cache_file;
 pub mod compact;
 pub mod enhance;
 pub mod mask;
 pub mod models;
-pub mod onnx;
 #[cfg(feature = "infer")]
 pub mod ocr;
+pub mod onnx;
 pub mod redact;
 #[cfg(feature = "infer")]
 pub mod runtime;

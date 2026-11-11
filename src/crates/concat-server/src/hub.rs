@@ -192,6 +192,55 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_worker_can_save_close_and_release_an_api_project_before_reopen() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dirs = AppDirs::under(&scratch.path().join("app"));
+        let (hub, thread, _stopper) =
+            Hub::start(move |events| Ok(Api::with_dirs(dirs, events))).expect("starts");
+        let location = scratch.path().join("projects");
+        std::fs::create_dir_all(&location).unwrap();
+        let path = location.join("Taken").to_string_lossy().into_owned();
+        let Response::Result(Reply::View(_)) = hub.call(Request::ProjectCreate {
+            location: location.to_string_lossy().into_owned(),
+            name: "Taken".to_owned(),
+            video: None,
+        }) else {
+            panic!("not created");
+        };
+        let edit: Request = serde_json::from_value(serde_json::json!({
+            "method": "edit.apply",
+            "path": path.clone(),
+            "command": {"op": "addMarker", "time": 1.0, "label": "handoff edit"}
+        }))
+        .expect("edit request");
+        let Response::Result(Reply::View(_)) = hub.call(edit) else {
+            panic!("not edited");
+        };
+        let closing = {
+            let hub = hub.clone();
+            let path = path.clone();
+            std::thread::spawn(move || hub.call(Request::ProjectClose { path, save: true }))
+        };
+        assert!(matches!(closing.join().unwrap(), Response::Result(_)));
+        assert!(matches!(
+            hub.call(Request::ProjectGet { path: path.clone() }),
+            Response::Error(ApiError {
+                code: ErrorCode::NotOpen,
+                ..
+            })
+        ));
+        let reopened = hub.call(Request::ProjectOpen { path });
+        assert!(
+            serde_json::to_string(&reopened)
+                .unwrap()
+                .contains("handoff edit"),
+            "the saved API edit reaches the reopened project"
+        );
+        hub.close();
+        thread.join().unwrap();
+    }
+
     /// One client searches while Jev takes the connection and never
     /// answers; another asks for the version meanwhile, and is not kept
     /// waiting for Jev.
@@ -205,7 +254,8 @@ mod tests {
         let (hub, thread, _stopper) = Hub::start(move |events| {
             let mut api = Api::with_dirs(dirs, events);
             api.read_jev_key_from(KeySource::Saved);
-            api.ask_jev_at(&url).map_err(|refused| refused.to_string())?;
+            api.ask_jev_at(&url)
+                .map_err(|refused| refused.to_string())?;
             Ok(api)
         })
         .expect("starts");
@@ -242,7 +292,10 @@ mod tests {
             version_took < Duration::from_millis(1000),
             "the version waited {version_took:?}"
         );
-        assert!(version_took < search_took, "{version_took:?} {search_took:?}");
+        assert!(
+            version_took < search_took,
+            "{version_took:?} {search_took:?}"
+        );
         assert!(search_took < Duration::from_secs(4), "{search_took:?}");
         drop(silent);
         hub.close();

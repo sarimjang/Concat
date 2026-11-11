@@ -33,11 +33,11 @@ mod contract;
 mod frames;
 mod jev;
 mod job;
-mod ocr;
 pub mod message;
+mod ocr;
 pub mod rpc;
-pub mod transcription;
 mod search;
+pub mod transcription;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,18 +61,18 @@ use concat_host::{ProjectInfo, Session, Titles, lock, media, projects};
 use concat_project::model::VideoSettings;
 use concat_project::{Command, Project};
 
+pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
 pub use message::{
     API_VERSION, ApiError, Dirs, Done, Enqueued, EnqueuedJob, ErrorCode, Event, ExportSpec, Fill,
     JobState, JobStatus, PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started,
     VersionInfo, Written,
 };
 pub use message::{MAX_SOURCE_TIMES, SourceHit, SourceTime, SourceTimes};
+pub use message::{Search, Searched};
 pub use message::{
     SourceSegment, TranscriptionModels, TranscriptionStarted, TranscriptionState,
     TranscriptionStatus,
 };
-pub use message::{Search, Searched};
-pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
 pub use ocr::{OcrStarted, OcrState, OcrStatus};
 pub use search::Respond;
 pub use transcription::{
@@ -150,7 +150,7 @@ impl std::fmt::Display for Holder {
 pub enum Refusal {
     /// The other side of this process has it: the window, or the API it
     /// serves.
-    Here(Holder),
+    Here(lock::Owner),
     /// Another process has it - a second window, `concat --mcp`, the CLI -
     /// as its lock file says.
     Elsewhere(lock::Owner),
@@ -162,16 +162,31 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Refusal::Here(holder) => write!(f, "open in {holder}"),
-            Refusal::Elsewhere(owner) => {
-                let what = if owner.role == "window" {
-                    "a Concat window"
+            Refusal::Here(owner) => {
+                let holder = if owner.role == "window" {
+                    Holder::Window
                 } else {
-                    "another Concat process"
+                    Holder::Api
                 };
-                match owner.pid {
-                    Some(pid) => write!(f, "open in {what} (process {pid})"),
-                    None => write!(f, "open in {what}"),
+                write!(f, "open in {holder}")?;
+                if let Some(held) = owner.started_ms.map(held_for) {
+                    write!(f, " (held {held})")?;
+                }
+                Ok(())
+            }
+            Refusal::Elsewhere(owner) => {
+                let what = match owner.role.as_str() {
+                    "window" => "a Concat window",
+                    "api" => "another Concat process's API",
+                    _ => "another Concat process",
+                };
+                write!(f, "open in {what}")?;
+                let held = owner.started_ms.map(held_for);
+                match (owner.pid, held) {
+                    (Some(pid), Some(held)) => write!(f, " (process {pid}, held {held})"),
+                    (Some(pid), None) => write!(f, " (process {pid})"),
+                    (None, Some(held)) => write!(f, " (held {held})"),
+                    (None, None) => Ok(()),
                 }
             }
             Refusal::Unsafe(why) => f.write_str(why),
@@ -179,10 +194,73 @@ impl std::fmt::Display for Refusal {
     }
 }
 
+/// How long a holder that began at `started_ms` (epoch milliseconds) has
+/// held its project, in words a person or an agent reads: "for 12 minutes".
+fn held_for(started_ms: u64) -> String {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_millis() as u64)
+        .unwrap_or(0);
+    held_between(started_ms, now_ms)
+}
+
+fn held_between(started_ms: u64, now_ms: u64) -> String {
+    let minutes = now_ms.saturating_sub(started_ms) / 60_000;
+    let (count, unit) = match minutes {
+        0 => return "for under a minute".to_owned(),
+        m if m < 60 => (m, "minute"),
+        m if m < 48 * 60 => (m / 60, "hour"),
+        m => (m / (24 * 60), "day"),
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("for {count} {unit}{plural}")
+}
+
+#[cfg(test)]
+mod refusal_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_hold_reads_as_a_duration_not_a_timestamp() {
+        let start = 1_730_000_000_000;
+        assert_eq!(held_between(start, start + 30_000), "for under a minute");
+        assert_eq!(held_between(start, start + 60_000), "for 1 minute");
+        assert_eq!(held_between(start, start + 12 * 60_000), "for 12 minutes");
+        assert_eq!(held_between(start, start + 3 * 3_600_000), "for 3 hours");
+        assert_eq!(held_between(start, start + 3 * 86_400_000), "for 3 days");
+        // A clock that went backwards is not a negative hold.
+        assert_eq!(held_between(start, start - 5_000), "for under a minute");
+    }
+
+    #[test]
+    fn another_process_refusal_names_its_role_process_and_hold() {
+        let owner = lock::Owner {
+            pid: Some(4242),
+            role: "window".to_owned(),
+            started_ms: Some(1_730_000_000_000),
+        };
+        let text = Refusal::Elsewhere(owner).to_string();
+        assert!(
+            text.starts_with("open in a Concat window (process 4242, held for "),
+            "{text}"
+        );
+        assert!(!text.contains("1730000000000"), "{text}");
+
+        let text = Refusal::Elsewhere(lock::Owner {
+            pid: Some(4242),
+            role: "api".to_owned(),
+            started_ms: None,
+        })
+        .to_string();
+        assert_eq!(text, "open in another Concat process's API (process 4242)");
+    }
+}
+
 /// One claimed folder: who has it in this process, and the lock that
 /// keeps every other process off it.
 struct Claim {
     holder: Holder,
+    owner: lock::Owner,
     /// `None` where the folder would not take a lock file - one that
     /// cannot be written - which costs the guard, not the open.
     _lock: Option<lock::ProjectLock>,
@@ -211,7 +289,7 @@ impl OpenProjects {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         match open.get(&key) {
-            Some(claim) if claim.holder != holder => Err(Refusal::Here(claim.holder)),
+            Some(claim) if claim.holder != holder => Err(Refusal::Here(claim.owner.clone())),
             Some(_) => Ok(()),
             None => {
                 let role = match holder {
@@ -227,10 +305,15 @@ impl OpenProjects {
                     // is never this: it comes back as `Held`.
                     Err(lock::LockError::Io(_)) => None,
                 };
+                let owner = lock
+                    .as_ref()
+                    .map(|lock| lock.owner().clone())
+                    .unwrap_or_else(|| lock::Owner::now(role));
                 open.insert(
                     key,
                     Claim {
                         holder,
+                        owner,
                         _lock: lock,
                     },
                 );
@@ -3060,10 +3143,16 @@ mod tests {
         open.release(&path);
         ok(api.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert_eq!(open.holder(&path), Some(Holder::Api));
+        let Err(Refusal::Here(owner)) = open.claim(&path, Holder::Window) else {
+            panic!("the window was not refused by the API owner");
+        };
         assert_eq!(
-            open.claim(&path, Holder::Window),
-            Err(Refusal::Here(Holder::Api)),
-            "and the window is refused in turn"
+            (owner.pid, owner.role.as_str()),
+            (Some(std::process::id()), "api")
+        );
+        assert!(
+            owner.started_ms.is_some(),
+            "the in-process claim has a start time"
         );
         assert!(
             Path::new(&path).join(lock::FILE).exists(),

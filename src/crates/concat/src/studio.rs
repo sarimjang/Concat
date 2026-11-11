@@ -1005,6 +1005,9 @@ pub struct Studio {
     pub relink: crate::panes::relink::RelinkPane,
     /// What the confirmation sheet is asking about, while it is up.
     pub confirm: Option<Confirm>,
+    /// The latest takeover asked of the embedded API. An answer for any
+    /// other number arrived after the user asked for something newer.
+    pub(crate) takeover: u64,
     /// The clip whose incoming transition is selected, while no clip is:
     /// a transition is picked on its own, not as part of the clip it rides
     /// into. Read through [`Studio::selected_transition`], which holds it
@@ -2424,6 +2427,12 @@ pub enum Confirm {
     RemoveTrack { track_id: String },
     /// Exporting over a file that is already at `path`.
     ReplaceExport { path: String },
+    /// Taking a project from this window's embedded API after it saves and
+    /// closes its session.
+    TakeOverProject {
+        path: String,
+        owner: concat_host::lock::Owner,
+    },
     /// Quitting though the project could not be saved, for `error`. A
     /// close that cannot write the project keeps the window, and without
     /// this a disk unplugged, full or read-only made a window that would
@@ -2709,6 +2718,7 @@ impl Studio {
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),
             confirm: None,
+            takeover: 0,
             transition_selected: None,
             open_menu: -1,
             menu_bar_token: 0,
@@ -3700,7 +3710,10 @@ mod tests {
         };
 
         assert!(listed(PackageKind::Effect, "馬賽克", None).is_empty());
-        let pixelate = ranking(&[("concat.pixelate", 0.99), ("concat.zoom-blur", 0.004)], 0.006);
+        let pixelate = ranking(
+            &[("concat.pixelate", 0.99), ("concat.zoom-blur", 0.004)],
+            0.006,
+        );
         assert_eq!(
             listed(PackageKind::Effect, "馬賽克", Some(&pixelate)),
             ["concat.pixelate"]
@@ -3710,7 +3723,8 @@ mod tests {
 
         let plain = listed(PackageKind::Effect, "pixel", None);
         assert_eq!(plain.len(), 2, "{plain:?}");
-        let saturation_first = ranking(&[("concat.saturation", 0.6), ("concat.pixelate", 0.3)], 0.1);
+        let saturation_first =
+            ranking(&[("concat.saturation", 0.6), ("concat.pixelate", 0.3)], 0.1);
         assert_eq!(
             listed(PackageKind::Effect, "pixel", Some(&saturation_first)),
             ["concat.saturation", "concat.pixelate"]
