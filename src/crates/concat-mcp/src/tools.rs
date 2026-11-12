@@ -537,7 +537,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "export_start",
             title: "Start an export",
-            description: "Starts rendering one timeline of an open project to `output` (an .mp4 path), as the window's Export does: the timeline `timelineId` names, else the active one, which stays active. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. By default (`queue` true) a busy exporter queues the job behind the others rather than refusing it, and (`release` true) the project is released once the job is accepted, so the person can open it in the Concat window while it renders; the reply's `released` says whether it was, and `reason` why not (\"unsaved\": save first; \"analysis-cache\": a cutout or stabilized clip). Once released, `project_open` it again before editing or exporting it again; to export several timelines of one project, send them together with `export_queue`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr.",
+            description: "Starts rendering one timeline of an open project to `output` (an .mp4 path; a .mov for `prores-4444`, a .webm for `vp9-alpha`), as the window's Export does: the timeline `timelineId` names, else the active one, which stays active. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. By default (`queue` true) a busy exporter queues the job behind the others rather than refusing it, and (`release` true) the project is released once the job is accepted, so the person can open it in the Concat window while it renders; the reply's `released` says whether it was, and `reason` why not (\"unsaved\": save first; \"analysis-cache\": a cutout or stabilized clip). Once released, `project_open` it again before editing or exporting it again; to export several timelines of one project, send them together with `export_queue`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"; \"prores-4444\" or \"vp9-alpha\" keep transparency), tenBit, colorRange, hdr.",
             read_only: false,
             destructive: false,
             idempotent: false,
@@ -1598,6 +1598,24 @@ mod tests {
                 .all(|tool| !tool.description.contains("top to bottom")),
             "no tool says the lanes go top to bottom"
         );
+    }
+
+    /// The alpha codecs are offered, each with the container it needs: a
+    /// wrong extension is accepted and fails only when the job runs.
+    #[test]
+    fn export_start_names_the_alpha_codecs_and_their_files() {
+        let start = catalogue()
+            .into_iter()
+            .find(|tool| tool.name == "export_start")
+            .expect("export_start");
+        for words in [
+            "prores-4444",
+            "vp9-alpha",
+            "a .mov for `prores-4444`",
+            "a .webm for `vp9-alpha`",
+        ] {
+            assert!(start.description.contains(words), "{words}");
+        }
     }
 
     /// `clips_add_sequence` hands back the first clip it placed

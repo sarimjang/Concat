@@ -492,8 +492,10 @@ pub struct ExportSpec {
     /// Frame rate denominator; the timeline's when absent.
     #[serde(default)]
     pub rate_den: Option<i64>,
-    /// "h264", "hevc" or "av1". H.264 when absent - HEVC for an HDR file,
-    /// which H.264 does not carry.
+    /// "h264", "hevc" or "av1", which write an MP4; or "prores-4444" to a
+    /// .mov or "vp9-alpha" to a .webm, which keep the picture's
+    /// transparency (an output with another extension fails the job).
+    /// H.264 when absent - HEVC for an HDR file, which H.264 does not carry.
     #[serde(default)]
     pub codec: Option<String>,
     /// Ten bits a channel. Eight when absent.
