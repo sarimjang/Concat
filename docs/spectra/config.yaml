@@ -18,3 +18,26 @@ schema: spec-driven
 #       - Always include a "Non-goals" section
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
+
+# Concat's own rules (concat-egy.8). The source of truth is
+# docs/spectra/BOUNDARIES.md; these lines only make Spectra hand them to
+# whoever writes an artifact, so nobody has to remember them.
+context: |
+  Concat is a Rust + Slint video editor; Claude operates it through MCP.
+  Capability ownership, the shared glossary and the anti-contamination
+  rules live in docs/spectra/BOUNDARIES.md: read section b (who owns which
+  capability), section c (each change's Owns / References / Non-goals) and
+  section e before writing any artifact. When code and a report disagree,
+  the code wins (BOUNDARIES e8).
+
+rules:
+  proposal:
+    - "proposal.md MUST have the sections `## Owns`, `## References` and `## Non-goals` (BOUNDARIES e1); capability names MUST match the BOUNDARIES section b table exactly"
+    - "Non-goals start from the change's row in BOUNDARIES section c and may add to it"
+    - "Stop if a capability under Owns is already owned by another change in progress (`spectra list`)"
+  design:
+    - "Use the standard names of BOUNDARIES section a (output-frame, clip-picture, media-source, timelineTime, sourceTime, clipFraction, shape-mask, cutout-matte, layer-mask, linkage, keyEpsilon, jevConfidence, jevBand, safeDirection, jevEmbedded); a new term goes into BOUNDARIES first (e2)"
+  specs:
+    - "Use the standard names of BOUNDARIES section a (e2)"
+  tasks:
+    - "Edits to concat-mcp/src/tools.rs, concat-project/src/commands/mod.rs or concat-api/src/message.rs only add (new variant, tool or field), never reorder or rename (BOUNDARIES e5)"
