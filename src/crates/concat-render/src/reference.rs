@@ -9,8 +9,9 @@
 //!
 //! The picture of a layer is made the way [`crate::plan`] describes: the
 //! crop, the flips and the fit, then the effects, then the mask, the fades
-//! and the wipes at the placement. Effects run through the CPU kernels in
-//! [`crate::kernels`], keyed by the package.
+//! and the wipes at the placement - all but the effects, which this
+//! compositor does not run: they are the GPU's alone, held to their
+//! packages' probes instead.
 
 use std::borrow::Cow;
 
@@ -742,7 +743,7 @@ mod tests {
 
     /// A treatment on track 1 runs over what track 0 drew and not over
     /// what track 2 draws on top of it, and its strength blends the result
-    /// back. With no kernel for its package the ground is left as it was.
+    /// back. This compositor runs no effect, so the ground is left as it was.
     #[test]
     fn a_treatment_without_a_kernel_leaves_the_stack_as_it_was() {
         let red = layer(solid(8, 8, [255, 0, 0, 255]));
