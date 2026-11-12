@@ -234,6 +234,13 @@ pub fn to_mask(input: &RectInput) -> Result<ClipMask, String> {
     mask.y = centre.1 / fh;
     mask.width = size.0 / short;
     mask.height = size.1 / short;
+    // Smaller than a mask holds - a few pixels of text found by OCR - is
+    // widened around its centre rather than refused (concat-egy.6.9).
+    if mask.width < ClipMask::MIN_SIZE || mask.height < ClipMask::MIN_SIZE {
+        mask.width = mask.width.max(ClipMask::MIN_SIZE);
+        mask.height = mask.height.max(ClipMask::MIN_SIZE);
+        crate::notes::note(WIDENED);
+    }
     // Not -0: a box on an unturned clip reads as unturned.
     mask.rotation = turn + 0.0;
     mask.invert = input.invert;
@@ -242,10 +249,13 @@ pub fn to_mask(input: &RectInput) -> Result<ClipMask, String> {
         && (ClipMask::MIN_SIZE..=ClipMask::MAX_SIZE).contains(&mask.width)
         && (ClipMask::MIN_SIZE..=ClipMask::MAX_SIZE).contains(&mask.height);
     if !held || !mask.rotation.is_finite() {
-        return Err("That box lands outside what a mask can hold: within two picture sides of its centre, 0.01 to 4 of its shorter side across.".to_owned());
+        return Err("That box lands outside what a mask can hold: within two picture sides of its centre, at most 4 of its shorter side across.".to_owned());
     }
     Ok(mask)
 }
+
+/// The note an edit's reply carries when a box was widened.
+const WIDENED: &str = "A box narrower than the smallest a mask holds (1% of the picture's shorter side, about 10.8 px at 1080p) was widened to it around its centre.";
 
 /// Where a box of the media as shot, in media px, is on the output frame,
 /// in frame px: what the crop keeps of it, flipped, fitted and placed, the
@@ -323,6 +333,20 @@ mod tests {
             shape: MaskShape::Rectangle,
             invert: false,
         }
+    }
+
+    /// concat-egy.6.9: a box narrower than the smallest a mask holds is
+    /// widened to it around its centre, and a note says so.
+    #[test]
+    fn a_box_below_the_smallest_is_widened_around_its_centre() {
+        crate::notes::take();
+        assert_mask(
+            to_mask(&input((1920, 1080), OUT, PX, [958.0, 500.0, 962.0, 600.0])),
+            [0.0, 10.0 / 1080.0, ClipMask::MIN_SIZE, 100.0 / 1080.0, 0.0],
+        );
+        let notes = crate::notes::take();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("widened"), "{notes:?}");
     }
 
     fn numbers(mask: &ClipMask) -> [f64; 5] {

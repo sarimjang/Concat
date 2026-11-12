@@ -55,6 +55,10 @@ pub struct EditorView {
     /// The id a creating command minted, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_id: Option<String>,
+    /// What the edit has to tell its caller beside its result - a mask box
+    /// widened to the smallest a mask holds, say. Left out when nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// The session's settings, as the window shows them.
@@ -248,6 +252,7 @@ impl Session {
                 rate_den: settings.rate_den,
             },
             created_id,
+            notes: Vec::new(),
         }
     }
 
@@ -269,7 +274,9 @@ impl Session {
             .apply_within(gesture, command)
             .map_err(|error| error.to_string())?;
         self.revision += 1;
-        Ok(self.view_with(outcome.created_id))
+        let mut view = self.view_with(outcome.created_id);
+        view.notes = concat_project::notes::take();
+        Ok(view)
     }
 
     /// Ends the gesture in progress: the next command naming it starts a
