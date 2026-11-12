@@ -1091,7 +1091,7 @@ impl SettingsPane {
                     .into_iter()
                     .chain(installed(&self.voices))
                     .collect();
-                let megabytes: f32 = on_disk.iter().map(|model| model.megabytes).sum();
+                let megabytes = megabytes_of(&on_disk);
                 tf(
                     "settings.installedMbOnDisk",
                     &[&on_disk.len(), &format!("{megabytes:.0}")],
@@ -1226,6 +1226,12 @@ pub fn new_token() -> String {
     format!("{:016x}{:016x}", word(1), word(2))
 }
 
+/// What `models` take on disk in all, in megabytes. A float sum of
+/// nothing is -0.0, which prints as "-0": the + 0.0 makes it 0.
+fn megabytes_of(models: &[&ModelState]) -> f32 {
+    models.iter().map(|model| model.megabytes).sum::<f32>() + 0.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1237,6 +1243,11 @@ mod tests {
         assert_eq!(a.len(), 32);
         assert!(a.bytes().all(|byte| byte.is_ascii_hexdigit()));
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn no_model_installed_takes_zero_megabytes_not_minus_zero() {
+        assert_eq!(format!("{:.0}", megabytes_of(&[])), "0");
     }
 
     #[test]
