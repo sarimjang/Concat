@@ -316,7 +316,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "timeline_map_source",
             "Find source times on the timeline",
-            "Where moments of a media item's own time - seconds into the file, as a transcript or an SRT gives them - play on a timeline, after cutting and speed changes: for each of `sourceTimes` (seconds into media `mediaId`, from the bin), every clip that plays it, as `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`, earliest first and, at the same time, the lane drawn on top first. `timelineTime`, `clipStart` and `clipEnd` are seconds on the timeline; `hidden` means that lane's picture is switched off (its sound still plays). No hits means that moment was cut out. The timeline is `timelineId`'s, else the active one. Up to 10000 times a call, none negative; changes nothing.",
+            "Where moments of a media item's own time - seconds into the file, as a transcript or an SRT gives them - play on a timeline, after cutting and speed changes: for each of `sourceTimes` (seconds into media `mediaId`, from the bin), every clip that plays it, as `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`, earliest first and, at the same time, the lane drawn on top first. `timelineTime`, `clipStart` and `clipEnd` are seconds on the timeline; `hidden` means that lane's picture is switched off (its sound still plays). No hits means that moment was cut out. The timeline is `timelineId`'s, else the active one. Up to 10000 times a call, none negative; changes nothing. A hit whose clip is one of a run - clips carrying on from one another without a visible cut, as a clip split and left in place does - also has `run` (the run's first clip's id) and `runEnd` (where its last clip ends).",
             "timeline.mapSourceTime",
             Raw,
         )
@@ -474,7 +474,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "captions_add",
             title: "Add captions",
-            description: "Places a run of captions in one undoable step: one title per entry, each on a lane above the picture. Time each entry either with `start` and `end` in seconds on the timeline, or with `sourceStart` and `sourceEnd` in seconds of the media item `mediaId` - a transcript's or an SRT's own times - which land where the active timeline plays that footage, after cuts and speed changes: the caption starts where its start plays first on a lane that is not hidden, ends where its end plays in that same clip (at the clip's end, when the clip is cut sooner) and lasts at least 0.2 s. If any entry's source start plays nowhere - cut out - nothing is added, and the error names the entry. `style` applies to all of them (its `content` is ignored); without one they look like the window's captions - Hanken Grotesk, weight 600, 0.04 of the frame high. `offsetY` is where they sit, as a fraction of frame height from the centre: 0.35 (the default) is near the bottom, 0 the middle, -0.35 the top.",
+            description: "Places a run of captions in one undoable step: one title per entry, each on a lane above the picture. Time each entry either with `start` and `end` in seconds on the timeline, or with `sourceStart` and `sourceEnd` in seconds of the media item `mediaId` - a transcript's or an SRT's own times - which land where the active timeline plays that footage, after cuts and speed changes: the caption starts where its start plays first on a lane that is not hidden, ends where its end plays in that same clip (at the clip's end, when the clip is cut sooner) and lasts at least 0.2 s. If any entry's source start plays nowhere - cut out - nothing is added, and the error names the entry. `style` applies to all of them (its `content` is ignored); without one they look like the window's captions - Hanken Grotesk, weight 600, 0.04 of the frame high. `offsetY` is where they sit, as a fraction of frame height from the centre: 0.35 (the default) is near the bottom, 0 the middle, -0.35 the top. A clip split and left in place counts as one clip here: a caption runs on across that cut, to where the footage stops being continuous at most.",
             read_only: false,
             destructive: false,
             idempotent: false,
@@ -2600,8 +2600,8 @@ mod tests {
 
     /// More source times than one request takes are asked in parts of at
     /// most 10000, and the captions then go in as one batch: 5001
-    /// captions, three source times each (the start, the end, and the
-    /// start a microsecond later).
+    /// captions, four source times each (the start, the end, and each a
+    /// microsecond inward).
     #[test]
     fn many_source_times_are_asked_in_parts() {
         let mut window = Footage::new(1e6);
@@ -2619,15 +2619,16 @@ mod tests {
             [
                 "timeline.mapSourceTime",
                 "timeline.mapSourceTime",
+                "timeline.mapSourceTime",
                 "edit.apply"
             ]
         );
-        let asked: Vec<usize> = window.sent[..2]
+        let asked: Vec<usize> = window.sent[..3]
             .iter()
             .map(|sent| sent["sourceTimes"].as_array().map_or(0, Vec::len))
             .collect();
-        assert_eq!(asked, [10_000, 5003]);
-        let commands = window.sent[2]["command"]["commands"]
+        assert_eq!(asked, [10_000, 10_000, 4]);
+        let commands = window.sent[3]["command"]["commands"]
             .as_array()
             .expect("one batch");
         assert_eq!(commands.len(), 5001);

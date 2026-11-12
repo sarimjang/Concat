@@ -10,4 +10,8 @@
 
 ## 3. 收尾
 
-- [ ] 3.1 workspace 測試全過，規格 Evidence 指向新程式。驗證：`cargo test --workspace` 0 failed，`spectra validate captions-across-cuts`。 [after: 2.1]
+- [x] 3.1 workspace 測試全過，規格 Evidence 指向新程式。驗證：`cargo test --workspace` 0 failed，`spectra validate captions-across-cuts`。 [after: 2.1]
+
+## 4. review 修正（2026-11-12，依 /spectra-verify 與 /spectra-review）
+
+- [x] 4.1 命中改帶 `run`（這串第一個 clip 的 id）與 `runEnd`，取代 1.2／1.3 的 `continuedBy` 清單（長串時回覆不會變大）；同一 clip 有多個候選接續時取時間軸上最早的。字幕結束點再查早 1 µs 的時刻（落在縫裡時不再跑到整串結尾）。`timeline_map_source`、`captions_add` 的說明各補一句（只新增）。補測試：speed 1.5 不在微秒格的 split 仍是同一串、結束點在縫裡、e2e 的真實 split 回 `run`。驗證：`cargo test --workspace` 0 failed、`spectra validate captions-across-cuts`。 [after: 2.1]

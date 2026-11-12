@@ -912,14 +912,15 @@ pub struct SourceHit {
     /// The clip's lane is hidden: its picture is left out of the frame,
     /// though its sound still plays.
     pub hidden: bool,
-    /// The clips that carry on from this one without a visible cut, each
-    /// from the one before: on its lane, starting where it ends, playing
-    /// the item on from where it stops - a clip split and left in place.
-    /// Left out when nothing does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub continued_by: Vec<String>,
-    /// Where the last of `continuedBy` ends, in timeline seconds. Left out
-    /// when nothing continues the clip.
+    /// The run the clip is part of, named by its first clip's id: clips
+    /// that carry on from one another without a visible cut - on one lane,
+    /// each starting where the one before ends and playing the item on from
+    /// where it stops, as a clip split and left in place does. Left out
+    /// when the clip is in no run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Where the run's last clip ends, in timeline seconds. Left out when
+    /// the clip is in no run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_end: Option<f64>,
 }

@@ -641,6 +641,16 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
             "curve": [{ "at": 0.0, "speed": 1.0 }, { "at": 1.0, "speed": 3.0 }] } }),
     );
 
+    // The two parts are one run: the map says so on a hit in either.
+    let mapped = agent.tool(
+        "timeline_map_source",
+        json!({ "path": path, "mediaId": media, "sourceTimes": [5.0, 20.0] }),
+    );
+    let times = &mapped["structuredContent"]["times"];
+    assert_eq!(times[0]["hits"][0]["run"], first, "{mapped}");
+    assert_eq!(times[1]["hits"][0]["run"], first, "{mapped}");
+    assert_eq!(times[1]["hits"][0]["runEnd"], 20.0, "{mapped}");
+
     // Source 13.125 s is a quarter of the way into the ramp and 17.5 s
     // halfway. Source 5 s to 12 s starts before the cut and carries on
     // into the second part, which continues the same footage: 12 s is x
@@ -649,7 +659,7 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
         "captions_add",
         json!({ "path": path, "mediaId": media, "captions": [
             { "sourceStart": 13.125, "sourceEnd": 17.5, "text": "on the ramp" },
-            { "sourceStart": 5, "sourceEnd": 12, "text": "up to the cut" },
+            { "sourceStart": 5, "sourceEnd": 12, "text": "across the cut" },
         ] }),
     );
     assert_eq!(captioned["structuredContent"]["canUndo"], true);
@@ -679,7 +689,7 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
     let across = 10.0 * (1.8_f64.sqrt() - 1.0) / 2.0 + 10.0 - 5.0;
     assert_eq!(
         (&placed[0].0, &placed[0].1),
-        (&json!("up to the cut"), &json!(5.0))
+        (&json!("across the cut"), &json!(5.0))
     );
     let duration = placed[0].2.as_f64().expect("a duration");
     assert!(

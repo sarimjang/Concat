@@ -7,8 +7,8 @@
 
 ## What Changes
 
-- 素材時刻的每個命中多帶 `continuedBy`：在同一 lane、首尾相接（容差 `TOUCH` 1 µs）、播同一個素材項、素材也接續（容差 2 µs）的後續 clip id，依序列出；以及 `runEnd`：這串最後一個 clip 的結束時間。沒有接續的 clip 時兩個欄位都省略。RPC `timeline.mapSourceTime` 與 MCP `timeline_map_source` 的回覆因此多兩個可省略的欄位。
-- `captions_add` 的素材時間字幕：結束點可以落在開頭 clip 或它的接續 clip 中；都不在時停在 `runEnd`（沒有接續時就是開頭 clip 的結束，與現在相同）。開頭的素材時刻沒有命中時，再用晚 1 µs 的時刻找一次，才回 `NotFound`。
+- 素材時刻的每個命中，若它的 clip 屬於一串「接續」的 clip（同一 lane、首尾相接，容差 `TOUCH` 1 µs；播同一個素材項；素材也接續，容差 2 µs），就多帶 `run`（這串第一個 clip 的 id）與 `runEnd`（這串最後一個 clip 的結束時間）；不在任何一串時兩個欄位都省略。（review 後由「列出所有後續 clip id」改為 `run`，避免長串時回覆變大。）RPC `timeline.mapSourceTime` 與 MCP `timeline_map_source` 的回覆因此多兩個可省略的欄位。
+- `captions_add` 的素材時間字幕：結束點可以落在開頭 clip，或同一串中開頭之後的 clip；找不到時再用早 1 µs 的時刻找（落在縫裡）；都沒有時停在 `runEnd`（不在一串時就是開頭 clip 的結束，與現在相同）。開頭的素材時刻沒有命中時，再用晚 1 µs 的時刻找一次，才回 `NotFound`。
 
 ## Non-Goals
 
