@@ -125,6 +125,24 @@ Secondary surface — JSON-RPC over TCP, same `Api`, same method names as the MC
 
 GUI (last resort): `HOME=<run>/home src/target/quick/concat` opens a window on scratch settings; only a human or a computer-use tool can drive it. Never launch it without the HOME override. Add `--project <dir>` to open a project straight away (a bare path is refused with the usage line). Single-key shortcuts (`F`, `Q`, `W`, …) are dropped while a text field has focus (`typing()` in `concat/src/lib.rs`), so after touching the inspector the next `F` does nothing: check the window's log for `shortcut: <action>`. Read the time code before a playhead-dependent action; the playhead does not always stay where `Home`/`Shift+→` put it. An edit the GUI makes splits or records at the playhead (`FreezeFrame`'s cut point), so the saved project tells where it was.
 
+## Window mode (when a feature needs the window and its API at once)
+
+Use it only when the check needs the real window: a feature that both the window and the API touch, where the user must look at the screen (a `human-verify` checkpoint). Everything else stays headless.
+
+```bash
+V=.claude/skills/verify-concat/scripts/concat-verify.py
+$V window start --run-id <id>                                   # prints {"run","pid","address"}
+$V run features/journeys/window-smoke.json --window --run-id <id>   # same id: drives that window
+$V window stop --run-id <id>                                    # then: $V cleanup --run-id <id>
+```
+
+- `window start` writes a scratch `settings.json` (both folder names) that serves the API on `127.0.0.1:0`, so the window never takes the user's 7420. It starts the binary under the scratch HOME without the `CONCAT_*` variables, in its own session, records `<run>/window.json` (pid and binary), and returns once the scratch `automation.json` lists that pid. It fails if the window exits first, does not list itself within 90 s, or the user's `automation.json` changed.
+- `run --window` speaks `concat --mcp window` with the same scratch HOME, so it finds that window's listing. The window's API writes only under its HOME, so a window run's `${WORK}` is `<run>/home/work`.
+- The window keeps every project the API opened (PITFALLS P-85). Before the user opens the same project in the window, the journey ends with `project_close`; the next API step opens it again with `project_open`.
+- To hand the screen to the user: leave the window running after `run --window`, write a `## checkpoint human-verify:` with what to look at, and call `window stop` after they answer.
+- `window stop` and `cleanup` end only the pid in `window.json`, and only while its command line still contains the recorded binary path and no `--mcp`. Never `pkill concat`.
+- Tests: `scripts/tests/test_window.py` (a fake window; no real window opens).
+
 ## Evidence
 
 Standards: drive the same tools an agent user calls (no test-only setters); for every claim capture the action (the step's request in `NN-<tool>.json` and `transcript.jsonl`) and the resulting state (the returned timeline, a frame, a file); prove side effects on disk (`concat.json` after `project_save`, the `.mp4` after export, re-`project_open` for persistence); compare before/after frames rather than eyeballing one; no mocks — the engine decodes, renders and encodes for real. `preview_frame` renders the true composited frame (on the GPU when one is available).

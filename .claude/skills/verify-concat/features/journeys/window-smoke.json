@@ -1,0 +1,11 @@
+{
+  "name": "window-smoke",
+  "about": "Drives a window started by `window start` with --mcp window: the edits land in the window's engine, and the project is closed again so the window can open it (PITFALLS P-85).",
+  "steps": [
+    {"tool": "concat_version", "as": "version", "expect": [{"path": "mcp.mode", "eq": "window"}]},
+    {"tool": "project_create", "as": "created", "args": {"location": "${WORK}", "name": "Window", "video": {"width": 320, "height": 180, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Window", "file": "${FIXTURES}/a.mp4"}},
+    {"tool": "timeline_read", "as": "read", "args": {"path": "${WORK}/Window"}, "expect": [{"path": "media.0.id", "eq": "${steps.ma.createdId}"}]},
+    {"tool": "project_close", "args": {"path": "${WORK}/Window"}}
+  ]
+}
