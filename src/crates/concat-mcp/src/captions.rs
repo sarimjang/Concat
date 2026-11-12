@@ -69,6 +69,11 @@ pub(crate) struct Captions {
     pub(crate) offset_y: f64,
 }
 
+/// How much later a caption's start is looked for when nothing plays it:
+/// a split off the microsecond grid can leave that much of the footage
+/// in neither half.
+const SEAM: f64 = 1e-6;
+
 /// Where one caption lands on the timeline, in seconds.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Span {
@@ -228,13 +233,16 @@ fn caption(index: usize, entry: Value) -> Result<Caption, ApiError> {
 
 impl Captions {
     /// The source times to map: for each caption in source seconds, in
-    /// order, its start and then its end. [`Captions::place`] takes their
-    /// hits in the same order.
+    /// order, its start, its end, its start a microsecond later and its end
+    /// a microsecond earlier - where each is looked for when it falls in
+    /// the seam a split off the microsecond grid can leave between two
+    /// clips that continue each other. [`Captions::place`] takes their hits
+    /// in the same order.
     pub(crate) fn source_times(&self) -> Vec<f64> {
         self.captions
             .iter()
             .filter_map(|caption| match caption.when {
-                When::Source { start, end } => Some([start, end]),
+                When::Source { start, end } => Some([start, end, start + SEAM, end - SEAM]),
                 When::Timeline { .. } => None,
             })
             .flatten()
@@ -244,9 +252,14 @@ impl Captions {
     /// Where each caption lands, in order. One in timeline seconds lands
     /// where it says. One in source seconds starts at the first hit of its
     /// start whose lane is not hidden - or at its first hit, when every
-    /// hit is on a hidden lane - and ends where its end plays in that same
-    /// clip, or at that clip's end when the clip cuts off before; it lasts
-    /// at least [`SHORTEST`]. `hits` holds the hits of each of
+    /// hit is on a hidden lane, and a microsecond later when there is none
+    /// - and ends where its end plays in that same clip or later in the
+    /// clip's run (the clips carrying it on without a visible cut), or a
+    /// microsecond earlier when that is in the seam between two of them,
+    /// or where the run ends when the footage runs past it; it lasts at
+    /// least [`SHORTEST`]. A start a microsecond off can also land in
+    /// another clip that begins just there: only a cut that close to the
+    /// footage asked for. `hits` holds the hits of each of
     /// [`Captions::source_times`], in that order. A start that plays
     /// nowhere is `NotFound`, naming the caption and the time.
     pub(crate) fn place(&self, hits: &[Vec<SourceHit>]) -> Result<Vec<Span>, ApiError> {
@@ -260,9 +273,12 @@ impl Captions {
                     duration: end - start,
                 },
                 When::Source { start, .. } => {
-                    let (Some(starts), Some(ends)) = (hits.next(), hits.next()) else {
+                    let (Some(starts), Some(ends), Some(later), Some(earlier)) =
+                        (hits.next(), hits.next(), hits.next(), hits.next())
+                    else {
                         return Err(uneven());
                     };
+                    let starts = if starts.is_empty() { later } else { starts };
                     let first = starts
                         .iter()
                         .find(|hit| !hit.hidden)
@@ -276,10 +292,21 @@ impl Captions {
                                 ),
                             )
                         })?;
+                    // Where the end plays in the caption's clip or later in
+                    // its run.
+                    let along = |hit: &&SourceHit| {
+                        hit.clip_id == first.clip_id
+                            || (first.run.is_some()
+                                && hit.run == first.run
+                                && hit.timeline_time >= first.timeline_time)
+                    };
                     let until = ends
                         .iter()
-                        .find(|hit| hit.clip_id == first.clip_id)
-                        .map_or(first.clip_end, |hit| hit.timeline_time);
+                        .find(along)
+                        .or_else(|| earlier.iter().find(along))
+                        .map_or(first.run_end.unwrap_or(first.clip_end), |hit| {
+                            hit.timeline_time
+                        });
                     Span {
                         start: first.timeline_time,
                         duration: (until - first.timeline_time).max(SHORTEST),
@@ -340,6 +367,8 @@ mod tests {
             clip_start: 0.0,
             clip_end,
             hidden,
+            run: None,
+            run_end: None,
         }
     }
 
@@ -391,7 +420,12 @@ mod tests {
             { "sourceStart": 17, "sourceEnd": 19, "text": "one" },
             { "sourceStart": 18, "sourceEnd": 22, "text": "two" },
         ]));
-        assert_eq!(call.source_times(), [17.0, 19.0, 18.0, 22.0]);
+        assert_eq!(
+            call.source_times(),
+            [
+                17.0, 19.0, 17.000_001, 18.999_999, 18.0, 22.0, 18.000_001, 21.999_999
+            ]
+        );
         // The second ends where A does: 22 s is only in B.
         assert_eq!(
             placed(&call, false).expect("placed"),
@@ -401,8 +435,12 @@ mod tests {
         let spans = call.place(&[
             a_and_b(17.0, false),
             a_and_b(19.0, false),
+            a_and_b(17.000_001, false),
+            a_and_b(18.999_999, false),
             a_and_b(18.0, false),
             a_and_b(22.0, false),
+            a_and_b(18.000_001, false),
+            a_and_b(21.999_999, false),
         ]);
         let batch = call.batch(&spans.expect("placed"));
         let commands = batch["command"]["commands"].as_array().expect("commands");
@@ -438,29 +476,86 @@ mod tests {
         let hidden =
             |time: f64, end: f64| vec![hit("A", time, 10.0, true), hit("B", end, 40.0, true)];
         let spans = call
-            .place(&[hidden(7.0, 32.0), hidden(9.0, 34.0)])
+            .place(&[
+                hidden(7.0, 32.0),
+                hidden(9.0, 34.0),
+                hidden(7.0, 32.0),
+                hidden(9.0, 34.0),
+            ])
             .expect("placed");
         assert_eq!(spans[0].start, 7.0);
     }
 
+    /// A hit in `clip` of the run A1, A2 - a clip split at timeline 5 s,
+    /// playing source 10..20 at 0 - which ends at 10 s.
+    fn in_run(clip: &str, time: f64) -> SourceHit {
+        SourceHit {
+            run: Some("A1".to_owned()),
+            run_end: Some(10.0),
+            ..hit(clip, time, if clip == "A1" { 5.0 } else { 10.0 }, false)
+        }
+    }
+
     #[test]
     fn a_sentence_across_a_split() {
-        // Source 10..20 at 0, split at 5: A1 plays 10..15, A2 15..20.
-        let call = sourced(json!([{ "sourceStart": 13, "sourceEnd": 17, "text": "Hi" }]));
+        let call = sourced(json!([
+            { "sourceStart": 13, "sourceEnd": 17, "text": "Hi" },
+            { "sourceStart": 13, "sourceEnd": 25, "text": "on" },
+        ]));
         let spans = call
             .place(&[
-                vec![hit("A1", 3.0, 5.0, false)],
-                vec![hit("A2", 7.0, 10.0, false)],
+                vec![in_run("A1", 3.0)],
+                vec![in_run("A2", 7.0)],
+                vec![in_run("A1", 3.000_001)],
+                vec![in_run("A2", 6.999_999)],
+                vec![in_run("A1", 3.0)],
+                vec![],
+                vec![in_run("A1", 3.000_001)],
+                vec![],
             ])
             .expect("placed");
         assert_eq!(
             spans,
-            [Span {
-                start: 3.0,
-                duration: 2.0
-            }],
-            "it ends at the split"
+            [
+                Span {
+                    start: 3.0,
+                    duration: 4.0
+                },
+                Span {
+                    start: 3.0,
+                    duration: 7.0
+                }
+            ],
+            "it carries on into A2, and past the run's footage to its end"
         );
+    }
+
+    /// A split off the microsecond grid can leave a microsecond of the
+    /// footage in neither half: a start there is looked for a microsecond
+    /// later, and an end there a microsecond earlier, rather than refused
+    /// or run on to the end of the run.
+    #[test]
+    fn a_start_or_an_end_in_the_seam_is_found_a_microsecond_off() {
+        let call = sourced(json!([
+            { "sourceStart": 15, "sourceEnd": 17, "text": "starts in it" },
+            { "sourceStart": 13, "sourceEnd": 15, "text": "ends in it" },
+        ]));
+        let spans = call
+            .place(&[
+                vec![],
+                vec![in_run("A2", 7.0)],
+                vec![in_run("A2", 5.000_001)],
+                vec![in_run("A2", 6.999_999)],
+                vec![in_run("A1", 3.0)],
+                vec![],
+                vec![in_run("A1", 3.000_001)],
+                vec![in_run("A1", 4.999_999)],
+            ])
+            .expect("placed");
+        assert_eq!(spans[0].start, 5.000_001);
+        assert!((spans[0].duration - 1.999_999).abs() < 1e-9, "{spans:?}");
+        assert_eq!(spans[1].start, 3.0);
+        assert!((spans[1].duration - 1.999_999).abs() < 1e-9, "{spans:?}");
     }
 
     #[test]
@@ -470,6 +565,8 @@ mod tests {
             .place(&[
                 vec![hit("A", 9.999_999, 10.0, false)],
                 vec![hit("B", 36.0, 40.0, false)],
+                vec![],
+                vec![hit("B", 35.999_999, 40.0, false)],
             ])
             .expect("placed");
         assert_eq!(spans[0].start, 9.999_999);
@@ -682,7 +779,13 @@ mod tests {
         let short = call.place(&[a_and_b(17.0, false)]).expect_err("short");
         assert_eq!(short.code, ErrorCode::Failed);
         let long = call
-            .place(&[a_and_b(17.0, false), a_and_b(19.0, false), Vec::new()])
+            .place(&[
+                a_and_b(17.0, false),
+                a_and_b(19.0, false),
+                a_and_b(17.000_001, false),
+                a_and_b(18.999_999, false),
+                Vec::new(),
+            ])
             .expect_err("long");
         assert_eq!(long.code, ErrorCode::Failed);
     }

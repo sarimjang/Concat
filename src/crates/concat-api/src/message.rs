@@ -912,6 +912,17 @@ pub struct SourceHit {
     /// The clip's lane is hidden: its picture is left out of the frame,
     /// though its sound still plays.
     pub hidden: bool,
+    /// The run the clip is part of, named by its first clip's id: clips
+    /// that carry on from one another without a visible cut - on one lane,
+    /// each starting where the one before ends and playing the item on from
+    /// where it stops, as a clip split and left in place does. Left out
+    /// when the clip is in no run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Where the run's last clip ends, in timeline seconds. Left out when
+    /// the clip is in no run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_end: Option<f64>,
 }
 
 /// Why a request has no reply, as a program reads it. The JSON-RPC number
