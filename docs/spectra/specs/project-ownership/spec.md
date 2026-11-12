@@ -25,7 +25,7 @@ The system SHALL identify an in-process holder as `Holder::Window` ("the window"
 
 The system SHALL key every claim by the canonicalized folder path, falling back to the path as given when it cannot be canonicalized. `OpenProjects` is a cheaply cloned `Arc<Mutex<BTreeMap<..>>>`; every clone is the same register.
 
-Evidence: concat-api/src/lib.rs:191-193, concat-api/src/lib.rs:1295-1299
+Evidence: concat-api/src/lib.rs:299-300, concat-api/src/lib.rs:1807-1811
 
 #### Scenario: Same folder through a symlink
 
@@ -52,7 +52,7 @@ The system SHALL key claims by canonical folder and record holder plus start tim
 
 The system SHALL let `OpenProjects::release(path)` remove the claim for that folder whoever holds it, dropping its lock, and `OpenProjects::holder(path)` report the in-process holder or `None`.
 
-Evidence: concat-api/src/lib.rs:232-250
+Evidence: concat-api/src/lib.rs:347-363
 
 #### Scenario: Release by either side
 
@@ -84,7 +84,7 @@ The system SHALL parse a held lock file's first three lines as optional u32 pid,
 
 The system SHALL, on `project.open`, return the existing session's view when the canonical folder is already open in this API; otherwise read the project and claim it as `Holder::Api`. A refusal fails with `ErrorCode::Refused` "<path> is <refusal>", suffixed with how to go through the window (`concat --mcp window`, Settings > Automation) when the holder is another process with role "window", or ". Close it there first" for another non-window process. If the session then fails to open, the claim is released. On success the project is remembered in recents (failure ignored).
 
-Evidence: concat-api/src/lib.rs:584-712
+Evidence: concat-api/src/lib.rs:834-875
 
 #### Scenario: Window in the same process holds the folder
 
@@ -101,7 +101,7 @@ Evidence: concat-api/src/lib.rs:584-712
 
 The system SHALL, on `project.close{path, save}`, save first when `save` is true (a failed save aborts the close and keeps the claim), then drop the session and release the claim; a folder not open in this API fails with `ErrorCode::NotOpen` "<path> is not open - open it first". `save` defaults to false, dropping unsaved edits. The close does not consult running export jobs.
 
-Evidence: concat-api/src/message.rs:78-88, concat-api/src/lib.rs:714-729, concat-api/src/lib.rs:1301-1306
+Evidence: concat-api/src/message.rs:86-93, concat-api/src/lib.rs:878-891, concat-api/src/lib.rs:1813-1818
 
 #### Scenario: Close without saving
 
@@ -133,7 +133,7 @@ The window SHALL leave the current project open until the target has been claime
 
 The system SHALL, when the window lets a project go, cancel the window's cutout, stabilize, enhance and reverse workers, stop autosave, and release the folder's claim in the shared register before dropping the session.
 
-Evidence: concat/src/studio/project_files.rs:291-317
+Evidence: concat/src/studio/project_files.rs:400-463
 
 #### Scenario: Switching projects
 
@@ -145,7 +145,7 @@ Evidence: concat/src/studio/project_files.rs:291-317
 
 The system SHALL give the window's API server the window's own `OpenProjects` register and `Exporter` slot (`share_open_projects`, `share_exporter`) when the Automation server starts, so within one process a folder is held by at most one of window/API and one export runs at a time. A standalone `Api` (headless MCP, tests) starts with its own empty register and slot.
 
-Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:828-873, concat-api/src/lib.rs:324-346, concat-api/src/lib.rs:392-404
+Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/settings.rs:828-873, concat-api/src/lib.rs:451-481, concat-api/src/lib.rs:532-541
 
 #### Scenario: Embedded server
 
@@ -157,7 +157,7 @@ Evidence: concat/src/host.rs:56-61, concat/src/host.rs:89, concat/src/panes/sett
 
 The system SHALL choose the MCP backend by mode: `window` requires the window's server; `headless` uses an in-process `Api`; `auto` (default) uses the window's server when reachable and falls back to headless, logging why. A headless backend shares no register with any window and is excluded from a window's folders only by `concat.lock`.
 
-Evidence: concat-mcp/src/backend.rs:1-22, concat-mcp/src/backend.rs:49-127, concat-mcp/src/backend.rs:215-238
+Evidence: concat-mcp/src/backend.rs:1-22, concat-mcp/src/backend.rs:116-162, concat-mcp/src/backend.rs:277-312
 
 #### Scenario: Auto with no window server
 
@@ -177,7 +177,7 @@ Whether a session has unsaved edits is decided by an edit revision kept per API 
 
 A project that is not released stays open and claimed as before the call. Without `release`, or with `release: false`, nothing is released and the reply has `released: false` and no `reason`. A call that fails creates no job and releases nothing.
 
-Evidence: concat-api/src/lib.rs:862-873, concat-api/src/job.rs:216-222, concat-host/src/session.rs:313-327, concat-api/src/lib.rs:237
+Evidence: concat-api/src/lib.rs:963-995, concat-api/src/job.rs:216-222, concat-host/src/session.rs:313-327, concat-api/src/lib.rs:346-353
 
 #### Scenario: Released after submit
 

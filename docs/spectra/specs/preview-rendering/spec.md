@@ -31,7 +31,7 @@ Evidence: concat/src/panes/monitor.rs:122-127, concat/src/panes/monitor.rs:288-2
 
 The system SHALL offer the tier in the preview pane as a Select with options Full, Half, Quarter and details "1:1", "1:2", "1:4", SHALL route its change to `MonitorMsg::QualityChanged`, and SHALL reflect the active timeline's tier back into the picker.
 
-Evidence: concat/ui/workspace/preview-pane.slint:1338-1347, concat/src/lib.rs:1515-1517, concat/src/studio/keyframes.rs:1752
+Evidence: concat/ui/workspace/preview-pane.slint:1338-1347, concat/src/lib.rs:1535-1537, concat/src/studio/keyframes.rs:1752
 
 #### Scenario: Picking a tier
 
@@ -42,7 +42,7 @@ Evidence: concat/ui/workspace/preview-pane.slint:1338-1347, concat/src/lib.rs:15
 
 The system SHALL size the monitor's composited frame as the active timeline's output size (`video.width` × `video.height`) scaled by 1.0 (Full), 0.5 (Half) or 0.25 (any other tier), each side rounded, floored at 2 and forced even; the pane's on-screen size and display scale factor SHALL NOT take part in this size.
 
-Evidence: concat/src/panes/monitor.rs:297-307, concat/src/panes/monitor.rs:345-346, concat/src/studio.rs:2773-2777
+Evidence: concat/src/panes/monitor.rs:297-307, concat/src/panes/monitor.rs:345-346, concat/src/studio/edit.rs:34-37
 
 #### Scenario: 1080p timeline at default tier
 
@@ -131,7 +131,7 @@ Evidence: concat-api/src/message.rs:262-279, concat-api/src/lib.rs:570-580, conc
 
 The system SHALL, when the MCP `preview_frame` tool is called without both `width` and `height` and without `output`, read the project's settings and fit the frame within 1280 pixels on the long side (never scaling up), defaulting to 1920×1080 when settings lack a size, then forward to `preview.frame`; with `output` or with both sizes it SHALL forward them unchanged.
 
-Evidence: concat-mcp/src/tools.rs:28-30, concat-mcp/src/tools.rs:498-510, concat-mcp/src/tools.rs:1275-1321
+Evidence: concat-mcp/src/tools.rs:29-31, concat-mcp/src/tools.rs:588-599, concat-mcp/src/tools.rs:1393-1442
 
 #### Scenario: 4K timeline via MCP
 

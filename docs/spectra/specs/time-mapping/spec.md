@@ -27,7 +27,7 @@ Evidence: concat-core/src/timeline.rs:313-332, concat-core/src/time.rs:456, conc
 
 The system SHALL compute how much source a clip consumes as `duration * speed` for a constant rate, or `curve.mean() * duration` for a curved clip, where the curve mean is `consumed(1.0)` floored at the curve's minimum speed.
 
-Evidence: concat-core/src/timeline.rs:336, concat-core/src/retime.rs:222
+Evidence: concat-core/src/timeline.rs:397, concat-core/src/retime.rs:258
 
 #### Scenario: Curved clip
 

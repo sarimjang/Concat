@@ -130,7 +130,7 @@ Evidence: concat-project/src/model.rs:2569-2586, concat-project/src/model.rs:290
 
 The system SHALL expose MCP `keyframe_set` → `setClipKey`, `keyframe_clear` → `clearClipKey` (marked destructive) and `effect_key_set` → `setEffectKey`, each a direct command pass-through with schema cut from the API, describing `at` as a fraction of the clip's length and `value` in the property's own units; clearing all keys of a property or an effect key SHALL be reachable only through `edit_apply`.
 
-Evidence: concat-mcp/src/tools.rs:394-406, concat-mcp/src/tools.rs:413-418, concat-mcp/src/tools.rs:277-282, concat-project/src/commands/mod.rs:276
+Evidence: concat-mcp/src/tools.rs:483-495, concat-mcp/src/tools.rs:502-507, concat-mcp/src/tools.rs:348-353, concat-project/src/commands/mod.rs:276
 
 #### Scenario: Clearing a whole property from MCP
 
