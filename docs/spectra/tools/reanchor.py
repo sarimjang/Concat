@@ -5,7 +5,9 @@ Citations in docs/spectra are pinned to a commit. After syncing with
 upstream, this maps every cited line through `git diff -U0 OLD NEW` and
 rewrites it in place. A cited line that falls inside a changed hunk keeps
 its mapped number but is reported as CHANGED: the code it pointed at was
-edited, so a person must re-read it. Run from the repo root.
+edited, so a person must re-read it. A cited range is CHANGED too when any
+line inside it was edited or a line was inserted between its ends. Run
+from the repo root.
 
     python3 docs/spectra/tools/reanchor.py OLD NEW [--write] [files...]
 
@@ -92,6 +94,17 @@ class FileMap:
             shift += nl - ol
         return line + shift, False
 
+    def touches(self, start, end):
+        """Whether any hunk edits old lines start..end or inserts between them:
+        a range whose ends survive can still have its middle rewritten."""
+        for os_, ol, _ns, _nl in self.hunks:
+            if ol == 0:  # pure insertion after line os_
+                if start <= os_ < end:
+                    return True
+            elif os_ <= end and os_ + ol - 1 >= start:
+                return True
+        return False
+
 
 def main():
     ap = argparse.ArgumentParser(
@@ -152,7 +165,7 @@ def main():
                 e = int(lm.group(2)) if lm.group(2) else None
                 ns, cs = fm.map(s)
                 ne, ce = fm.map(e) if e else (None, False)
-                if fm.gone or cs or ce:
+                if fm.gone or cs or ce or (e and fm.touches(s, e)):
                     changed_report.append(
                         f"{f}: {m.group('path')}:{lm.group(0)[1:]}"
                         + (" (file deleted)" if fm.gone else "")

@@ -14,6 +14,8 @@ MOD_OLD = "".join(f"mod line {i}\n" for i in range(1, 11))
 MOD_NEW = "new a\nnew b\n" + MOD_OLD
 CLIPS = "".join(f"clips line {i}\n" for i in range(1, 11))
 MARKERS = "".join(f"markers line {i}\n" for i in range(1, 1046))
+INS_OLD = "".join(f"ins line {i}\n" for i in range(1, 11))
+INS_NEW = INS_OLD.replace("ins line 5\n", "ins line 5\ninserted\n")
 
 
 def sh(cwd, *args):
@@ -41,11 +43,13 @@ class ReanchorTest(unittest.TestCase):
         write(root, "src/crates/concat-project/src/commands/mod.rs", MOD_OLD)
         write(root, "src/crates/concat-project/src/commands/clips.rs", CLIPS)
         write(root, "src/crates/concat-ui/src/commands/clips.rs", CLIPS)
+        write(root, "src/crates/concat-a/src/ins.rs", INS_OLD)
         sh(root, "git", "add", "-A")
         sh(root, "git", "commit", "-qm", "old")
         write(root, "src/crates/concat-a/src/lib.rs", LIB_NEW)
         write(root, "src/crates/concat-project/src/commands/mod.rs", MOD_NEW)
         write(root, "src/crates/concat-a/src/markers.rs", MARKERS)
+        write(root, "src/crates/concat-a/src/ins.rs", INS_NEW)
         sh(root, "git", "add", "-A")
         sh(root, "git", "commit", "-qm", "new")
 
@@ -107,6 +111,22 @@ class ReanchorTest(unittest.TestCase):
         text, out = self.run_tool("`lib.rs:8`\n")
         self.assertEqual(text, "`lib.rs:11`\n")
         self.assertIn("CHANGED spec.md: lib.rs:8", out)
+
+    def test_a_range_edited_inside_is_changed(self):
+        # Line 8 was edited; the range's own ends, 7 and 9, were not.
+        text, out = self.run_tool("`lib.rs:7-9`\n")
+        self.assertEqual(text, "`lib.rs:10-12`\n")
+        self.assertIn("CHANGED spec.md: lib.rs:7-9", out)
+
+    def test_a_line_inserted_inside_a_range_is_changed(self):
+        text, out = self.run_tool("`ins.rs:3-7`\n")
+        self.assertEqual(text, "`ins.rs:3-8`\n")
+        self.assertIn("CHANGED spec.md: ins.rs:3-7", out)
+
+    def test_a_line_inserted_after_a_range_leaves_it_unchanged(self):
+        text, out = self.run_tool("`ins.rs:1-5`\n")
+        self.assertEqual(text, "`ins.rs:1-5`\n")
+        self.assertNotIn("CHANGED", out)
 
     def test_help_warns_against_reanchoring_change_deltas(self):
         out = subprocess.run(
