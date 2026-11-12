@@ -4,7 +4,7 @@
 
 The MCP `timeline_read` summary SHALL report per clip `start`, `duration`, `end`, `sourceStart` (media clips only), `speed` when it differs from 1, and `speedCurve` (the clip's curve points as the document holds them) when the clip has a curve (alongside non-timing fields such as volume, opacity, transform and mask). At the timeline level it SHALL report `linkage`: the active timeline's linkage, `true` when the document leaves it out (its default) and `false` once `setTimelineLinkage` turned it off, so a caller can tell before an edit to the main lane whether the other lanes will follow it.
 
-Evidence: concat-mcp/src/summary.rs:107, concat-mcp/src/summary.rs:114, concat-mcp/src/summary.rs:123, concat-mcp/src/summary.rs:142, concat-mcp/src/summary.rs:188
+Evidence: concat-mcp/src/summary.rs:62, concat-mcp/src/summary.rs:110, concat-mcp/src/summary.rs:117, concat-mcp/src/summary.rs:126, concat-mcp/src/summary.rs:145, concat-mcp/src/summary.rs:191
 
 #### Scenario: Curved clip in the summary
 

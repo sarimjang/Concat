@@ -257,6 +257,22 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
         keyed["structuredContent"]["timeline"],
         read["structuredContent"]["timeline"]
     );
+    // Linkage, on by default, is in the summary, and so is turning it off.
+    let timeline = &read["structuredContent"]["timeline"];
+    assert_eq!(timeline["linkage"], true, "{read}");
+    let unlinked = agent.tool(
+        "timeline_linkage",
+        json!({ "path": path, "timelineId": timeline["id"], "on": false }),
+    );
+    assert_eq!(
+        unlinked["structuredContent"]["timeline"]["linkage"], false,
+        "{unlinked}"
+    );
+    let reread = agent.tool("timeline_read", json!({ "path": path }));
+    assert_eq!(reread["structuredContent"]["timeline"]["linkage"], false);
+    // Turning it off is one undoable step, so the edits below see it on.
+    let relinked = agent.tool("edit_undo", json!({ "path": path }));
+    assert_eq!(relinked["structuredContent"]["timeline"]["linkage"], true);
 
     // A wrong argument is the agent's to correct: a tool error, not a
     // protocol one.
