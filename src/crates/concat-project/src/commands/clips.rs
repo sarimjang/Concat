@@ -929,9 +929,10 @@ pub(crate) fn follow_main(timeline: &mut Timeline, main: Option<&str>, lane: &st
             if length <= 0.0 {
                 return;
             }
-            for clip in timeline
-                .clips_where(|clip| clip.track_id != lane && clip.start >= at - JOIN_EPSILON)
-            {
+            // A transition goes by its centre, so it stays on its cut.
+            for clip in timeline.clips_where(|clip| {
+                clip.track_id != lane && follows_from(clip) >= at - JOIN_EPSILON
+            }) {
                 clip.start += length;
             }
         }
@@ -950,11 +951,23 @@ pub(crate) fn follow_main(timeline: &mut Timeline, main: Option<&str>, lane: &st
             };
             timeline.clips.retain(|clip| !spoken_over_nothing(clip));
             for clip in timeline.clips_where(|clip| {
-                clip.track_id != lane && spans.iter().any(|&(start, _)| start < clip.start)
+                clip.track_id != lane && spans.iter().any(|&(start, _)| start < follows_from(clip))
             }) {
-                clip.start = (clip.start - removed_before(&spans, clip.start)).max(0.0);
+                let shift = removed_before(&spans, follows_from(clip));
+                clip.start = (clip.start - shift).max(0.0);
             }
         }
+    }
+}
+
+/// The time a clip on another lane follows the main lane by: its start, or
+/// for a transition its centre - the cut it was laid over - so a cut that
+/// moves takes the transition with it, still centred (concat-egy.18).
+fn follows_from(clip: &Clip) -> f64 {
+    if clip.kind == ClipKind::Transition {
+        clip.start + clip.duration / 2.0
+    } else {
+        clip.start
     }
 }
 
