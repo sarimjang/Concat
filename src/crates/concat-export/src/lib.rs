@@ -886,7 +886,9 @@ fn last_frame_held(clip: &ExportClip, start: f64, length: f64, frame: f64) -> Ex
     let mut hold = held_at(clip, start, length, false);
     hold.hold = true;
     if clip.kind != ClipKind::Image {
-        let (played, rate) = match SpeedCurve::new(&clip.speed_curve) {
+        // The curve the export plays, slopes and all: a smooth curve rebuilt
+        // from its points alone is a straight one, and lands elsewhere.
+        let (played, rate) = match clip.retime() {
             Some(curve) => (clip.duration * curve.consumed(1.0), curve.speed_at(1.0)),
             None => (clip.duration * clip.speed, clip.speed),
         };
@@ -3441,6 +3443,35 @@ mod tests {
 
     /// A clip with nothing past its out-point holds its last frame into the
     /// span instead.
+    /// The held last frame of a clip on a smooth speed curve is the frame
+    /// the curve the export plays ends on, not the one its points alone,
+    /// joined by straight lines, would end on.
+    #[test]
+    fn a_held_last_frame_follows_the_smooth_curve() {
+        let mut clip = ExportClip::blank(ClipKind::Video, 0.0, 4.0, 0);
+        clip.source_start = 1.0;
+        clip.speed_curve = vec![(0.0, 1.0), (1.0, 3.0)];
+        clip.speed_slopes = vec![6.0, 0.0];
+        let frame = 1.0 / 30.0;
+        let smooth = clip.retime().expect("a curve");
+        let straight = SpeedCurve::new(&clip.speed_curve).expect("a curve");
+        let at = |curve: &SpeedCurve| {
+            1.0 + clip.duration * curve.consumed(1.0) - frame * curve.speed_at(1.0)
+        };
+        assert!(
+            (at(&smooth) - at(&straight)).abs() > 0.01,
+            "the slopes must move the end for this test to tell them apart"
+        );
+        let held = last_frame_held(&clip, 4.0, 0.5, frame);
+        assert!(held.hold);
+        assert!(
+            (held.source_start - at(&smooth)).abs() < 1e-9,
+            "{} vs {}",
+            held.source_start,
+            at(&smooth)
+        );
+    }
+
     #[test]
     fn a_side_with_no_footage_to_give_holds_its_frame() {
         let mut clips = vec![
