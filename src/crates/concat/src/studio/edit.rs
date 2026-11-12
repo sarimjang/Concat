@@ -200,6 +200,8 @@ impl Studio {
                     message: tf("studio.projectTakeoverMessage", &[&holder, &since]).into(),
                     action: t("studio.projectTakeoverAction").into(),
                     calm: true,
+                    // Nothing is deleted: the project changes hands.
+                    glyph: crate::ui::Glyph::Lock,
                     ..Default::default()
                 }
             }
@@ -208,6 +210,7 @@ impl Studio {
                 title: t("close.unsavedTitle").into(),
                 message: tf("close.unsavedMessage", &[error]).into(),
                 action: t("close.quitWithoutSaving").into(),
+                glyph: crate::ui::Glyph::Warning,
                 ..Default::default()
             },
             Confirm::QuitWhileExporting { count, .. } => crate::ui::ConfirmData {
@@ -215,6 +218,7 @@ impl Studio {
                 title: t("close.exportingTitle").into(),
                 message: exporting_message(*count).into(),
                 action: t("close.quitAnyway").into(),
+                glyph: crate::ui::Glyph::Warning,
                 ..Default::default()
             },
             Confirm::Restart => crate::ui::ConfirmData {
