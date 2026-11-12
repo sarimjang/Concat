@@ -32,7 +32,7 @@ The helper therefore launches `nice -n 19 <bin> --mcp headless` with `HOME=<run>
 
 - Helper: `.claude/skills/verify-concat/scripts/concat-verify.py` (run from anywhere; paths below are relative to the repo root). It needs Python ≥ 3.11 (`tomllib`, `hashlib.file_digest`).
 - Journeys (one per feature): `.claude/skills/verify-concat/features/journeys/*.json`.
-- Evidence + scratch root: `$CONCAT_VERIFY_ROOT`, default `/private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence`. In a new session, point it at your own scratchpad: `export CONCAT_VERIFY_ROOT="<your scratchpad>/verify-evidence"`.
+- Evidence + scratch root: `$CONCAT_VERIFY_ROOT` or `--root DIR` (before the subcommand: `concat-verify.py --root DIR run ...`). There is no default - a scratch folder belongs to one session - so point it at your own scratchpad first: `export CONCAT_VERIFY_ROOT="<your scratchpad>/verify-evidence"`. Without either, every command but `diff` stops and says so.
 - Per run: `<root>/<run-id>/home` (fake HOME), `<root>/<run-id>/work` (projects, exports), `<root>/<run-id>/evidence` (kept), `<root>/<run-id>/server.pid`. Shared test media: `<root>/fixtures/a.mp4` (4 s testsrc2 + 440 Hz), `<root>/fixtures/b.mp4` (3 s SMPTE bars + 660 Hz), both 320×180 @ 30 fps.
 - Speech fixtures, only when asked for (see Speech fixtures and `--place`): `<root>/fixtures/models/ggml-tiny.bin`, `<root>/fixtures/speech-zh.mp4`, `<root>/fixtures/speech-en.mp4`, `<root>/fixtures/speech.json`.
 

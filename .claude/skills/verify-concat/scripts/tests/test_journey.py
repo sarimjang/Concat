@@ -4,7 +4,9 @@ Standard library only. Nothing outside a temporary folder is touched.
 Run: python3 -m unittest discover -s <this folder> -v
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -112,6 +114,20 @@ class JevTraces(unittest.TestCase):
     def test_a_journey_that_uses_jev_may_leave_them(self):
         listed = {"app.concat.editor": ["secrets.json", "jev-usage"]}
         self.assertEqual(verify.jev_failures(listed, uses_jev=True), [])
+
+
+class ChosenRoot(unittest.TestCase):
+    def test_no_root_stops_and_says_how_to_give_one(self):
+        with contextlib.redirect_stderr(io.StringIO()) as said, self.assertRaises(SystemExit):
+            verify.chosen_root(None)
+        self.assertIn("CONCAT_VERIFY_ROOT", said.getvalue())
+        self.assertIn("--root", said.getvalue())
+
+    def test_a_given_root_is_used(self):
+        self.assertEqual(verify.chosen_root("/scratch/verify-evidence"), "/scratch/verify-evidence")
+
+    def test_nothing_points_at_a_fixed_session_folder(self):
+        self.assertNotIn("scratchpad", HELPER.read_text(encoding="utf-8").split("def chosen_root")[0])
 
 
 if __name__ == "__main__":

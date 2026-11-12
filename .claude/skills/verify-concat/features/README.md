@@ -5,7 +5,7 @@ This directory is the maintained source for verifying Concat's user-facing editi
 ## Baseline preconditions
 
 - Build this checkout: `cd "<repo>/src" && nice -n 19 cargo build --profile quick -j 4 -p concat`.
-- Set `CONCAT_VERIFY_ROOT` to a scratch folder you own (default: this session's scratchpad `verify-evidence/`).
+- Set `CONCAT_VERIFY_ROOT` to a scratch folder you own (your session's scratchpad `verify-evidence/`); there is no default.
 - Make the test media once: `.claude/skills/verify-concat/scripts/concat-verify.py fixtures` (`a.mp4` 4 s testsrc2, `b.mp4` 3 s SMPTE bars, 320×180 @ 30 fps, with audio).
 - Run `.claude/skills/verify-concat/scripts/concat-verify.py doctor` and require `DOCTOR OK`.
 - Never drive an instance this run did not start; never use the session's `mcp__concat__*` tools (they drive the user's window).

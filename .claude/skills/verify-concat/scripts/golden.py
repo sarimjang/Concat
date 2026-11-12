@@ -760,7 +760,8 @@ def cmd_compare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default=str(cv.DEFAULT_ROOT), help="concat-verify scratch root (fixtures, runs)")
+    parser.add_argument("--root", default=cv.DEFAULT_ROOT,
+                        help="concat-verify scratch root (fixtures, runs; env CONCAT_VERIFY_ROOT); before the subcommand")
     sub = parser.add_subparsers(dest="command", required=True)
     cap = sub.add_parser("capture")
     cap.add_argument("--bin", required=True)
@@ -776,6 +777,7 @@ def main():
         p.add_argument("--scenarios", default=str(SCENARIOS), help="scenario dir (default: features/golden)")
         p.add_argument("--only", help="comma list of scenario ids, e.g. S2,S3")
     args = parser.parse_args()
+    args.root = cv.chosen_root(args.root)
     global CODEC
     CODEC = getattr(args, "codec", None) or CODEC
     {"capture": cmd_capture, "compare": cmd_compare}[args.command](args)
