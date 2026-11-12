@@ -80,6 +80,9 @@ pub enum Disabled {
     KeyUnreadable,
     /// No key is set where this process looks.
     NoKey,
+    /// TypeSafe refused the key (HTTP 401) in this process, and no
+    /// request with it has worked since.
+    KeyRejected,
     /// This month's usage file is there but cannot be read, so the budget
     /// cannot be checked.
     BudgetUnknown,
@@ -94,9 +97,10 @@ pub fn status(source: KeySource, config: &JevConfig, dirs: &AppDirs) -> JevStatu
         log::warn!("jev: {error}, so Jev is not in use");
     });
     let usage = month_spend(&Ledger::new(dirs), config.monthly_budget_usd).ok();
-    let reason = match (key, &usage) {
+    let reason = match (&key, &usage) {
         (Err(()), _) => Some(Disabled::KeyUnreadable),
         (Ok(None), _) => Some(Disabled::NoKey),
+        (Ok(Some(key)), _) if super::refused(key) => Some(Disabled::KeyRejected),
         (Ok(Some(_)), None) => Some(Disabled::BudgetUnknown),
         (Ok(Some(_)), Some(spend)) if exhausted(spend, config.monthly_budget_usd) => {
             Some(Disabled::BudgetExceeded)
