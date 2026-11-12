@@ -60,6 +60,8 @@ pub use platform::{LinkOpener, install_link_opener};
 pub use platform::{MicrophoneAccess, install_microphone_access};
 mod panes;
 mod prefs;
+#[cfg(target_os = "macos")]
+mod quit_mac;
 mod presets;
 mod source;
 mod speed_ramp;
@@ -335,6 +337,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     // The base fonts, so the preset cards can be drawn in them.
     fonts::register();
     let app = App::new()?;
+    // winit's event loop, and with it the application delegate, exists
+    // now: ⌘Q and the Dock's Quit ask about exports from here on.
+    #[cfg(target_os = "macos")]
+    quit_mac::install();
     app.set_macos(platform::MACOS);
     // A phone wears the phone shell - see ui/phone/ - and its lanes keep
     // the playhead at their middle; the strip and the dock are the desk's.
