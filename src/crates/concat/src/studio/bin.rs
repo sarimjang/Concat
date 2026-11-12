@@ -409,6 +409,7 @@ impl Studio {
             height: strip.height,
             start: start as f32,
             span: span as f32,
+            pace: slint::ModelRc::new(slint::VecModel::from(strip_pace(clip))),
         }
     }
 
@@ -511,6 +512,28 @@ fn wave_source_of(clip: &Clip, source_start: f32) -> impl Fn(f32) -> f32 + use<>
     }
 }
 
+/// How much of `clip`'s cut has played at each of 33 evenly spaced
+/// fractions of it, as a fraction of the whole cut: what the lane reads to
+/// put under each filmstrip tile the frame a speed curve plays there.
+/// Empty for a clip at one pace, which the lane reads as a straight line.
+fn strip_pace(clip: &Clip) -> Vec<f32> {
+    const STEPS: usize = 32;
+    let Some(curve) = clip
+        .speed_curve
+        .as_deref()
+        .and_then(concat_project::speed::curve_of)
+    else {
+        return Vec::new();
+    };
+    let whole = curve.consumed(1.0);
+    if !(whole.is_finite() && whole > 0.0) {
+        return Vec::new();
+    }
+    (0..=STEPS)
+        .map(|step| (curve.consumed(step as f64 / STEPS as f64) / whole).clamp(0.0, 1.0) as f32)
+        .collect()
+}
+
 #[cfg(test)]
 mod wave_tests {
     use super::*;
@@ -553,5 +576,29 @@ mod wave_tests {
         assert!((source_of(1.0) - at(1.0)).abs() < 1e-4);
         assert!((source_of(3.0) - at(3.0)).abs() < 1e-4);
         assert!(source_of(1.0) - 3.0 < 2.0, "slow early on the ramp");
+    }
+
+    #[test]
+    fn a_strip_plays_straight_at_one_pace_and_along_a_curve() {
+        assert!(strip_pace(&clip_at(2.0, None)).is_empty());
+        let curve = vec![
+            model::SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            model::SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ];
+        let pace = strip_pace(&clip_at(2.0, Some(curve)));
+        assert_eq!(pace.len(), 33);
+        assert_eq!((pace[0], pace[32]), (0.0, 1.0));
+        // Slow first: half the clip has played well under half the cut
+        // (from 1x to 3x: the first half's area is 0.75 of the whole 2).
+        assert!((pace[16] - 0.375).abs() < 1e-4, "{}", pace[16]);
+        assert!(pace.windows(2).all(|pair| pair[0] <= pair[1]));
     }
 }

@@ -82,6 +82,11 @@ export struct StripData {
     height: int,
     start: float,
     span: float,
+    /// Under a speed curve: how much of the cut has played, as a fraction
+    /// of `span`, at evenly spaced fractions of the clip (first 0, last 1),
+    /// so a tile shows the frame the curve plays under it. Empty plays at
+    /// one pace.
+    pace: [float],
 }
 
 /// One placed clip, already reduced to what drawing it needs.
