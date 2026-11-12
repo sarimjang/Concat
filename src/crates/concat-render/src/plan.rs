@@ -276,8 +276,8 @@ pub struct PlannedLayer {
     /// fitted picture.
     pub transform: Transform,
     /// The effects to run over the picture, in order, each resolved for
-    /// this frame. The GPU runs the shader; the CPU runs its kernel for the
-    /// package, or draws the picture untreated when it has none.
+    /// this frame. The GPU runs the shader; the CPU reference compositor,
+    /// which runs none, draws the picture untreated.
     pub effects: Vec<ShaderPass>,
     /// A matte over the picture, its alpha the coverage, sampled across the
     /// picture whatever its own size: what a cutout leaves. `None` keeps

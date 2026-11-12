@@ -1297,8 +1297,10 @@ impl From<KeyEase> for concat_core::animate::Ease {
 /// property's own units - and not the relative factor the engine's
 /// `animate::Key` carries. Storing what the user typed is what keeps a key
 /// meaning the same thing after the clip's own scale or gain is changed
-/// underneath it; the conversion to relative happens on the way out, in
-/// `concat_export::flatten::export_keys`.
+/// underneath it. The keys go to the engine absolute as well
+/// (`concat_export::flatten::export_keys`); what makes that work is
+/// `concat_export::flatten::export_base`, which gives a keyed property a
+/// neutral base, so the engine's factor leaves the key's value as it is.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
