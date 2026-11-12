@@ -58,16 +58,46 @@ impl Ledger {
             .fold(0, u64::saturating_add))
     }
 
-    /// Adds the line for a call that `model` answered at `at` for `tokens`
-    /// input tokens.
-    pub(crate) fn record(&self, at: SystemTime, model: &str, tokens: u64) -> std::io::Result<()> {
+    /// The usage file for the UTC month of `at`, open for adding lines,
+    /// with the folder and the file made when they are missing. A call opens
+    /// it before it is sent: a file that cannot be opened would leave the
+    /// call unrecorded, and the budget unable to refuse the next.
+    pub(crate) fn open(&self, at: SystemTime) -> std::io::Result<Usage> {
         std::fs::create_dir_all(&self.folder)?;
-        let line = format!("{}\t{}\t{tokens}\n", unix_seconds(at), field(model));
-        std::fs::OpenOptions::new()
+        let path = self.file(at);
+        let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(self.file(at))?
-            .write_all(line.as_bytes())
+            .open(&path)?;
+        Ok(Usage { file, path })
+    }
+
+    /// Adds the line for a call that `model` answered at `at` for `tokens`
+    /// input tokens.
+    #[cfg(test)]
+    pub(crate) fn record(&self, at: SystemTime, model: &str, tokens: u64) -> std::io::Result<()> {
+        self.open(at)?.add(at, model, tokens)
+    }
+}
+
+/// A month's usage file, open for adding lines.
+pub(crate) struct Usage {
+    file: std::fs::File,
+    path: PathBuf,
+}
+
+impl Usage {
+    /// Adds the line for a call that `model` answered at `at` for `tokens`
+    /// input tokens, in one write, so that two Concats adding lines side by
+    /// side never interleave them.
+    pub(crate) fn add(&mut self, at: SystemTime, model: &str, tokens: u64) -> std::io::Result<()> {
+        let line = format!("{}\t{}\t{tokens}\n", unix_seconds(at), field(model));
+        self.file.write_all(line.as_bytes())
+    }
+
+    /// Where the file is, for a message.
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.path
     }
 }
 
