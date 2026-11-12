@@ -97,5 +97,22 @@ class EngineBlock(unittest.TestCase):
         self.assertIn("logLack", failure)
 
 
+class JevTraces(unittest.TestCase):
+    def test_a_stored_key_or_usage_folder_fails_the_run(self):
+        listed = {"app.concat.editor": ["jev-usage", "recents.json", "secrets.json"]}
+        failures = verify.jev_failures(listed, uses_jev=False)
+        self.assertEqual(len(failures), 2, failures)
+        self.assertTrue(any("secrets.json" in f for f in failures))
+        self.assertTrue(any("jev-usage" in f for f in failures))
+
+    def test_a_run_without_them_passes(self):
+        self.assertEqual(verify.jev_failures({"app.concat.editor": ["recents.json"]}, uses_jev=False), [])
+        self.assertEqual(verify.jev_failures({}, uses_jev=False), [])
+
+    def test_a_journey_that_uses_jev_may_leave_them(self):
+        listed = {"app.concat.editor": ["secrets.json", "jev-usage"]}
+        self.assertEqual(verify.jev_failures(listed, uses_jev=True), [])
+
+
 if __name__ == "__main__":
     unittest.main()
