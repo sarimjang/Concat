@@ -794,8 +794,10 @@ mod tests {
         );
     }
 
+    /// concat-egy.6.9: a sliver thinner than a mask holds is widened to it
+    /// around its centre, and the edit says so, rather than refused.
     #[test]
-    fn a_sliver_too_thin_to_mask_is_refused() {
+    fn a_sliver_too_thin_to_mask_is_widened() {
         let (mut editor, media, clip) = placed();
         editor
             .apply(Command::UpdateClip {
@@ -810,11 +812,12 @@ mod tests {
             })
             .expect("crops");
         // The crop keeps 2 px of it, under a hundredth of the frame's height.
-        refused(
-            &mut editor,
-            redact(&media, &[(10.0, 20.0, [400.0, 0.0, 482.0, 270.0])]),
-            "mask can hold",
-        );
+        let outcome = editor
+            .apply(redact(&media, &[(10.0, 20.0, [400.0, 0.0, 482.0, 270.0])]))
+            .expect("widened, not refused");
+        assert!(outcome.applied);
+        let notes = crate::notes::take();
+        assert!(notes.iter().any(|note| note.contains("widened")), "{notes:?}");
     }
 
     #[test]

@@ -265,6 +265,8 @@ impl Editor {
         gesture: Option<&str>,
         command: Command,
     ) -> Result<Outcome, CommandError> {
+        // What an earlier edit left unsaid is not this one's to say.
+        crate::notes::take();
         if command.is_view_state() {
             return apply(&mut self.project, &mut self.mint, command);
         }

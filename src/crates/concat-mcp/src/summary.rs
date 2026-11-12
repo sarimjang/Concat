@@ -91,6 +91,9 @@ pub fn view(view: &Value) -> Value {
     if let Some(created) = view.get("createdId").filter(|id| !id.is_null()) {
         summary["createdId"] = created.clone();
     }
+    if let Some(notes) = view.get("notes").filter(|notes| !notes.is_null()) {
+        summary["notes"] = notes.clone();
+    }
     summary
 }
 
@@ -358,5 +361,22 @@ mod tests {
         );
         let summary = super::view(&view(Value::Null));
         assert!(summary["timeline"].get("markers").is_none(), "{summary}");
+    }
+
+    /// An edit's notes (a mask box widened, say) reach the agent; with
+    /// none, the summary leaves the field out.
+    #[test]
+    fn the_summary_carries_the_notes() {
+        let view = json!({
+            "project": { "media": [], "activeTimelineId": "tl1",
+                         "timelines": [{ "id": "tl1", "name": "T", "tracks": [], "clips": [] }] },
+            "canUndo": true, "canRedo": false,
+            "settings": { "name": "P", "width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1 },
+            "notes": ["The box was widened."]
+        });
+        assert_eq!(super::view(&view)["notes"], json!(["The box was widened."]));
+        let mut quiet = view.clone();
+        quiet.as_object_mut().expect("an object").remove("notes");
+        assert!(super::view(&quiet).get("notes").is_none());
     }
 }

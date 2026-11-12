@@ -28,6 +28,7 @@ pub mod doc;
 pub mod editor;
 pub mod mask_rect;
 pub mod model;
+pub mod notes;
 pub mod placement;
 pub mod runs;
 pub mod source_map;

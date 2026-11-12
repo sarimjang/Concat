@@ -284,6 +284,5 @@ Evidence: concat-project/src/commands/mask_rect.rs:51-71, concat-project/src/com
 
 - The "picture" size (`Geometry.fitted`) is not reported through MCP, so a caller writing a `clip-picture` box in px has to work it out; `output-frame` and `media-source` boxes do not need it (mask-pixel-rect, concat-egy.3.4).
 - `setClipMaskRect` refuses a box with no overlap with its space's picture, but a `media-source` box wholly inside the cropped-away part of the source, or an `output-frame` box wholly in the letterbox beside a fitted clip, is still accepted and masks the clip away (mask-pixel-rect design DD-4).
-- A box smaller than `MIN_SIZE` (1% of the fitted short side, about 10.8 px at 1080p) is refused; callers widen small detection boxes first (concat-egy.6.9).
 - Region-sourced masks with "empty means not redacted" semantics do not exist; only the shape mask and the cutout matte exist (concat-egy.6.4).
 - Mask tracking into keyframes does not exist (concat-egy.6.6).
