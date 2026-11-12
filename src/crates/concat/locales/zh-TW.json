@@ -834,6 +834,7 @@
   "studio.projectOpenThroughRemote": "此專案正透過遠端 API 打開",
   "studio.projectHolderApi": "遠端 API",
   "studio.projectHolderOther": "Concat 程序",
+  "studio.projectBusyElsewhere": "另一個 Concat 正在開啟或關閉此專案，請稍後再試。",
   "studio.projectHolderUnknownTime": "未知時間",
   "studio.projectHolderWindow": "Concat 視窗",
   "studio.projectTakeoverAction": "接手",

@@ -834,6 +834,7 @@
   "studio.projectOpenThroughRemote": "이 프로젝트는 원격 API를 통해 열려 있습니다",
   "studio.projectHolderApi": "the Remote API",
   "studio.projectHolderOther": "a Concat process",
+  "studio.projectBusyElsewhere": "Another Concat is opening or closing this project right now. Try again in a moment.",
   "studio.projectHolderUnknownTime": "at an unknown time",
   "studio.projectHolderWindow": "a Concat window",
   "studio.projectTakeoverAction": "Take Over",

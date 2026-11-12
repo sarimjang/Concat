@@ -174,6 +174,9 @@ impl std::fmt::Display for Refusal {
                 }
                 Ok(())
             }
+            Refusal::Elsewhere(owner) if owner.is_unknown() => {
+                f.write_str("being opened or closed by another Concat process right now")
+            }
             Refusal::Elsewhere(owner) => {
                 let what = match owner.role.as_str() {
                     "window" => "a Concat window",
@@ -253,6 +256,24 @@ mod refusal_text_tests {
         })
         .to_string();
         assert_eq!(text, "open in another Concat process's API (process 4242)");
+    }
+
+    /// A claim that lost the lock file to another process on every try
+    /// knows no owner: the folder is busy, and waiting is what helps, not
+    /// closing a process that cannot be named.
+    #[test]
+    fn a_refusal_that_names_nobody_says_the_project_is_busy() {
+        let text = Refusal::Elsewhere(lock::Owner {
+            pid: None,
+            role: String::new(),
+            started_ms: None,
+        })
+        .to_string();
+        assert_eq!(
+            text,
+            "being opened or closed by another Concat process right now"
+        );
+        assert!(!text.contains("process ?"), "{text}");
     }
 }
 
@@ -829,6 +850,7 @@ impl Api {
                 Refusal::Elsewhere(owner) if owner.role == "window" => {
                     ". To work on it from an agent, turn on Settings > Automation in that window and run the agent with `concat --mcp window`; the project on screen stays the window's until live mode lands"
                 }
+                Refusal::Elsewhere(owner) if owner.is_unknown() => ". Try again in a moment",
                 Refusal::Elsewhere(_) => ". Close it there first",
                 Refusal::Here(_) | Refusal::Unsafe(_) => "",
             };

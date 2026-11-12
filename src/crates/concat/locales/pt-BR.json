@@ -834,6 +834,7 @@
   "studio.projectOpenThroughRemote": "Este projeto está aberto pela API remota",
   "studio.projectHolderApi": "the Remote API",
   "studio.projectHolderOther": "a Concat process",
+  "studio.projectBusyElsewhere": "Another Concat is opening or closing this project right now. Try again in a moment.",
   "studio.projectHolderUnknownTime": "at an unknown time",
   "studio.projectHolderWindow": "a Concat window",
   "studio.projectTakeoverAction": "Take Over",

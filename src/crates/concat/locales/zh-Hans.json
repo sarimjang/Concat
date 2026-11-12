@@ -834,6 +834,7 @@
   "studio.projectOpenThroughRemote": "此项目正通过远程 API 打开",
   "studio.projectHolderApi": "远程 API",
   "studio.projectHolderOther": "Concat 进程",
+  "studio.projectBusyElsewhere": "另一个 Concat 正在打开或关闭此项目，请稍后再试。",
   "studio.projectHolderUnknownTime": "未知时间",
   "studio.projectHolderWindow": "Concat 窗口",
   "studio.projectTakeoverAction": "接管",

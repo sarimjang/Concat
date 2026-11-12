@@ -59,6 +59,13 @@ pub struct Owner {
 }
 
 impl Owner {
+    /// Whether the record names nobody: the lock file changed hands each
+    /// time it was read, so the folder is busy being opened or closed
+    /// right now rather than held by a process that can be named.
+    pub fn is_unknown(&self) -> bool {
+        self.pid.is_none() && self.role.is_empty()
+    }
+
     /// This process taking a role now.
     pub fn now(role: &str) -> Owner {
         Owner {
