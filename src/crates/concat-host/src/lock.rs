@@ -142,6 +142,7 @@ impl ProjectLock {
             // lock taken on the file it removed guards nothing. Locked, the
             // path must still be this file, or the open starts over.
             if !same_file(&file, &path) {
+                unlock(&file);
                 continue;
             }
             let owner = Owner::now(role);
@@ -189,7 +190,14 @@ impl ProjectLock {
         let path = folder.join(FILE);
         let mut file = File::open(&path).ok()?;
         match try_lock(&file, false) {
-            Ok(()) => None,
+            // Let go at once, not as the handle closes: a process spawned
+            // meanwhile holds a copy of the handle until it execs, and the
+            // lock with it, which a claim then takes for a holder
+            // (concat-egy.2.12).
+            Ok(()) => {
+                unlock(&file);
+                None
+            }
             Err(TryLockError::WouldBlock) => {
                 let owner = owner_in(&mut file);
                 (owner.pid != Some(std::process::id())).then_some(owner)
@@ -383,6 +391,44 @@ mod tests {
                 started_ms: None,
             }
         );
+    }
+
+    /// The flake behind concat-egy.2.12: a look at who holds a folder,
+    /// taken while another thread spawns a process, left its shared lock
+    /// in the child's copy of the handle until it exec'd, and the next
+    /// claim was refused by a holder that had died long ago. Thousands of
+    /// spawns, so by hand: `cargo test -p concat-host --lib -- --ignored
+    /// a_look_at_the_holder_never_outlives_itself`.
+    #[test]
+    #[ignore = "spawns thousands of processes; run by hand"]
+    fn a_look_at_the_holder_never_outlives_itself() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let stop = Arc::new(AtomicBool::new(false));
+        let spawners: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let _ = Command::new("/usr/bin/true").status();
+                    }
+                })
+            })
+            .collect();
+        let mut refused = 0;
+        for _ in 0..3000 {
+            let scratch = tempfile::tempdir().expect("scratch");
+            std::fs::write(scratch.path().join(FILE), "999999\nwindow\n0\n").expect("written");
+            assert_eq!(ProjectLock::holder(scratch.path()), None);
+            if ProjectLock::acquire(scratch.path(), "api").is_err() {
+                refused += 1;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for spawner in spawners {
+            let _ = spawner.join();
+        }
+        assert_eq!(refused, 0, "claims refused by a lock nobody holds");
     }
 
     #[test]
