@@ -4916,6 +4916,7 @@ mod tests {
             .collect();
         run.sort_by(|a, b| a.start.total_cmp(&b.start));
         assert_eq!(run.len(), 3);
+        assert_eq!(run[0].id, first, "the id given back is the first clip's");
         assert!((run[0].start - 20.0).abs() < 1e-9);
         for pair in run.windows(2) {
             assert_eq!(pair[0].track_id, lane, "one lane");
