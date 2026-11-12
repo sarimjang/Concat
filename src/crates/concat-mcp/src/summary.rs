@@ -57,6 +57,9 @@ pub fn view(view: &Value) -> Value {
             "id": timeline["id"],
             "name": timeline["name"],
             "duration": round(length, 3),
+            // Whether the other lanes follow an edit to the main lane: on
+            // while the document leaves it out.
+            "linkage": timeline["linkage"].as_bool().unwrap_or(true),
             "tracks": timeline["tracks"]
                 .as_array()
                 .map(|tracks| tracks.iter().enumerate().map(|(index, track)| track_of(index, track)).collect::<Vec<_>>())
@@ -303,6 +306,27 @@ mod tests {
             json!({ "id": "t2", "index": 1, "hidden": true, "muted": true })
         );
         assert_eq!(summary["media"][0]["hasAudio"], true);
+    }
+
+    /// Before an edit to the main lane an agent can see whether the other
+    /// lanes will follow it: on while the document leaves it out.
+    #[test]
+    fn the_summary_says_whether_the_lanes_follow_the_main_lane() {
+        let view = |linkage: Option<bool>| {
+            let mut timeline = json!({ "id": "tl1", "name": "One", "tracks": [], "clips": [] });
+            if let Some(on) = linkage {
+                timeline["linkage"] = json!(on);
+            }
+            json!({
+                "project": { "media": [], "activeTimelineId": "tl1", "timelines": [timeline] },
+                "settings": { "name": "P", "width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1 }
+            })
+        };
+        assert_eq!(super::view(&view(None))["timeline"]["linkage"], true);
+        assert_eq!(
+            super::view(&view(Some(false)))["timeline"]["linkage"],
+            false
+        );
     }
 
     #[test]

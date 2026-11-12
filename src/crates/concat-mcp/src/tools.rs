@@ -299,7 +299,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "timeline_read",
             title: "Read the timeline",
-            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks` with their ids, bottom to top: index 0 is the bottom lane, the last is drawn on top), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need.",
+            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks` with their ids, bottom to top: index 0 is the bottom lane, the last is drawn on top), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need. `timeline.linkage` true means a ripple, trim or speed change on the main lane moves the other lanes with it (`timeline_linkage` turns it off).",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -1627,6 +1627,16 @@ mod tests {
             .find(|tool| tool.name == "clip_update")
             .expect("clip_update");
         assert!(update.description.contains("addTransitionClip"));
+    }
+
+    /// An agent reading the summary is told what its `linkage` means.
+    #[test]
+    fn timeline_read_mentions_linkage() {
+        let read = catalogue()
+            .into_iter()
+            .find(|tool| tool.name == "timeline_read")
+            .expect("timeline_read");
+        assert!(read.description.contains("`timeline.linkage`"));
     }
 
     /// `clips_add_sequence` hands back the first clip it placed
