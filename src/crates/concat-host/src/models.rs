@@ -297,6 +297,7 @@ pub fn fetch(
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(u64, u64), String> {
     record_failure(file, None);
+    let _held = hold_partial(partial)?;
     if let Some(chosen) = take_supplied(file) {
         return adopt(&chosen, file, partial, sha256, cancel, cancelled, progress);
     }
@@ -639,9 +640,114 @@ fn hex(bytes: &[u8]) -> String {
         })
 }
 
+/// Keeps every other Concat process off `partial` while this one fills
+/// it: a window and `concat --mcp headless` fetching one model would
+/// otherwise truncate or append to one file and fail its digest. The
+/// partial keeps its plain name, so a download cut off resumes in the next
+/// process; the lock is a `.lock` beside it, removed again when the hold is
+/// dropped. A folder that cannot hold the lock goes on without it, as
+/// before.
+fn hold_partial(partial: &Path) -> Result<Option<PartialHold>, String> {
+    let mut name = partial.as_os_str().to_owned();
+    name.push(".lock");
+    let path = PathBuf::from(name);
+    // A holder removes the file as it lets go, so a lock taken on a file
+    // that is no longer at `path` guards nothing: open it again.
+    for _ in 0..8 {
+        let file = match std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&path)
+        {
+            Ok(file) => file,
+            Err(error) => {
+                log::warn!("models: no download lock at {}: {error}", path.display());
+                return Ok(None);
+            }
+        };
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err("another Concat is downloading this model right now - wait for it to finish, then try again".to_owned());
+            }
+            Err(std::fs::TryLockError::Error(error)) => {
+                log::warn!("models: no download lock at {}: {error}", path.display());
+                return Ok(None);
+            }
+        }
+        if still_at(&file, &path) {
+            return Ok(Some(PartialHold { file, path }));
+        }
+    }
+    log::warn!(
+        "models: the download lock at {} kept moving",
+        path.display()
+    );
+    Ok(None)
+}
+
+/// A download's hold on its partial; see [`hold_partial`].
+#[derive(Debug)]
+struct PartialHold {
+    file: std::fs::File,
+    path: PathBuf,
+}
+
+impl Drop for PartialHold {
+    fn drop(&mut self) {
+        // Removed while still locked, so whoever opens the name next makes
+        // a new file and locks that. Windows keeps an open file, and the
+        // lock file with it: harmless, it is empty.
+        let _ = std::fs::remove_file(&self.path);
+        let _ = self.file.unlock();
+    }
+}
+
+/// Whether the open `file` is the one at `path` now.
+#[cfg(unix)]
+fn still_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), std::fs::metadata(path)) {
+        (Ok(open), Ok(named)) => open.dev() == named.dev() && open.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+/// Windows does not remove a file another process has open, so the one
+/// locked is the one named.
+#[cfg(not(unix))]
+fn still_at(_file: &std::fs::File, _path: &Path) -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two processes - here two opens, which the lock tells apart the
+    /// same way - never fill one partial at once; the second is told to
+    /// wait, and gets it once the first is done.
+    #[test]
+    fn a_partial_being_filled_elsewhere_is_refused_until_it_is_let_go() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let partial = scratch.path().join("ggml-tiny.bin.part");
+        let first = hold_partial(&partial).expect("free").expect("locked");
+        let refused = hold_partial(&partial).expect_err("held");
+        assert!(
+            refused.contains("another Concat is downloading"),
+            "{refused}"
+        );
+        drop(first);
+        let again = hold_partial(&partial).expect("free again").expect("locked");
+        drop(again);
+        let left: Vec<_> = std::fs::read_dir(scratch.path())
+            .expect("the folder")
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(left.is_empty(), "the lock goes with the hold: {left:?}");
+    }
 
     #[test]
     fn the_mirror_comes_before_upstream() {
