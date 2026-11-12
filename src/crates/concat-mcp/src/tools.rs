@@ -374,7 +374,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "clips_add_sequence",
             "Place clips end to end",
-            "Lays several media items (`mediaIds`, from the bin, in order) end to end starting at `start` seconds, each its media's length (5 s for a still), in one undoable step. With no `trackId` they go on the lowest lane free for the whole run; on a named lane, `ripple: true` makes room as a drop does. `createdId` is the last clip's id; `timeline_read` lists the rest.",
+            "Lays several media items (`mediaIds`, from the bin, in order) end to end starting at `start` seconds, each its media's length (5 s for a still), in one undoable step. With no `trackId` they go on the lowest lane free for the whole run; on a named lane, `ripple: true` makes room as a drop does. `createdId` is the first clip's id; the others follow it on its lane in order, and `timeline_read` lists them.",
             "addClipsInSequence",
         ),
         command(
@@ -1597,6 +1597,21 @@ mod tests {
                 .iter()
                 .all(|tool| !tool.description.contains("top to bottom")),
             "no tool says the lanes go top to bottom"
+        );
+    }
+
+    /// `clips_add_sequence` hands back the first clip it placed
+    /// (`Command::AddClipsInSequence`), and says so.
+    #[test]
+    fn clips_add_sequence_says_its_id_is_the_first_clips() {
+        let sequence = catalogue()
+            .into_iter()
+            .find(|tool| tool.name == "clips_add_sequence")
+            .expect("clips_add_sequence");
+        assert!(
+            sequence
+                .description
+                .contains("`createdId` is the first clip's id")
         );
     }
 

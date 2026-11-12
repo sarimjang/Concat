@@ -31,7 +31,7 @@ Preconditions:
 ## Gotchas
 
 - Address clips by id (`timeline.clips[id=…]`); positions in `timeline.clips` are time-ordered and can change after an edit. Take both ids from step `04`'s timeline, where order is known.
-- `clips_add_sequence` returns the FIRST placed clip as `createdId` (observed: `c3` for clips `c3`,`c4`), although its tool description says the last. Do not use it to find the following clip.
+- `clips_add_sequence` returns the FIRST placed clip as `createdId` (observed: `c3` for clips `c3`,`c4`), as its tool description says. Do not use it to find the following clip.
 - The installed `/Applications/Concat.app` (built Oct 19, also `concat 0.2.8`) ignores `ripple` on `clip_speed` (timeline stays 7 s); the checkout build honours it. Run against the checkout build and heed doctor's `binaryOlderThanHead`.
 - Speed is clamped to 0.0625–16 silently; assert the returned `speed`, not the requested one.
 - `clip_speed` with a string speed is a tool error (`isError: true`), not a protocol error.
