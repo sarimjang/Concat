@@ -334,6 +334,44 @@ mod tests {
         }
     }
 
+    /// How long the one-time painting takes as chapters grow: each
+    /// chapter is two 1080p stills (plain and filled), painted once and
+    /// cached. A measurement, not a check - run it on its own:
+    /// `cargo test --release -p concat-text -- --ignored --nocapture paint_cost`.
+    #[test]
+    #[ignore = "a measurement; prints timings"]
+    fn paint_cost_grows_with_chapters() {
+        let fonts = Fonts::new();
+        for count in [4usize, 12, 30] {
+            let segments: Vec<ChapterSegment> = (0..count)
+                .map(|index| ChapterSegment {
+                    left: index as f64 / count as f64,
+                    right: (index + 1) as f64 / count as f64,
+                    label: format!("Chapter {} title", index + 1),
+                })
+                .collect();
+            let started = std::time::Instant::now();
+            for current in 0..count {
+                for filled in [false, true] {
+                    let bar = ChapterBar {
+                        segments: segments.clone(),
+                        current,
+                        filled,
+                        badge: Some(format!("{}/{count}", current + 1)),
+                        ..bar(0, false, None)
+                    };
+                    render_chapter_bar_frame(&fonts, &bar, W, H).expect("paints");
+                }
+            }
+            let took = started.elapsed();
+            println!(
+                "{count} chapters: {} stills in {took:?} ({:?} each)",
+                count * 2,
+                took / (count as u32 * 2)
+            );
+        }
+    }
+
     fn pixels(bar: &ChapterBar) -> RenderedFrame {
         render_chapter_bar_frame(&Fonts::new(), bar, W, H).expect("paints")
     }
