@@ -87,6 +87,10 @@ libc = "0.2"
 # `leave` in lib.rs.
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+# The Objective-C runtime, to give winit's application delegate the
+# terminate question it lacks; see src/quit_mac.rs. Already in the lock for
+# iOS, so nothing new is fetched.
+objc2 = "0.6"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 slint = { version = "1.18", default-features = false, features = [

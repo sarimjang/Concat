@@ -1,0 +1,16 @@
+{
+  "name": "mac-quit-export",
+  "about": "For the mac-quit-asks human-verify (concat-egy.2.16): in a window from `window start`, starts a five-minute 1080p export through the window's API and leaves it running, so a person can press ⌘Q or quit from the Dock while it renders and see the export confirmation. Run with --window; the export is not waited for.",
+  "steps": [
+    {"tool": "concat_version", "as": "version", "expect": [{"path": "mcp.mode", "eq": "window"}]},
+    {"tool": "project_create", "as": "created", "args": {"location": "${WORK}", "name": "Quit", "video": {"width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1}}},
+    {"tool": "media_import", "as": "ma", "args": {"path": "${WORK}/Quit", "file": "${FIXTURES}/long1080.mp4"}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Quit", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 0.0}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Quit", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 60.0}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Quit", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 120.0}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Quit", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 180.0}},
+    {"tool": "clip_add", "args": {"path": "${WORK}/Quit", "mediaId": "${steps.ma.createdId}", "trackId": "${steps.created.timeline.tracks.0.id}", "start": 240.0}},
+    {"tool": "project_save", "args": {"path": "${WORK}/Quit"}},
+    {"tool": "export_start", "as": "job", "args": {"path": "${WORK}/Quit", "output": "${WORK}/quit.mp4", "release": false}}
+  ]
+}
