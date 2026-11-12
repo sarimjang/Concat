@@ -322,7 +322,8 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 1. **Propose 前同步**：每個 Spectra change propose 前，先 `git fetch origin`，把工作分支 rebase 到 `origin/main`，再執行 `docs/spectra/tools/reanchor.py <舊基準> HEAD --write`，換算 spec 與 bd 的行號。`CHANGED` 的引用必須由人或 agent 重讀並修正 spec。最後在 h 節同步紀錄加一行。main 上已有 merge commit，或 spec／bd 已引用我們的 commit hash 時，改用 merge：在同步分支上 `git merge origin/main`，建置與測試全綠後 main 快轉；reanchor.py 的 `<舊基準>` 用合併前的 main HEAD。rebase 會讓被引用的 hash 失效。換算範圍是現行文件（BOUNDARIES 與 specs）和 bd；`changes/archive` 底下的歸檔文件保留寫作當時的行號，不換算。bd 先 `bd export`，對 `.beads/issues.jsonl` 跑 reanchor.py，再 `bd import --allow-stale` 寫回資料庫（jsonl 只是匯出檔；不加 `--allow-stale` 時，`updated_at` 沒變的紀錄會保留資料庫的舊內容）。
 2. **同步前先留備份分支**：命名為 `backup/pre-upstream-sync-<日期>`，用來換算舊行號，也可以在同步出錯時退回。
-3. **我們的改動要能列舉**：每個 commit 標 bd id 或 change 名稱。`git log origin/main..HEAD` 必須等於「我們的全部差異」。
+3. **Archive 後換算 spec 行號**：archive 把 delta 併進主 spec，會讓 BOUNDARIES、spec 與 bd 引用的 `<spec>:N-M` 行號移位。archive 用 `docs/spectra/tools/archive_refs.py --bd --write --archive <change>`（或 archive 後用 `--base <archive 前的 commit>`）：引用的文字在原 requirement 下原樣找到就改成新行號（RELOCATED），找不到就列為 LOST（結束碼 1），由人或 agent 重讀並修正。`--bd` 會先 `bd export`，有改寫時再 `bd import --allow-stale`。
+4. **我們的改動要能列舉**：每個 commit 標 bd id 或 change 名稱。`git log origin/main..HEAD` 必須等於「我們的全部差異」。
 
 **g2. 保持可分離（SHOULD；偏離要在 design.md 說明）**
 
@@ -369,3 +370,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-11-06：D-5 由 user 定案為 (A)：OCR 打碼以 `shape-mask` 矩形的 `layer-mask` 時段表示（每段一個 Layer clip，必要時用 key）。因此 region-matte（#11）不存在、vision-analysis 維持凍結、W4 不存在、ocr-redaction（#12）留在 W3；concat-egy.6.4 關閉（不需要）。
 - 2026-11-10：ocr-redaction（#12，concat-egy.6.5）完成多輪逐圖審查與獨立驗收後 archive；主驗收以 `gt-private.json` 的私密部分未遮為 0，Layer 時段為半開區間，模型快取在正式入口驗 SHA。
 - 2026-11-12：新增 #22 timeline-summary-linkage（concat-egy.3.18），為 time-mapping 的第 ④ 個 owner，只限「MCP timeline summary exposes clip timing and speed curve」加 `linkage`。
+- 2026-11-12：新增 g1.3：archive 後以 `docs/spectra/tools/archive_refs.py` 換算 spec 行號（concat-mw6）；原 g1.3 改為 g1.4。首次實跑（timeline-summary-linkage archive）改了 bd 兩筆 `time-mapping/spec.md:115-125` → `120-130`。
