@@ -105,6 +105,20 @@ def scratch_app_support(home):
             if (support / name).exists()}
 
 
+# What Jev leaves in the app folder: the stored key and the monthly usage files. A run that does
+# not use Jev must leave neither (jev-client: a process that does not use Jev leaves no trace).
+JEV_TRACES = ("secrets.json", "jev-usage")
+
+
+def jev_failures(app_support, uses_jev):
+    """A failure per Jev trace in the scratch home's app folders, unless the journey says
+    `"usesJev": true`. `app_support` is what `scratch_app_support` lists."""
+    if uses_jev:
+        return []
+    return [f"Jev left {name} in the scratch home's {folder}; a journey that uses Jev says \"usesJev\": true"
+            for folder, names in app_support.items() for name in names if name in JEV_TRACES]
+
+
 def check_bin(binary):
     binary = Path(binary).resolve()
     if not binary.is_file():
@@ -755,9 +769,11 @@ def cmd_run(args):
     after = listing_mtime()
     if before != after:
         failures.append(f"the real automation.json changed: {before} -> {after}")
+    app_support = scratch_app_support(lay["HOME"])
+    failures += jev_failures(app_support, journey.get("usesJev") is True)
     summary = {"run": run_id, "journey": journey.get("name"), "exit": code,
                "realAutomationJsonMtime": [before, after], "failures": failures,
-               "placed": placed, "scratchHomeAppSupport": scratch_app_support(lay["HOME"])}
+               "placed": placed, "scratchHomeAppSupport": app_support}
     (evidence / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     print(("PASS " if not failures else "FAIL ") + str(evidence))
