@@ -107,7 +107,7 @@ Evidence: concat-host/src/cutout.rs:155-200, concat-host/src/cutout.rs:212-234
 
 The system SHALL segment with one of three models: the compiled-in MediaPipe selfie model (`selfie-256`, 256×256), the downloaded RVM MobileNetV3 person matting model (long edge up to 512, recurrent state across a run), or the downloaded IS-Net object model (1024×1024, stored at half size). Subject `person` SHALL use the person model, falling back to the compiled-in model when the download fails for a reason other than cancellation; subject `object` SHALL use the object model; subject `auto` SHALL use whatever model the store records, or else try the person model on the first frame of the run and switch to the object model for the whole run when that mask is blank, recording the choice in the store.
 
-Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:82-87, concat-host/src/cutout.rs:140-153, concat-host/src/cutout.rs:255-269, concat-host/src/cutout.rs:351-369, concat-project/src/model.rs:485-500
+Evidence: concat-vision/src/segment.rs:1-21, concat-vision/src/segment.rs:31-55, concat-vision/src/lib.rs:82-87, concat-host/src/cutout.rs:143-155, concat-host/src/cutout.rs:283-295, concat-host/src/cutout.rs:378-394, concat-project/src/model.rs:485-500
 
 #### Scenario: Auto with no person
 
@@ -160,7 +160,7 @@ Evidence: concat-vision/src/brush.rs:4-25, concat-vision/src/store.rs:192-232, c
 
 The system SHALL, before an API/MCP export renders, run every outstanding cutout analysis (job stage `cutout`) and then every outstanding stabilize measurement (stage `stabilize`), in that order, and only then render; a failure or cancellation in either SHALL end the job without rendering.
 
-Evidence: concat-api/src/lib.rs:857-868, concat-api/src/lib.rs:1068-1079, concat-api/src/lib.rs:1100-1124, concat-api/src/job.rs:63-72
+Evidence: concat-api/src/lib.rs:1514-1538, concat-api/src/lib.rs:1592-1605, concat-api/src/lib.rs:1632-1686, concat-api/src/job.rs:108-115
 
 #### Scenario: Export with an un-analysed cutout
 

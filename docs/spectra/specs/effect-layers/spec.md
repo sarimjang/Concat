@@ -90,7 +90,7 @@ Evidence: concat-export/src/resolve.rs:237-289
 
 The system SHALL, for each output frame, take the treatments that cover the frame time, sort them by ascending track, convert each through `Treatment::planned_at` to a `PlannedTreatment { track, effects, strength, mask }` (passes, strength and the mask with its keyed numbers resolved at that time, the keys at the fraction `(t - start) / (end - start)` clamped to 0..1), and attach them to the `FramePlan` before the compositor renders it. The paused-preview path SHALL build its `PlannedTreatment`s through the same `Treatment::planned_at`.
 
-Evidence: concat-export/src/lib.rs:2409-2418, concat-export/src/lib.rs:2973-2982, concat-export/src/resolve.rs:239-274, concat-render/src/plan.rs:729-758
+Evidence: concat-export/src/lib.rs:2411-2420, concat-export/src/lib.rs:2975-2984, concat-export/src/resolve.rs:239-274, concat-render/src/plan.rs:729-758
 
 #### Scenario: Two overlapping layers
 
@@ -124,7 +124,7 @@ Evidence: concat-render/src/gpu.rs:1662-1714, concat-render/src/gpu.rs:1874-1931
 
 The system SHALL, when a packaged transition span covers the frame, split the planned treatments into those whose track is below the transition clip's own lane (applied to both the outgoing and incoming stages before they are combined) and the rest (applied, with every layer above the transition's lane, over the combined picture). The same split SHALL apply when the package's shader cannot run and the two stages are dissolved instead.
 
-Evidence: concat-export/src/lib.rs:2395-2404, concat-export/src/lib.rs:2553-2566, concat-export/src/lib.rs:2605-2631, concat-export/src/lib.rs:2638-2655
+Evidence: concat-export/src/lib.rs:2397-2406, concat-export/src/lib.rs:2555-2568, concat-export/src/lib.rs:2607-2633, concat-export/src/lib.rs:2648-2658
 
 #### Scenario: Layer under the incoming lane
 
@@ -136,7 +136,7 @@ Evidence: concat-export/src/lib.rs:2395-2404, concat-export/src/lib.rs:2553-2566
 
 The system SHALL resolve a non-layer clip's effect chain to the enabled entries of `effects` whose package has a shader, in their applied order, and SHALL evaluate keyed parameters at the clip's own fraction of time (`engine_clip.fraction_at(time)`) each frame. Unknown package ids SHALL contribute no pass.
 
-Evidence: concat-export/src/resolve.rs:446-449, concat-export/src/resolve.rs:517-529, concat-export/src/lib.rs:2009-2053, concat-effects/src/catalogue.rs:1249-1263
+Evidence: concat-export/src/resolve.rs:446-449, concat-export/src/resolve.rs:517-529, concat-export/src/lib.rs:2305-2319, concat-effects/src/catalogue.rs:1249-1263
 
 #### Scenario: Disabled entry in chain
 
@@ -148,7 +148,7 @@ Evidence: concat-export/src/resolve.rs:446-449, concat-export/src/resolve.rs:517
 
 The system SHALL render a picture layer in this order: the cutout matte is multiplied into the decoded frame's alpha before the layer is planned (see vision-analysis); then crop/flips/fit (when the plan draws them) and the clip's effect passes run over the picture; then the shape mask (`clip.mask`, as `PlannedLayer.shape`), fades and wipes weigh it in the placed quad; then placement and blend. The export and preview paths SHALL NOT populate `PlannedLayer.mask`; a cutout reaches the compositor only as frame alpha.
 
-Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1739-1798, concat-export/src/lib.rs:1901-1910, concat-export/src/lib.rs:1833-1847, concat-export/src/lib.rs:1339-1364, concat-render/src/plan.rs:871
+Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1739-1798, concat-export/src/lib.rs:1905-1924, concat-export/src/lib.rs:1836-1851, concat-export/src/lib.rs:1388-1413, concat-render/src/plan.rs:871
 
 #### Scenario: Pixelate on a clip with a shape mask
 
@@ -165,7 +165,7 @@ Evidence: concat-render/src/plan.rs:17-22, concat-render/src/gpu.rs:1739-1798, c
 
 The system SHALL render exports and previews with `WgpuCompositor` (on the machine's GPU or its software adapter); the CPU compositor (`reference`) SHALL exist only under `cfg(test)` as a parity oracle and does not apply effects or treatments. When no GPU and no software adapter is available the export SHALL fail with the `NO_RENDERER` message.
 
-Evidence: concat-render/src/lib.rs:18-28, concat-render/src/reference.rs:46-57, concat-export/src/lib.rs:1471-1476
+Evidence: concat-render/src/lib.rs:18-28, concat-render/src/reference.rs:46-57, concat-export/src/lib.rs:1524-1543
 
 #### Scenario: No renderer
 
