@@ -4,7 +4,7 @@
 
 A search SHALL ask Jev only when its query, trimmed, contains a character outside ASCII or the substring search matches fewer than 3 packages. The substring search SHALL be the case-insensitive containment of the trimmed query in a package's name or description, as before this change. Otherwise the search SHALL send nothing and return the substring matches. The substring search SHALL give its matches in two runs: first those whose name contains the query, then those whose description alone contains it, each run in catalogue order.
 
-Evidence: concat-host/src/jev/search.rs:200, concat-host/src/jev/search.rs:208
+Evidence: concat-host/src/jev/search.rs:200, concat-host/src/jev/search.rs:209-211, concat-host/src/jev/search.rs:216, concat-api/src/search.rs:234-238
 
 #### Scenario: Deciding whether to ask
 
