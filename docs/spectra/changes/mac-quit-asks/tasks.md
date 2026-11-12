@@ -15,4 +15,4 @@
 
 **action:** 按 ⌘Q → 看到「輸出中要離開嗎」並取消 → 輸出繼續 → 從 Dock 結束 → 確認 → app 存檔並結束；再開一次、不輸出時按 ⌘Q → 立即結束。結果記入本 change 的 verification.md 後勾選 2.2。
 
-- [ ] 2.2 human-verify 結果記入 `docs/spectra/changes/mac-quit-asks/verification.md`。驗證：檔案記下上面五個步驟各自的結果。 [after: 2.1]
+- [x] 2.2 human-verify 結果記入 `docs/spectra/changes/mac-quit-asks/verification.md`。驗證：檔案記下上面五個步驟各自的結果。 [after: 2.1]
