@@ -269,7 +269,7 @@ def lookup(data, path):
             current = found[0]
         elif part == "#len":
             current = len(current)
-        elif isinstance(current, list):
+        elif isinstance(current, (list, tuple)):
             current = current[int(part)]
         else:
             current = current[part]
@@ -395,7 +395,8 @@ def frame_diff(a, b, box):
                 n_out += 1
     return {
         "size": [width, height],
-        "bbox": delta.point(lambda v: 255 if v > 8 else 0).getbbox(),
+        # A list, as JSON has it, so a journey reads `bbox.0`; None when nothing differs.
+        "bbox": list(changed) if (changed := delta.point(lambda v: 255 if v > 8 else 0).getbbox()) else None,
         "insideMean": round(inside / n_in, 3) if n_in else None,
         "outsideMean": round(outside / n_out, 3) if n_out else None,
     }

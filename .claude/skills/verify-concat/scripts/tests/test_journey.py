@@ -130,5 +130,27 @@ class ChosenRoot(unittest.TestCase):
         self.assertNotIn("scratchpad", HELPER.read_text(encoding="utf-8").split("def chosen_root")[0])
 
 
+class BoundingBox(unittest.TestCase):
+    def test_a_side_of_a_tuple_or_list_reads_by_index(self):
+        self.assertEqual(verify.lookup({"bbox": (3, 4, 10, 12)}, "bbox.0"), 3)
+        self.assertEqual(verify.lookup({"bbox": [3, 4, 10, 12]}, "bbox.3"), 12)
+
+    def test_frame_diff_gives_the_changed_box_as_a_list(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.png", Path(tmp) / "b.png"
+            Image.new("RGB", (20, 10), "black").save(a)
+            changed = Image.new("RGB", (20, 10), "black")
+            for x in range(5, 9):
+                for y in range(2, 4):
+                    changed.putpixel((x, y), (255, 255, 255))
+            changed.save(b)
+            result = verify.frame_diff(str(a), str(b), None)
+            same = verify.frame_diff(str(a), str(a), None)
+        self.assertEqual(result["bbox"], [5, 2, 9, 4])
+        self.assertEqual(verify.lookup(result, "bbox.2"), 9)
+        self.assertIsNone(same["bbox"])
+
+
 if __name__ == "__main__":
     unittest.main()

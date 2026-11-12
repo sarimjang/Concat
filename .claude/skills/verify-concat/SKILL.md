@@ -102,7 +102,7 @@ A journey is `{"name", "engine"?, "usesJev"?, "steps": [...]}`. Step kinds:
 - `{"copy": "<file>", "to": "<name in evidence>"}` — keep a side effect (`concat.json`, the `.mp4`); `.json` files are parsed into `json`.
 - `{"ffprobe": "<mp4>"}` → `{duration, size, width, height, codec, streams}`.
 - `{"extract": "<mp4>", "time": s, "to": "<png>"}` — one decoded frame of an export.
-- `{"diff": ["<a.png>", "<b.png>"], "box": [x, y, w, h]}` → `{insideMean, outsideMean, bbox}` (box in frame fractions).
+- `{"diff": ["<a.png>", "<b.png>"], "box": [x, y, w, h]}` → `{insideMean, outsideMean, bbox}` (box in frame fractions; `bbox` is `[left, top, right, bottom]` in pixels, right/bottom exclusive, or null when nothing differs - read a side as `bbox.0`).
 - `{"image": "<png>"}` → `{size, mode}`.
 
 Values may use `${WORK}`, `${EVIDENCE}`, `${FIXTURES}`, `${HOME}`, `${RUN}`, `--var KEY=VALUE` (always a string), `${SPEECH...}`, and `${steps.<as>.<path>}` into an earlier step's `structuredContent`. Paths are dotted, with `#len`, list indexes (`-1` is the last), and `clips[id=c3]` selectors that pick the first match (a path may begin with one; a selector value cannot hold a `.`). A placeholder that is the whole string keeps the JSON type of what it names (a list, a number); inside a longer string it becomes text. `expect` items: `{"path", "eq" | "approx"(+"tol") | "gt" | "lt" | "contains"}`.
