@@ -88,6 +88,10 @@ impl Studio {
             // Another process has it - a second window, an agent's
             // `concat --mcp`, the CLI - and two saving one folder lose
             // each other's work.
+            Err(concat_api::Refusal::Elsewhere(owner)) if owner.is_unknown() => {
+                log::warn!("project: {} is busy in another process", info.path);
+                return Err(t("studio.projectBusyElsewhere"));
+            }
             Err(concat_api::Refusal::Elsewhere(owner)) => {
                 let pid = owner
                     .pid
