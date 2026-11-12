@@ -170,7 +170,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | jev-client | 新 | **jev-client** | jev-settings、jev-mcp-tools、asset-search、ocr-redaction（條件式） |
 | jev-settings | 新 | **jev-settings** | — |
 | jev-mcp-tools | 新 | ① **jev-mcp-tools**（已 archive，2026-11-02；只限 `jev_status` 與共用的 `jevBand` 回傳型別）→ ② **jev-key-rejected**（只限 MODIFY「The reason a status is disabled」：加 `key_rejected`） | asset-search |
-| asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數） | — |
+| asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | ① **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數）→ ② **search-name-first**（只限 MODIFY「Jev is asked only when the substring search cannot answer」：子字串結果的順序） | — |
 | mcp-tool-surface | 新（現況：`tools/list` 每個工具的 schema 由 API 的 schema 切出並展開；`edit_apply` 帶整套編輯詞彙，2026-11-06 實測全清單 187,808 bytes） | **mcp-tool-budget**（已 archive，2026-11-06） | — |
 
 **嵌入規則**：在某個既有工具或 UI 流程加 Jev 參數或欄位，由**擁有該功能的 change** 擁有（例：`effects_list.query` 屬 asset-search），jev-mcp-tools 不擁有其他工具的參數。
@@ -216,6 +216,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 22 | **timeline-summary-linkage** | 1 | time-mapping（只限 b 表 ④ 的那條 requirement） | clip-timing（`linkage` 的語意與 setTimelineLinkage） | concat-egy.3.18 | 無（time-mapping ①–③ 已 archive） | 改 linkage 的行為；每個指令的 rippleScope；GUI；摘要的其他欄位 |
 | 23 | **linkage-gap-sync** | 1 | sound-layers（只限 b 表那一條 Known Gap）；clip-timing（只限 b 表 ③ 那一條 Known Gap） | linked-retime（已 archive）、timeline-summary-linkage（已 archive） | concat-egy.3.17 | 無 | 改任何 requirement 或程式；sound-layers 的其他內容（仍凍結） |
 | 24 | **jev-key-rejected** | 2 | jev-mcp-tools（只限 b 表 ② 那條 requirement） | jev-client（401 的判定、`Secret`） | concat-bqh | 無 | 被拒後不再送 Jev 請求（搜尋照舊送、照舊退回）；設定頁 UI（→jev-settings）；把拒絕記錄寫到磁碟 |
+| 25 | **search-name-first** | 2 | asset-search（只限 b 表 ② 那條 requirement） | jev-client | concat-pw5 | 無 | 命中 ≥3 時改送 Jev；GUI 效果架的排列；Jev 回答的排序 |
 
 **Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
@@ -375,3 +376,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-11-12：新增 g1.3：archive 後以 `docs/spectra/tools/archive_refs.py` 換算 spec 行號（concat-mw6）；原 g1.3 改為 g1.4。首次實跑（timeline-summary-linkage archive）改了 bd 兩筆 `time-mapping/spec.md:115-125` → `120-130`。
 - 2026-11-12：新增 #23 linkage-gap-sync（concat-egy.3.17）：user 選「開小變更只改這一句」，sound-layers 其餘仍凍結；順帶修 clip-timing 的 3.16 Known Gap（timeline-summary-linkage 已讓 `timeline_read` 回報 linkage，當時漏改）。
 - 2026-11-12：新增 #24 jev-key-rejected（concat-bqh），jev-mcp-tools 的第 ② 個 owner：key 被 TypeSafe 拒絕後，`jev_status` 回 `disabled`／`key_rejected`，並寫一行 log。
+- 2026-11-12：新增 #25 search-name-first（concat-pw5），asset-search 的第 ② 個 owner：子字串結果先列名稱命中，再列只有說明命中的。

@@ -229,6 +229,14 @@ fn holds(key: &SearchKey, package: &PackageInfo) -> bool {
     search::substring(&key.query, &package.name, &package.description)
 }
 
+/// The substring matches among `packages`, name matches first, each run
+/// in catalogue order (`search::substring_rank`).
+fn matching(key: &SearchKey, packages: Vec<PackageInfo>) -> Vec<PackageInfo> {
+    let mut found: Vec<PackageInfo> = packages.into_iter().filter(|p| holds(key, p)).collect();
+    found.sort_by_key(|p| search::substring_rank(&key.query, &p.name));
+    found
+}
+
 /// The reply to a search of `packages`: Jev's picks first and then the
 /// substring matches when it answered, the matches alone with the reason
 /// when it did not.
@@ -240,7 +248,7 @@ fn reply(
 ) -> Reply {
     let search = match answer {
         Err(reason) => Search {
-            packages: packages.into_iter().filter(|p| holds(key, p)).collect(),
+            packages: matching(key, packages),
             jev: Searched::Fallback {
                 reason: reason.to_owned(),
             },
@@ -252,9 +260,9 @@ fn reply(
                 .filter_map(|id| packages.iter().find(|p| p.id == *id).cloned())
                 .collect();
             found.extend(
-                packages
+                matching(key, packages)
                     .into_iter()
-                    .filter(|p| holds(key, p) && !picks.contains(&p.id.as_str())),
+                    .filter(|p| !picks.contains(&p.id.as_str())),
             );
             Search {
                 packages: found,
@@ -426,6 +434,32 @@ mod tests {
             Response::Result(Reply::Packages(list)) => assert!(list.len() >= 127),
             _ => panic!("the plain list"),
         }
+    }
+
+    /// A package named for the query comes before one that only mentions
+    /// it (asset-search, "Name matches come first"): Corona says "blur" in
+    /// its description and was listed before Gaussian Blur.
+    #[test]
+    fn name_matches_come_before_description_matches() {
+        let (mut api, _scratch) = api_asking(None);
+        let blur = searched(&mut api, None, "blur");
+        let named: Vec<bool> = blur["packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .map(|p| {
+                p["name"]
+                    .as_str()
+                    .expect("a name")
+                    .to_lowercase()
+                    .contains("blur")
+            })
+            .collect();
+        assert!(named.contains(&false), "{blur}");
+        assert!(named.windows(2).all(|pair| pair[0] || !pair[1]), "{blur}");
+        let list = ids(&blur);
+        let at = |id: &str| list.iter().position(|found| *found == id);
+        assert!(at("concat.gaussian-blur") < at("concat.corona"), "{list:?}");
     }
 
     #[test]

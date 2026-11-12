@@ -202,6 +202,14 @@ pub fn substring(query: &str, name: &str, description: &str) -> bool {
     name.to_lowercase().contains(&query) || description.to_lowercase().contains(&query)
 }
 
+/// Where the substring search found `query` in a package it matched:
+/// `0` in the name, `1` in the description alone. The substring search
+/// lists the name matches first, each run in catalogue order, so a search
+/// for "blur" gives Gaussian Blur before Corona, which only mentions blur.
+pub fn substring_rank(query: &str, name: &str) -> u8 {
+    u8::from(!name.to_lowercase().contains(&query.trim().to_lowercase()))
+}
+
 /// Whether Jev is asked about `query` when the substring search found
 /// `matches`: when the query is not all ASCII, which the substring search
 /// cannot read, or when it found too little.
