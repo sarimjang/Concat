@@ -353,6 +353,20 @@ component Clip inherits Rectangle {
                     / 2 / Math.max(1px, self.width);
             }
 
+            /// How much of the cut has played at fraction `x` of the clip:
+            /// `x` at one pace, read off the strip's `pace` under a curve.
+            pure function played(x: float) -> float {
+                if root.item.strip.pace.length < 2 {
+                    return x;
+                }
+                let steps = root.item.strip.pace.length - 1;
+                let place = Math.clamp(x, 0, 1) * steps;
+                let below = Math.min(Math.floor(place), steps - 1);
+                let a = root.item.strip.pace[below];
+                let b = root.item.strip.pace[below + 1];
+                return a + (b - a) * (place - below);
+            }
+
             for j in self.tiles: Image {
                 x: (parent.first-tile + j) * parent.tile-w;
                 y: 0;
@@ -362,7 +376,8 @@ component Clip inherits Rectangle {
                 image-fit: fill;
                 source-clip-x: Math.clamp(
                     Math.floor(root.item.strip.frames
-                        * (root.item.strip.start + root.item.strip.span * parent.at(parent.first-tile + j))),
+                        * (root.item.strip.start
+                            + root.item.strip.span * parent.played(parent.at(parent.first-tile + j)))),
                     0, root.item.strip.frames - 1) * root.item.strip.frame-width;
                 source-clip-y: 0;
                 source-clip-width: root.item.strip.frame-width;
