@@ -16,7 +16,7 @@ If a `cargo` command fails with something like `no such file or directory` for a
 
 ## Never run a test or a build with the real HOME on this Mac
 
-Since upstream b237687c (synced 2026-10-26) the app's folder is `org.standalones.concat`, and `AppDirs::locate()` moves a folder named `app.concat.editor` beside it to the new name and leaves a link. The test `concat-host dirs::tests::the_directories_are_named_by_the_identifier` calls `locate()`, so `cargo test` with the real HOME does this to the user's own settings, recents and models, and so does `cargo run`. Give every `cargo test` and `cargo run` a scratch HOME, and keep cargo's own home where it is, or it fetches the whole registry again:
+The app's folder is `app.concat.editor` (upstream 3116de29, synced 2026-11-05, went back to it from b237687c's `org.standalones.concat`), and `AppDirs::locate()` moves a folder named `org.standalones.concat` to it when `app.concat.editor` is not there. The test `concat-host dirs::tests::the_directories_are_named_by_the_identifier` calls `locate()`, so `cargo test` with the real HOME does this to the user's own settings, recents and models, and so does `cargo run`. Give every `cargo test` and `cargo run` a scratch HOME, and keep cargo's own home where it is, or it fetches the whole registry again:
 
 ```bash
 CARGO_HOME="$HOME/.cargo" HOME="<scratchpad>/test-home" nice -n 19 cargo test --workspace -j 4

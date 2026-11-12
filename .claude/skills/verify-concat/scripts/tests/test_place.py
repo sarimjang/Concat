@@ -37,7 +37,7 @@ class ResolvePlace(TempCase):
         self.outside.mkdir()
 
     def test_relative_path_inside_is_accepted(self):
-        dest = "Library/Application Support/org.standalones.concat/whisper-models/ggml-tiny.bin"
+        dest = "Library/Application Support/app.concat.editor/whisper-models/ggml-tiny.bin"
         self.assertEqual(verify.resolve_place(self.home, dest), self.home.resolve() / dest)
 
     def test_dot_dot_that_stays_inside_is_accepted(self):
