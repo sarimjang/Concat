@@ -5,7 +5,7 @@
 
 ## 2. 共用轉錄器
 
-- [ ] 2.1 實作共用：`window_transcriber` 收 `Arc<Transcriber>`，`Window` 以 `Turn` 包住進度與取消；`settings.rs` 啟動 server 時傳入 `studio.host.transcriber`。測試 `the_window_lends_the_panels_transcriber`：給 `window_transcriber` 的轉錄器與面板的是同一個（`Arc::ptr_eq`）。驗證：`cargo test -p concat transcription` 全過。 [after: 1.2]
+- [ ] 2.1 實作共用：`window_transcriber` 收 `Arc<Transcriber>`，`Window` 以 `Turn` 包住進度與取消；`settings.rs` 啟動 server 時傳入 `studio.host.transcriber`。測試 `the_window_lends_the_panels_transcriber`：交給 `window_transcriber` 的轉錄器被它持有、沒有另建（`Arc::strong_count` 隨它增減）；`settings.rs` 的接線屬 GUI，只靠編譯與程式閱讀。驗證：`cargo test -p concat transcription` 全過。 [after: 1.2]
 
 ## 3. 收尾
 

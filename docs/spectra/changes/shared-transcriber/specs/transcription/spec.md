@@ -4,7 +4,7 @@
 
 In the Concat window, the API the window serves SHALL transcribe with the same whisper transcriber as the captions panel, so at most one transcription runs at a time and one model is loaded. A transcription that starts while the other side's runs SHALL fail at once with the transcriber's message "a transcription is already running - wait for it or cancel it first": an API job SHALL end `failed` with it, and the captions panel SHALL show it and stay open. A side's cancel SHALL stop only a transcription that side started: a side counts as holding the transcriber from its run's first progress report until the run returns, a cancel while it holds stops its run, and a cancel asked before that stops the run at its first progress report; a cancel from a side that does not hold the transcriber SHALL leave the other side's run going. The panels SHALL take an error as a cancellation only when it ends with " cancelled".
 
-Evidence: concat/src/transcription.rs:92-110
+Evidence: concat/src/transcription.rs:87-159, concat/src/transcription.rs:179-267, concat/src/panes/captions.rs:233-241, concat/src/panes/captions.rs:606-623, concat-speech/src/lib.rs:118-123, concat/src/panes/settings.rs:858-866
 
 #### Scenario: An agent transcribes while the panel does
 

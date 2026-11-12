@@ -144,6 +144,9 @@ pub struct CaptionsPane {
     pub message: String,
     /// The clip under the running transcription.
     subject: Option<Subject>,
+    /// The running transcription's hold on the transcriber it shares with
+    /// the window's API, so the panel's cancel stops only its own run.
+    turn: Option<Arc<crate::transcription::Turn>>,
     /// How long each model took this session, for the next run's bar.
     timings: Timings,
 }
@@ -228,13 +231,17 @@ impl CaptionsPane {
                 }
             }
             CaptionsMsg::Cancel => {
-                studio.host.transcriber.cancel();
+                if let Some(turn) = self.turn.take() {
+                    let transcriber = Arc::clone(&studio.host.transcriber);
+                    turn.cancel(|| transcriber.cancel());
+                }
                 self.running = false;
                 self.open = false;
             }
             CaptionsMsg::Progress(stage) => self.pace.report(stage),
             CaptionsMsg::Finished(result) => {
                 self.running = false;
+                self.turn = None;
                 let subject = self.subject.take();
                 if let (Ok(_), Some(subject)) = (&result, &subject) {
                     self.timings
@@ -269,7 +276,7 @@ impl CaptionsPane {
                         }
                     }
                     // Asked for: the sheet is already on its way down.
-                    Err(error) if error.contains("cancel") => self.open = false,
+                    Err(error) if concat_speech::is_cancelled(&error) => self.open = false,
                     // Closed while it ran: the panel is not there to say
                     // it, so the notice does, and the panel too next time.
                     Err(error) => {
@@ -599,13 +606,21 @@ impl CaptionsPane {
         self.running = true;
         self.message.clear();
         let epoch = crate::host::project_epoch();
+        let turn = Arc::new(crate::transcription::Turn::default());
+        self.turn = Some(Arc::clone(&turn));
         spawn_in_project(
             move || {
-                transcriber.transcribe(&dirs, &request, move |stage| {
+                let stopper = Arc::clone(&transcriber);
+                let holding = Arc::clone(&turn);
+                let outcome = transcriber.transcribe(&dirs, &request, move |stage| {
+                    // The first report: this run holds the transcriber.
+                    holding.held(|| stopper.cancel());
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
                     });
-                })
+                });
+                turn.done();
+                outcome
             },
             |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::Finished(result))),
         );

@@ -90,18 +90,80 @@ impl Transcription for Headless {
 /// event loop and never wait for the window: [`Window::fetch`] calls it
 /// with its slot locked.
 pub(crate) fn window_transcriber(
+    transcriber: Arc<Transcriber>,
     tell: impl Fn(FetchRequest) + Send + Sync + 'static,
 ) -> Arc<dyn Transcription> {
     Arc::new(Window {
-        transcriber: Transcriber::new(),
+        transcriber,
+        holder: Arc::default(),
         tell: Box::new(tell),
         waiting: Mutex::new(None),
     })
 }
 
+/// One run's hold on a transcriber another side shares, so a cancel stops
+/// that run and never the other side's. The run holds it from its first
+/// progress report - a run the transcriber refuses never makes one - until
+/// [`Turn::done`], called as the run returns.
+#[derive(Debug, Default)]
+pub(crate) struct Turn(Mutex<TurnState>);
+
+#[derive(Debug, Default)]
+struct TurnState {
+    holding: bool,
+    asked: bool,
+    done: bool,
+}
+
+impl Turn {
+    fn state(&self) -> MutexGuard<'_, TurnState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The run's first progress report: it holds the transcriber now, and
+    /// is stopped at once when a cancel came first.
+    pub(crate) fn held(&self, stop: impl FnOnce()) {
+        let mut state = self.state();
+        if state.holding || state.done {
+            return;
+        }
+        state.holding = true;
+        if state.asked {
+            stop();
+        }
+    }
+
+    /// Stops the run while it holds the transcriber; before that, the
+    /// run stops as it takes hold.
+    pub(crate) fn cancel(&self, stop: impl FnOnce()) {
+        let mut state = self.state();
+        state.asked = true;
+        if state.holding {
+            stop();
+        }
+    }
+
+    /// The run returned: the transcriber may be another side's now.
+    pub(crate) fn done(&self) {
+        let mut state = self.state();
+        state.holding = false;
+        state.done = true;
+    }
+}
+
+/// The API's run that holds the shared transcriber, while one does.
+type Holder = Arc<Mutex<Option<Arc<Turn>>>>;
+
+fn lock_holder(holder: &Holder) -> MutexGuard<'_, Option<Arc<Turn>>> {
+    holder.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Whisper for the window's API; see [`window_transcriber`].
 struct Window {
-    transcriber: Transcriber,
+    /// The captions panel's own, so one transcription runs at a time.
+    transcriber: Arc<Transcriber>,
+    /// The API's run that holds `transcriber`, while one does.
+    holder: Holder,
     /// Posts a request to the settings sheet.
     tell: Box<dyn Fn(FetchRequest) + Send + Sync>,
     /// The model the job waits for, and the waiter the sheet answers.
@@ -160,17 +222,47 @@ impl Transcription for Window {
         }
     }
 
+    /// Runs on the panel's transcriber. The run holds it from its first
+    /// progress report: a cancel before that is the API's to answer (it
+    /// cancels again at that report), and one while the panel's run holds
+    /// the transcriber stops nothing.
     fn transcribe(
         &self,
         dirs: &AppDirs,
         order: &TranscriptionOrder,
-        progress: Box<dyn FnMut(TranscriptionStage) + Send>,
+        mut progress: Box<dyn FnMut(TranscriptionStage) + Send>,
     ) -> Result<Vec<TranscriptSegment>, String> {
-        run(&self.transcriber, dirs, order, progress)
+        let turn = Arc::new(Turn::default());
+        let outcome = {
+            let turn = Arc::clone(&turn);
+            let holder = Arc::clone(&self.holder);
+            let mut first = true;
+            run(
+                &self.transcriber,
+                dirs,
+                order,
+                Box::new(move |stage| {
+                    if std::mem::take(&mut first) {
+                        turn.held(|| {});
+                        *lock_holder(&holder) = Some(Arc::clone(&turn));
+                    }
+                    progress(stage);
+                }),
+            )
+        };
+        turn.done();
+        let mut holder = lock_holder(&self.holder);
+        if holder.as_ref().is_some_and(|held| Arc::ptr_eq(held, &turn)) {
+            *holder = None;
+        }
+        outcome
     }
 
     fn cancel(&self) {
-        self.transcriber.cancel();
+        let held = lock_holder(&self.holder).clone();
+        if let Some(turn) = held {
+            turn.cancel(|| self.transcriber.cancel());
+        }
     }
 }
 
@@ -482,6 +574,45 @@ mod tests {
             "concat-transcription-{name}-{}",
             std::process::id()
         ))
+    }
+
+    /// The window's API runs on the transcriber it is handed - the
+    /// captions panel's - rather than one of its own.
+    #[test]
+    fn the_window_lends_the_panels_transcriber() {
+        let panels = Arc::new(Transcriber::new());
+        let window = window_transcriber(Arc::clone(&panels), |_| {});
+        assert_eq!(Arc::strong_count(&panels), 2);
+        drop(window);
+        assert_eq!(Arc::strong_count(&panels), 1);
+    }
+
+    /// A side's cancel stops its run only while that run holds the
+    /// transcriber; asked before, it stops the run as it takes hold; asked
+    /// after the run returned, it stops nothing.
+    #[test]
+    fn a_turn_cancels_only_its_own_run() {
+        use std::cell::Cell;
+        let stops = Cell::new(0);
+        let stop = || stops.set(stops.get() + 1);
+
+        let waiting = Turn::default();
+        waiting.cancel(stop);
+        assert_eq!(stops.get(), 0, "not holding yet: nothing to stop");
+        waiting.held(stop);
+        assert_eq!(stops.get(), 1, "asked before: stopped as it takes hold");
+
+        let holding = Turn::default();
+        holding.held(stop);
+        assert_eq!(stops.get(), 1);
+        holding.cancel(stop);
+        assert_eq!(stops.get(), 2, "holding: stopped at once");
+
+        let finished = Turn::default();
+        finished.held(stop);
+        finished.done();
+        finished.cancel(stop);
+        assert_eq!(stops.get(), 2, "returned: another side's run may hold now");
     }
 
     /// A fresh data folder lists the whole table, the turbo last, with
@@ -1042,7 +1173,7 @@ mod tests {
     /// A window's transcriber whose sheet is the other end of a channel.
     fn window_and_sheet() -> (Arc<dyn Transcription>, mpsc::Receiver<FetchRequest>) {
         let (send, requests) = mpsc::channel();
-        let window = window_transcriber(move |request| {
+        let window = window_transcriber(Arc::new(Transcriber::new()), move |request| {
             let _ = send.send(request);
         });
         (window, requests)

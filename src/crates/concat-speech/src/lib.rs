@@ -114,3 +114,26 @@ pub(crate) fn fetch_model(
         },
     )
 }
+
+/// Whether a run's error says it stopped because it was asked to: every
+/// run here then ends with "... cancelled". The gate's refusal of a second
+/// run ("... wait for it or cancel it first") is not one.
+pub fn is_cancelled(error: &str) -> bool {
+    error.ends_with(" cancelled")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run that stopped because it was asked to ends in " cancelled";
+    /// the gate's "already running - ... cancel it first" does not.
+    #[test]
+    fn only_a_stopped_run_reads_as_cancelled() {
+        assert!(is_cancelled("transcription cancelled"));
+        assert!(is_cancelled("speech generation cancelled"));
+        assert!(!is_cancelled(
+            "a transcription is already running - wait for it or cancel it first"
+        ));
+    }
+}
