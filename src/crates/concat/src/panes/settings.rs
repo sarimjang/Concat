@@ -1166,7 +1166,8 @@ pub(crate) fn restart(project: Option<std::path::PathBuf>) {
 
 /// While exports run or wait, a switch (`exit`) asks first, and the
 /// confirmation finishes it (`relaunch` the new build when it is already on
-/// disk). A restart for a setting passes no `exit` and does not ask.
+/// disk). A restart for a setting passes no `exit`: its confirmation
+/// (`Confirm::Restart`) has already asked about exports (concat-egy.19).
 fn quit_for_switch(
     exit: Option<crate::studio::PendingExit>,
     after: impl FnOnce() + Send + 'static,

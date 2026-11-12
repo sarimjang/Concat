@@ -2458,6 +2458,9 @@ pub enum PendingExit {
     /// the new build when it is already on disk (`relaunch`), or nothing
     /// when its installer is running and finishes once Concat is gone.
     Switch { relaunch: bool },
+    /// A restart for a setting read only at launch: Concat starts again on
+    /// the project that was open.
+    Restart,
 }
 
 /// The confirmation to show before leaving by `exit` while `load` jobs
@@ -2981,6 +2984,23 @@ mod tests {
             }),
             "one running, two waiting, for a switch"
         );
+    }
+
+    /// A restart for a setting asks first while exports run or wait, as
+    /// every way out does, and the confirmation starts Concat again on the
+    /// project rather than as a new build (concat-egy.19).
+    #[test]
+    fn a_restart_asks_while_exports_run_and_reopens_the_project() {
+        use super::{Confirm, PendingExit, quit_confirmation, starts_again};
+        assert_eq!(quit_confirmation(0, PendingExit::Restart), None);
+        assert_eq!(
+            quit_confirmation(2, PendingExit::Restart),
+            Some(Confirm::QuitWhileExporting {
+                count: 2,
+                exit: PendingExit::Restart
+            })
+        );
+        assert!(!starts_again(PendingExit::Restart), "not the new build");
     }
 
     #[test]

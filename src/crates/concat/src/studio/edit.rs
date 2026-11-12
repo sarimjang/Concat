@@ -87,6 +87,11 @@ impl Studio {
                 self.take_over_project(path);
             }
             Some(Confirm::Restart) => {
+                // Restarting stops every export, so it asks first as every
+                // way out does; that confirmation finishes the restart.
+                if self.ask_before_leaving(PendingExit::Restart) {
+                    return false;
+                }
                 let project = self
                     .session
                     .as_ref()
@@ -105,8 +110,17 @@ impl Studio {
                 // borrowed, which the window's close roads borrow too.
                 // The jobs are stopped as the event loop ends.
                 log::warn!("close: leaving though {count} export job(s) run or wait, as asked");
+                let project = self
+                    .session
+                    .as_ref()
+                    .map(|session| std::path::PathBuf::from(session.path()));
                 match self.close_project() {
                     Ok(()) => {
+                        if exit == PendingExit::Restart
+                            && let Err(error) = concat_host::updates::restart(project.as_deref())
+                        {
+                            log::warn!("restart: could not start Concat again: {error}");
+                        }
                         if starts_again(exit)
                             && let Err(error) = concat_host::updates::relaunch()
                         {
