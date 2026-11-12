@@ -184,6 +184,89 @@ mod tests {
         (editor, media_id, main)
     }
 
+    /// [`cut`] with a third 4 s clip at 8 s, and 1 s transitions over
+    /// the cuts at 4 and 8 s on the lane above.
+    fn cut_with_transitions() -> (Editor, [String; 3], [String; 2]) {
+        let (mut editor, media_id, [a, b]) = cut();
+        let track_id = editor.project().active().tracks[0].id.clone();
+        let c = editor
+            .apply(Command::AddClip {
+                media_id,
+                track_id,
+                start: 8.0,
+                ripple: false,
+            })
+            .expect("adds")
+            .created_id
+            .expect("id");
+        let mut transition = |start: f64| {
+            editor
+                .apply(Command::AddTransitionClip {
+                    track_id: None,
+                    start,
+                    duration: Some(1.0),
+                    transition_id: "concat.push".to_owned(),
+                    name: "Push".to_owned(),
+                })
+                .expect("adds")
+                .created_id
+                .expect("id")
+        };
+        let over = [transition(3.5), transition(7.5)];
+        (editor, [a, b, c], over)
+    }
+
+    /// clip-timing, "Linked lanes follow the main lane", Example
+    /// concat-egy.18: a transition follows its cut by its centre.
+    #[test]
+    fn a_transition_stays_centred_on_its_cut() {
+        let (mut editor, [a, _, _], [at4, at8]) = cut_with_transitions();
+        editor
+            .apply(Command::SetClipSpeed {
+                clip_id: a,
+                speed: 0.5,
+                ripple: true,
+            })
+            .expect("slows");
+        assert_span(
+            &editor,
+            &at4,
+            (7.5, 8.5),
+            "slowed: over the cut, now at 8 s",
+        );
+        assert_span(
+            &editor,
+            &at8,
+            (11.5, 12.5),
+            "slowed: moved with the later cut",
+        );
+
+        let (mut editor, [a, _, _], [at4, _]) = cut_with_transitions();
+        editor
+            .apply(Command::SetClipSpeed {
+                clip_id: a,
+                speed: 2.0,
+                ripple: true,
+            })
+            .expect("speeds up");
+        assert_span(&editor, &at4, (1.5, 2.5), "sped up: onto the cut at 2 s");
+
+        let (mut editor, [_, b, _], [at4, at8]) = cut_with_transitions();
+        editor
+            .apply(Command::RemoveClips {
+                clip_ids: vec![b],
+                ripple: true,
+            })
+            .expect("removes");
+        assert_span(&editor, &at8, (3.5, 4.5), "removed: onto the cut at 4 s");
+        assert_span(
+            &editor,
+            &at4,
+            (3.5, 4.5),
+            "removed: stays on the cut at 4 s",
+        );
+    }
+
     fn caption(editor: &mut Editor, start: f64, end: f64) -> String {
         editor
             .apply(Command::AddTextClip {
