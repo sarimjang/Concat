@@ -270,6 +270,8 @@ mod tests {
                             clip_start: 0.0,
                             clip_end: 10.0,
                             hidden: false,
+                            continued_by: Vec::new(),
+                            run_end: None,
                         }],
                     },
                     SourceTime {
@@ -620,5 +622,31 @@ mod tests {
                 timeline_id: None,
             }
         );
+    }
+
+    /// A hit carries the clips that continue its clip only when there are
+    /// some (time-mapping, "timeline.mapSourceTime request and reply").
+    #[test]
+    fn a_hit_names_the_clips_that_continue_it() {
+        let hit = |continued_by: Vec<String>, run_end| SourceHit {
+            clip_id: "c1".to_owned(),
+            track_id: "T1".to_owned(),
+            timeline_time: 3.0,
+            clip_start: 0.0,
+            clip_end: 5.0,
+            hidden: false,
+            continued_by,
+            run_end,
+        };
+        let plain = serde_json::to_value(hit(Vec::new(), None)).expect("JSON");
+        assert!(
+            plain.get("continuedBy").is_none() && plain.get("runEnd").is_none(),
+            "{plain}"
+        );
+        let run = serde_json::to_value(hit(vec!["c2".to_owned()], Some(10.0))).expect("JSON");
+        assert_eq!(run["continuedBy"], json!(["c2"]));
+        assert_eq!(run["runEnd"], json!(10.0));
+        let back: SourceHit = serde_json::from_value(plain).expect("read back");
+        assert!(back.continued_by.is_empty() && back.run_end.is_none());
     }
 }

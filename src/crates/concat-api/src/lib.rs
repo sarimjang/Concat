@@ -1418,6 +1418,8 @@ impl Api {
                         clip_start: hit.clip_start,
                         clip_end: hit.clip_end,
                         hidden: hit.hidden,
+                        continued_by: hit.continued_by,
+                        run_end: hit.run_end,
                     })
                     .collect(),
             })

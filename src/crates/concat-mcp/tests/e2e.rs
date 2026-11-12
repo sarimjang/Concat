@@ -642,7 +642,9 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
     );
 
     // Source 13.125 s is a quarter of the way into the ramp and 17.5 s
-    // halfway; source 5 s to 12 s starts before the cut, so ends at it.
+    // halfway. Source 5 s to 12 s starts before the cut and carries on
+    // into the second part, which continues the same footage: 12 s is x
+    // of the way into the ramp where 10 (x + x²) = 2, x = (√1.8 - 1) / 2.
     let captioned = agent.tool(
         "captions_add",
         json!({ "path": path, "mediaId": media, "captions": [
@@ -667,13 +669,22 @@ fn an_agent_captions_footage_by_its_own_seconds_headless() {
             .collect()
     };
     let read = agent.tool("timeline_read", json!({ "path": path }));
+    let placed = titles(&read);
+    assert_eq!(placed.len(), 2, "{read}");
     assert_eq!(
-        titles(&read),
-        [
-            (json!("up to the cut"), json!(5.0), json!(5.0)),
-            (json!("on the ramp"), json!(12.5), json!(2.5)),
-        ],
+        placed[1],
+        (json!("on the ramp"), json!(12.5), json!(2.5)),
         "{read}"
+    );
+    let across = 10.0 * (1.8_f64.sqrt() - 1.0) / 2.0 + 10.0 - 5.0;
+    assert_eq!(
+        (&placed[0].0, &placed[0].1),
+        (&json!("up to the cut"), &json!(5.0))
+    );
+    let duration = placed[0].2.as_f64().expect("a duration");
+    assert!(
+        (duration - across).abs() < 0.002,
+        "{duration} vs {across}: {read}"
     );
 
     // One undo takes both away.

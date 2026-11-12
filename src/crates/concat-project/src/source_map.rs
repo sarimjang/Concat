@@ -57,7 +57,21 @@ pub struct SourceHit {
     /// The clip's lane is hidden: its picture is left out of the
     /// composite. Its sound still plays.
     pub hidden: bool,
+    /// The clips that carry on from this one without a visible cut, each
+    /// from the one before it: on its lane, starting where it ends, playing
+    /// the item on from where it stops - a clip split and left in place.
+    /// Empty when nothing does.
+    pub continued_by: Vec<String>,
+    /// Where the last of `continued_by` ends, in timeline seconds; none
+    /// when nothing continues the clip.
+    pub run_end: Option<f64>,
 }
+
+/// How far apart, in seconds of the item, one clip's source end and the
+/// next one's source start may be and still continue it: each is rounded
+/// to the microsecond on its own, so a split off the grid leaves them a
+/// microsecond apart either way.
+const SOURCE_SEAM: f64 = 2e-6;
 
 /// Every place each of `sources`, seconds into media item `media_id`,
 /// plays on `timeline`: one list per instant, in the order asked, empty
@@ -94,9 +108,12 @@ pub fn map_source_times(
                 offset,
                 lane,
                 hidden: !timeline.tracks[lane].visible,
+                continued_by: Vec::new(),
+                run_end: None,
             })
         })
         .collect();
+    let playing = with_runs(playing);
     sources
         .iter()
         .map(|&source| hits_at(&playing, source))
@@ -113,6 +130,64 @@ struct Playing<'a> {
     /// Its lane's place in the stack, the bottom lane 0.
     lane: usize,
     hidden: bool,
+    /// See [`SourceHit::continued_by`] and [`SourceHit::run_end`].
+    continued_by: Vec<String>,
+    run_end: Option<f64>,
+}
+
+impl Playing<'_> {
+    /// Where the clip starts and stops on the timeline, and the item's
+    /// seconds it plays from and to.
+    fn bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        let engine = &self.engine;
+        let first = engine.source_time_at(engine.start)? + self.offset;
+        let last = first + engine.source_duration();
+        let end = engine.start + engine.duration;
+        Some((
+            engine.start.as_f64(),
+            end.as_f64(),
+            first.as_f64(),
+            last.as_f64(),
+        ))
+    }
+}
+
+/// `playing` with each clip's run: the clips that continue it, one after
+/// another, without a visible cut (see [`SourceHit::continued_by`]).
+fn with_runs(mut playing: Vec<Playing>) -> Vec<Playing> {
+    let bounds: Vec<_> = playing.iter().map(Playing::bounds).collect();
+    let next: Vec<Option<usize>> = (0..playing.len())
+        .map(|at| {
+            let (_, end, _, last) = bounds[at]?;
+            (0..playing.len()).find(|&other| {
+                other != at
+                    && playing[other].clip.track_id == playing[at].clip.track_id
+                    && bounds[other].is_some_and(|(start, _, first, _)| {
+                        (start - end).abs() <= crate::placement::TOUCH
+                            && (first - last).abs() <= SOURCE_SEAM
+                    })
+            })
+        })
+        .collect();
+    for at in 0..playing.len() {
+        let mut run = Vec::new();
+        let mut here = at;
+        // A run is never longer than the clips there are, which also ends
+        // a loop only a document written by hand could hold.
+        while let Some(following) = next[here].filter(|_| run.len() < playing.len()) {
+            run.push(following);
+            here = following;
+        }
+        playing[at].run_end = run
+            .last()
+            .and_then(|&last| bounds[last])
+            .map(|(_, end, _, _)| end);
+        playing[at].continued_by = run
+            .iter()
+            .map(|&other| playing[other].clip.id.clone())
+            .collect();
+    }
+    playing
 }
 
 /// Whether `clip` plays item `media_id`, and if it does, how far into the
@@ -153,6 +228,8 @@ fn hits_at(playing: &[Playing], source: f64) -> Vec<SourceHit> {
                 clip_start: start.as_f64(),
                 clip_end: (start + playing.engine.duration).as_f64(),
                 hidden: playing.hidden,
+                continued_by: playing.continued_by.clone(),
+                run_end: playing.run_end,
             };
             Some((time, playing.lane, hit))
         })
@@ -292,6 +369,33 @@ mod tests {
         hits.iter()
             .map(|hit| (hit.clip_id.as_str(), hit.timeline_time))
             .collect()
+    }
+
+    /// The spec's "A clip split in three" and "A gap is not a continuation".
+    #[test]
+    fn a_split_clip_is_continued_by_its_other_halves() {
+        let split = |gap: f64| Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![
+                Arc::new(cut("C1", "T1", "M", 0.0, 3.0, 10.0)),
+                Arc::new(cut("C2", "T1", "M", 3.0 + gap, 3.0, 13.0)),
+                Arc::new(cut("C3", "T1", "M", 6.0 + gap, 4.0, 16.0)),
+            ],
+            ..Timeline::default()
+        };
+        let hits = map_source_times(&split(0.0), "M", &[11.0, 14.0, 18.0]);
+        let run = |hit: &SourceHit| (hit.clip_id.clone(), hit.continued_by.clone(), hit.run_end);
+        assert_eq!(
+            run(&hits[0][0]),
+            ("C1".into(), vec!["C2".into(), "C3".into()], Some(10.0))
+        );
+        assert_eq!(
+            run(&hits[1][0]),
+            ("C2".into(), vec!["C3".into()], Some(10.0))
+        );
+        assert_eq!(run(&hits[2][0]), ("C3".into(), vec![], None));
+        let gapped = map_source_times(&split(1.0), "M", &[11.0]);
+        assert_eq!(run(&gapped[0][0]), ("C1".into(), vec![], None));
     }
 
     #[test]

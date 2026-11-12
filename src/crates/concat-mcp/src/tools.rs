@@ -2600,7 +2600,8 @@ mod tests {
 
     /// More source times than one request takes are asked in parts of at
     /// most 10000, and the captions then go in as one batch: 5001
-    /// captions, two source times each.
+    /// captions, three source times each (the start, the end, and the
+    /// start a microsecond later).
     #[test]
     fn many_source_times_are_asked_in_parts() {
         let mut window = Footage::new(1e6);
@@ -2625,7 +2626,7 @@ mod tests {
             .iter()
             .map(|sent| sent["sourceTimes"].as_array().map_or(0, Vec::len))
             .collect();
-        assert_eq!(asked, [10_000, 2]);
+        assert_eq!(asked, [10_000, 5003]);
         let commands = window.sent[2]["command"]["commands"]
             .as_array()
             .expect("one batch");
