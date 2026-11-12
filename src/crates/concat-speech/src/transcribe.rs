@@ -581,6 +581,13 @@ pub struct Segment {
     pub end: f64,
     /// What was said.
     pub text: String,
+    /// Whisper's own odds, 0..1, that the window this line came from held
+    /// no speech: high on a line put to music or silence.
+    pub no_speech_p: f32,
+    /// How sure whisper was of the least sure piece of the line's text,
+    /// 0..1: a low one marks a word it may have misheard. 1 for a line
+    /// with no text tokens.
+    pub min_token_p: f32,
 }
 
 /// What to transcribe.
@@ -1061,7 +1068,20 @@ impl Transcriber {
             if recipe.prune {
                 text = unloop(&text);
             }
-            keep_segment(start, end, text)
+            let least = least_sure(
+                (0..segment.n_tokens())
+                    .filter_map(|index| segment.get_token(index))
+                    // Timestamps and the other special tokens sit past
+                    // end-of-text.
+                    .filter(|token| token.token_data().id < eot)
+                    .map(|token| token.token_probability()),
+            );
+            let no_speech = segment.no_speech_probability();
+            keep_segment(start, end, text).map(|mut line| {
+                line.no_speech_p = no_speech;
+                line.min_token_p = least;
+                line
+            })
         });
         let lines: Vec<Segment> = lines.collect();
         Ok(if recipe.prune {
@@ -1091,7 +1111,22 @@ fn keep_segment(start: f64, end: f64, text: String) -> Option<Segment> {
     if direction || !text.chars().any(char::is_alphanumeric) {
         return None;
     }
-    (end > start).then_some(Segment { start, end, text })
+    (end > start).then_some(Segment {
+        start,
+        end,
+        text,
+        no_speech_p: 0.0,
+        min_token_p: 1.0,
+    })
+}
+
+/// The lowest of a line's token probabilities, held to 0..1; 1 when there
+/// are none, so a line with nothing to doubt is not flagged.
+fn least_sure(probabilities: impl Iterator<Item = f32>) -> f32 {
+    probabilities
+        .filter(|p| p.is_finite())
+        .fold(1.0_f32, f32::min)
+        .clamp(0.0, 1.0)
 }
 
 /// Whisper's own lines for what is not speech: a window it gives better
@@ -1369,6 +1404,18 @@ mod tests {
         assert!(!knows_language("z\0h"));
     }
 
+    /// A line carries whisper's doubt about its least sure piece; one with
+    /// no text tokens has nothing to doubt.
+    #[test]
+    fn a_line_is_as_sure_as_its_least_sure_token() {
+        assert_eq!(least_sure([0.9, 0.42, 0.97].into_iter()), 0.42);
+        assert_eq!(least_sure(std::iter::empty()), 1.0);
+        assert_eq!(least_sure([f32::NAN, 0.8].into_iter()), 0.8);
+        assert_eq!(least_sure([-0.1].into_iter()), 0.0);
+        let line = keep_segment(0.0, 1.0, "Hi.".to_owned()).expect("a caption");
+        assert_eq!((line.no_speech_p, line.min_token_p), (0.0, 1.0));
+    }
+
     #[test]
     fn stage_directions_and_degenerate_spans_are_not_captions() {
         assert_eq!(
@@ -1562,6 +1609,8 @@ mod tests {
             start,
             end: start + 1.0,
             text: text.to_owned(),
+            no_speech_p: 0.0,
+            min_token_p: 1.0,
         };
         let kept = drop_repeats(vec![
             line(0.0, "Yes."),
