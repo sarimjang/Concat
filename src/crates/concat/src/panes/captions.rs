@@ -18,6 +18,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use concat_core::Rational;
 use concat_project::Command;
@@ -144,6 +145,12 @@ pub struct CaptionsPane {
     pub message: String,
     /// The clip under the running transcription.
     subject: Option<Subject>,
+    /// The running transcription's own stop flag: the transcriber is the
+    /// window's API's too, and the panel's cancel stops only its own run.
+    stop: Option<Arc<AtomicBool>>,
+    /// The person cancelled the running transcription: whatever it ends
+    /// with - captions that came in just before, or a refusal - is dropped.
+    cancelled: bool,
     /// How long each model took this session, for the next run's bar.
     timings: Timings,
 }
@@ -228,13 +235,22 @@ impl CaptionsPane {
                 }
             }
             CaptionsMsg::Cancel => {
-                studio.host.transcriber.cancel();
+                if let Some(stop) = self.stop.take() {
+                    stop.store(true, Ordering::SeqCst);
+                    self.cancelled = true;
+                }
                 self.running = false;
                 self.open = false;
             }
             CaptionsMsg::Progress(stage) => self.pace.report(stage),
             CaptionsMsg::Finished(result) => {
                 self.running = false;
+                self.stop = None;
+                if std::mem::take(&mut self.cancelled) {
+                    self.subject = None;
+                    self.open = false;
+                    return;
+                }
                 let subject = self.subject.take();
                 if let (Ok(_), Some(subject)) = (&result, &subject) {
                     self.timings
@@ -269,7 +285,7 @@ impl CaptionsPane {
                         }
                     }
                     // Asked for: the sheet is already on its way down.
-                    Err(error) if error.contains("cancel") => self.open = false,
+                    Err(error) if concat_speech::is_cancelled(&error) => self.open = false,
                     // Closed while it ran: the panel is not there to say
                     // it, so the notice does, and the panel too next time.
                     Err(error) => {
@@ -599,9 +615,12 @@ impl CaptionsPane {
         self.running = true;
         self.message.clear();
         let epoch = crate::host::project_epoch();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.stop = Some(Arc::clone(&stop));
+        self.cancelled = false;
         spawn_in_project(
             move || {
-                transcriber.transcribe(&dirs, &request, move |stage| {
+                transcriber.transcribe_until(&dirs, &request, stop, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
                     });

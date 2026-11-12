@@ -843,14 +843,43 @@ impl Transcriber {
         self.run(dirs, request, Recipe::SHIPPED, progress)
     }
 
+    /// [`Transcriber::transcribe`], stopped by `stop` and nothing else
+    /// raising a flag: raised before the run takes the transcriber, the run
+    /// stops at its first check; raised after it ended, it does nothing.
+    /// For a transcriber two sides share, where [`Transcriber::cancel`]
+    /// would stop the other side's run.
+    pub fn transcribe_until(
+        &self,
+        dirs: &AppDirs,
+        request: &TranscribeRequest,
+        stop: Arc<AtomicBool>,
+        progress: impl FnMut(JobStage) + Send + 'static,
+    ) -> Result<Vec<Segment>, String> {
+        self.run_with(dirs, request, Recipe::SHIPPED, Some(stop), progress)
+    }
+
     fn run(
         &self,
         dirs: &AppDirs,
         request: &TranscribeRequest,
         recipe: Recipe,
+        progress: impl FnMut(JobStage) + Send + 'static,
+    ) -> Result<Vec<Segment>, String> {
+        self.run_with(dirs, request, recipe, None, progress)
+    }
+
+    fn run_with(
+        &self,
+        dirs: &AppDirs,
+        request: &TranscribeRequest,
+        recipe: Recipe,
+        stop: Option<Arc<AtomicBool>>,
         mut progress: impl FnMut(JobStage) + Send + 'static,
     ) -> Result<Vec<Segment>, String> {
-        let job = self.gate.begin("transcription")?;
+        let job = match stop {
+            Some(stop) => self.gate.begin_with("transcription", stop)?,
+            None => self.gate.begin("transcription")?,
+        };
         let cancel = job.cancel_handle();
 
         let model_path = model_file(dirs, &request.model_id)?;

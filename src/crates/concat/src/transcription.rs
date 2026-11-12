@@ -23,6 +23,7 @@
 //! the API, and its transcriber, go before it does.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use concat_api::{
@@ -76,7 +77,7 @@ impl Transcription for Headless {
         order: &TranscriptionOrder,
         progress: Box<dyn FnMut(TranscriptionStage) + Send>,
     ) -> Result<Vec<TranscriptSegment>, String> {
-        run(&self.transcriber, dirs, order, progress)
+        run(&self.transcriber, dirs, order, None, progress)
     }
 
     fn cancel(&self) {
@@ -90,10 +91,12 @@ impl Transcription for Headless {
 /// event loop and never wait for the window: [`Window::fetch`] calls it
 /// with its slot locked.
 pub(crate) fn window_transcriber(
+    transcriber: Arc<Transcriber>,
     tell: impl Fn(FetchRequest) + Send + Sync + 'static,
 ) -> Arc<dyn Transcription> {
     Arc::new(Window {
-        transcriber: Transcriber::new(),
+        transcriber,
+        live: Mutex::default(),
         tell: Box::new(tell),
         waiting: Mutex::new(None),
     })
@@ -101,7 +104,11 @@ pub(crate) fn window_transcriber(
 
 /// Whisper for the window's API; see [`window_transcriber`].
 struct Window {
-    transcriber: Transcriber,
+    /// The captions panel's own, so one transcription runs at a time.
+    transcriber: Arc<Transcriber>,
+    /// The stop flag of each of the API's runs under way: the API's cancel
+    /// raises these and never the panel's run's.
+    live: Mutex<Vec<Arc<AtomicBool>>>,
     /// Posts a request to the settings sheet.
     tell: Box<dyn Fn(FetchRequest) + Send + Sync>,
     /// The model the job waits for, and the waiter the sheet answers.
@@ -109,6 +116,10 @@ struct Window {
 }
 
 impl Window {
+    fn flags(&self) -> MutexGuard<'_, Vec<Arc<AtomicBool>>> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn slot(&self) -> MutexGuard<'_, Option<(String, Waiter)>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -160,17 +171,32 @@ impl Transcription for Window {
         }
     }
 
+    /// Runs on the panel's transcriber with a stop flag of its own, so a
+    /// cancel from the API stops the API's run and never the panel's - a
+    /// run the transcriber refuses has nothing to stop.
     fn transcribe(
         &self,
         dirs: &AppDirs,
         order: &TranscriptionOrder,
         progress: Box<dyn FnMut(TranscriptionStage) + Send>,
     ) -> Result<Vec<TranscriptSegment>, String> {
-        run(&self.transcriber, dirs, order, progress)
+        let stop = Arc::new(AtomicBool::new(false));
+        self.flags().push(Arc::clone(&stop));
+        let outcome = run(
+            &self.transcriber,
+            dirs,
+            order,
+            Some(Arc::clone(&stop)),
+            progress,
+        );
+        self.flags().retain(|flag| !Arc::ptr_eq(flag, &stop));
+        outcome
     }
 
     fn cancel(&self) {
-        self.transcriber.cancel();
+        for flag in self.flags().iter() {
+            flag.store(true, Ordering::SeqCst);
+        }
     }
 }
 
@@ -426,10 +452,13 @@ fn models(dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
 /// the API's terms. The language goes as the API settled it - "auto", a
 /// code, or "en" for an English-only model - so whisper hears what the
 /// job's status says it does.
+/// Whisper over `order`; with `stop`, stopped by that flag alone (see
+/// [`Transcriber::transcribe_until`]).
 fn run(
     transcriber: &Transcriber,
     dirs: &AppDirs,
     order: &TranscriptionOrder,
+    stop: Option<Arc<AtomicBool>>,
     mut progress: Box<dyn FnMut(TranscriptionStage) + Send>,
 ) -> Result<Vec<TranscriptSegment>, String> {
     let request = TranscribeRequest {
@@ -440,8 +469,11 @@ fn run(
         model_id: order.model.clone(),
         language: Some(order.language.clone()),
     };
-    let segments =
-        transcriber.transcribe(dirs, &request, move |stage| progress(stage_of(stage)))?;
+    let report = move |stage| progress(stage_of(stage));
+    let segments = match stop {
+        Some(stop) => transcriber.transcribe_until(dirs, &request, stop, report)?,
+        None => transcriber.transcribe(dirs, &request, report)?,
+    };
     Ok(segments
         .into_iter()
         .map(|segment| TranscriptSegment {
@@ -482,6 +514,17 @@ mod tests {
             "concat-transcription-{name}-{}",
             std::process::id()
         ))
+    }
+
+    /// The window's API runs on the transcriber it is handed - the
+    /// captions panel's - rather than one of its own.
+    #[test]
+    fn the_window_lends_the_panels_transcriber() {
+        let panels = Arc::new(Transcriber::new());
+        let window = window_transcriber(Arc::clone(&panels), |_| {});
+        assert_eq!(Arc::strong_count(&panels), 2);
+        drop(window);
+        assert_eq!(Arc::strong_count(&panels), 1);
     }
 
     /// A fresh data folder lists the whole table, the turbo last, with
@@ -1042,7 +1085,7 @@ mod tests {
     /// A window's transcriber whose sheet is the other end of a channel.
     fn window_and_sheet() -> (Arc<dyn Transcription>, mpsc::Receiver<FetchRequest>) {
         let (send, requests) = mpsc::channel();
-        let window = window_transcriber(move |request| {
+        let window = window_transcriber(Arc::new(Transcriber::new()), move |request| {
             let _ = send.send(request);
         });
         (window, requests)

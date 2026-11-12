@@ -162,7 +162,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | templates | baseline | **timeline-markers-chapters**（已 archive，2026-11-05；REMOVED「Timeline data model carries no markers」與其 Known Gap） | — |
 | timeline-markers | 新（已建立，2026-11-05） | ① **timeline-markers-chapters**（已 archive）→ ② marker 旗標 UI（concat-egy.5.3，另開 change） | chapter-overlay-clip |
 | chapter-overlays | 新（已建立，2026-11-06） | **chapter-overlay-clip**（已 archive） | — |
-| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | **transcription-api** | model-location（模型的下載與載入） |
+| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | ① **transcription-api**（已 archive）→ ② **shared-transcriber**（只限 ADDED「In a window the API and the captions panel share one transcriber」） | model-location（模型的下載與載入） |
 | model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
 | media-frames | 新 | **media-frames-api**（已 archive，2026-11-06） | ocr-redaction、mask-tracking |
 | ocr-redaction | 新 | **ocr-redaction**（已 archive，2026-11-10） | — |
@@ -218,6 +218,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 24 | **jev-key-rejected** | 2 | jev-mcp-tools（只限 b 表 ② 那條 requirement） | jev-client（401 的判定、`Secret`） | concat-bqh | 無 | 被拒後不再送 Jev 請求（搜尋照舊送、照舊退回）；設定頁 UI（→jev-settings）；把拒絕記錄寫到磁碟 |
 | 25 | **search-name-first** | 2 | asset-search（只限 b 表 ② 那條 requirement） | jev-client | concat-pw5 | 無 | 命中 ≥3 時改送 Jev；GUI 效果架的排列；Jev 回答的排序 |
 | 26 | **captions-across-cuts** | 2 | time-mapping（只限 b 表 ⑤ 的三條 requirement） | clip-timing（split 的語意）、placement（`TOUCH`） | concat-egy.3.11 | 無（time-mapping ①–④ 已 archive） | GUI 轉錄放字幕（只轉一個 clip）；改 `hits` 的排序或命中判定；跨 lane 或跨素材的延伸 |
+| 27 | **shared-transcriber** | 2 | transcription（只限 b 表 ② 的那條 ADDED requirement） | — | concat-jfk | 無（transcription-api 已 archive） | 排隊等候（第二個轉錄仍是失敗）；headless 的轉錄器；字幕面板的其他行為 |
 
 **Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
@@ -379,3 +380,4 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-11-12：新增 #24 jev-key-rejected（concat-bqh），jev-mcp-tools 的第 ② 個 owner：key 被 TypeSafe 拒絕後，`jev_status` 回 `disabled`／`key_rejected`，並寫一行 log。
 - 2026-11-12：新增 #25 search-name-first（concat-pw5），asset-search 的第 ② 個 owner：子字串結果先列名稱命中，再列只有說明命中的。
 - 2026-11-12：新增 #26 captions-across-cuts（concat-egy.3.11），time-mapping 的第 ⑤ 個 owner：命中帶「接續的 clip」，素材時間的字幕跨過看不出來的剪點時延伸到接續的 clip。
+- 2026-11-12：新增 #27 shared-transcriber（concat-jfk），transcription 的第 ② 個 owner：視窗模式下 API 與字幕面板共用一個轉錄器，一次只跑一個 whisper；各自的取消只停自己的。#19 當時「API 另建轉錄器、不改 GUI」的例外到此結束：本 change 改字幕面板的取消判斷（GUI 改動，限於此）。
