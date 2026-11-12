@@ -175,7 +175,10 @@ impl Studio {
                 let (id, edge) = (clip.clone(), *edge);
                 let (start, duration, source_start) = (*start, *duration, *source_start);
                 let threshold = 8.0 * self.lanes.seconds_per_pixel;
-                let speed = self.clip(&id).map_or(1.0, |clip| clip.speed as f32);
+                let committed = self.clip(&id).cloned();
+                let speed = committed
+                    .as_ref()
+                    .map_or(1.0, |clip| concat_project::speed::head_speed(clip) as f32);
                 // A plain trim stops at the neighbours, as the command will;
                 // a magnetic one moves them, so the lane is all its room.
                 let (floor, ceiling) = if self.prefs.magnetic {
@@ -202,7 +205,16 @@ impl Studio {
                     if let Some(clip) = self.echo_clip_mut(&id) {
                         clip.start = f64::from(at);
                         clip.duration = f64::from(duration - delta);
-                        clip.source_start = f64::from(source_start + delta * speed);
+                        // The command's own rule, curve and all.
+                        clip.source_start = committed.as_ref().map_or(
+                            f64::from(source_start + delta * speed),
+                            |committed| {
+                                concat_project::speed::head_trimmed_source(
+                                    committed,
+                                    f64::from(delta),
+                                )
+                            },
+                        );
                     }
                     // Trim follow: the playhead on the new first frame.
                     if self.prefs.trim_follow {

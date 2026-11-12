@@ -1299,6 +1299,53 @@ mod tests {
         }
     }
 
+    /// The window's drag shows a head trim through the same rule the
+    /// command applies (concat-egy.3.12): on a curve, the source the curve
+    /// consumes, not the clip's mean speed times the move.
+    #[test]
+    fn a_curved_head_trim_lands_where_the_shared_rule_says() {
+        let (mut editor, _, clip_id) = fixture();
+        editor
+            .apply(Command::SetClipSpeedCurve {
+                clip_id: clip_id.clone(),
+                ripple: false,
+                curve: Some(vec![
+                    crate::model::SpeedPoint {
+                        at: 0.0,
+                        speed: 0.5,
+                        slope: None,
+                    },
+                    crate::model::SpeedPoint {
+                        at: 1.0,
+                        speed: 2.0,
+                        slope: None,
+                    },
+                ]),
+            })
+            .expect("curves");
+        let before = editor
+            .project()
+            .active()
+            .clip(&clip_id)
+            .expect("clip")
+            .clone();
+        let predicted = crate::speed::head_trimmed_source(&before, 1.0);
+        let by_mean = before.source_start + 1.0 * before.speed;
+        assert!(
+            (predicted - by_mean).abs() > 0.05,
+            "the curve must differ from the mean here: {predicted} vs {by_mean}"
+        );
+        editor
+            .apply(trim(&clip_id, TrimEdge::Start, 1.0, false))
+            .expect("trims");
+        let after = editor.project().active().clip(&clip_id).expect("clip");
+        assert!(
+            (after.source_start - predicted).abs() < 1e-9,
+            "{} vs {predicted}",
+            after.source_start
+        );
+    }
+
     #[test]
     fn magnetic_tail_trim_moves_the_lane_behind_it_both_ways() {
         let (mut editor, media_id, first) = fixture();

@@ -145,6 +145,27 @@ pub fn preset_of(points: &[SpeedPoint]) -> Option<&'static str> {
         .map(|preset| preset.id)
 }
 
+/// The speed a head trim extends `clip` at: its constant rate, or under a
+/// curve the speed the curve starts at. A head cannot reach further back
+/// than `source_start / head_speed(clip)` seconds.
+pub fn head_speed(clip: &Clip) -> f64 {
+    clip.speed_curve
+        .as_deref()
+        .and_then(curve_of)
+        .map_or(clip.speed, |curve| curve.speed_at(0.0))
+}
+
+/// Where `clip`'s in-point lands once its head moves `moved` seconds
+/// (negative: earlier): a constant rate's share, or under a curve the
+/// source the curve itself consumes over that stretch. The one rule the
+/// trim command applies and the window's drag shows, so the two agree.
+pub fn head_trimmed_source(clip: &Clip, moved: f64) -> f64 {
+    let mut retimed = clip.clone();
+    let consumed = rewindow_clip(&mut retimed, clip.duration, moved, clip.duration)
+        .unwrap_or(moved * clip.speed);
+    (clip.source_start + consumed).max(0.0)
+}
+
 /// A clip's curve after its span changed, so each stretch of it plays the
 /// speed it played before - the curve's counterpart of
 /// [`Clip::rewindow_keys`], and called with the same arguments: `old` is
