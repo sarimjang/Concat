@@ -9,6 +9,9 @@ Subcommands (see ../SKILL.md for when to use each):
   run JOURNEY.json    run one journey (ordered tool calls) in ONE MCP session; --place SRC=DEST
                       first copies a file into the run's scratch HOME; the journey's optional
                       "engine" block then checks the exit code and engine.log (see ../SKILL.md)
+  window start|stop   start the real window under a scratch HOME with its API on a random
+                      loopback port, wait until it is listed; `run --window` then drives it
+                      with `concat --mcp window`; stop ends only the window it started
   diff A.png B.png    pixel difference of two frames, inside/outside a box
   cleanup             stop processes this helper started; remove scratch, keep evidence
 
@@ -134,36 +137,135 @@ def check_bin(binary):
     return binary
 
 
-def run_layout(root, run_id):
+def run_layout(root, run_id, window=False):
+    """A run's folders. A window's API writes only under its HOME, so a window run's
+    work folder is inside it."""
     run = Path(root) / run_id
     return {
         "RUN": run,
         "HOME": run / "home",
-        "WORK": run / "work",
+        "WORK": run / "home" / "work" if window else run / "work",
         "EVIDENCE": run / "evidence",
         "FIXTURES": Path(root) / "fixtures",
     }
 
 
-class Session:
-    """One `concat --mcp headless` process, spoken to over its stdin/stdout."""
+def isolated_env(lay):
+    """The caller's environment pointed at the run's scratch HOME, without STRIPPED_ENV."""
+    for key in ("HOME", "WORK", "EVIDENCE"):
+        lay[key].mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
+    home = lay["HOME"]
+    env.update(
+        HOME=str(home),
+        USERPROFILE=str(home),
+        XDG_CONFIG_HOME=str(home / ".config"),
+        XDG_DATA_HOME=str(home / ".local/share"),
+        # The engine may write projects/exports under work/ and preview
+        # PNGs straight into evidence/; nowhere else.
+        CONCAT_MCP_ROOTS=os.pathsep.join([str(lay["WORK"]), str(lay["EVIDENCE"])]),
+    )
+    return env
 
-    def __init__(self, binary, lay, nice, log_path, transcript_path):
-        lay["HOME"].mkdir(parents=True, exist_ok=True)
-        lay["WORK"].mkdir(parents=True, exist_ok=True)
-        lay["EVIDENCE"].mkdir(parents=True, exist_ok=True)
-        env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
-        home = lay["HOME"]
-        env.update(
-            HOME=str(home),
-            USERPROFILE=str(home),
-            XDG_CONFIG_HOME=str(home / ".config"),
-            XDG_DATA_HOME=str(home / ".local/share"),
-            # The engine may write projects/exports under work/ and preview
-            # PNGs straight into evidence/; nowhere else.
-            CONCAT_MCP_ROOTS=os.pathsep.join([str(lay["WORK"]), str(lay["EVIDENCE"])]),
-        )
-        argv = [str(binary), "--mcp", "headless"]
+
+# --- the window (concat-bku) ----------------------------------------------
+# The window serves its API only when the Automation page says so; a scratch settings.json
+# turns it on at a port the system picks, so it never meets the user's window on 7420.
+WINDOW_SETTINGS = {"server": {"enabled": True, "listen": "127.0.0.1:0", "token": ""}}
+
+
+def scratch_listing(home):
+    """The automation.json the window under this scratch HOME wrote, or None."""
+    for name in APP_FOLDERS:
+        path = home / "Library" / "Application Support" / name / "automation.json"
+        try:
+            return json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def command_of(pid):
+    """The command line of a running process, or '' when there is none."""
+    return subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout.strip()
+
+
+def window_start(binary, lay, nice, timeout=90, poll=0.25):
+    """Start the window under the run's scratch HOME and wait until it lists its API.
+
+    Returns the listing. Raises RuntimeError when the window exits first, does not list
+    itself in time, or the user's own automation.json changed meanwhile."""
+    env = isolated_env(lay)
+    for name in APP_FOLDERS:  # the build picks one of the two names; both say the same
+        folder = lay["HOME"] / "Library" / "Application Support" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "settings.json").write_text(json.dumps(WINDOW_SETTINGS))
+    before = listing_mtime()
+    argv = [str(binary)]
+    if nice:
+        argv = ["nice", "-n", str(nice)] + argv
+    log = open(lay["EVIDENCE"] / "window.log", "ab")
+    # Its own session, so it outlives this command until `window stop`.
+    proc = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                            cwd=str(lay["WORK"]), start_new_session=True)
+    log.close()
+    (lay["RUN"] / "window.json").write_text(json.dumps({"pid": proc.pid, "binary": str(binary)}))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        listing = scratch_listing(lay["HOME"])
+        if listing and listing.get("pid") == proc.pid:
+            if listing_mtime() != before:
+                raise RuntimeError(f"the real automation.json changed: {before} -> {listing_mtime()}")
+            return listing
+        if proc.poll() is not None:
+            raise RuntimeError(f"the window exited ({proc.returncode}) before listing its API; see {lay['EVIDENCE'] / 'window.log'}")
+        time.sleep(poll)
+    raise RuntimeError(f"the window (pid {proc.pid}) did not list its API within {timeout}s")
+
+
+def is_window(command, binary):
+    """Whether a command line is the window started from `binary` (an MCP client is not)."""
+    return binary in command and "--mcp" not in command
+
+
+def window_alive(run):
+    """The pid of the window this run started, if it still runs that binary."""
+    record = run / "window.json"
+    if not record.exists():
+        return None
+    window = json.loads(record.read_text())
+    return window["pid"] if is_window(command_of(window["pid"]), window["binary"]) else None
+
+
+def window_stop(run, wait=15):
+    """End the window this run started - only if its pid still runs the binary it started."""
+    record = run / "window.json"
+    if not record.exists():
+        return f"no window recorded in {run}"
+    window = json.loads(record.read_text())
+    pid, command = window["pid"], command_of(window["pid"])
+    record.unlink()
+    if not command:
+        return f"window {pid} already gone"
+    if not is_window(command, window["binary"]):
+        return f"left {pid} alone: not ours ({command})"
+    os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and command_of(pid):
+        time.sleep(0.2)
+    if command_of(pid):
+        os.kill(pid, signal.SIGKILL)
+        return f"killed {pid} after {wait}s"
+    return f"stopped {pid}"
+
+
+class Session:
+    """One `concat --mcp headless` process (or `--mcp window`, speaking to a window this
+    helper started), spoken to over its stdin/stdout."""
+
+    def __init__(self, binary, lay, nice, log_path, transcript_path, mode="headless"):
+        env = isolated_env(lay)
+        argv = [str(binary), "--mcp", mode]
         if nice:
             argv = ["nice", "-n", str(nice)] + argv
         self.log = open(log_path, "ab")
@@ -680,7 +782,7 @@ def cmd_run(args):
     binary = check_bin(args.bin)
     journey = json.loads(Path(args.journey).read_text())
     run_id = args.run_id or f"{Path(args.journey).stem}-{time.strftime('%Y%m%d-%H%M%S')}"
-    lay = run_layout(args.root, run_id)
+    lay = run_layout(args.root, run_id, window=args.window)
     try:
         plan = plan_places(args.place or [], lay["HOME"])  # checked before anything is created
     except ValueError as error:
@@ -710,7 +812,10 @@ def cmd_run(args):
     before = listing_mtime()
     log_path = evidence / "engine.log"
     log_start = log_path.stat().st_size if log_path.exists() else 0  # a reused --run-id appends to its log
-    session = Session(binary, lay, args.nice, log_path, evidence / "transcript.jsonl")
+    if args.window and window_alive(lay["RUN"]) is None:
+        die(f"no window of run {run_id} is running; start one: {__file__} --root {args.root} window start --run-id {run_id}")
+    session = Session(binary, lay, args.nice, log_path, evidence / "transcript.jsonl",
+                      "window" if args.window else "headless")
     print(f"run {run_id}: pid {session.proc.pid}, evidence {evidence}")
     failures = []
     try:
@@ -790,10 +895,31 @@ def cmd_diff(args):
     print(json.dumps(frame_diff(args.a, args.b, box), indent=2))
 
 
+def cmd_window(args):
+    if args.action == "stop":
+        if not args.run_id:
+            die("window stop needs --run-id")
+        print(window_stop(Path(args.root) / args.run_id))
+        return
+    binary = check_bin(args.bin)
+    run_id = args.run_id or f"window-{time.strftime('%Y%m%d-%H%M%S')}"
+    lay = run_layout(args.root, run_id, window=True)
+    try:
+        listing = window_start(binary, lay, args.nice)
+    except RuntimeError as error:
+        print(window_stop(lay["RUN"]), file=sys.stderr)
+        die(str(error))
+    print(json.dumps({"run": run_id, "pid": listing["pid"], "address": listing.get("address")}))
+    print(f"drive it: {__file__} --root {args.root} run JOURNEY.json --window --run-id {run_id}")
+    print(f"end it:   {__file__} --root {args.root} window stop --run-id {run_id}")
+
+
 def cmd_cleanup(args):
     root = Path(args.root)
-    runs = [root / args.run_id] if args.run_id else [p for p in root.glob("*") if (p / "server.pid").exists() or (p / "home").exists()]
+    runs = [root / args.run_id] if args.run_id else [p for p in root.glob("*") if (p / "server.pid").exists() or (p / "home").exists() or (p / "window.json").exists()]
     for run in runs:
+        if (run / "window.json").exists():
+            print(window_stop(run))
         pidfile = run / "server.pid"
         if pidfile.exists():
             pid = int(pidfile.read_text())
@@ -835,6 +961,11 @@ def main():
     run.add_argument("--place", action="append", metavar="SRC=DEST",
                      help="copy the file SRC to DEST (relative to <run>/home) before the engine starts; repeatable")
     run.add_argument("--keep-going", action="store_true")
+    run.add_argument("--window", action="store_true",
+                     help="drive the window `window start --run-id` (same id) started, with --mcp window")
+    window = sub.add_parser("window")
+    window.add_argument("action", choices=("start", "stop"))
+    window.add_argument("--run-id")
     diff = sub.add_parser("diff")
     diff.add_argument("a")
     diff.add_argument("b")
@@ -844,7 +975,8 @@ def main():
     args = parser.parse_args()
     if args.command != "diff":
         args.root = chosen_root(args.root)
-    {"fixtures": cmd_fixtures, "doctor": cmd_doctor, "run": cmd_run, "diff": cmd_diff, "cleanup": cmd_cleanup}[args.command](args)
+    {"fixtures": cmd_fixtures, "doctor": cmd_doctor, "run": cmd_run, "diff": cmd_diff, "cleanup": cmd_cleanup,
+     "window": cmd_window}[args.command](args)
 
 
 if __name__ == "__main__":
