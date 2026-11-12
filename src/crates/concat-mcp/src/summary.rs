@@ -294,6 +294,11 @@ mod tests {
         assert!(clips[1].get("media").is_none());
         let tracks = summary["timeline"]["tracks"].as_array().expect("tracks");
         assert_eq!(
+            tracks[0],
+            json!({ "id": "t1", "index": 0 }),
+            "in stored order, the bottom lane first"
+        );
+        assert_eq!(
             tracks[1],
             json!({ "id": "t2", "index": 1, "hidden": true, "muted": true })
         );
