@@ -326,7 +326,19 @@ impl Clip {
                 let consumed = curve.consumed(x) * self.duration.as_f64();
                 Rational::approximate(consumed).unwrap_or(Rational::ZERO)
             }
-            None => (time - self.start) * self.speed,
+            None => {
+                return Some(
+                    affine_forward(self.source_start, time - self.start, self.speed)
+                        .unwrap_or_else(|| {
+                            // Too fine for an i64 fraction (a clip past about
+                            // 100 hours at a speed like 15.999997): rounded
+                            // to the microsecond, as the inverse rounds.
+                            let source = self.source_start.as_f64()
+                                + (time - self.start).as_f64() * self.speed.as_f64();
+                            Rational::approximate(source).unwrap_or(self.source_start)
+                        }),
+                );
+            }
         };
         Some(self.source_start + forward)
     }
@@ -386,7 +398,12 @@ impl Clip {
         match &self.retime {
             Some(curve) => Rational::approximate(curve.mean() * self.duration.as_f64())
                 .unwrap_or(self.duration),
-            None => self.duration * self.speed,
+            None => Rational::checked_new(
+                i128::from(self.duration.numerator()) * i128::from(self.speed.numerator()),
+                i128::from(self.duration.denominator()) * i128::from(self.speed.denominator()),
+            )
+            .or_else(|| Rational::approximate(self.duration.as_f64() * self.speed.as_f64()))
+            .unwrap_or(self.duration),
         }
     }
 
@@ -396,6 +413,22 @@ impl Clip {
     pub fn is_paced(&self) -> bool {
         self.retime.is_none() && !self.hold
     }
+}
+
+/// `source_start + offset * speed` exactly, or `None` when that fraction does
+/// not fit an `i64` - where `*` and `+` would panic.
+fn affine_forward(source_start: Rational, offset: Rational, speed: Rational) -> Option<Rational> {
+    let wide = |value: Rational| {
+        (
+            i128::from(value.numerator()),
+            i128::from(value.denominator()),
+        )
+    };
+    let ((offset_num, offset_den), (speed_num, speed_den)) = (wide(offset), wide(speed));
+    let along = Rational::checked_new(offset_num * speed_num, offset_den * speed_den)?;
+    let ((start_num, start_den), (along_num, along_den)) = (wide(source_start), wide(along));
+    let num = (start_num * along_den).checked_add(along_num * start_den)?;
+    Rational::checked_new(num, start_den * along_den)
 }
 
 /// `start + offset / speed` exactly, or `None` when that fraction does not
@@ -861,6 +894,35 @@ mod tests {
         assert_eq!(curved.timeline_time_of(Rational::ZERO), None);
         curved.duration = seconds(1);
         assert_eq!(curved.timeline_time_of(Rational::ZERO), Some(seconds(4)));
+    }
+
+    /// The forward map at the same extreme: a frame-grid time near the end
+    /// of a clip starting on an odd microsecond, at 15.999997x. Exactly,
+    /// `(time - start) * speed` passes i64::MAX; it is rounded to the
+    /// microsecond instead of panicking, and so is the source it consumes.
+    #[test]
+    fn a_forward_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing() {
+        let mut clip = Clip::new(
+            MediaRef::new("a.mp4"),
+            micros(300_000_000_001),
+            seconds(356_000),
+        );
+        clip.speed = micros(15_999_997);
+        clip.source_start = micros(1);
+        let time = Rational::new(656_000 * 30 - 1, 30);
+        assert!(clip.contains(time));
+        let source = clip.source_time_at(time).expect("on screen");
+        let expected = clip.source_start.as_f64()
+            + (time.as_f64() - clip.start.as_f64()) * clip.speed.as_f64();
+        assert!(
+            (source.as_f64() - expected).abs() <= 1e-5,
+            "{source} vs {expected}"
+        );
+        let consumed = clip.source_duration().as_f64();
+        assert!(
+            (consumed - 356_000.0 * 15.999_997).abs() <= 1e-5,
+            "{consumed}"
+        );
     }
 
     #[test]
