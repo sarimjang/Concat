@@ -299,7 +299,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "timeline_read",
             title: "Read the timeline",
-            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks`, top to bottom, with their ids), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need.",
+            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks` with their ids, bottom to top: index 0 is the bottom lane, the last is drawn on top), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need.",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -1581,6 +1581,24 @@ fn transcription_progress(status: &Value) -> (f64, String) {
 mod tests {
     use super::*;
     use crate::schema::check;
+
+    /// Lanes are stored bottom first and the summary lists them so: an
+    /// agent told "top to bottom" takes `tracks[0]` for the lane on top.
+    #[test]
+    fn timeline_read_says_the_lanes_go_bottom_to_top() {
+        let tools = catalogue();
+        let read = tools
+            .iter()
+            .find(|tool| tool.name == "timeline_read")
+            .expect("timeline_read");
+        assert!(read.description.contains("index 0 is the bottom lane"));
+        assert!(
+            tools
+                .iter()
+                .all(|tool| !tool.description.contains("top to bottom")),
+            "no tool says the lanes go top to bottom"
+        );
+    }
 
     /// One call each tool may take, as an agent would write it.
     fn samples() -> Vec<(&'static str, Value)> {
