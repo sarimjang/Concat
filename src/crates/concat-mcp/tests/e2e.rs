@@ -187,6 +187,25 @@ fn an_agent_edits_previews_and_exports_a_project_headless() {
     assert_eq!(created["structuredContent"]["project"]["name"], "Agent Cut");
     let path = home.join("Agent Cut").to_string_lossy().into_owned();
 
+    // A size change keeps the canvas colour and colour space it does not
+    // mention (concat-egy.13): they were reset to black and SDR.
+    agent.tool(
+        "project_set_video",
+        json!({ "path": path, "video": { "width": 320, "height": 180, "rateNum": 30, "rateDen": 1, "canvas": "#336699" } }),
+    );
+    agent.tool(
+        "project_set_video",
+        json!({ "path": path, "video": { "width": 640, "height": 360, "rateNum": 30, "rateDen": 1 } }),
+    );
+    let got = agent.tool("project_get", json!({ "path": path }));
+    let video = got["structuredContent"]["project"]["timelines"][0]["video"].clone();
+    assert_eq!(video["width"], 640, "{video}");
+    assert_eq!(video["canvas"], "#336699", "{video}");
+    agent.tool(
+        "project_set_video",
+        json!({ "path": path, "video": { "width": 320, "height": 180, "rateNum": 30, "rateDen": 1 } }),
+    );
+
     let titled = agent.tool(
         "title_add",
         json!({

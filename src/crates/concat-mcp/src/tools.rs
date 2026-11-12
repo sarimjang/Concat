@@ -1156,6 +1156,42 @@ fn edit(op: &str, mut arguments: Value) -> Result<Request, ApiError> {
     request("edit.apply", json!({ "path": path, "command": arguments }))
 }
 
+/// `project.setVideo` replaces the whole frame settings, so the canvas
+/// colour and colour space an agent left out of `project_set_video` would
+/// fall back to black and SDR (concat-egy.13). They keep the active
+/// timeline's instead.
+fn keep_look(backend: &mut dyn Backend, mut arguments: Value) -> Result<Value, ApiError> {
+    const KEPT: [&str; 2] = ["canvas", "colorSpace"];
+    let Some(video) = arguments["video"].as_object() else {
+        return Ok(arguments);
+    };
+    if KEPT.iter().all(|key| video.contains_key(*key)) {
+        return Ok(arguments);
+    }
+    let view = backend.call(request(
+        "project.get",
+        json!({ "path": arguments["path"] }),
+    )?)?;
+    let project = &view["project"];
+    let active = project["activeTimelineId"].as_str().unwrap_or_default();
+    let Some(current) = project["timelines"]
+        .as_array()
+        .and_then(|timelines| timelines.iter().find(|timeline| timeline["id"] == active))
+        .and_then(|timeline| timeline["video"].as_object())
+        .cloned()
+    else {
+        return Ok(arguments);
+    };
+    if let Some(video) = arguments["video"].as_object_mut() {
+        for key in KEPT {
+            if let (false, Some(value)) = (video.contains_key(key), current.get(key)) {
+                video.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
+    Ok(arguments)
+}
+
 fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, ApiError> {
     let backend = context.backend;
     match tool.action {
@@ -1181,6 +1217,11 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             if method == "media.frames" {
                 return media_frames(backend, request(method, arguments)?);
             }
+            let arguments = if method == "project.setVideo" {
+                keep_look(backend, arguments)?
+            } else {
+                arguments
+            };
             let result = backend.call(request(method, arguments)?)?;
             Ok(Outcome::json(match reply {
                 Reply::Raw => result,
