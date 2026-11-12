@@ -47,13 +47,17 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parent.parent
 REPO = SKILL_DIR.parent.parent.parent
 DEFAULT_BIN = REPO / "src" / "target" / "quick" / "concat"
-DEFAULT_ROOT = Path(
-    os.environ.get(
-        "CONCAT_VERIFY_ROOT",
-        "/private/tmp/claude-501/-Users-slc-javi-My-Projects-app-develop-repo-study-Concat/"
-        "2f7ef1a7-8cb4-4570-991d-e31207bdd46a/scratchpad/verify-evidence",
-    )
-)
+# No built-in default: a scratch folder belongs to one session, and a path written here outlives
+# it, sending the next session's runs into a folder it does not own (concat-9id).
+DEFAULT_ROOT = os.environ.get("CONCAT_VERIFY_ROOT") or None
+
+
+def chosen_root(root):
+    """The scratch + evidence root a command uses, or a stop that says how to give one."""
+    if not root:
+        die("no scratch root: export CONCAT_VERIFY_ROOT=\"<your scratchpad>/verify-evidence\", "
+            "or pass --root before the subcommand (concat-verify.py --root DIR run ...)")
+    return root
 # The app's folder name: app.concat.editor, and org.standalones.concat for main
 # builds from 2026-10-26 to 2026-11-04 (upstream 3116de29 reverted it). The
 # user's window may be either build, so both listings are watched.
@@ -683,7 +687,7 @@ def cmd_run(args):
     evidence = lay["EVIDENCE"]
     evidence.mkdir(parents=True, exist_ok=True)
     if not (lay["FIXTURES"] / "a.mp4").exists():
-        die(f"no fixtures in {lay['FIXTURES']}; run: {__file__} fixtures --root {args.root}")
+        die(f"no fixtures in {lay['FIXTURES']}; run: {__file__} --root {args.root} fixtures")
     shutil.copy(args.journey, evidence / "journey.json")
     variables = {key: str(value) for key, value in lay.items()}
     try:
@@ -809,7 +813,8 @@ def cmd_cleanup(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default=str(DEFAULT_ROOT), help="scratch + evidence root (env CONCAT_VERIFY_ROOT)")
+    parser.add_argument("--root", default=DEFAULT_ROOT,
+                        help="scratch + evidence root (env CONCAT_VERIFY_ROOT); goes before the subcommand")
     parser.add_argument("--bin", default=str(DEFAULT_BIN), help="concat executable (default: this checkout's quick build)")
     parser.add_argument("--nice", type=int, default=19, help="niceness for the engine process (0 to disable)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -836,6 +841,8 @@ def main():
     cleanup = sub.add_parser("cleanup")
     cleanup.add_argument("--run-id")
     args = parser.parse_args()
+    if args.command != "diff":
+        args.root = chosen_root(args.root)
     {"fixtures": cmd_fixtures, "doctor": cmd_doctor, "run": cmd_run, "diff": cmd_diff, "cleanup": cmd_cleanup}[args.command](args)
 
 
