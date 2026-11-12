@@ -301,6 +301,7 @@ impl JevClient {
                     if (300..400).contains(&response.status()) {
                         return Err(Unavailable::Malformed);
                     }
+                    refused_keys(|refused| refused.retain(|print| *print != fingerprint(key)));
                     return Ok(response);
                 }
                 Err(ureq::Error::Status(status, response)) => {
@@ -311,7 +312,17 @@ impl JevClient {
                     match status {
                         429 => (Unavailable::RateLimited, response),
                         529 => (Unavailable::Overloaded, response),
-                        _ => return Err(refusal(status, response, key)),
+                        _ => {
+                            if status == 401 {
+                                log::warn!("{KEY_REFUSED_LOG}");
+                                refused_keys(|refused| {
+                                    if !refused.contains(&fingerprint(key)) {
+                                        refused.push(fingerprint(key));
+                                    }
+                                });
+                            }
+                            return Err(refusal(status, response, key));
+                        }
                     }
                 }
                 Err(ureq::Error::Transport(transport)) => {
@@ -496,6 +507,36 @@ fn loopback(agent: &ureq::Agent, url: &str) -> bool {
             .trim_end_matches(']')
             .parse::<IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The warning a refused key leaves in the log: it names no key.
+pub(crate) const KEY_REFUSED_LOG: &str = "jev: TypeSafe refused the API key; jev_status reports key_rejected until a request with it works";
+
+/// The keys TypeSafe refused in this process and has not accepted since,
+/// by [`fingerprint`]: in memory only, so a restart forgets them.
+static REFUSED_KEYS: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+fn refused_keys<T>(with: impl FnOnce(&mut Vec<u64>) -> T) -> T {
+    with(
+        &mut REFUSED_KEYS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
+}
+
+/// A key's stand-in for [`REFUSED_KEYS`]: a hash, so the key itself is
+/// kept nowhere new.
+fn fingerprint(key: &Secret) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.expose().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether TypeSafe refused `key` in this process and has not accepted it
+/// since (`jev.status` reports `key_rejected`).
+pub(crate) fn refused(key: &Secret) -> bool {
+    refused_keys(|refused| refused.contains(&fingerprint(key)))
 }
 
 /// What a status other than 429 and 529 means.
@@ -1314,6 +1355,42 @@ mod tests {
         // Its place given back, the next call is sent.
         assert!(client.ask(&search()).is_ok());
         assert_eq!(fake.connections(), 2);
+    }
+
+    #[test]
+    /// A key TypeSafe refused reads as rejected in the status until a
+    /// request with it works again; another key is not affected
+    /// (jev-mcp-tools, "A refused key"). Its own keys, so no other test's
+    /// refusal or success touches them.
+    fn a_refused_key_is_reported_until_it_works_again() {
+        const REFUSED: &str = "ts_refused_in_this_test";
+        const OTHER: &str = "ts_never_refused_in_this_test";
+        let (_folder, dirs) = scratch();
+        let fake = Fake::answering(vec![
+            Reply::status(401, "{}"),
+            Reply::ok(answer("jev-1.14.0", 10)),
+        ]);
+        let refused = JevClient::new(
+            Some(Secret::new(REFUSED).expect("a key")),
+            JevConfig::default(),
+            &dirs,
+        )
+        .with_endpoint(&fake.url)
+        .expect("a loopback endpoint");
+        let status_with = |key: &str| {
+            crate::secrets::save_jev_key(&dirs, &Secret::new(key).expect("a key")).expect("saved");
+            status::status(KeySource::Saved, &JevConfig::default(), &dirs).state
+        };
+        let rejected = JevState::Disabled {
+            reason: Disabled::KeyRejected,
+        };
+
+        assert_eq!(refused.ask(&search()), Err(Unavailable::Unauthorized));
+        assert_eq!(status_with(REFUSED), rejected);
+        assert_eq!(status_with(OTHER), JevState::Enabled);
+        assert!(refused.ask(&search()).is_ok());
+        assert_eq!(status_with(REFUSED), JevState::Enabled);
+        assert!(!KEY_REFUSED_LOG.contains(REFUSED));
     }
 
     #[test]
