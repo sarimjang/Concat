@@ -405,7 +405,7 @@ pub fn catalogue() -> Vec<Tool> {
         command(
             "clip_update",
             "Change a clip",
-            "Changes only the fields given in `patch`: volume (gain, 1 is unchanged, may exceed 1), fadeIn/fadeOut (seconds), opacity (0-1), muted, flipH/flipV, blend, crop (fractions off each edge, null to remove), videoEffects and filters (the whole chain: a list of {id, params}; ids from `effects_list`), transitionIn ({id, duration} on the cut into the clip, null to remove), text (a title's style, null to remove), mask (see `clip_mask`), background (the clip's own background, null to follow the timeline's) and audioStream.",
+            "Changes only the fields given in `patch`: volume (gain, 1 is unchanged, may exceed 1), fadeIn/fadeOut (seconds), opacity (0-1), muted, flipH/flipV, blend, crop (fractions off each edge, null to remove), videoEffects and filters (the whole chain: a list of {id, params}; ids from `effects_list`), transitionIn ({id, duration} on the cut into the clip, null to remove; the window now places a transition as a clip of its own instead: `edit_apply` {\"op\": \"addTransitionClip\"}, see `edit_schema`), text (a title's style, null to remove), mask (see `clip_mask`), background (the clip's own background, null to follow the timeline's) and audioStream.",
             "updateClip",
         ),
         Tool {
@@ -1616,6 +1616,17 @@ mod tests {
         ] {
             assert!(start.description.contains(words), "{words}");
         }
+    }
+
+    /// `transitionIn` still works, but the window places a transition as a
+    /// clip of its own now (#621); `clip_update` says where that is.
+    #[test]
+    fn clip_update_points_to_the_transition_clip() {
+        let update = catalogue()
+            .into_iter()
+            .find(|tool| tool.name == "clip_update")
+            .expect("clip_update");
+        assert!(update.description.contains("addTransitionClip"));
     }
 
     /// `clips_add_sequence` hands back the first clip it placed

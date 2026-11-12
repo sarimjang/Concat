@@ -466,7 +466,15 @@ def ensure_fixtures(root, binary):
                         "testsrc2=size=1920x1080:rate=30:duration=60", "-f", "lavfi", "-i",
                         "sine=frequency=440:duration=60", "-c:v", "libx264", "-preset", "ultrafast",
                         "-c:a", "aac", "-shortest", str(long1080)], check=True)
-    return {p.name: sha256(p) for p in sorted(fixtures.glob("*.mp4"))}
+    return fixture_digests(fixtures)
+
+
+def fixture_digests(fixtures):
+    """The golden's inputs by name and hash: every .mp4 of the fixtures folder but the speech
+    clips `fixtures --speech` makes, which no golden case reads, so making them for a journey
+    does not stop `compare`."""
+    speech = {clip["file"] for clip in cv.SPEECH_CLIPS}
+    return {p.name: sha256(p) for p in sorted(Path(fixtures).glob("*.mp4")) if p.name not in speech}
 
 
 def run_header(binary, root):
