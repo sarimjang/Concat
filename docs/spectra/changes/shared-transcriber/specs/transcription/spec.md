@@ -2,9 +2,9 @@
 
 ### Requirement: In a window the API and the captions panel share one transcriber
 
-In the Concat window, the API the window serves SHALL transcribe with the same whisper transcriber as the captions panel, so at most one transcription runs at a time and one model is loaded. A transcription that starts while the other side's runs SHALL fail at once with the transcriber's message "a transcription is already running - wait for it or cancel it first": an API job SHALL end `failed` with it, and the captions panel SHALL show it and stay open. A side's cancel SHALL stop only a transcription that side started: a side counts as holding the transcriber from its run's first progress report until the run returns, a cancel while it holds stops its run, and a cancel asked before that stops the run at its first progress report; a cancel from a side that does not hold the transcriber SHALL leave the other side's run going. The panels SHALL take an error as a cancellation only when it ends with " cancelled".
+In the Concat window, the API the window serves SHALL transcribe with the same whisper transcriber as the captions panel, so at most one transcription runs at a time and one model is loaded. A transcription that starts while the other side's runs SHALL fail at once with the transcriber's message "a transcription is already running - wait for it or cancel it first": an API job SHALL end `failed` with it, and the captions panel SHALL show it and stay open. Each run SHALL carry a stop flag of its own, which the transcriber takes as the run's when the run begins, and a side's cancel SHALL raise only the flags of that side's runs: a cancel while its run goes stops that run at its next check, a cancel asked before the run begins stops it at its first check, and a cancel from a side whose run has ended or was refused SHALL leave the other side's run going. After the person cancels a captions panel run, the panel SHALL drop whatever that run ends with, adding no captions and showing no notice. The panels SHALL take an error as a cancellation only when it ends with " cancelled".
 
-Evidence: concat/src/transcription.rs:87-159, concat/src/transcription.rs:179-267, concat/src/panes/captions.rs:233-241, concat/src/panes/captions.rs:606-623, concat-speech/src/lib.rs:118-123, concat/src/panes/settings.rs:858-866
+Evidence: concat/src/transcription.rs:88-103, concat/src/transcription.rs:128-201, concat/src/panes/captions.rs:237-244, concat/src/panes/captions.rs:246-256, concat/src/panes/captions.rs:619-629, concat-host/src/jobs.rs:79-103, concat-speech/src/transcribe.rs:846-859, concat-speech/src/lib.rs:118-123, concat/src/panes/settings.rs:858-866
 
 #### Scenario: An agent transcribes while the panel does
 
@@ -18,8 +18,13 @@ Evidence: concat/src/transcription.rs:87-159, concat/src/transcription.rs:179-26
 
 #### Scenario: A cancel stops only its own run
 
-- **WHEN** a side that has not started a run asks to cancel while the other side's run holds the transcriber
-- **THEN** the other side's run goes on; and when a side asks to cancel before its own run's first progress report, its run stops at that report
+- **WHEN** the captions panel's run has just ended and an agent's run has taken the transcriber, and the person then presses Cancel in the panel
+- **THEN** the agent's run goes on; and when a side asks to cancel before its own run begins, its run stops at its first check
+
+#### Scenario: A cancel just before the end adds nothing
+
+- **WHEN** the person cancels a captions panel run and the run finishes with captions anyway
+- **THEN** the panel adds none of them and shows no notice
 
 #### Scenario: What counts as cancelled
 

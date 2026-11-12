@@ -73,6 +73,18 @@ impl SingleFlight {
     ///
     /// `what` is the user-facing job name ("export", "transcription", ...).
     pub fn begin(self: &Arc<Self>, what: &str) -> Result<Job, String> {
+        self.begin_with(what, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// [`SingleFlight::begin`] with the caller's own stop flag, so the
+    /// caller can stop its job and only its job - before it begins, while
+    /// it runs, or harmlessly after - where [`SingleFlight::cancel`] stops
+    /// whichever job holds the slot.
+    pub fn begin_with(
+        self: &Arc<Self>,
+        what: &str,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Job, String> {
         let mut state = self
             .lock()
             .ok_or_else(|| format!("{what} state poisoned"))?;
@@ -81,7 +93,6 @@ impl SingleFlight {
                 "a {what} is already running - wait for it or cancel it first"
             ));
         }
-        let cancel = Arc::new(AtomicBool::new(false));
         state.holder = Some(Arc::clone(&cancel));
         Ok(Job {
             owner: Arc::clone(self),
@@ -356,6 +367,35 @@ fn alive(_pid: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A job begun with its caller's own flag is stopped by that flag and
+    /// no other: a refused claim's flag, raised, leaves the holder running,
+    /// and a flag raised before the claim stops the job as it begins.
+    #[test]
+    fn a_job_begun_with_its_own_flag_answers_only_to_it() {
+        let slot = Arc::new(SingleFlight::new());
+        let mine = Arc::new(AtomicBool::new(false));
+        let job = slot
+            .begin_with("transcription", Arc::clone(&mine))
+            .expect("free");
+        let theirs = Arc::new(AtomicBool::new(false));
+        let refused = slot.begin_with("transcription", Arc::clone(&theirs));
+        assert!(refused.is_err_and(|error| error.contains("already running")));
+        theirs.store(true, Ordering::SeqCst);
+        assert!(
+            !job.cancel_handle().load(Ordering::SeqCst),
+            "the holder runs on"
+        );
+        mine.store(true, Ordering::SeqCst);
+        assert!(job.cancel_handle().load(Ordering::SeqCst));
+        drop(job);
+        let early = Arc::new(AtomicBool::new(true));
+        let late = slot.begin_with("transcription", early).expect("free again");
+        assert!(
+            late.cancel_handle().load(Ordering::SeqCst),
+            "asked before it began"
+        );
+    }
 
     #[test]
     fn a_mark_left_by_a_running_process_is_not_a_death() {

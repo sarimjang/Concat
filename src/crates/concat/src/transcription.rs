@@ -23,6 +23,7 @@
 //! the API, and its transcriber, go before it does.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use concat_api::{
@@ -76,7 +77,7 @@ impl Transcription for Headless {
         order: &TranscriptionOrder,
         progress: Box<dyn FnMut(TranscriptionStage) + Send>,
     ) -> Result<Vec<TranscriptSegment>, String> {
-        run(&self.transcriber, dirs, order, progress)
+        run(&self.transcriber, dirs, order, None, progress)
     }
 
     fn cancel(&self) {
@@ -95,75 +96,19 @@ pub(crate) fn window_transcriber(
 ) -> Arc<dyn Transcription> {
     Arc::new(Window {
         transcriber,
-        holder: Arc::default(),
+        live: Mutex::default(),
         tell: Box::new(tell),
         waiting: Mutex::new(None),
     })
-}
-
-/// One run's hold on a transcriber another side shares, so a cancel stops
-/// that run and never the other side's. The run holds it from its first
-/// progress report - a run the transcriber refuses never makes one - until
-/// [`Turn::done`], called as the run returns.
-#[derive(Debug, Default)]
-pub(crate) struct Turn(Mutex<TurnState>);
-
-#[derive(Debug, Default)]
-struct TurnState {
-    holding: bool,
-    asked: bool,
-    done: bool,
-}
-
-impl Turn {
-    fn state(&self) -> MutexGuard<'_, TurnState> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The run's first progress report: it holds the transcriber now, and
-    /// is stopped at once when a cancel came first.
-    pub(crate) fn held(&self, stop: impl FnOnce()) {
-        let mut state = self.state();
-        if state.holding || state.done {
-            return;
-        }
-        state.holding = true;
-        if state.asked {
-            stop();
-        }
-    }
-
-    /// Stops the run while it holds the transcriber; before that, the
-    /// run stops as it takes hold.
-    pub(crate) fn cancel(&self, stop: impl FnOnce()) {
-        let mut state = self.state();
-        state.asked = true;
-        if state.holding {
-            stop();
-        }
-    }
-
-    /// The run returned: the transcriber may be another side's now.
-    pub(crate) fn done(&self) {
-        let mut state = self.state();
-        state.holding = false;
-        state.done = true;
-    }
-}
-
-/// The API's run that holds the shared transcriber, while one does.
-type Holder = Arc<Mutex<Option<Arc<Turn>>>>;
-
-fn lock_holder(holder: &Holder) -> MutexGuard<'_, Option<Arc<Turn>>> {
-    holder.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Whisper for the window's API; see [`window_transcriber`].
 struct Window {
     /// The captions panel's own, so one transcription runs at a time.
     transcriber: Arc<Transcriber>,
-    /// The API's run that holds `transcriber`, while one does.
-    holder: Holder,
+    /// The stop flag of each of the API's runs under way: the API's cancel
+    /// raises these and never the panel's run's.
+    live: Mutex<Vec<Arc<AtomicBool>>>,
     /// Posts a request to the settings sheet.
     tell: Box<dyn Fn(FetchRequest) + Send + Sync>,
     /// The model the job waits for, and the waiter the sheet answers.
@@ -171,6 +116,10 @@ struct Window {
 }
 
 impl Window {
+    fn flags(&self) -> MutexGuard<'_, Vec<Arc<AtomicBool>>> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn slot(&self) -> MutexGuard<'_, Option<(String, Waiter)>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -222,46 +171,31 @@ impl Transcription for Window {
         }
     }
 
-    /// Runs on the panel's transcriber. The run holds it from its first
-    /// progress report: a cancel before that is the API's to answer (it
-    /// cancels again at that report), and one while the panel's run holds
-    /// the transcriber stops nothing.
+    /// Runs on the panel's transcriber with a stop flag of its own, so a
+    /// cancel from the API stops the API's run and never the panel's - a
+    /// run the transcriber refuses has nothing to stop.
     fn transcribe(
         &self,
         dirs: &AppDirs,
         order: &TranscriptionOrder,
-        mut progress: Box<dyn FnMut(TranscriptionStage) + Send>,
+        progress: Box<dyn FnMut(TranscriptionStage) + Send>,
     ) -> Result<Vec<TranscriptSegment>, String> {
-        let turn = Arc::new(Turn::default());
-        let outcome = {
-            let turn = Arc::clone(&turn);
-            let holder = Arc::clone(&self.holder);
-            let mut first = true;
-            run(
-                &self.transcriber,
-                dirs,
-                order,
-                Box::new(move |stage| {
-                    if std::mem::take(&mut first) {
-                        turn.held(|| {});
-                        *lock_holder(&holder) = Some(Arc::clone(&turn));
-                    }
-                    progress(stage);
-                }),
-            )
-        };
-        turn.done();
-        let mut holder = lock_holder(&self.holder);
-        if holder.as_ref().is_some_and(|held| Arc::ptr_eq(held, &turn)) {
-            *holder = None;
-        }
+        let stop = Arc::new(AtomicBool::new(false));
+        self.flags().push(Arc::clone(&stop));
+        let outcome = run(
+            &self.transcriber,
+            dirs,
+            order,
+            Some(Arc::clone(&stop)),
+            progress,
+        );
+        self.flags().retain(|flag| !Arc::ptr_eq(flag, &stop));
         outcome
     }
 
     fn cancel(&self) {
-        let held = lock_holder(&self.holder).clone();
-        if let Some(turn) = held {
-            turn.cancel(|| self.transcriber.cancel());
+        for flag in self.flags().iter() {
+            flag.store(true, Ordering::SeqCst);
         }
     }
 }
@@ -518,10 +452,13 @@ fn models(dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
 /// the API's terms. The language goes as the API settled it - "auto", a
 /// code, or "en" for an English-only model - so whisper hears what the
 /// job's status says it does.
+/// Whisper over `order`; with `stop`, stopped by that flag alone (see
+/// [`Transcriber::transcribe_until`]).
 fn run(
     transcriber: &Transcriber,
     dirs: &AppDirs,
     order: &TranscriptionOrder,
+    stop: Option<Arc<AtomicBool>>,
     mut progress: Box<dyn FnMut(TranscriptionStage) + Send>,
 ) -> Result<Vec<TranscriptSegment>, String> {
     let request = TranscribeRequest {
@@ -532,8 +469,11 @@ fn run(
         model_id: order.model.clone(),
         language: Some(order.language.clone()),
     };
-    let segments =
-        transcriber.transcribe(dirs, &request, move |stage| progress(stage_of(stage)))?;
+    let report = move |stage| progress(stage_of(stage));
+    let segments = match stop {
+        Some(stop) => transcriber.transcribe_until(dirs, &request, stop, report)?,
+        None => transcriber.transcribe(dirs, &request, report)?,
+    };
     Ok(segments
         .into_iter()
         .map(|segment| TranscriptSegment {
@@ -585,34 +525,6 @@ mod tests {
         assert_eq!(Arc::strong_count(&panels), 2);
         drop(window);
         assert_eq!(Arc::strong_count(&panels), 1);
-    }
-
-    /// A side's cancel stops its run only while that run holds the
-    /// transcriber; asked before, it stops the run as it takes hold; asked
-    /// after the run returned, it stops nothing.
-    #[test]
-    fn a_turn_cancels_only_its_own_run() {
-        use std::cell::Cell;
-        let stops = Cell::new(0);
-        let stop = || stops.set(stops.get() + 1);
-
-        let waiting = Turn::default();
-        waiting.cancel(stop);
-        assert_eq!(stops.get(), 0, "not holding yet: nothing to stop");
-        waiting.held(stop);
-        assert_eq!(stops.get(), 1, "asked before: stopped as it takes hold");
-
-        let holding = Turn::default();
-        holding.held(stop);
-        assert_eq!(stops.get(), 1);
-        holding.cancel(stop);
-        assert_eq!(stops.get(), 2, "holding: stopped at once");
-
-        let finished = Turn::default();
-        finished.held(stop);
-        finished.done();
-        finished.cancel(stop);
-        assert_eq!(stops.get(), 2, "returned: another side's run may hold now");
     }
 
     /// A fresh data folder lists the whole table, the turbo last, with

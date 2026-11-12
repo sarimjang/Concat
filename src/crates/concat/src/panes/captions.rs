@@ -18,6 +18,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use concat_core::Rational;
 use concat_project::Command;
@@ -144,9 +145,12 @@ pub struct CaptionsPane {
     pub message: String,
     /// The clip under the running transcription.
     subject: Option<Subject>,
-    /// The running transcription's hold on the transcriber it shares with
-    /// the window's API, so the panel's cancel stops only its own run.
-    turn: Option<Arc<crate::transcription::Turn>>,
+    /// The running transcription's own stop flag: the transcriber is the
+    /// window's API's too, and the panel's cancel stops only its own run.
+    stop: Option<Arc<AtomicBool>>,
+    /// The person cancelled the running transcription: whatever it ends
+    /// with - captions that came in just before, or a refusal - is dropped.
+    cancelled: bool,
     /// How long each model took this session, for the next run's bar.
     timings: Timings,
 }
@@ -231,9 +235,9 @@ impl CaptionsPane {
                 }
             }
             CaptionsMsg::Cancel => {
-                if let Some(turn) = self.turn.take() {
-                    let transcriber = Arc::clone(&studio.host.transcriber);
-                    turn.cancel(|| transcriber.cancel());
+                if let Some(stop) = self.stop.take() {
+                    stop.store(true, Ordering::SeqCst);
+                    self.cancelled = true;
                 }
                 self.running = false;
                 self.open = false;
@@ -241,7 +245,12 @@ impl CaptionsPane {
             CaptionsMsg::Progress(stage) => self.pace.report(stage),
             CaptionsMsg::Finished(result) => {
                 self.running = false;
-                self.turn = None;
+                self.stop = None;
+                if std::mem::take(&mut self.cancelled) {
+                    self.subject = None;
+                    self.open = false;
+                    return;
+                }
                 let subject = self.subject.take();
                 if let (Ok(_), Some(subject)) = (&result, &subject) {
                     self.timings
@@ -606,21 +615,16 @@ impl CaptionsPane {
         self.running = true;
         self.message.clear();
         let epoch = crate::host::project_epoch();
-        let turn = Arc::new(crate::transcription::Turn::default());
-        self.turn = Some(Arc::clone(&turn));
+        let stop = Arc::new(AtomicBool::new(false));
+        self.stop = Some(Arc::clone(&stop));
+        self.cancelled = false;
         spawn_in_project(
             move || {
-                let stopper = Arc::clone(&transcriber);
-                let holding = Arc::clone(&turn);
-                let outcome = transcriber.transcribe(&dirs, &request, move |stage| {
-                    // The first report: this run holds the transcriber.
-                    holding.held(|| stopper.cancel());
+                transcriber.transcribe_until(&dirs, &request, stop, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
                     });
-                });
-                turn.done();
-                outcome
+                })
             },
             |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::Finished(result))),
         );
