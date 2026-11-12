@@ -360,11 +360,7 @@ pub(super) fn apply(
                     // under the remaining part of the clip do not slide. The
                     // head cannot reach before the source begins.
                     // Under a curve the head extends at the speed it starts at.
-                    let lead = clip
-                        .speed_curve
-                        .as_deref()
-                        .and_then(crate::speed::curve_of)
-                        .map_or(clip.speed, |curve| curve.speed_at(0.0));
+                    let lead = crate::speed::head_speed(clip);
                     let shift = delta
                         .min(clip.duration - MIN_CLIP_DURATION)
                         .max(-clip.source_start / lead);
@@ -382,10 +378,9 @@ pub(super) fn apply(
                     // The source the head took with it: a constant rate's
                     // share, or under a curve the curve's own. Worked on a
                     // copy, so a trim that changes nothing changes nothing.
+                    let source_start = crate::speed::head_trimmed_source(clip, moved);
                     let mut retimed = Clip::clone(clip);
-                    let consumed = crate::speed::rewindow_clip(&mut retimed, old, moved, old)
-                        .unwrap_or(moved * clip.speed);
-                    let source_start = (clip.source_start + consumed).max(0.0);
+                    crate::speed::rewindow_clip(&mut retimed, old, moved, old);
                     // Bitwise so no assignment is short-circuited away.
                     let applied = assign(&mut clip.start, start)
                         | assign(&mut clip.duration, duration)
