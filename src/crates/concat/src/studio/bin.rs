@@ -469,16 +469,20 @@ impl Studio {
         let window = to - from;
         let columns = wave_columns(window, seconds_per_pixel);
         let placed = (from / duration, window / duration);
-        let key = format!("{art}|{source_start:.3}|{from:.3}|{window:.3}|{columns}");
+        let key = format!(
+            "{art}|{source_start:.3}|{}|{:?}|{from:.3}|{window:.3}|{columns}",
+            clip.speed, clip.speed_curve
+        );
         if let Some(cached) = self.waves.borrow().get(&key) {
             return (cached.clone(), placed.0, placed.1);
         }
-        let built = SharedString::from(wave_path(
+        let source_of = wave_source_of(clip, source_start);
+        let built = SharedString::from(crate::format::wave_path_mapped(
             peaks,
-            source_start + from,
             window,
             columns,
             WAVE_BAR,
+            |offset| source_of(from + offset),
         ));
         let mut waves = self.waves.borrow_mut();
         if waves.len() >= 512 {
@@ -486,5 +490,68 @@ impl Studio {
         }
         waves.insert(key, built.clone());
         (built, placed.0, placed.1)
+    }
+}
+
+/// The source second `clip`'s sound plays `offset` seconds into the clip:
+/// its in-point (quantised as the lane quantises it) on, at the clip's
+/// speed, or along its curve through the engine's own map.
+fn wave_source_of(clip: &Clip, source_start: f32) -> impl Fn(f32) -> f32 + use<> {
+    let engine = clip
+        .speed_curve
+        .is_some()
+        .then(|| concat_project::source_map::engine_clip(clip));
+    let (start, speed) = (clip.start, clip.speed as f32);
+    move |offset: f32| match &engine {
+        Some(engine) => {
+            let shift = source_start - engine.source_start.as_f64() as f32;
+            super::source_held_to(engine, start + f64::from(offset)) as f32 + shift
+        }
+        None => source_start + offset * speed,
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    fn clip_at(speed: f64, curve: Option<Vec<model::SpeedPoint>>) -> Clip {
+        let mut clip = Clip::default();
+        clip.start = 10.0;
+        clip.duration = 4.0;
+        clip.source_start = 3.0;
+        clip.speed = speed;
+        clip.speed_curve = curve;
+        clip
+    }
+
+    #[test]
+    fn a_clips_sound_is_read_at_its_speed() {
+        let source_of = wave_source_of(&clip_at(2.0, None), 3.0);
+        assert_eq!(source_of(0.0), 3.0);
+        assert_eq!(source_of(1.5), 6.0, "two seconds of sound a second");
+    }
+
+    #[test]
+    fn a_clip_on_a_curve_is_read_along_it() {
+        let curve = vec![
+            model::SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            model::SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ];
+        let clip = clip_at(2.0, Some(curve));
+        let source_of = wave_source_of(&clip, 3.0);
+        let engine = concat_project::source_map::engine_clip(&clip);
+        let at = |offset: f64| super::super::source_held_to(&engine, 10.0 + offset) as f32;
+        assert!((source_of(1.0) - at(1.0)).abs() < 1e-4);
+        assert!((source_of(3.0) - at(3.0)).abs() < 1e-4);
+        assert!(source_of(1.0) - 3.0 < 2.0, "slow early on the ramp");
     }
 }

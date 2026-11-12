@@ -73,7 +73,7 @@ use crate::dock::{
 };
 use crate::format::{
     WAVE_BAR, WAVE_PITCH, colour_of, frames_timecode, hex_of, hex_rgba, hex_with_alpha, rate_label,
-    running_time, wave_columns, wave_path, when_phrase,
+    running_time, wave_columns, when_phrase,
 };
 use crate::grading;
 use crate::host::{

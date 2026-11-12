@@ -214,6 +214,22 @@ pub fn wave_path(
     columns: usize,
     bar: f32,
 ) -> String {
+    wave_path_mapped(peaks, duration, columns, bar, |offset| {
+        source_start + offset
+    })
+}
+
+/// [`wave_path`] over `duration` seconds of timeline, each read from the
+/// source second `source_of` gives for its offset into the drawing: a clip
+/// at another speed, or on a curve, plays its sound at that pace, and the
+/// bars follow what plays under them.
+pub fn wave_path_mapped(
+    peaks: &concat_media::Pyramid,
+    duration: f32,
+    columns: usize,
+    bar: f32,
+    source_of: impl Fn(f32) -> f32,
+) -> String {
     /// Fewest columns worth drawing, and the most: enough that a clip a
     /// screen wide reads a column a pixel, few enough that the string stays
     /// under a few hundred kilobytes.
@@ -226,7 +242,8 @@ pub fn wave_path(
         return String::new();
     }
     let columns = columns.clamp(*COLUMNS.start(), *COLUMNS.end());
-    let level = peaks.level_for(duration / columns as f32);
+    let heard = (source_of(duration) - source_of(0.0)).abs();
+    let level = peaks.level_for(heard.max(f32::EPSILON) / columns as f32);
     let mut path = String::with_capacity(columns * 56);
 
     // Each bar is the peak of everything under its pitch, drawn on the
@@ -240,8 +257,8 @@ pub fn wave_path(
     for column in 0..columns {
         let left = column as f32 * pitch;
         let (low, high) = level.extremes(
-            source_start + left * duration,
-            source_start + (left + pitch) * duration,
+            source_of(left * duration),
+            source_of((left + pitch) * duration),
         );
         let right = left + pitch * bar;
         push_bar(&mut path, left, right, high.max(-low).max(FLOOR));
@@ -447,6 +464,28 @@ mod tests {
             "#cbf53f00"
         );
         assert_eq!(hex_rgba(lime), "#cbf53f");
+    }
+
+    /// Sound silent for a second and loud for the next, heard at twice its
+    /// pace: a one-second drawing reaches the loud half by its middle.
+    #[test]
+    fn a_waveform_follows_the_pace_its_sound_plays_at() {
+        let mut max = vec![0.0; 1000];
+        max.extend(vec![0.8; 1000]);
+        let peaks = concat_media::Pyramid::of(concat_media::Peaks {
+            min: vec![0.0; 2000],
+            max,
+            buckets_per_second: 1000.0,
+        });
+        let doubled = wave_path_mapped(&peaks, 1.0, 8, 0.75, |t| 2.0 * t);
+        let bars: Vec<&str> = doubled.split("M ").skip(1).collect();
+        assert_eq!(bars.len(), 8);
+        assert!(bars[1].contains(" 0.9760 L"), "silent early: {}", bars[1]);
+        assert!(bars[6].contains(" 0.2000 L"), "loud late: {}", bars[6]);
+        // At unity the same bar is still in the silent second.
+        let unity = wave_path(&peaks, 0.0, 1.0, 8, 0.75);
+        let unity: Vec<&str> = unity.split("M ").skip(1).collect();
+        assert!(unity[6].contains(" 0.9760 L"), "{}", unity[6]);
     }
 
     #[test]
