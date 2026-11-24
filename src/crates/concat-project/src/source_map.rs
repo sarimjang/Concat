@@ -9,10 +9,10 @@
 //! the export builds for it, and asks the engine: it does no time
 //! arithmetic of its own.
 
-use concat_core::Rational;
+use concat_core::{FrameRate, Rational};
 use concat_core::timeline::MediaRef;
 
-use crate::model::ranges::{MAX_SPEED, MAX_TIME};
+use crate::model::ranges::{MAX_SPEED, MAX_TIME, MIN_SPEED};
 use crate::model::{Clip, ClipKind, Timeline};
 use crate::speed::curve_of;
 
@@ -21,13 +21,13 @@ use crate::speed::curve_of;
 /// plays past it, so an instant there is answered without the arithmetic.
 pub const SOURCE_REACH: f64 = MAX_TIME + MAX_TIME * MAX_SPEED;
 
-/// The engine's clip for a project clip, as far as the time map goes: its
-/// timing to the microsecond and the export's speed curve. It names no
-/// file - neither direction of the map decodes anything.
+/// The engine's clip for a project clip in the project/audio microsecond
+/// domain: its timing to the microsecond and the export's speed curve.
 ///
-/// The export also puts a clip's start, length and in-point on the frame
-/// grid, each on its own, so for a clip off the grid the two can differ;
-/// a speed curve spans the clip's length, so a rounded length moves it all.
+/// Video export/preview and picture-frame GUI readers instead quantise clip
+/// `start`, `duration` and `source_start` onto the output frame grid first
+/// through [`video_engine_clip`] and [`video_source_at`]; audio, waveforms,
+/// transcription and `timeline.mapSourceTime` stay in this microsecond domain.
 pub fn engine_clip(clip: &Clip) -> concat_core::Clip {
     // The document reader has already held these to their ranges.
     let exact = |value: f64| Rational::approximate(value).unwrap_or(Rational::ZERO);
@@ -37,6 +37,68 @@ pub fn engine_clip(clip: &Clip) -> concat_core::Clip {
     engine.speed = Rational::approximate(clip.speed).unwrap_or(Rational::ONE);
     engine.retime = clip.speed_curve.as_deref().and_then(curve_of);
     engine
+}
+
+/// Rounds `seconds` to the nearest output frame boundary on `rate`, clamping
+/// non-finite, negative, and oversize inputs cleanly without overflowing.
+pub fn quantise_video_time(seconds: f64, rate: FrameRate) -> Rational {
+    if seconds.is_nan() || seconds <= 0.0 {
+        return Rational::ZERO;
+    }
+    let fps = rate.fps();
+    let max_index = (i64::MAX / 4) / fps.denominator().max(1);
+    let raw = (seconds * fps.as_f64()).round();
+    let index = if !raw.is_finite() || raw >= max_index as f64 {
+        max_index
+    } else {
+        (raw.max(0.0) as i64).min(max_index)
+    };
+    rate.time_of_frame(index)
+}
+
+/// Rebases a frame-grid timestamp around `origin` without rounding a raw
+/// subtraction, matching video export's range-origin handling.
+pub fn quantise_video_time_at(seconds: f64, rate: FrameRate, origin: f64) -> Rational {
+    quantise_video_time(seconds + origin, rate) - quantise_video_time(origin, rate)
+}
+
+/// The engine's clip for `clip` on `rate`'s output frame grid, matching how
+/// video export and preview flatten `start`, `duration` and `source_start`
+/// individually onto the video grid before evaluating frames.
+pub fn video_engine_clip(clip: &Clip, rate: FrameRate) -> concat_core::Clip {
+    let start = quantise_video_time(clip.start, rate);
+    let duration = quantise_video_time(clip.duration, rate);
+    let mut engine = concat_core::Clip::new(MediaRef::new(""), start, duration);
+    engine.source_start = quantise_video_time(clip.source_start, rate);
+    if clip.kind != ClipKind::Image {
+        let speed = if clip.speed.is_finite() {
+            clip.speed.clamp(MIN_SPEED, MAX_SPEED)
+        } else {
+            1.0
+        };
+        engine.speed = Rational::approximate(speed).unwrap_or(Rational::ONE);
+        engine.retime = clip.speed_curve.as_deref().and_then(curve_of);
+    }
+    engine
+}
+
+/// The source second shown for `clip` at timeline instant `at` on `rate`'s
+/// video output frame grid: `at`, `clip.start`, `clip.duration` and
+/// `clip.source_start` are quantised onto `rate` and held to the clip's
+/// quantised `[source_start, source_start + source_duration]` span.
+pub fn video_source_at(clip: &Clip, at: f64, rate: FrameRate) -> f64 {
+    let engine = video_engine_clip(clip, rate);
+    if at.is_nan() || at < 0.0 || engine.duration.is_zero() {
+        return engine.source_start.as_f64();
+    }
+    let quantised_at = quantise_video_time(at, rate);
+    if quantised_at < engine.start {
+        return engine.source_start.as_f64();
+    }
+    engine
+        .source_time_at(quantised_at)
+        .unwrap_or_else(|| engine.source_start + engine.source_duration())
+        .as_f64()
 }
 
 /// One place a source instant plays on a timeline.
@@ -863,5 +925,194 @@ mod tests {
             spans(&map_source_span(&timeline, "M", -5.0, 12.0)),
             [("A", 0.0, 2.0)]
         );
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Shared video frame-grid quantisation matches export and resists non-finite inputs
+    fn quantise_video_time_rounds_to_frame_grid_and_resists_extremes() {
+        use concat_core::FrameRate;
+        use crate::model::VideoSettings;
+
+        let ntsc = FrameRate::NTSC_30;
+        assert_eq!(
+            quantise_video_time(1.001, ntsc),
+            Rational::new(30030, 30000),
+            "30 frames at 30000/1001"
+        );
+        assert_eq!(
+            quantise_video_time_at(2.01, FrameRate::THIRTY, 0.02),
+            Rational::from_int(2)
+        );
+        assert_eq!(
+            quantise_video_time_at(0.02, FrameRate::THIRTY, 0.02),
+            Rational::ZERO
+        );
+        for bad in [f64::NAN, f64::NEG_INFINITY, -5.0, 0.0] {
+            assert_eq!(quantise_video_time(bad, FrameRate::THIRTY), Rational::ZERO);
+            assert_eq!(quantise_video_time(bad, ntsc), Rational::ZERO);
+        }
+        for huge in [f64::INFINITY, 1e300] {
+            let q30 = quantise_video_time(huge, FrameRate::THIRTY);
+            let qntsc = quantise_video_time(huge, ntsc);
+            assert!(q30 > Rational::ZERO);
+            assert!(qntsc > Rational::ZERO);
+            assert_eq!(
+                quantise_video_time_at(huge, ntsc, 10.0),
+                qntsc - quantise_video_time(10.0, ntsc)
+            );
+        }
+
+        let valid = VideoSettings {
+            rate_num: 30000,
+            rate_den: 1001,
+            ..Timeline::default().video
+        };
+        assert_eq!(valid.frame_rate(), FrameRate::NTSC_30);
+        let broken = VideoSettings {
+            rate_num: 0,
+            rate_den: -1,
+            ..valid
+        };
+        assert_eq!(broken.frame_rate(), FrameRate::THIRTY);
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Off-grid clips match video export frames through video_engine_clip and video_source_at
+    // spectra-scenario: time-mapping / Off-grid clips match video export frames through video_engine_clip and video_source_at / Empirical off-grid 30 fps cases from concat-egy.3.15
+    fn video_source_at_matches_empirical_off_grid_cases_and_handles_edge_clips() {
+        use concat_core::FrameRate;
+
+        let rate = FrameRate::THIRTY;
+        let source_id_300fps = |source_sec: f64| (source_sec * 300.0).floor() as i64;
+        let micro_source_at = |clip: &Clip, at: f64| {
+            engine_clip(clip)
+                .source_time_at(Rational::approximate(at).expect("exact"))
+                .expect("in span")
+                .as_f64()
+        };
+
+        // 1. Constant 2x off-grid: start=2.01, dur=1.01, source_start=0, at=2.5 -> video 1.0 (ID 300), micro ID 294.
+        let mut steady = cut("steady", "T1", "M", 2.01, 1.01, 0.0);
+        steady.speed = 2.0;
+        let v_steady = video_source_at(&steady, 2.5, rate);
+        assert_eq!(v_steady, 1.0);
+        assert_eq!(source_id_300fps(v_steady), 300);
+        assert_eq!(source_id_300fps(micro_source_at(&steady, 2.5)), 294);
+
+        // 2. Linear ramp 1->3 off-grid: start=0, dur=1.01, at=29/30 -> video ID 570, micro ID 567.
+        let mut ramp_up = cut("up", "T1", "M", 0.0, 1.01, 0.0);
+        ramp_up.speed = 2.0;
+        ramp_up.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ]);
+        let v_up = video_source_at(&ramp_up, 29.0 / 30.0, rate);
+        assert!((v_up - 1.901111).abs() < 1e-6, "{v_up}");
+        assert_eq!(source_id_300fps(v_up), 570);
+        assert_eq!(source_id_300fps(micro_source_at(&ramp_up, 29.0 / 30.0)), 567);
+
+        // 3. Linear ramp 16->0.1 off-grid: start=0, dur=1.01, at=29/30 -> video ID 2411, micro ID 2433.
+        let mut ramp_down = cut("down", "T1", "M", 0.0, 1.01, 0.0);
+        ramp_down.speed = 8.05;
+        ramp_down.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 16.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 0.1,
+                slope: None,
+            },
+        ]);
+        let v_down = video_source_at(&ramp_down, 29.0 / 30.0, rate);
+        assert!((v_down - 8.037833).abs() < 1e-6, "{v_down}");
+        assert_eq!(source_id_300fps(v_down), 2411);
+        assert_eq!(source_id_300fps(micro_source_at(&ramp_down, 29.0 / 30.0)), 2433);
+
+        // 4. In-point 0.01 off-grid: start=0, dur=1.0, source_start=0.01, at=0.5 -> video 0.5 (ID 150), micro ID 153.
+        let inpoint = cut("in", "T1", "M", 0.0, 1.0, 0.01);
+        let v_in = video_source_at(&inpoint, 0.5, rate);
+        assert_eq!(v_in, 0.5);
+        assert_eq!(source_id_300fps(v_in), 150);
+        assert_eq!(source_id_300fps(micro_source_at(&inpoint, 0.5)), 153);
+
+        // 5. Aligned controls match both models identically at the exact frame rational
+        // and within <= 2 us (same 300 fps source frame ID) under f64 microsecond rounding.
+        let mut ctrl = cut("ctrl", "T1", "M", 2.0, 1.0, 0.0);
+        ctrl.speed = 2.0;
+        assert_eq!(video_source_at(&ctrl, 2.5, rate), micro_source_at(&ctrl, 2.5));
+        let mut ctrl_up = ramp_up.clone();
+        ctrl_up.duration = 1.0;
+        assert_eq!(
+            video_source_at(&ctrl_up, 29.0 / 30.0, rate),
+            engine_clip(&ctrl_up)
+                .source_time_at(Rational::new(29, 30))
+                .expect("in span")
+                .as_f64()
+        );
+        assert_eq!(
+            source_id_300fps(video_source_at(&ctrl_up, 29.0 / 30.0, rate)),
+            source_id_300fps(micro_source_at(&ctrl_up, 29.0 / 30.0))
+        );
+        let mut ctrl_down = ramp_down.clone();
+        ctrl_down.duration = 1.0;
+        assert_eq!(
+            video_source_at(&ctrl_down, 29.0 / 30.0, rate),
+            engine_clip(&ctrl_down)
+                .source_time_at(Rational::new(29, 30))
+                .expect("in span")
+                .as_f64()
+        );
+        assert_eq!(
+            source_id_300fps(video_source_at(&ctrl_down, 29.0 / 30.0, rate)),
+            source_id_300fps(micro_source_at(&ctrl_down, 29.0 / 30.0))
+        );
+
+        // 6. Edge clips: 0-frame duration clamps cleanly to source_start; Image ignores speed; NaN/past-end clamps.
+        let mut tiny = cut("tiny", "T1", "M", 1.0, 0.001, 0.2);
+        tiny.speed = 4.0;
+        assert!((video_source_at(&tiny, 1.0, rate) - 0.2).abs() < 1e-9);
+        assert!((video_source_at(&steady, f64::NAN, rate) - 0.0).abs() < 1e-9);
+        assert!((video_source_at(&steady, 99.0, rate) - 2.0).abs() < 1e-9);
+
+        let mut still = cut("still", "T1", "M", 0.0, 2.0, 0.0);
+        still.kind = ClipKind::Image;
+        still.speed = 4.0;
+        assert_eq!(video_engine_clip(&still, rate).speed, Rational::ONE);
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Audio, editing and source-to-timeline API paths stay on microsecond timing
+    fn microsecond_engine_clip_and_inverse_maps_preserve_off_grid_continuity() {
+        let mut left = cut("L", "T1", "M", 0.0, 1.01, 0.0);
+        left.speed = 2.0;
+        let mut right = cut("R", "T1", "M", 1.01, 1.01, 2.02);
+        right.speed = 2.0;
+        let timeline = Timeline {
+            tracks: vec![lane("T1", true)],
+            clips: vec![Arc::new(left), Arc::new(right)],
+            ..Timeline::default()
+        };
+
+        // Inverse map preserves exact microsecond start/seam and continuous `run`.
+        let hits = map_source_times(&timeline, "M", &[1.0, 2.5]);
+        assert_eq!(hits[0][0].clip_id, "L");
+        assert!((hits[0][0].timeline_time - 0.5).abs() < 1e-9);
+        assert_eq!(hits[1][0].clip_id, "R");
+        assert_eq!(hits[1][0].run.as_deref(), Some("L"));
+        assert!((hits[1][0].run_end.expect("run_end") - 2.02).abs() < 1e-9);
+
+        let span = map_source_span(&timeline, "M", 1.0, 2.02);
+        assert_eq!(spans(&span), [("L", 0.5, 1.01)]);
     }
 }

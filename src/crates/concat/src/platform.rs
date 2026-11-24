@@ -59,6 +59,8 @@ pub fn set_ui_scale(percent: Option<u32>) {
 #[cfg(not(target_os = "android"))]
 pub fn apply_ui_scale(window: &slint::Window) {
     use slint::winit_030::WinitWindowAccessor;
+    // Deferred sampling runs after scale dispatch, including early-return cases.
+    crate::panes::monitor::queue_geometry(None);
     if std::env::var_os("SLINT_SCALE_FACTOR").is_some() {
         return;
     }
@@ -431,6 +433,11 @@ pub fn select_backend(
     on_focused: impl Fn() + 'static,
     on_exiting: impl Fn() + 'static,
 ) -> Result<Option<Gpu>, PlatformError> {
+    #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+    if crate::jev_routing_tests::active() {
+        // The isolated child installed its software platform before start().
+        return Ok(None);
+    }
     // The device the renderer and the monitor share. Taken first, because
     // the backend is selected with it.
     let mut gpu = Gpu::acquire();

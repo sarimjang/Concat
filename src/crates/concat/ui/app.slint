@@ -83,6 +83,8 @@ import { FontSearch } from "inspector/font-picker.slint";
 import { Meters } from "timeline/vu-meter.slint";
 import { Workspace } from "workspace/workspace.slint";
 import {
+    MarkerData,
+    MarkerGroupData,
     Backdrop,
     BackdropData,
     ClipData,
@@ -92,6 +94,7 @@ import {
     ClipTextField,
     DropData,
     Keyframes,
+    RulerKeyData,
     SelectedClipData,
     SelectedTransitionData,
     StageGuideData,
@@ -140,6 +143,8 @@ export {
     MediaKind,
     SourcePreview,
     TextPresetData,
+    MarkerData,
+    MarkerGroupData,
     Backdrop,
     BackdropData,
     ClipData,
@@ -152,6 +157,7 @@ export {
     KeyEditor,
     KeyMarkData,
     KeyRowData,
+    RulerKeyData,
     SpeedRamp,
     SelectedClipData,
     SelectedTransitionData,
@@ -373,6 +379,12 @@ export component App inherits Window {
     callback export-reveal();
     callback export-again();
 
+    callback settings-jev-enabled(bool);
+    callback settings-jev-budget(string);
+    callback settings-jev-save-key(string);
+    callback settings-jev-clear();
+    callback settings-jev-check();
+    callback settings-jev-draft-present(bool);
     callback settings-closed();
     callback settings-page-changed(index: int);
     callback settings-show-log();
@@ -411,6 +423,8 @@ export component App inherits Window {
     callback model-remove(id: string);
     callback model-open-link(id: string);
     callback model-choose-file(id: string);
+    callback model-folder-choose(transcription: bool);
+    callback model-folder-reset(transcription: bool);
 
     callback open-settings();
     callback export-clicked();
@@ -1011,6 +1025,12 @@ export component App inherits Window {
         // Focus hands itself back to the window's own scope, which is
         // where the keymap listens and what the bindings above live on.
         focus-keys => { keys.focus(); }
+        jev-enabled(value) => { root.settings-jev-enabled(value); }
+        jev-budget(raw) => { root.settings-jev-budget(raw); }
+        jev-save-key(text) => { root.settings-jev-save-key(text); }
+        jev-clear => { root.settings-jev-clear(); }
+        jev-check => { root.settings-jev-check(); }
+        jev-draft-present(present) => { root.settings-jev-draft-present(present); }
         closed => { root.settings-closed(); }
         page-changed(index) => { root.settings-page-changed(index); }
         shortcut-capture(id) => { root.settings-shortcut-capture(id); }
@@ -1047,6 +1067,8 @@ export component App inherits Window {
         model-remove(id) => { root.model-remove(id); }
         model-open-link(id) => { root.model-open-link(id); }
         model-choose-file(id) => { root.model-choose-file(id); }
+        model-folder-choose(transcription) => { root.model-folder-choose(transcription); }
+        model-folder-reset(transcription) => { root.model-folder-reset(transcription); }
     }
 
     in property <RelinkData> relink;

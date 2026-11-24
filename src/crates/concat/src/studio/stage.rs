@@ -444,6 +444,7 @@ impl Studio {
     /// The pointer moved with a stage gesture live: the echo follows, and
     /// the monitor composites it.
     pub fn stage_dragged(&mut self, x: f32, y: f32, snap: bool) {
+        let fps = self.timeline().video.rate();
         let mut gesture = std::mem::replace(&mut self.gesture, Gesture::None);
         if let Gesture::Paint {
             clip,
@@ -533,8 +534,8 @@ impl Studio {
                             (origin.offset_x + dx).clamp(-1.0, 1.0),
                             (origin.offset_y + dy).clamp(-1.0, 1.0),
                         );
-                        write_keyable(clip, model::KeyProperty::OffsetX, x, at);
-                        write_keyable(clip, model::KeyProperty::OffsetY, y, at);
+                        write_keyable(clip, model::KeyProperty::OffsetX, x, at, fps);
+                        write_keyable(clip, model::KeyProperty::OffsetY, y, at, fps);
                     }
                 }
             }
@@ -607,7 +608,7 @@ impl Studio {
                 let playhead = self.playhead;
                 if let Some(clip) = self.echo_clip_mut(clip) {
                     let at = place_in(clip, playhead);
-                    write_keyable(clip, model::KeyProperty::Scale, next.clamp(0.05, 8.0), at);
+                    write_keyable(clip, model::KeyProperty::Scale, next.clamp(0.05, 8.0), at, fps);
                 }
             }
             Gesture::StageStretch {
@@ -707,7 +708,7 @@ impl Studio {
                         if let (Some(value), Some(was)) = (next.get(property), start.get(property))
                             && value != was
                         {
-                            write_keyable(clip, property, value, at);
+                            write_keyable(clip, property, value, at, fps);
                         }
                     }
                 }
@@ -731,7 +732,7 @@ impl Studio {
                 let playhead = self.playhead;
                 if let Some(clip) = self.echo_clip_mut(clip) {
                     let at = place_in(clip, playhead);
-                    write_keyable(clip, model::KeyProperty::Rotation, next, at);
+                    write_keyable(clip, model::KeyProperty::Rotation, next, at, fps);
                 }
             }
             _ => {
@@ -791,10 +792,12 @@ impl Studio {
                 return;
             }
         };
-        let Some(echo) = self.echo.take() else {
+        let Some(echo) = self.take_preview_echo() else {
             return;
         };
         let mut commands = Vec::new();
+        let mut targets = Vec::new();
+        let fps = self.timeline().video.rate();
         for id in touched {
             let (Some(after), Some(before)) = (
                 echo.active().clip(&id),
@@ -826,7 +829,8 @@ impl Studio {
             // put on the echo have to be committed too, or the picture
             // snaps back to the ride the document still holds.
             // https://github.com/jub0t/Concat/issues/228
-            commands.extend(key_commands(&id, before, after));
+            commands.extend(key_commands(&id, before, after, fps));
+            targets.push(after.clone());
             // A mask's grips move its numbers that hold still.
             if after.mask != before.mask {
                 commands.push(Command::UpdateClip {
@@ -859,6 +863,9 @@ impl Studio {
                     },
                 });
             }
+        }
+        if self.validate_key_commit(&commands, &targets).is_err() {
+            return;
         }
         match commands.len() {
             0 => {

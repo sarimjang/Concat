@@ -24,20 +24,65 @@ pub fn bezier_y_at_x(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
     ) as f32
 }
 
-/// hh:mm:ss:ff, non-drop-frame, the way the ruler and the tray spell a
-/// moment - see `Fmt.frames-timecode` in util.slint, which this mirrors so
-/// the Details panel's duration reads like the readout beside it.
-pub fn frames_timecode(seconds: f32, rate: f32) -> String {
-    let rate = rate.round().max(1.0) as i64;
-    let frames = (seconds.max(0.0) * rate as f32).floor() as i64;
-    let whole = frames / rate;
-    format!(
-        "{:02}:{:02}:{:02}:{:02}",
-        whole / 3600,
-        (whole / 60) % 60,
-        whole % 60,
-        frames % rate
-    )
+/// Precise non-drop-frame spelling: count actual-rate frames first, then
+/// divide the fields by the nominal integer rate. Never round-trip via f32 seconds.
+pub fn frames_timecode_f64(seconds: f64, rate: f64) -> String {
+    if !seconds.is_finite() || !rate.is_finite() || rate <= 0.0 {
+        return "00:00:00:00".into();
+    }
+    let scaled = seconds.max(0.0) * rate;
+    if !scaled.is_finite() {
+        return "00:00:00:00".into();
+    }
+    let nearest = scaled.round();
+    // Correct only floating-point arithmetic at an integer boundary, not time.
+    let frames = if (scaled - nearest).abs() <= f64::EPSILON * scaled.abs().max(1.0) * 4.0 {
+        nearest
+    } else {
+        scaled.floor()
+    } as u64;
+    let nominal = rate.round().max(1.0) as u64;
+    let whole = frames / nominal;
+    format!("{:02}:{:02}:{:02}:{:02}", whole / 3600, (whole / 60) % 60, whole % 60, frames % nominal)
+}
+
+/// Parse a typed NDF frame position directly to precise seconds.
+/// Short forms count from the right; invalid input never becomes a seek to zero.
+pub fn parse_frames_timecode_f64(text: &str, rate: f64) -> Option<f64> {
+    if text.len() > 128 || !rate.is_finite() || rate <= 0.0 { return None; }
+    let parts = text.split(':').map(|part| part.trim().parse::<f64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    if parts.is_empty() || parts.len() > 4 || parts.iter().any(|v| !v.is_finite() || *v < 0.0) {
+        return None;
+    }
+    let seconds = parts.iter().rev().skip(1).enumerate()
+        .map(|(i, value)| value * 60_f64.powi(i as i32)).sum::<f64>();
+    let frames = (seconds * rate.round().max(1.0) + parts.last()?).round();
+    let time = frames / rate;
+    (frames.is_finite() && time.is_finite()).then_some(time)
+}
+
+#[cfg(test)]
+mod precise_timecode_tests {
+    use super::*;
+    #[test]
+    fn long_key_time_and_typed_frame_do_not_round_trip_through_f32() {
+        let time = (0.5 + 1.0 / 300_000.0) * 10_000.0;
+        assert_eq!(frames_timecode_f64(time, 30.0), "01:23:20:01");
+        assert_eq!(parse_frames_timecode_f64("01:23:20:01", 30.0), Some(time));
+        assert_eq!(frames_timecode_f64(5000.0, 30.0), "01:23:20:00");
+        assert_eq!(frames_timecode_f64(1.0 / 30.0 - 0.000001, 30.0), "00:00:00:00");
+    }
+    #[test]
+    fn precise_ndf_uses_actual_rate_and_rejects_invalid_text() {
+        let rate = 30_000.0 / 1001.0;
+        let time = 150_001.0 / rate;
+        assert_eq!(frames_timecode_f64(time, rate), "01:23:20:01");
+        assert_eq!(parse_frames_timecode_f64("01:23:20:01", rate), Some(time));
+        for text in ["", "NaN", "inf", "-1", "1::2", "1:2:3:4:5"] {
+            assert!(parse_frames_timecode_f64(text, rate).is_none());
+        }
+    }
 }
 
 /// "hh:mm:ss", "mm:ss" or "ss" -> seconds. Slint's string type has no split().

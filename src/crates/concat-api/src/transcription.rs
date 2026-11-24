@@ -71,6 +71,12 @@ const CANNOT: &str = "this Concat cannot transcribe: the program serving its API
 /// shared, never owned by one of them. Its errors are sentences for a
 /// person; how a job ended is not read from them.
 pub trait Transcription: Send + Sync {
+    /// Admit before reading model status or queuing work. The opaque guard lives
+    /// through fetch and inference, including queueing and error paths.
+    fn admit(&self, _dirs: &AppDirs) -> Result<Box<dyn Send>, String> {
+        Ok(Box::new(()))
+    }
+
     /// Every model of the transcription table, in its order, each with
     /// whether its complete file is on disk.
     fn models(&self, dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String>;
@@ -222,10 +228,11 @@ impl Api {
                 format!("media {media_id}'s file is missing: {}", media.path),
             ));
         }
+        let admission = service.admit(&self.dirs).map_err(ApiError::failed)?;
         let models = service.models(&self.dirs).map_err(ApiError::failed)?;
         let (order, installed) = order(&media, ask, &models, |code| service.knows_language(code))?;
         self.transcriptions
-            .begin(service, &self.dirs, media_id, order, installed)
+            .begin(service, &self.dirs, media_id, order, installed, admission)
     }
 
     /// [`crate::Request::TranscriptionStatus`].
@@ -412,6 +419,7 @@ impl Transcriptions {
         media_id: &str,
         order: TranscriptionOrder,
         installed: bool,
+        admission: Box<dyn Send>,
     ) -> Result<TranscriptionStarted, ApiError> {
         if let Some(running) = self.record.running() {
             return Err(ApiError::new(
@@ -452,6 +460,7 @@ impl Transcriptions {
             }),
         });
         let work = Work {
+            _admission: admission,
             service,
             dirs: dirs.clone(),
             job: job.clone(),
@@ -482,6 +491,7 @@ impl Transcriptions {
 /// One job's thread: the model fetched when it is missing, then the
 /// transcription, then how the job ended, written last.
 struct Work {
+    _admission: Box<dyn Send>,
     service: Arc<dyn Transcription>,
     dirs: AppDirs,
     job: String,
@@ -883,13 +893,14 @@ mod tests {
 
     /// The transcription table as `concat-speech` has it: each id, and
     /// whether it hears English only.
-    const TABLE: [(&str, bool); 7] = [
+    const TABLE: [(&str, bool); 8] = [
         ("tiny.en", true),
         ("tiny", false),
         ("base.en", true),
         ("base", false),
         ("small.en", true),
         ("small", false),
+        ("large-v3", false),
         ("large-v3-turbo-q8_0", false),
     ];
 
@@ -1074,6 +1085,89 @@ mod tests {
 
         fn cancel(&self) {
             self.stop("cancel");
+        }
+    }
+
+    #[test]
+    fn admission_guard_covers_queue_and_worker_failure_paths() {
+        struct Guard(Arc<AtomicBool>);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        struct Probe(Arc<AtomicBool>, bool);
+        impl Transcription for Probe {
+            fn models(&self, _: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
+                Ok(vec![])
+            }
+            fn knows_language(&self, _: &str) -> bool {
+                true
+            }
+            fn fetch(
+                &self,
+                _: &AppDirs,
+                _: &str,
+                _: Box<dyn FnMut(u64, Option<u64>) + Send>,
+            ) -> Result<(), String> {
+                assert!(self.0.load(Ordering::SeqCst));
+                if self.1 {
+                    Err("fetch failed".into())
+                } else {
+                    Ok(())
+                }
+            }
+            fn cancel_fetch(&self) {}
+            fn transcribe(
+                &self,
+                _: &AppDirs,
+                _: &TranscriptionOrder,
+                _: Box<dyn FnMut(TranscriptionStage) + Send>,
+            ) -> Result<Vec<TranscriptSegment>, String> {
+                assert!(self.0.load(Ordering::SeqCst));
+                Err("run failed".into())
+            }
+            fn cancel(&self) {}
+        }
+        for fetch_fails in [false, true] {
+            let live = Arc::new(AtomicBool::new(true));
+            let scratch = tempfile::tempdir().unwrap();
+            let dirs = AppDirs::under(scratch.path());
+            let service = Arc::new(Probe(live.clone(), fetch_fails));
+            // Implementers which do not override admission retain compatibility.
+            drop(service.admit(&dirs).unwrap());
+            let work = Work {
+                _admission: Box::new(Guard(live.clone())),
+                service,
+                dirs,
+                job: "test".into(),
+                order: TranscriptionOrder {
+                    file: "test".into(),
+                    audio_stream: None,
+                    source_start: 0.0,
+                    duration: 1.0,
+                    model: "tiny".into(),
+                    language: "en".into(),
+                },
+                fetch: true,
+                flag: Arc::new(AtomicBool::new(false)),
+                record: Arc::default(),
+            };
+            let (start, wait) = std::sync::mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                wait.recv().unwrap();
+                work.run();
+            });
+            assert!(
+                live.load(Ordering::SeqCst),
+                "queued work must retain admission"
+            );
+            start.send(()).unwrap();
+            worker.join().unwrap();
+            assert!(
+                !live.load(Ordering::SeqCst),
+                "failure must release admission"
+            );
         }
     }
 
@@ -1329,7 +1423,7 @@ mod tests {
             (
                 json!({ "model": "large-v2" }),
                 ErrorCode::Invalid,
-                "tiny.en, tiny, base.en, base, small.en, small, large-v3-turbo-q8_0",
+                "tiny.en, tiny, base.en, base, small.en, small, large-v3, large-v3-turbo-q8_0",
             ),
             (
                 json!({ "language": "klingon" }),
@@ -1429,6 +1523,23 @@ mod tests {
             ],
             "what the transcriber was asked"
         );
+        api.finish();
+    }
+
+    #[test]
+    fn large_v3_is_explicitly_selectable_without_changing_the_default() {
+        assert_eq!(DEFAULT_MODEL, "large-v3-turbo-q8_0");
+        let fake = Fake::new(true);
+        let (mut api, path, _scratch) = studio(&fake);
+        let started = start(
+            &mut api,
+            &path,
+            json!({"model": "large-v3", "language": "en"}),
+        )
+        .unwrap();
+        assert_eq!(started.model, "large-v3");
+        until(&mut api, "t1", ended);
+        assert_eq!(fake.script().orders[0].model, "large-v3");
         api.finish();
     }
 

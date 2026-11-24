@@ -99,6 +99,8 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "media.frames" => of::<crate::frames::MediaFrames>(generator),
         "ocr.start" => of::<crate::ocr::OcrStarted>(generator),
         "ocr.status" | "ocr.cancel" => of::<crate::ocr::OcrStatus>(generator),
+        "maskTrack.start" => of::<crate::mask_track::MaskTrackStarted>(generator),
+        "maskTrack.status" | "maskTrack.cancel" => of::<crate::mask_track::MaskTrackStatus>(generator),
         "transcription.models" => of::<TranscriptionModels>(generator),
         "transcription.start" => of::<TranscriptionStarted>(generator),
         "transcription.status" | "transcription.cancel" => of::<TranscriptionStatus>(generator),

@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 import { Wave } from "../primitives/wave.slint";
+import { I18n } from "../i18n.slint";
+import { Tip } from "../primitives/tooltip.slint";
 import { Theme } from "../theme/theme.slint";
-import { Fmt, Payload } from "../util.slint";
+import { Fmt, Payload, Focus } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
-import { ClipData, ClipKind, DropData, TimelineTool, TrackData } from "model.slint";
+import { ClipData, ClipKind, DropData, TimelineTool, TrackData, MarkerGroupData, RulerKeyData } from "model.slint";
 import { ContextMenu, MenuItemData } from "../primitives/context-menu.slint";
 
 // The lanes: the ruler, the banded track stack, the clips on it, the playhead
@@ -199,6 +201,9 @@ component Clip inherits Rectangle {
     /// the width it always had and stays a little wider than tall.
     property <length> chip: Math.min(root.header-h - 5px, 20px);
     property <length> chip-w: Math.max(root.chip, 14px);
+    property <bool> show-review: root.item.caption-review && root.width > 64px;
+    property <length> review-x: root.width - 18px
+        - (root.item.fx && root.width > 60px ? root.chip-w + 6px : 0px);
     property <length> body-h: Math.max(0px, root.height - root.header-h);
     /// The sound band at the foot of a video clip: its file's waveform
     /// under its frames, a third of the body and never a sliver. A video
@@ -480,13 +485,33 @@ component Clip inherits Rectangle {
             x: root.text-x;
             y: 0;
             width: parent.width - root.text-x - 7px
-                - (root.item.fx && root.width > 60px ? root.chip-w + 6px : 0px);
+                - (root.item.fx && root.width > 60px ? root.chip-w + 6px : 0px)
+                - (root.show-review ? 16px : 0px);
             height: parent.height;
             text: root.item.name;
             color: Theme.clip-ink;
             font-size: Theme.fs-sm;
             vertical-alignment: center;
             overflow: elide;
+        }
+
+        if root.show-review: Icon {
+            x: root.review-x;
+            y: (parent.height - self.height) / 2;
+            glyph: Glyph.warning;
+            size: 11px;
+            tint: Theme.clip-ink;
+        }
+        if root.show-review: Tip {
+            x: root.review-x;
+            y: 0;
+            width: 11px;
+            height: parent.height;
+            text: I18n.t("caption.reviewSuggested");
+            active: touch.has-hover && !touch.pressed
+                && touch.mouse-x >= root.review-x
+                && touch.mouse-x <= root.review-x + 11px
+                && touch.mouse-y <= root.header-h;
         }
 
         // A filter layer's ramps run over its whole bar, and a sound
@@ -1261,12 +1286,118 @@ component Clip inherits Rectangle {
 // ── the lanes ────────────────────────────────────────────────────────────────
 
 export component Lanes inherits Rectangle {
+    in property <[MarkerGroupData]> marker-groups;
+    in property <[MenuItemData]> marker-choices;
+    in property <int> marker-chooser-token;
+    in property <length> marker-strip-height;
+    in property <string> marker-rename-id;
+    in property <string> marker-rename-label;
+    callback marker-rename(id: string);
+    callback marker-renamed(id: string, label: string, cancel: bool);
+    callback marker-delete(id: string);
+    property <bool> marker-editing;
+    property <string> marker-action-id;
+    property <int> marker-action;
+    changed marker-rename-id => { root.marker-editing = root.marker-rename-id != ""; }
+    callback marker-select(id: string);
+    callback marker-drag-start(id: string);
+    callback marker-drag(delta-seconds: float);
+    callback marker-drag-end(cancelled: bool);
+    callback marker-chooser(first: int, count: int);
+    property <length> marker-menu-x;
+    property <bool> marker-menu-requested;
+    property <int> marker-hot;
+    property <string> marker-chosen;
+    changed marker-chooser-token => {
+        if (root.marker-menu-requested && root.marker-chooser-token > 0 && root.marker-choices.length > 0) {
+            root.marker-menu-requested = false;
+            root.marker-hot = 0;
+            marker-popup.show();
+        }
+    }
+    function choose-marker(index: int) {
+        if (index >= 0 && index < root.marker-choices.length) {
+            root.marker-chosen = root.marker-choices[index].id;
+            marker-popup.close();
+            marker-report.running = true;
+        }
+    }
+    marker-report := Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if (root.marker-action == 1) { root.marker-rename(root.marker-action-id); }
+            else if (root.marker-action == 2) { root.marker-delete(root.marker-action-id); }
+            else { root.marker-select(root.marker-chosen); }
+            root.marker-action = 0;
+        }
+    }
+    marker-popup := PopupWindow {
+        x: Math.max(0px, Math.min(root.marker-menu-x, root.width - self.width));
+        y: root.marker-strip-height;
+        width: 320px;
+        height: Math.min(360px, root.marker-choices.length * 28px + 44px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.raised;
+            border-width: 1px; border-color: Theme.line-strong; border-radius: Theme.r-lg;
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.marker-hot = Math.mod(root.marker-hot + 1, root.marker-choices.length);
+                    } else if (event.text == Key.UpArrow) {
+                        root.marker-hot = Math.mod(root.marker-hot + root.marker-choices.length - 1, root.marker-choices.length);
+                    } else if (event.text == Key.Return || event.text == " ") {
+                        root.choose-marker(root.marker-hot);
+                    } else if (event.text == Key.Escape) { marker-popup.close(); }
+                    else { return reject; }
+                    return accept;
+                }
+                Flickable {
+                    x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 44px;
+                    viewport-height: root.marker-choices.length * 28px;
+                    viewport-y: -Math.max(0px, Math.min(root.marker-hot * 28px, self.viewport-height - self.height));
+                    for choice[index] in root.marker-choices: Rectangle {
+                        y: index * 28px; width: parent.width; height: 28px;
+                        background: index == root.marker-hot ? Theme.accent.with-alpha(0.2) : transparent;
+                        accessible-role: button;
+                        accessible-label: choice.label;
+                        Text {
+                            x: 5px; width: parent.width - 10px; height: parent.height;
+                            text: choice.label; color: Theme.fg; font-size: Theme.fs-sm;
+                            vertical-alignment: center; overflow: elide;
+                        }
+                        choice-touch := TouchArea { clicked => { root.choose-marker(index); } }
+                        Tip { text: choice.label; active: choice-touch.has-hover; }
+                    }
+                }
+                HorizontalLayout {
+                    x: 6px; y: parent.height - 32px; width: parent.width - 12px; height: 28px;
+                    for action in [1, 2]: Rectangle {
+                        Text { text: action == 1 ? I18n.t("markers.rename") : I18n.t("common.delete"); color: Theme.fg; vertical-alignment: center; horizontal-alignment: center; }
+                        FocusScope {
+                            accessible-role: button;
+                            accessible-label: action == 1 ? I18n.t("markers.rename") : I18n.t("common.delete");
+                            key-pressed(event) => {
+                                if (event.text == Key.Return || event.text == " ") {
+                                    root.marker-action = action; marker-popup.close(); marker-report.running = true; return accept;
+                                }
+                                return reject;
+                            }
+                            TouchArea { clicked => { root.marker-action = action; marker-popup.close(); marker-report.running = true; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
     in property <[TrackData]> tracks;
     in property <[ClipData]> clips;
     in property <TimelineTool> tool: TimelineTool.select;
     in property <float> playhead;
     /// The selected clip's keys as instants; see `Editor.key-marks`.
-    in property <[float]> key-marks;
+    in property <[RulerKeyData]> key-marks;
     in property <float> frame-rate: 30;
     /// Seconds at the left edge of the lanes.
     in property <float> scroll-left;
@@ -1295,7 +1426,8 @@ export component Lanes inherits Rectangle {
 
     callback scrubbed(seconds: float);
     /// A ruler diamond dragged from one instant to another.
-    callback key-mark-moved(from: float, to: float);
+    callback key-mark-moved(handle: string, delta: float);
+    callback key-mark-jumped(handle: string);
     /// A ruler diamond was clicked: the Keyframes pane, if it is not up.
     callback key-mark-opened();
     /// The preview axis: the pointer is over the lanes at this instant,
@@ -1900,15 +2032,131 @@ export component Lanes inherits Rectangle {
             }
         }
 
+        // A separate strip: neither scrubbing nor clip-keyframe hit targets.
+        if root.marker-strip-height > 0px: Rectangle {
+            x: 0; y: 0; width: parent.width; height: root.marker-strip-height;
+            background: Theme.ruler;
+            clip: true;
+            for group in root.marker-groups: Rectangle {
+                x: root.at(group.anchor-time);
+                width: 28px; height: parent.height;
+                background: group.selected ? Theme.accent.with-alpha(0.2) : transparent;
+                // Filled chapter flag, outlined note flag (not colour alone).
+                Path {
+                    x: 3px; y: 4px; width: 12px; height: 16px;
+                    viewbox-width: 12; viewbox-height: 16;
+                    commands: "M 1 15 L 1 1 L 11 1 L 8 5 L 11 9 L 1 9";
+                    fill: group.kind == 0 ? Theme.accent : transparent;
+                    stroke: Theme.accent; stroke-width: 1px;
+                }
+                Text {
+                    x: 15px; width: 13px; height: parent.height;
+                    text: group.count > 1 ? group.count : "";
+                    color: Theme.fg; font-size: Theme.fs-xs;
+                    vertical-alignment: center;
+                }
+                FocusScope {
+                    accessible-role: button;
+                    accessible-label: group.label + " · " + (group.kind == 0 ? I18n.t("markers.chapter") : I18n.t("markers.note")) + " · " + group.time + "s";
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == " ") {
+                            if (group.count > 1) {
+                                root.marker-select(group.id);
+                                root.marker-action-id = group.id;
+                                root.marker-menu-x = root.at(group.anchor-time);
+                                root.marker-menu-requested = true;
+                                root.marker-chooser(group.first, group.count);
+                            } else { root.marker-select(group.id); }
+                            return accept;
+                        }
+                        return reject;
+                    }
+                    touch := TouchArea {
+                        double-clicked => { root.marker-menu-x = root.at(group.anchor-time); root.marker-rename(group.id); }
+                        property <length> down-x;
+                        property <string> held-id;
+                        property <bool> moved-far;
+                        mouse-cursor: pointer;
+                        pointer-event(event) => {
+                            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                                root.marker-select(group.id);
+                                root.marker-action-id = group.id;
+                                root.marker-menu-x = root.at(group.anchor-time);
+                                root.marker-menu-requested = true;
+                                root.marker-chooser(group.first, group.count);
+                            } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                parent.focus();
+                                self.down-x = self.mouse-x + root.at(group.anchor-time);
+                                self.held-id = group.id;
+                                self.moved-far = false;
+                                root.marker-drag-start(self.held-id);
+                            } else if (event.kind == PointerEventKind.cancel) {
+                                root.marker-drag-end(true);
+                            } else if (event.kind == PointerEventKind.up) {
+                                root.marker-drag-end(false);
+                                if (!self.moved-far && group.count > 1) {
+                                    root.marker-action-id = group.id;
+                                    root.marker-menu-x = root.at(group.anchor-time);
+                                    root.marker-menu-requested = true;
+                                    root.marker-chooser(group.first, group.count);
+                                }
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                // Parent moves with preview: recover pane coordinates.
+                                self.private-delta = self.mouse-x + root.at(group.anchor-time) - self.down-x;
+                                if (Math.abs(self.private-delta) > 2px) { self.moved-far = true; }
+                                if (self.moved-far) { root.marker-drag(self.private-delta / root.px-per-second); }
+                            }
+                        }
+                        property <length> private-delta;
+                    }
+                    Tip {
+                        text: group.label + " · " + (group.kind == 0 ? I18n.t("markers.chapter") : I18n.t("markers.note")) + " · " + group.time + "s";
+                        active: touch.has-hover;
+                    }
+                }
+            }
+        }
+        if root.marker-editing: Rectangle {
+            x: Math.max(0px, Math.min(root.marker-menu-x, parent.width - 220px));
+            y: 0; width: 220px; height: root.marker-strip-height;
+            background: Theme.raised; border-width: 1px; border-color: Theme.accent;
+            marker-input := TextInput {
+                x: 4px; width: parent.width - 8px; height: parent.height;
+                text: root.marker-rename-label; color: Theme.fg; single-line: true;
+                init => { self.focus(); self.select-all(); }
+                changed has-focus => {
+                    if (!self.has-focus && root.marker-editing) {
+                        root.marker-editing = false;
+                        root.marker-renamed(root.marker-rename-id, self.text, false);
+                    }
+                }
+                accepted => {
+                    root.marker-editing = false;
+                    root.marker-renamed(root.marker-rename-id, self.text, false);
+                    Focus.release();
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.marker-editing = false;
+                        root.marker-renamed(root.marker-rename-id, self.text, true);
+                        Focus.release(); return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
         // ── the ruler ────────────────────────────────────────────────────
         //
         // Last, so it paints over any lane scrolled up behind it, and so its
         // scrub area sits above the band's.
         Rectangle {
             x: 0;
-            y: 0;
+            y: root.marker-strip-height;
             width: parent.width;
-            height: root.ruler-height;
+            height: root.ruler-height - root.marker-strip-height;
             background: Theme.ruler;
             clip: true;
 
@@ -1924,7 +2172,7 @@ export component Lanes inherits Rectangle {
                 // Wide enough for the label it carries; the mark itself is the
                 // 1px child pinned at this cell's leading edge.
                 width: 64px;
-                height: root.ruler-height;
+                height: root.ruler-height - root.marker-strip-height;
                 background: Colors.transparent;
                 // And none before the cut starts; see the grid.
                 visible: root.tick > 0 && self.seconds >= 0 && self.x < parent.width;
@@ -2013,16 +2261,18 @@ export component Lanes inherits Rectangle {
         // size under a finger. Over the ruler, not inside it: the ruler
         // clips, and cut each diamond's lower half off (#490).
         for mark in root.key-marks: key := TouchArea {
-            property <float> drag-to: mark;
+            property <float> drag-to: mark.time;
+            property <float> drag-delta;
+            property <string> held-handle;
             property <bool> dragging;
             property <length> size: root.finger ? 32px : 22px;
             property <length> core: root.finger ? 16px : 14px;
             /// Pointed at, held, or the key the playhead is on: ringed,
             /// a clear gap and then the diamond's own colour around it.
             property <bool> on: self.has-hover || self.dragging
-                || Math.abs(root.playhead - mark) * root.px-per-second < 1px;
+                || Math.abs(root.playhead - mark.time) * root.px-per-second < 1px;
 
-            x: root.at(self.dragging ? self.drag-to : mark) - self.size / 2;
+            x: root.at(self.dragging ? self.drag-to : mark.time) - self.size / 2;
             y: root.ruler-height - self.size / 2;
             width: self.size;
             height: self.size;
@@ -2055,20 +2305,21 @@ export component Lanes inherits Rectangle {
             moved => {
                 if (self.pressed) {
                     self.dragging = true;
-                    self.drag-to = Math.max(0,
-                        root.seconds-at(root.at(mark) + self.mouse-x - self.pressed-x));
+                    self.drag-delta = (self.mouse-x - self.pressed-x) / root.px-per-second;
+                    self.drag-to = Math.max(0, mark.time + self.drag-delta);
                 }
             }
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                    if (self.dragging && Math.abs(self.drag-to - mark) > 0.0005) {
-                        root.key-mark-moved(mark, self.drag-to);
-                    } else if (event.kind == PointerEventKind.up) {
-                        root.scrubbed(mark);
+                if (event.kind == PointerEventKind.down) { self.held-handle = mark.handle; self.drag-delta = 0; }
+                if (event.kind == PointerEventKind.up) {
+                    if (self.dragging && Math.abs(self.drag-delta) * root.px-per-second > 1px) {
+                        root.key-mark-moved(self.held-handle, self.drag-delta);
+                    } else {
+                        root.key-mark-jumped(self.held-handle);
                         root.key-mark-opened();
                     }
-                    self.dragging = false;
                 }
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { self.dragging = false; }
             }
         }
 

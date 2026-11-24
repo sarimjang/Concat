@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 import { Theme } from "../theme/theme.slint";
+import { Editor } from "../editor.slint";
 import { Pane } from "pane.slint";
 import { PaneKind, PaneSwitcher } from "pane-switcher.slint";
 import { I18n } from "../i18n.slint";
@@ -10,7 +11,7 @@ import { ContextMenu, MenuItemData, MenuMetrics, MenuRow } from "../primitives/c
 import { HairlineSplitter } from "splitter.slint";
 import { ThinHScrollbar, ThinScrollbar } from "../primitives/scrollbar.slint";
 import {
-    ClipData, DropData, TimelineTabData, TimelineTool, TrackData, TrackSize,
+    ClipData, DropData, TimelineTabData, TimelineTool, TrackData, TrackSize, RulerKeyData,
 } from "../timeline/model.slint";
 import { TimelineTabs } from "../timeline/tabs.slint";
 import { TimelineTray } from "../timeline/tray.slint";
@@ -95,7 +96,7 @@ export component TimelinePane inherits Rectangle {
     in property <[TrackData]> tracks;
     in property <[ClipData]> clips;
     in property <float> playhead;
-    in property <[float]> key-marks;
+    in property <[RulerKeyData]> key-marks;
     in property <float> frame-rate: 30;
     in property <float> scroll-left;
     in property <float> seconds-per-pixel: 0.05;
@@ -104,7 +105,8 @@ export component TimelinePane inherits Rectangle {
     in-out property <length> track-scroll;
 
     callback scrubbed(seconds: float);
-    callback key-mark-moved(from: float, to: float);
+    callback key-mark-moved(handle: string, delta: float);
+    callback key-mark-jumped(handle: string);
     callback key-mark-opened();
     /// A press on an empty stretch of lane; see Editor.blur.
     callback floor-pressed();
@@ -173,7 +175,7 @@ export component TimelinePane inherits Rectangle {
     /// pane that grows again finds its column where it left it.
     property <length> headers-w: Math.max(0px,
         Math.min(root.header-width, root.width / 2));
-    in property <length> ruler-height: 28px;
+    in property <length> ruler-height: 52px;
     /// The meters' column: the ruler, two bars and their gaps, a few
     /// pixels of air, and nothing when they are put away.
     property <length> meters-w: root.meters-shown ? 60px : 0px;
@@ -428,6 +430,26 @@ export component TimelinePane inherits Rectangle {
                 }
             }
 
+            // Visible chapter creation, independent of shortcut bindings.
+            Rectangle {
+                x: 0; y: 0; width: root.headers-w; height: 24px;
+                background: Theme.ruler;
+                Text {
+                    text: "+ " + I18n.t("markers.chapter");
+                    color: Theme.fg; font-size: Theme.fs-xs;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                FocusScope {
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == " ") {
+                            Editor.marker-add(); return accept;
+                        }
+                        return reject;
+                    }
+                    TouchArea { clicked => { parent.focus(); Editor.marker-add(); } }
+                }
+            }
+
             lanes := Lanes {
                 x: root.headers-w + 1px;
                 y: 0;
@@ -437,6 +459,20 @@ export component TimelinePane inherits Rectangle {
                 tracks: root.tracks;
                 clips: root.clips;
                 key-marks: root.key-marks;
+                marker-strip-height: 24px;
+                marker-groups: Editor.marker-groups;
+                marker-choices: Editor.marker-choices;
+                marker-chooser-token: Editor.marker-chooser-token;
+                marker-rename-id: Editor.marker-rename-id;
+                marker-rename-label: Editor.marker-rename-label;
+                marker-rename(id) => { Editor.marker-rename(id); }
+                marker-renamed(id, label, cancel) => { Editor.marker-renamed(id, label, cancel); }
+                marker-delete(id) => { Editor.marker-delete(id); }
+                marker-select(id) => { Editor.marker-select(id); }
+                marker-drag-start(id) => { Editor.marker-drag-start(id); }
+                marker-drag(delta) => { Editor.marker-drag(delta); }
+                marker-drag-end(cancelled) => { Editor.marker-drag-end(cancelled); }
+                marker-chooser(first, count) => { Editor.marker-chooser(first, count); }
                 tool: root.tool;
                 playhead: root.playhead;
                 frame-rate: root.frame-rate;
@@ -449,7 +485,8 @@ export component TimelinePane inherits Rectangle {
 
                 scrubbed(seconds) => { root.scrubbed(seconds); }
                 split-requested => { root.split(); }
-                key-mark-moved(from, to) => { root.key-mark-moved(from, to); }
+                key-mark-moved(handle, delta) => { root.key-mark-moved(handle, delta); }
+                key-mark-jumped(handle) => { root.key-mark-jumped(handle); }
                 key-mark-opened => { root.key-mark-opened(); }
                 hovered(seconds) => { root.hovered(seconds); }
                 hover-ended => { root.hover-ended(); }
@@ -505,7 +542,7 @@ export component TimelinePane inherits Rectangle {
                 width: lanes.width;
                 viewport: lanes.width;
                 content: Math.max(
-                    (root.duration-seconds / root.seconds-per-pixel) * 1px + lanes.width / 4,
+                    (Math.max(root.duration-seconds, Editor.marker-extent) / root.seconds-per-pixel) * 1px + lanes.width / 4,
                     (root.scroll-left / root.seconds-per-pixel) * 1px + lanes.width);
                 offset: (root.scroll-left / root.seconds-per-pixel) * 1px;
                 scrolled(offset) => {

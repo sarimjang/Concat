@@ -183,6 +183,10 @@ const FILES: &[KnownModel] = &[
 /// The whole bundle's size, for the settings row.
 pub const BUNDLE_BYTES: u64 = 1_123_738_092;
 
+pub(crate) fn bundle_files() -> impl Iterator<Item = &'static str> {
+    FILES.iter().map(|file| file.local)
+}
+
 /// Whether every file of the bundle is in `dir`, whole.
 pub fn installed(dir: &Path) -> bool {
     FILES.iter().all(|file| {
@@ -196,7 +200,8 @@ pub fn installed(dir: &Path) -> bool {
 /// fetched where ONNX Runtime cannot run: an Intel Mac older than its
 /// runtime is told so before a gigabyte comes down for nothing.
 pub fn download(
-    dir: &Path,
+    root: &crate::locations::managed::ManagedRoot,
+    bundle: &Path,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<(), String> {
@@ -204,40 +209,34 @@ pub fn download(
     let total: u64 = FILES.iter().map(|file| file.bytes).sum();
     let mut before: u64 = 0;
     for file in FILES {
-        let target = dir.join(file.local);
+        let child = bundle.join(file.local);
+        let target = root.destination(&child)?;
         if std::fs::metadata(&target).is_ok_and(|meta| meta.is_file() && meta.len() > 0) {
             before += file.bytes;
             continue;
         }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
-        }
-        let partial = target.with_extension(match target.extension().and_then(|e| e.to_str()) {
-            Some(extension) => format!("{extension}.part"),
-            None => "part".to_owned(),
-        });
         let so_far = before;
-        crate::fetch_model(
-            file.id,
-            file.upstream,
-            &partial,
-            BUNDLE_ID,
-            file.bytes,
-            file.sha256,
-            cancel,
-            &mut |report: DownloadProgress| {
-                progress(DownloadProgress {
-                    id: BUNDLE_ID.to_owned(),
-                    received: so_far + report.received.min(file.bytes),
-                    total,
-                    unpacking: false,
-                    done: false,
-                });
-            },
-        )?;
-        std::fs::rename(&partial, &target)
-            .map_err(|error| format!("could not finish {}: {error}", target.display()))?;
+        download_file(root, &child, |partial| {
+            crate::fetch_model(
+                file.id,
+                file.upstream,
+                partial,
+                BUNDLE_ID,
+                file.bytes,
+                file.sha256,
+                cancel,
+                &mut |report: DownloadProgress| {
+                    progress(DownloadProgress {
+                        id: BUNDLE_ID.to_owned(),
+                        received: so_far + report.received.min(file.bytes),
+                        total,
+                        unpacking: false,
+                        done: false,
+                    });
+                },
+            )
+            .map(|_| ())
+        })?;
         before += file.bytes;
         if cancel.load(Ordering::Relaxed) {
             return Err("download cancelled".to_owned());
@@ -251,6 +250,33 @@ pub fn download(
         done: true,
     });
     Ok(())
+}
+
+// The only mutation seam: both the stream and its final rename are checked.
+// A fake fetcher exercises exactly the production path without runtime/network.
+fn download_file(
+    root: &crate::locations::managed::ManagedRoot,
+    child: &Path,
+    fetch: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    root.destination(child)?;
+    let partial = child.with_extension(match child.extension().and_then(|e| e.to_str()) {
+        Some(extension) => format!("{extension}.part"),
+        None => "part".to_owned(),
+    });
+    // concat_host::models::fetch also creates an adoption scratch file and
+    // an advisory lock beside the partial. Guard those exact names too.
+    let chosen = partial.with_extension("chosen");
+    let mut lock = partial.as_os_str().to_owned();
+    lock.push(".lock");
+    root.with_write_destination(Path::new(&lock), |_| {
+        root.with_write_destination(&chosen, |_| root.with_write_destination(&partial, fetch))
+    })?;
+    root.with_write_destination(child, |target| {
+        let partial = root.destination(&partial)?;
+        std::fs::rename(&partial, target)
+            .map_err(|error| format!("could not finish {}: {error}", target.display()))
+    })
 }
 
 /// The four networks and the tokenizer, loaded once.
@@ -941,6 +967,80 @@ pub fn bundle_dir(models: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn managed_download_guards_nested_partial_and_final_links() {
+        use crate::locations::{managed::ManagedRoot, resolver::EnvironmentRoots};
+        use std::{fs, os::unix::fs::symlink, path::Path};
+        let base = std::env::temp_dir().join(format!(
+            "concat-tts-writes-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&base).unwrap();
+        let original = base.join("original");
+        fs::write(&original, b"preserve").unwrap();
+        let root_path = base.join("selected");
+        let root = ManagedRoot::new(root_path.clone(), true, EnvironmentRoots::default());
+        let child = Path::new("bundle/onnx/weights.onnx");
+        assert!(
+            super::download_file(&root, child, |_| panic!(
+                "missing explicit root must not fetch"
+            ))
+            .is_err()
+        );
+        fs::create_dir_all(root_path.join("bundle/onnx")).unwrap();
+        super::download_file(&root, child, |p| {
+            fs::write(p, b"abc").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(fs::read(root_path.join(child)).unwrap(), b"abc");
+        fs::remove_file(root_path.join(child)).unwrap();
+        let partial = root_path.join("bundle/onnx/weights.onnx.part");
+        symlink(&original, &partial).unwrap();
+        assert!(
+            super::download_file(&root, child, |_| panic!("partial link must not fetch")).is_err()
+        );
+        fs::remove_file(&partial).unwrap();
+        for auxiliary in [
+            "bundle/onnx/weights.onnx.chosen",
+            "bundle/onnx/weights.onnx.part.lock",
+        ] {
+            let path = root_path.join(auxiliary);
+            symlink(&original, &path).unwrap();
+            assert!(
+                super::download_file(&root, child, |_| panic!("auxiliary link must not fetch"))
+                    .is_err()
+            );
+            fs::remove_file(path).unwrap();
+        }
+        symlink(&original, root_path.join(child)).unwrap();
+        assert!(
+            super::download_file(&root, child, |_| panic!("final link must not fetch")).is_err()
+        );
+        fs::remove_file(root_path.join(child)).unwrap();
+        assert!(
+            super::download_file(&root, child, |p| {
+                fs::write(p, b"abc").unwrap();
+                symlink(&original, root_path.join(child)).unwrap();
+                Ok(())
+            })
+            .is_err(),
+            "final destination is checked again after fetch"
+        );
+        fs::remove_file(root_path.join(child)).unwrap();
+        fs::remove_file(&partial).unwrap();
+        fs::remove_dir(root_path.join("bundle/onnx")).unwrap();
+        symlink(&base, root_path.join("bundle/onnx")).unwrap();
+        assert!(
+            super::download_file(&root, child, |_| panic!("nested link must not fetch")).is_err()
+        );
+        assert_eq!(fs::read(original).unwrap(), b"preserve");
+        fs::remove_dir_all(base).unwrap();
+    }
     use super::*;
 
     const UPSTREAM: &str = "https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX/resolve/d21799bd0354adb85e348b8a0442a8405110a2cf/";

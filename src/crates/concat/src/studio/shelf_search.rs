@@ -1,131 +1,104 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
-//! The library tabs' search, with Jev on top of the substring search
-//! (`concat_host::jev::search`).
-//!
-//! Jev is a network call, and the shelves are rebuilt on the UI's sync
-//! path, so it is never asked from there: typing only restarts a timer;
-//! once typing pauses, each tab's query that needs Jev is asked on a
-//! thread of its own; the answer comes back to the event loop and into
-//! the cache, whose version is in the shelf stamp, so the shelves are
-//! rebuilt from it then. The shelves read the cache and nothing else.
+//! Library search's event-loop adapter. All disk/client/network work is on a
+//! worker; the timer-free state owns generation, intent and cache decisions.
+mod state;
+pub(crate) use state::Version;
 
-use std::sync::Arc;
-use std::time::Duration;
-
-use concat_effects::Catalogue;
-use concat_host::jev::search::{self, Ranking, SearchCache, SearchKey};
-use concat_host::jev::{JevClient, Unavailable};
-
+use std::{sync::Arc, time::Duration};
+use concat_host::jev::{desktop::DesktopControl, search::{self, Ranking}, Unavailable};
 use super::{SHELF_KINDS, Studio};
 
-/// How long typing pauses before a query is sent: the spike's answers
-/// took 0.2-0.35 s, which suits a pause and not every key.
 const PAUSE: Duration = Duration::from_millis(400);
 
-/// What the library tabs' searches have of Jev.
-#[derive(Default)]
 pub struct ShelfSearch {
-    cache: SearchCache<()>,
+    state: state::State,
     pause: slint::Timer,
-    client: Option<Arc<JevClient>>,
-    /// The tabs' searches asking Jev now, at most `search::MOST_ASKING`.
-    asking: search::Asking,
+    #[cfg(test)]
+    endpoint: Option<String>,
+    #[cfg(test)]
+    admissions: usize,
 }
 
 impl ShelfSearch {
-    /// Jev's ranking for `query` in `kind`'s tab, if one has come.
-    pub fn ranking(&self, kind: concat_effects::manifest::Kind, query: &str) -> Option<&Ranking> {
-        self.cache.ranking(&SearchKey::new(Some(kind), query))
+    pub fn new(control: Arc<DesktopControl>) -> Self {
+        Self { state: state::State::new(control), pause: slint::Timer::default(),
+            #[cfg(test)]
+            endpoint: None,
+            #[cfg(test)]
+            admissions: 0,
+        }
     }
+    pub fn ranking(&self, kind: concat_effects::manifest::Kind, query: &str) -> Option<&Ranking> {
+        self.state.ranking(kind, query)
+    }
+    pub(crate) fn version(&self) -> Version { self.state.version() }
 
-    /// Moves on whenever a ranking comes: part of the shelf stamp.
-    pub fn version(&self) -> u64 {
-        self.cache.version()
+    #[cfg(test)]
+    pub(crate) fn use_loopback(&mut self, address: std::net::SocketAddr) {
+        assert!(address.ip().is_loopback(), "test search endpoint must be loopback");
+        self.endpoint = Some(format!("http://{address}"));
     }
 }
 
 impl Studio {
-    /// Typing went on: the tabs are searched once it pauses.
-    pub(super) fn search_after_pause(&mut self) {
-        self.search
-            .pause
-            .start(slint::TimerMode::SingleShot, PAUSE, || {
-                crate::host::Shell::with(|shell, _| shell.studio.borrow_mut().search_tabs());
-            });
+    #[cfg(test)]
+    pub(crate) fn search_test_endpoint(&mut self, address: std::net::SocketAddr) {
+        self.search.use_loopback(address);
     }
 
-    /// Asks Jev about each tab's query that the substring search cannot
-    /// answer, and that nobody has asked or is asking.
-    fn search_tabs(&mut self) {
+    #[cfg(test)]
+    pub(crate) fn search_test_admissions(&self) -> usize { self.search.admissions }
+
+    #[cfg(test)]
+    pub(crate) fn search_test_ranked(&self, shelf: usize, query: &str) -> bool {
+        self.search.ranking(SHELF_KINDS[shelf], query).is_some()
+    }
+
+    /// Called only after an actual user edit, never from publish or navigation.
+    pub(super) fn search_after_pause(&mut self, shelf: usize) {
+        let view = &self.library[shelf];
+        self.search.pause.stop();
+        if let Some(pause) = self.search.state.edited(SHELF_KINDS[shelf], &view.query, view.favourites) {
+            self.search.pause.start(slint::TimerMode::SingleShot, PAUSE, move || {
+                crate::host::Shell::with(|shell, _| shell.studio.borrow_mut().search_tabs(pause));
+            });
+        }
+    }
+
+    fn search_tabs(&mut self, pause: state::PauseId) {
+        if !self.search.state.current_pause(pause) { return; }
         for (shelf, kind) in SHELF_KINDS.into_iter().enumerate() {
             let view = &self.library[shelf];
-            let key = SearchKey::new(Some(kind), &view.query);
-            if view.favourites || key.query.is_empty() || self.search.cache.ranking(&key).is_some()
-            {
-                continue;
-            }
-            let candidates = search::candidates(Catalogue::builtin(), Some(kind));
-            let matches = candidates
-                .iter()
-                .filter(|c| search::substring(&key.query, &c.name, &c.description))
-                .count();
-            if candidates.is_empty() || !search::wants_jev(&key.query, matches) {
-                continue;
-            }
-            let Some(client) = self.jev_client() else {
-                return;
-            };
-            if !self.search.cache.wait(key.clone(), ()) {
-                continue;
-            }
-            let asked = key.clone();
-            let Some(place) = self.search.asking.take() else {
-                self.searched(&asked, Err(Unavailable::Busy));
-                continue;
-            };
-            let spawned = std::thread::Builder::new()
-                .name("concat search".to_owned())
-                .spawn(move || {
-                    let answer = search::caught(|| search::ask(&client, &key, &candidates));
-                    drop(place);
-                    crate::host::on_ui(move |studio, _, _| studio.searched(&key, answer));
+            self.search.state.view(kind, &view.query, view.favourites);
+        }
+        for request in self.search.state.ready(pause) {
+            #[cfg(test)]
+            { self.search.admissions += 1; }
+            let request = Arc::new(request);
+            let worker_request = Arc::clone(&request);
+            let dirs = self.host.dirs.clone();
+            #[cfg(test)]
+            let endpoint = self.search.endpoint.clone();
+            let spawned = std::thread::Builder::new().name("concat desktop search".into()).spawn(move || {
+                #[cfg(test)]
+                let endpoint = endpoint.as_deref();
+                #[cfg(not(test))]
+                let endpoint = None;
+                let answer = search::caught(|| state::run_worker(&worker_request, &dirs, endpoint));
+                crate::host::on_ui_retained(worker_request, move |request, studio, _, _| {
+                    if let Err(why) = &answer {
+                        log::debug!("search: Jev not used: {}", why.reason());
+                    }
+                    studio.search.state.complete(request, answer);
                 });
+            });
             if let Err(error) = spawned {
                 log::warn!("search: {error}");
-                self.searched(&asked, Err(Unavailable::Busy));
-            }
-        }
-    }
-
-    /// Jev answered a tab's search, or could not. The publish after it
-    /// rebuilds the shelves when a ranking was kept.
-    fn searched(&mut self, key: &SearchKey, answer: Result<Ranking, Unavailable>) {
-        if let Err(why) = &answer {
-            log::debug!("search: Jev not used: {}", why.reason());
-            if matches!(why, Unavailable::NoKey) {
-                self.search.client = None;
-            }
-        }
-        self.search.cache.arrived(key, &answer);
-    }
-
-    /// The client the tabs ask Jev with, made with the key the person
-    /// saved; none while there is no key, read again next time.
-    fn jev_client(&mut self) -> Option<Arc<JevClient>> {
-        match concat_host::secrets::load_jev_key(&self.host.dirs) {
-            Ok(Some(key)) => Some(Arc::clone(self.search.client.get_or_insert_with(|| {
-                Arc::new(JevClient::new(Some(key), search::config(), &self.host.dirs))
-            }))),
-            Ok(None) => {
-                self.search.client = None;
-                None
-            }
-            Err(error) => {
-                log::warn!("search: {error}");
-                self.search.client = None;
-                None
+                crate::host::on_ui_retained(request, |request, studio, _, _| {
+                    studio.search.state.complete(request, Err(Unavailable::Busy));
+                });
             }
         }
     }

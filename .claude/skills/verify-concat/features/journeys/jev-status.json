@@ -13,6 +13,12 @@
        {"path": "usage.inputTokens", "eq": 0},
        {"path": "usage.budgetUsd", "approx": 1.0}
      ]},
+    {"tool": "effects_list", "args": {"query": "馬賽克"}, "as": "fallback",
+     "expect": [
+       {"path": "packages.#len", "eq": 0},
+       {"path": "jev.state", "eq": "fallback"},
+       {"path": "jev.reason", "eq": "no_key"}
+     ]},
     {"tool": "jev_status", "as": "again",
      "expect": [{"path": "state", "eq": "disabled"}, {"path": "reason", "eq": "no_key"}]}
   ]

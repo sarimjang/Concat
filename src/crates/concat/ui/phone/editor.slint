@@ -581,6 +581,7 @@ export component PhoneEditor inherits Rectangle {
         height: Math.max(0px, root.monitor-foot - root.top-h);
 
         monitor := PreviewPane {
+            geometry-id: -1;
             x: 8px;
             y: 0;
             width: parent.width - 16px;
@@ -815,7 +816,8 @@ export component PhoneEditor inherits Rectangle {
                 }
                 finger-held => { Editor.finger-held(); }
                 finger-lifted => { Editor.finger-lifted(); }
-                key-mark-moved(from, to) => { Editor.key-mark-moved(from, to); }
+                key-mark-moved(handle, delta) => { Editor.key-mark-moved(handle, delta); }
+                key-mark-jumped(handle) => { Editor.key-mark-jumped(handle); }
                 key-mark-opened => { Editor.key-mark-opened(); }
                 hovered(seconds) => { Editor.hovered(seconds); }
                 hover-ended => { Editor.hover-ended(); }

@@ -646,11 +646,159 @@ fn overscan_of(clip: &ExportClip) -> f64 {
 }
 
 pub(crate) fn quantise(seconds: f64, rate: FrameRate) -> Rational {
-    rate.time_of_frame((seconds * rate.fps().as_f64()).round().max(0.0) as i64)
+    concat_project::source_map::quantise_video_time(seconds, rate)
 }
 
 /// Rebase a frame-grid timestamp without rounding a raw subtraction. Audio
 /// keeps the raw local placement; video retains its original global grid.
 pub(crate) fn quantise_at(seconds: f64, rate: FrameRate, origin: f64) -> Rational {
-    quantise(seconds + origin, rate) - quantise(origin, rate)
+    concat_project::source_map::quantise_video_time_at(seconds, rate, origin)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use concat_project::model::{Clip, ClipKind as ProjectClipKind, SpeedPoint};
+    use concat_project::source_map::{quantise_video_time, quantise_video_time_at, video_source_at};
+
+    fn project_video_clip(
+        id: &str,
+        start: f64,
+        duration: f64,
+        source_start: f64,
+        speed: f64,
+        curve: Option<Vec<(f64, f64)>>,
+    ) -> Clip {
+        let mut clip = Clip::blank(id, "T1", ProjectClipKind::Video, id, start, duration);
+        clip.source_start = source_start;
+        clip.speed = speed;
+        clip.speed_curve = curve.map(|pts| {
+            pts.into_iter()
+                .map(|(at, speed)| SpeedPoint {
+                    at,
+                    speed,
+                    slope: None,
+                })
+                .collect()
+        });
+        clip
+    }
+
+    fn export_video_clip(clip: &Clip) -> ExportClip {
+        ExportClip {
+            path: "/m.mp4".to_owned(),
+            source_start: clip.source_start,
+            speed: clip.speed,
+            speed_curve: clip
+                .speed_curve
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|pt| (pt.at, pt.speed))
+                .collect(),
+            ..ExportClip::blank(ClipKind::Video, clip.start, clip.duration, 0)
+        }
+    }
+
+    fn planned_source_at(export_clip: ExportClip, at: f64) -> f64 {
+        let plan = preview_plan(
+            &[export_clip],
+            320,
+            180,
+            30,
+            1,
+            ColorSpace::Sdr,
+            [0, 0, 0, 255],
+        );
+        let frame = plan_frame(&plan.built.timeline, quantise(at, FrameRate::THIRTY));
+        frame.layers[0].source_time.as_f64()
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Shared video frame-grid quantisation matches export and resists non-finite inputs
+    fn export_quantise_delegates_to_project_source_map() {
+        for rate in [FrameRate::THIRTY, FrameRate::NTSC_30] {
+            for t in [0.0, 0.01, 1.001, 2.01, 29.0 / 30.0, -3.0, f64::NAN, f64::INFINITY, 1e300] {
+                assert_eq!(quantise(t, rate), quantise_video_time(t, rate));
+                assert_eq!(
+                    quantise_at(t, rate, 0.02),
+                    quantise_video_time_at(t, rate, 0.02)
+                );
+            }
+        }
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Off-grid clips match video export frames through video_engine_clip and video_source_at
+    // spectra-scenario: time-mapping / Off-grid clips match video export frames through video_engine_clip and video_source_at / Empirical off-grid 30 fps cases from concat-egy.3.15
+    fn build_timeline_and_plan_frame_match_video_source_at_on_empirical_cases() {
+        let cases = [
+            ("constant", 2.01, 1.01, 0.0, 2.0, None, 2.5, 300_i64),
+            ("up", 0.0, 1.01, 0.0, 2.0, Some(vec![(0.0, 1.0), (1.0, 3.0)]), 29.0 / 30.0, 570),
+            ("down", 0.0, 1.01, 0.0, 8.05, Some(vec![(0.0, 16.0), (1.0, 0.1)]), 29.0 / 30.0, 2411),
+            ("inpoint", 0.0, 1.0, 0.01, 1.0, None, 0.5, 150),
+        ];
+        for (name, start, dur, src_start, speed, curve, at, expected_id_300fps) in cases {
+            let p_clip = project_video_clip(name, start, dur, src_start, speed, curve);
+            let e_clip = export_video_clip(&p_clip);
+            let export_src = planned_source_at(e_clip, at);
+            let helper_src = video_source_at(&p_clip, at, FrameRate::THIRTY);
+            assert!(
+                (export_src - helper_src).abs() < 1e-12,
+                "{name}: export {export_src} vs video_source_at {helper_src}"
+            );
+            let observed_id = (export_src * 300.0).floor() as i64;
+            assert_eq!(observed_id, expected_id_300fps, "{name}");
+        }
+
+        // Aligned controls agree identically with export, video_source_at, and microsecond engine_clip.
+        let aligned = [
+            ("ctrl_constant", 2.0, 1.0, 2.0, None, 2.5),
+            ("ctrl_up", 0.0, 1.0, 2.0, Some(vec![(0.0, 1.0), (1.0, 3.0)]), 29.0 / 30.0),
+            ("ctrl_down", 0.0, 1.0, 8.05, Some(vec![(0.0, 16.0), (1.0, 0.1)]), 29.0 / 30.0),
+        ];
+        for (name, start, dur, speed, curve, at) in aligned {
+            let p_clip = project_video_clip(name, start, dur, 0.0, speed, curve);
+            let export_src = planned_source_at(export_video_clip(&p_clip), at);
+            let video_src = video_source_at(&p_clip, at, FrameRate::THIRTY);
+            let micro_exact_src = concat_project::source_map::engine_clip(&p_clip)
+                .source_time_at(quantise(at, FrameRate::THIRTY))
+                .expect("in span")
+                .as_f64();
+            assert!((export_src - video_src).abs() < 1e-12, "{name}");
+            assert!(
+                (export_src - micro_exact_src).abs() < 1e-12,
+                "{name}: {export_src} vs {micro_exact_src}"
+            );
+        }
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Audio, editing and source-to-timeline API paths stay on microsecond timing
+    fn audio_pieces_retains_unquantised_off_grid_timing() {
+        let steady = ExportClip {
+            path: "/a.wav".to_owned(),
+            source_start: 0.01,
+            speed: 2.0,
+            ..ExportClip::blank(ClipKind::Audio, 2.01, 1.01, 0)
+        };
+        let pieces = audio_pieces(&steady);
+        assert_eq!(pieces.len(), 1);
+        assert_eq!(pieces[0].start, 2.01);
+        assert_eq!(pieces[0].duration, 1.01);
+        assert_eq!(pieces[0].source_start, 0.01);
+
+        let curved = ExportClip {
+            path: "/a.wav".to_owned(),
+            source_start: 0.01,
+            speed: 2.0,
+            speed_curve: vec![(0.0, 1.0), (1.0, 3.0)],
+            ..ExportClip::blank(ClipKind::Audio, 0.0, 1.01, 0)
+        };
+        let curved_pieces = audio_pieces(&curved);
+        assert_eq!(curved_pieces.len(), 11);
+        assert_eq!(curved_pieces[0].source_start, 0.01);
+        let total_dur: f64 = curved_pieces.iter().map(|piece| piece.duration).sum();
+        assert!((total_dur - 1.01).abs() < 1e-12, "{total_dur}");
+    }
 }

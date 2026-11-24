@@ -358,10 +358,12 @@ impl Studio {
         if ids.is_empty() {
             ids = self.sole_selection().into_iter().collect();
         }
-        let Some(echo) = self.echo.take() else {
+        let Some(echo) = self.take_preview_echo() else {
             return;
         };
         let mut commands = Vec::new();
+        let mut targets = Vec::new();
+        let fps = self.timeline().video.rate();
         for id in &ids {
             let (Some(after), Some(before)) = (
                 echo.active().clip(id),
@@ -371,9 +373,14 @@ impl Studio {
             ) else {
                 continue;
             };
-            commands.extend(clip_commands(id, before, after, self.prefs.magnetic));
+            commands.extend(clip_commands(id, before, after, self.prefs.magnetic, fps));
+            targets.push(after.clone());
+        }
+        if self.validate_key_commit(&commands, &targets).is_err() {
+            return;
         }
         if commands.is_empty() {
+            self.request_preview();
             return;
         }
         // One undo step per gesture, not per pointer move: a commit that

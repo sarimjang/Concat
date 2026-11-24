@@ -76,6 +76,8 @@ pub enum JevState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Disabled {
+    /// The effective desktop policy does not permit use.
+    UserDisabled,
     /// `secrets.json` is there but cannot be read as the keys file.
     KeyUnreadable,
     /// No key is set where this process looks.
@@ -112,6 +114,25 @@ pub fn status(source: KeySource, config: &JevConfig, dirs: &AppDirs) -> JevStatu
         key_source: source,
         model: config.model.clone(),
         usage,
+    }
+}
+
+/// Status from one effective desktop snapshot, without connecting or writing.
+/// Disabled policy takes precedence without loading a credential.
+pub fn desktop_status(control: &super::DesktopControl, dirs: &AppDirs) -> JevStatus {
+    let snapshot = control.snapshot();
+    let config = JevConfig {
+        monthly_budget_usd: snapshot.policy.monthly_budget_usd,
+        ..JevConfig::default()
+    };
+    if snapshot.policy.enabled {
+        return status(KeySource::Saved, &config, dirs);
+    }
+    JevStatus {
+        state: JevState::Disabled { reason: Disabled::UserDisabled },
+        key_source: KeySource::Saved,
+        model: config.model,
+        usage: month_spend(&Ledger::new(dirs), config.monthly_budget_usd).ok(),
     }
 }
 
@@ -176,6 +197,87 @@ mod tests {
         found
     }
 
+    fn policy(enabled: bool, budget: f64) -> super::super::DesktopPolicy {
+        super::super::DesktopPolicy { enabled, monthly_budget_usd: budget }
+    }
+
+    #[test]
+    // spectra-scenario: jev-mcp-tools / Desktop effective budget
+    fn desktop_status_policy_budget_and_default_allowance() {
+        let (_folder, dirs) = scratch();
+        save_key(&dirs);
+        used(&dirs, 1_000_000);
+        let control = super::super::DesktopControl::load(&dirs);
+        for (budget, expected) in [(0.04, Some(Disabled::BudgetExceeded)), (1.0, None)] {
+            control.save_policy(policy(true, budget)).unwrap();
+            let status = desktop_status(&control, &dirs);
+            assert_eq!(reason(&status), expected);
+            assert_eq!(status.model, "jev-1.14.0");
+            assert_eq!(status.key_source, KeySource::Saved);
+            let usage = status.usage.unwrap();
+            assert_eq!(usage.input_tokens, 1_000_000);
+            assert!((usage.usd - 0.042).abs() < 1e-12);
+            assert_eq!(usage.budget_usd, budget);
+        }
+    }
+
+    #[test]
+    fn desktop_status_policy_off_pending_and_failure_precede_key_errors() {
+        for key in ["missing", "corrupt", "saved"] {
+            let (folder, dirs) = scratch();
+            std::fs::create_dir_all(&dirs.config).unwrap();
+            match key {
+                "corrupt" => std::fs::write(dirs.config.join("secrets.json"), "not json ts_secret_value").unwrap(),
+                "saved" => save_key(&dirs),
+                _ => {},
+            }
+            used(&dirs, 1_000_000);
+            let control = super::super::DesktopControl::load(&dirs);
+            let check = || {
+                let before = tree(folder.path());
+                let status = desktop_status(&control, &dirs);
+                assert_eq!(reason(&status), Some(Disabled::UserDisabled), "{key}");
+                assert_eq!(status.key_source, KeySource::Saved);
+                assert_eq!(status.model, "jev-1.14.0");
+                assert_eq!(status.usage.unwrap().input_tokens, 1_000_000);
+                let text = serde_json::to_string(&desktop_status(&control, &dirs)).unwrap();
+                assert!(!text.contains(KEY) && !text.contains("ts_secret_value"));
+                assert_eq!(tree(folder.path()), before);
+            };
+            check();
+            control.save_policy(policy(true, 0.04)).unwrap();
+            control.mutate_key(|| { check(); Ok(()) }).unwrap();
+            assert!(control.mutate_key(|| Err(super::super::DesktopError::KeyWrite)).is_err());
+            check();
+        }
+    }
+
+    #[test]
+    fn desktop_status_policy_refused_key_precedes_unknown_budget() {
+        let (_folder, dirs) = scratch();
+        let key = Secret::new("ts_desktop_status_unique_refused").unwrap();
+        secrets::save_jev_key(&dirs, &key).unwrap();
+        unreadable_usage(&dirs);
+        let control = super::super::DesktopControl::load(&dirs);
+        control.save_policy(policy(true, 1.0)).unwrap();
+        let print = super::super::fingerprint(&key);
+        super::super::refused_keys(|keys| keys.push(print));
+        let result = desktop_status(&control, &dirs);
+        super::super::refused_keys(|keys| keys.retain(|entry| *entry != print));
+        assert_eq!(reason(&result), Some(Disabled::KeyRejected));
+        assert!(result.usage.is_none());
+    }
+
+    #[test]
+    fn desktop_status_policy_fresh_status_creates_no_files() {
+        let (folder, dirs) = scratch();
+        let before = tree(folder.path());
+        let control = super::super::DesktopControl::load(&dirs);
+        let result = desktop_status(&control, &dirs);
+        assert_eq!(tree(folder.path()), before);
+        assert_eq!(reason(&result), Some(Disabled::UserDisabled));
+    }
+
     #[test]
     fn nothing_set_up_is_disabled_for_want_of_a_key() {
         let (_folder, dirs) = scratch();
@@ -198,6 +300,7 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: jev-mcp-tools / A key and spend below the budget
     fn a_key_below_the_budget_is_enabled() {
         let (_folder, dirs) = scratch();
         save_key(&dirs);
@@ -212,6 +315,8 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: jev-mcp-tools / Each reason
+    // spectra-scenario: jev-mcp-tools / Each reason / states and reasons
     fn each_reason_a_status_is_disabled() {
         type Setup = fn(&AppDirs);
         let damaged: Setup = |dirs| {
@@ -258,7 +363,13 @@ mod tests {
         for (case, setup, expected, tokens) in rows {
             let (_folder, dirs) = scratch();
             setup(&dirs);
+            let control = super::super::DesktopControl::load(&dirs);
+            control.save_policy(policy(true, 1.0)).unwrap();
+            let desktop = desktop_status(&control, &dirs);
+            assert_eq!(reason(&desktop), expected, "desktop: {case}");
+            assert_eq!(desktop.usage.as_ref().map(|usage| usage.input_tokens), tokens, "desktop: {case}");
             let status = saved(&dirs);
+            assert_eq!(desktop, status, "desktop retains default reason order: {case}");
             assert_eq!(reason(&status), expected, "{case}");
             assert_eq!(
                 status.usage.as_ref().map(|usage| usage.input_tokens),

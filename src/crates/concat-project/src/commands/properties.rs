@@ -7,6 +7,7 @@
 //! everything these arms share lives in the parent module.
 
 use super::*;
+use crate::model::KeyTolerance;
 
 /// Applies one of this module's commands. Any other is a routing error.
 pub(super) fn apply(
@@ -234,6 +235,7 @@ pub(super) fn apply(
             ease,
         } => {
             let timeline = project.active_mut();
+            let fps = timeline.video.rate();
             let Some(clip) = timeline.clip_mut(&clip_id) else {
                 return Ok(Outcome::default());
             };
@@ -255,7 +257,9 @@ pub(super) fn apply(
                 mask => ClipMask::clamp(mask, value),
             };
             let before = clip.keys.clone();
-            clip.set_key(property, at, value, ease);
+            clip.set_key_with_tolerance(
+                property, at, value, ease, KeyTolerance::new(clip.duration, fps),
+            );
             Ok(Outcome {
                 created_id: None,
                 applied: clip.keys != before,
@@ -268,10 +272,13 @@ pub(super) fn apply(
             at,
         } => {
             let timeline = project.active_mut();
+            let fps = timeline.video.rate();
             let Some(clip) = timeline.clip_mut(&clip_id) else {
                 return Ok(Outcome::default());
             };
-            let applied = clip.clear_key(property, at);
+            let applied = clip.clear_key_with_tolerance(
+                property, at, KeyTolerance::new(clip.duration, fps),
+            );
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -299,17 +306,19 @@ pub(super) fn apply(
             ease,
         } => {
             let timeline = project.active_mut();
-            let Some(link) = timeline
-                .clip_mut(&clip_id)
-                .and_then(|clip| clip.video_effects.get_mut(entry))
-            else {
+            let fps = timeline.video.rate();
+            let Some(clip) = timeline.clip_mut(&clip_id) else {
+                return Ok(Outcome::default());
+            };
+            let tolerance = KeyTolerance::new(clip.duration, fps);
+            let Some(link) = clip.video_effects.get_mut(entry) else {
                 return Ok(Outcome::default());
             };
             if !at.is_finite() || !value.is_finite() {
                 return Ok(Outcome::default());
             }
             let before = link.keys.clone();
-            link.set_key(&key, at, value, ease);
+            link.set_key_with_tolerance(&key, at, value, ease, tolerance);
             Ok(Outcome {
                 created_id: None,
                 applied: link.keys != before,
@@ -323,13 +332,15 @@ pub(super) fn apply(
             at,
         } => {
             let timeline = project.active_mut();
-            let Some(link) = timeline
-                .clip_mut(&clip_id)
-                .and_then(|clip| clip.video_effects.get_mut(entry))
-            else {
+            let fps = timeline.video.rate();
+            let Some(clip) = timeline.clip_mut(&clip_id) else {
                 return Ok(Outcome::default());
             };
-            let applied = link.clear_key(&key, at);
+            let tolerance = KeyTolerance::new(clip.duration, fps);
+            let Some(link) = clip.video_effects.get_mut(entry) else {
+                return Ok(Outcome::default());
+            };
+            let applied = link.clear_key_with_tolerance(&key, at, tolerance);
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -461,6 +472,7 @@ pub(super) fn apply(
         } => {
             let timeline = project.active();
             let frame = (timeline.video.width, timeline.video.height);
+            let fps = timeline.video.rate();
             let Some(media) = timeline
                 .clip(&clip_id)
                 .and_then(|clip| project.media_by_id(&clip.media_id))
@@ -476,9 +488,10 @@ pub(super) fn apply(
                 return Ok(Outcome::default());
             };
             let before = clip.clone();
-            clip.write_at(KeyProperty::Scale, scale, at);
-            clip.write_at(KeyProperty::OffsetX, 0.0, at);
-            clip.write_at(KeyProperty::OffsetY, 0.0, at);
+            let tolerance = KeyTolerance::new(clip.duration, fps);
+            clip.write_at_with_tolerance(KeyProperty::Scale, scale, at, tolerance);
+            clip.write_at_with_tolerance(KeyProperty::OffsetX, 0.0, at, tolerance);
+            clip.write_at_with_tolerance(KeyProperty::OffsetY, 0.0, at, tolerance);
             // A stretch is a picture pulled out of its shape, and neither a
             // fit nor a fill is: both are the picture as it was shot.
             clip.stretch_x = 1.0;
@@ -537,6 +550,273 @@ fn make_room(timeline: &mut Timeline, before: &Clip, ripple: bool) {
         clips::follow_main(timeline, main.as_deref(), &track_id, ripple);
         if moved > 0.0 {
             linked_retime::carry(timeline, main.as_deref(), &track_id, &retime);
+        }
+    }
+}
+
+#[cfg(test)]
+mod precision_tests {
+    use super::*;
+    use crate::model::{ClipKey, ParamKey};
+
+    fn text_command() -> Command {
+        Command::AddTextClip {
+            track_id: None, above: true, start: 0.0, style: None,
+            duration: Some(10_000.0), offset_y: None,
+        }
+    }
+
+    fn fixture(num: i64, den: i64) -> (Project, IdMint, String) {
+        let mut project = Project::default();
+        project.active_mut().video.rate_num = num;
+        project.active_mut().video.rate_den = den;
+        let mut mint = IdMint::default();
+        let id = crate::commands::apply(&mut project, &mut mint, text_command())
+            .unwrap().created_id.unwrap();
+        project.active_mut().clip_mut(&id).unwrap().video_effects.push(AppliedFilter {
+            id: "precision-effect".into(), params: Default::default(),
+            enabled: true, keys: Default::default(),
+        });
+        (project, mint, id)
+    }
+
+    fn set(id: &str, effect: bool, at: f64, value: f64) -> Command {
+        if effect {
+            Command::SetEffectKey { clip_id: id.into(), entry: 0, key: "amount".into(),
+                at, value, ease: KeyEase::LINEAR }
+        } else {
+            Command::SetClipKey { clip_id: id.into(), property: KeyProperty::OffsetX,
+                at, value, ease: KeyEase::LINEAR }
+        }
+    }
+
+    fn clear(id: &str, effect: bool, at: f64) -> Command {
+        if effect {
+            Command::ClearEffectKey { clip_id: id.into(), entry: 0, key: "amount".into(), at }
+        } else {
+            Command::ClearClipKey { clip_id: id.into(), property: KeyProperty::OffsetX, at }
+        }
+    }
+
+    fn run(project: &mut Project, mint: &mut IdMint, command: Command) -> bool {
+        crate::commands::apply(project, mint, command).unwrap().applied
+    }
+
+    fn values(project: &Project, id: &str, effect: bool) -> Vec<(f64, f64)> {
+        let clip = project.active().clip(id).unwrap();
+        if effect {
+            clip.video_effects[0].keys_on("amount").iter().map(|k| (k.at, k.value)).collect()
+        } else {
+            clip.keys_on(KeyProperty::OffsetX).map(|k| (k.at, k.value)).collect()
+        }
+    }
+
+    fn seed(clip: &mut Clip, positions: &[(f64, f64)]) {
+        clip.keys = positions.iter().map(|&(at, value)| ClipKey {
+            property: KeyProperty::OffsetX, at, value, ease: KeyEase::LINEAR,
+        }).collect();
+        clip.video_effects[0].keys.insert("amount".into(), positions.iter()
+            .map(|&(at, value)| ParamKey { at, value, ease: KeyEase::LINEAR }).collect());
+    }
+
+    #[test]
+    fn precision_preserves_documented_key_guard_examples() {
+        let (mut p, mut m, id) = fixture(30, 1);
+        p.active_mut().clip_mut(&id).unwrap().duration = 10.0;
+        assert!(run(&mut p, &mut m, Command::SetClipKey {
+            clip_id: id.clone(), property: KeyProperty::MaskWidth,
+            at: 0.5, value: 9.0, ease: KeyEase::LINEAR,
+        }));
+        assert_eq!(p.active().clip(&id).unwrap().keys[0].value, 4.0);
+        assert!(run(&mut p, &mut m, set(&id, false, 1.4, 2.0)));
+        assert_eq!(values(&p, &id, false), vec![(1.0, 2.0)]);
+        p.active_mut().clip_mut(&id).unwrap().keys.clear();
+        assert!(run(&mut p, &mut m, set(&id, false, 0.51, 1.0)));
+        assert!(!run(&mut p, &mut m, clear(&id, false, 0.5)));
+        p.active_mut().clip_mut(&id).unwrap().video_effects.push(AppliedFilter::new("second"));
+        let before = p.clone();
+        assert!(!run(&mut p, &mut m, Command::SetEffectKey {
+            clip_id: id, entry: 5, key: "amount".into(), at: 0.5,
+            value: 1.0, ease: KeyEase::LINEAR,
+        }));
+        assert_eq!(p, before);
+    }
+
+    #[test]
+    fn precision_preserves_documented_split_and_speed_examples() {
+        let (mut p, mut m, id) = fixture(30, 1);
+        p.active_mut().clip_mut(&id).unwrap().duration = 10.0;
+        for (at, value) in [(0.0, 0.0), (1.0, 1.0)] {
+            run(&mut p, &mut m, Command::SetClipKey {
+                clip_id: id.clone(), property: KeyProperty::Opacity,
+                at, value, ease: KeyEase::LINEAR,
+            });
+        }
+        assert!(run(&mut p, &mut m, Command::SplitClips { clip_ids: vec![id], time: 5.0 }));
+        let mut clips = p.active().clips.iter().collect::<Vec<_>>();
+        assert_eq!(clips.len(), 2);
+        clips.sort_by(|a, b| a.start.total_cmp(&b.start));
+        for (clip, expected) in clips.iter().zip([vec![(0.0, 0.0), (1.0, 0.5)], vec![(0.0, 0.5), (1.0, 1.0)]]) {
+            let keys = clip.keys_on(KeyProperty::Opacity).map(|k| (k.at, k.value)).collect::<Vec<_>>();
+            assert_eq!(keys, expected);
+        }
+        let (mut p, mut m, id) = fixture(30, 1);
+        p.active_mut().clip_mut(&id).unwrap().duration = 10.0;
+        run(&mut p, &mut m, set(&id, false, 0.5, 1.0));
+        assert!(run(&mut p, &mut m, Command::SetClipSpeed { clip_id: id.clone(), speed: 2.0, ripple: false }));
+        let clip = p.active().clip(&id).unwrap();
+        assert_eq!(clip.duration, 5.0);
+        assert_eq!(clip.keys[0].at, 0.5);
+        assert_eq!(clip.keys[0].at * clip.duration, 2.5);
+    }
+
+    #[test]
+    fn command_precision_one_frame_keys_survive_at_all_timeline_rates() {
+        for (num, den) in [(24, 1), (30, 1), (60, 1), (30000, 1001)] {
+            for effect in [false, true] {
+                let (mut p, mut m, id) = fixture(num, den);
+                let frame = den as f64 / num as f64 / 10_000.0;
+                assert!(run(&mut p, &mut m, set(&id, effect, 0.5, 1.0)));
+                assert!(run(&mut p, &mut m, set(&id, effect, 0.5 + frame, 2.0)));
+                assert_eq!(values(&p, &id, effect), vec![(0.5, 1.0), (0.5 + frame, 2.0)],
+                    "rate={num}/{den}, effect={effect}");
+                assert!(!run(&mut p, &mut m, set(&id, effect, 0.5 + frame, 2.0)));
+            }
+        }
+    }
+
+    #[test]
+    fn command_precision_inclusive_half_frame_and_positive_outside() {
+        for (num, den) in [(24, 1), (30, 1), (60, 1), (30000, 1001)] {
+            let half = (0.5 / (num as f64 / den as f64)) / 10_000.0;
+            for effect in [false, true] {
+                for (distance, count) in [(half * 0.75, 1), (half, 1), (half * 1.01, 2)] {
+                    let (mut p, mut m, id) = fixture(num, den);
+                    run(&mut p, &mut m, set(&id, effect, 0.0, 1.0));
+                    run(&mut p, &mut m, set(&id, effect, distance, 2.0));
+                    assert_eq!(values(&p, &id, effect).len(), count,
+                        "rate={num}/{den}, effect={effect}, distance={distance}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn command_precision_clear_only_nearest_dense_key() {
+        for effect in [false, true] {
+            let (mut p, mut m, id) = fixture(30, 1);
+            let half = 1.0 / 600_000.0;
+            let positions = [(0.5, 1.0), (0.5 + half * 0.75, 2.0)];
+            seed(p.active_mut().clip_mut(&id).unwrap(), &positions);
+            assert!(run(&mut p, &mut m, clear(&id, effect, positions[1].0)));
+            assert_eq!(values(&p, &id, effect), vec![positions[0]]);
+            assert!(!run(&mut p, &mut m, clear(&id, effect, 0.75)));
+        }
+    }
+
+    #[test]
+    fn command_precision_history_wire_and_nonfinite_rejection() {
+        let mut editor = crate::Editor::new();
+        let id = editor.apply(text_command()).unwrap().created_id.unwrap();
+        let first = set(&id, false, 0.5, 1.0);
+        let wire = serde_json::to_value(&first).unwrap();
+        assert_eq!(wire["at"], 0.5);
+        assert_eq!(wire["value"], 1.0);
+        assert!(wire.get("tolerance").is_none());
+        editor.apply(serde_json::from_value(wire).unwrap()).unwrap();
+        let second = 0.5 + 1.0 / 300_000.0;
+        editor.apply(set(&id, false, second, 2.0)).unwrap();
+        assert_eq!(values(editor.project(), &id, false).len(), 2);
+        editor.apply(clear(&id, false, second)).unwrap();
+        assert_eq!(values(editor.project(), &id, false), vec![(0.5, 1.0)]);
+        assert!(editor.undo());
+        assert_eq!(values(editor.project(), &id, false).len(), 2);
+        assert!(editor.redo());
+        let before = editor.project().clone();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for effect in [false, true] {
+                assert!(editor.apply(set(&id, effect, bad, 1.0)).is_err());
+                assert!(editor.apply(set(&id, effect, 0.5, bad)).is_err());
+                assert!(editor.apply(clear(&id, effect, bad)).is_err());
+            }
+        }
+        assert_eq!(editor.project(), &before);
+    }
+
+    #[test]
+    fn command_precision_trim_split_freeze_use_old_duration_for_edges() {
+        for operation in ["trim", "split", "freeze"] {
+            let (mut p, mut m, id) = fixture(30, 1);
+            let frame = 1.0 / 300_000.0;
+            let clip = p.active_mut().clip_mut(&id).unwrap();
+            // Image permits FreezeFrame without an external still asset.
+            if operation == "freeze" { clip.kind = ClipKind::Image; }
+            seed(clip, &[(0.5 - frame, 0.0), (0.5 + frame * 0.75, 1.0)]);
+            let command = match operation {
+                "trim" => Command::TrimClip { clip_id: id.clone(), edge: TrimEdge::End,
+                    delta: -5000.0, ripple: false },
+                "split" => Command::SplitClips { clip_ids: vec![id.clone()], time: 5000.0 },
+                _ => Command::FreezeFrame { clip_id: id.clone(), time: 5000.0,
+                    duration: Some(1.0), still: None },
+            };
+            assert!(run(&mut p, &mut m, command));
+            assert_eq!(p.active().clip(&id).unwrap().duration, 5000.0);
+            for effect in [false, true] {
+                let keys = values(&p, &id, effect);
+                assert_eq!(keys.len(), 2, "{operation}, effect={effect}");
+                assert_eq!(keys[1].0, 1.0);
+                assert!((keys[1].1 - 4.0 / 7.0).abs() < 1e-9,
+                    "{operation}, effect={effect}: must interpolate, not clamp outside key: {keys:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn command_precision_chapter_overlay_cap_reanchors_with_old_duration() {
+        let (mut p, mut m, id) = fixture(30, 1);
+        p.active_mut().clip_mut(&id).unwrap().kind = ClipKind::Image;
+        p.active_mut().linkage = true;
+        run(&mut p, &mut m, Command::SplitClips {
+            clip_ids: vec![id.clone()], time: 5000.0,
+        });
+        let tail = p.active().clips.iter().find(|clip| clip.id != id).unwrap().id.clone();
+        let overlay = crate::commands::apply(&mut p, &mut m, Command::AddChapterOverlayClip {
+            track_id: None, start: Some(0.0), duration: Some(10_000.0),
+            style: None, name: None,
+        }).unwrap().created_id.unwrap();
+        let frame = 1.0 / 300_000.0;
+        let clip = p.active_mut().clip_mut(&overlay).unwrap();
+        clip.video_effects.push(AppliedFilter {
+            id: "precision-effect".into(), params: Default::default(),
+            enabled: true, keys: Default::default(),
+        });
+        seed(clip, &[(0.5 - frame, 0.0), (0.5 + frame * 0.75, 1.0)]);
+        assert!(run(&mut p, &mut m, Command::RemoveClips {
+            clip_ids: vec![tail], ripple: true,
+        }));
+        assert_eq!(p.active().clip(&overlay).unwrap().duration, 5000.0);
+        for effect in [false, true] {
+            let keys = values(&p, &overlay, effect);
+            assert_eq!(keys.len(), 2);
+            assert_eq!(keys[1].0, 1.0);
+            assert!((keys[1].1 - 4.0 / 7.0).abs() < 1e-9, "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn command_precision_merge_uses_new_destination_duration() {
+        let (mut p, mut m, id) = fixture(30, 1);
+        let frame = 1.0 / 300_000.0;
+        seed(p.active_mut().clip_mut(&id).unwrap(), &[(0.5, 1.0), (0.5 + frame, 2.0)]);
+        assert!(run(&mut p, &mut m, Command::SplitClips {
+            clip_ids: vec![id.clone()], time: 2500.0,
+        }));
+        let ids = p.active().clips.iter().map(|clip| clip.id.clone()).collect();
+        assert!(run(&mut p, &mut m, Command::MergeClips { clip_ids: ids }));
+        for effect in [false, true] {
+            let keys = values(&p, &id, effect);
+            assert!(keys.iter().any(|&(at, value)| (at - 0.5).abs() < 1e-14 && value == 1.0), "{keys:?}");
+            assert!(keys.iter().any(|&(at, value)| (at - (0.5 + frame)).abs() < 1e-14 && value == 2.0), "{keys:?}");
         }
     }
 }

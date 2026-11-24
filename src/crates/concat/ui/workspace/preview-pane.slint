@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
 import { I18n } from "../i18n.slint";
+import { Editor } from "../editor.slint";
 import { Theme } from "../theme/theme.slint";
 import { Fmt } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
 import { IconButton } from "../primitives/panel.slint";
 import { Tip } from "../primitives/tooltip.slint";
-import { NumberField } from "../primitives/number-field.slint";
+import { TimecodeField } from "../primitives/timecode-field.slint";
 import { Select } from "../primitives/select.slint";
 import { Pane, PaneHeader } from "pane.slint";
 import { PaneKind, PaneSwitcher } from "pane-switcher.slint";
@@ -21,7 +22,7 @@ import { ContextMenu, MenuMetrics, MenuRow } from "../primitives/context-menu.sl
 //
 // Time is held in frames, not seconds. A monitor that cannot land on a frame
 // is not a monitor, and every rounding question disappears once the unit is
-// the frame. The readout is a NumberField, so the same drag-to-scrub gesture
+// the frame. The readout is a precise TimecodeField, with the drag-to-scrub gesture
 // that moves a position field moves the playhead.
 //
 // The stage is black. A decoded frame is drawn fitted into it when there is
@@ -737,6 +738,11 @@ export component PreviewPane inherits Rectangle {
     in property <float> frame-rate: 30;
     in property <int> ratio-index;
     in property <int> quality-index;
+    /// Flattened desktop seat index, or the phone's reserved -1.
+    in property <int> geometry-id;
+    changed geometry-id => {
+        Editor.preview-geometry-changed(root.geometry-id, viewport.report-w, viewport.report-h);
+    }
 
     /// A library look is shown over the picture without being laid down.
     in property <bool> previewing;
@@ -824,18 +830,9 @@ export component PreviewPane inherits Rectangle {
 
     property <float> aspect: root.output-height > 0
         ? root.output-width / root.output-height : 16 / 9;
-    property <float> total-frames: Math.round(root.duration * root.frame-rate);
-    property <float> frames: Math.round(root.playhead * root.frame-rate);
-    property <bool> at-start: root.frames <= 0;
-    property <bool> at-end: !root.playhead-free && root.frames >= root.total-frames;
-
-    // The NumberField writes to its own `value`, and an assignment in Slint
-    // replaces whatever binding the parent declared — so this is seeded, not
-    // bound. Same shape as the inspector panels.
-    property <float> shown-frames;
-    function seed() { root.shown-frames = root.frames; }
-    init => { root.seed(); }
-    changed frames => { root.seed(); }
+    // Exact transport state is computed in Rust, not from drawing f32 seconds.
+    property <bool> at-start: Editor.preview-at-start;
+    property <bool> at-end: Editor.preview-at-end;
 
     Pane {
         if !root.bare: PaneHeader {
@@ -882,6 +879,12 @@ export component PreviewPane inherits Rectangle {
             property <length> pad: root.bare ? 8px : 16px;
             property <length> room-w: Math.max(1px, self.width - 2 * self.pad);
             property <length> room-h: Math.max(1px, self.height - 2 * self.pad);
+            // Report the unzoomed usable well, not the layout's 1px guard.
+            property <float> report-w: root.visible ? Math.max(0px, self.width - 2 * self.pad) / 1px : 0;
+            property <float> report-h: root.visible ? Math.max(0px, self.height - 2 * self.pad) / 1px : 0;
+            changed report-w => { Editor.preview-geometry-changed(root.geometry-id, self.report-w, self.report-h); }
+            changed report-h => { Editor.preview-geometry-changed(root.geometry-id, self.report-w, self.report-h); }
+            init => { Editor.preview-geometry-changed(root.geometry-id, self.report-w, self.report-h); }
 
             // ── the view ──
             //
@@ -1243,28 +1246,21 @@ export component PreviewPane inherits Rectangle {
 
                     VerticalLayout {
                         alignment: center;
-                        NumberField {
+                        TimecodeField {
                             width: 116px;
-                            value <=> root.shown-frames;
-                            minimum: 0;
-                            maximum: root.playhead-free ? 1000000000 : root.total-frames;
-                            step: 1;
-                            // Scrubbing a timecode should walk frames at the
-                            // speed a hand expects, not fly a hundred at once.
-                            px-per-step: 3px;
-                            format(v) => {
-                                return Fmt.frames-timecode(v / root.frame-rate,
-                                    root.frame-rate);
+                            value: Editor.preview-timecode;
+                            origin: Editor.preview-timecode-origin;
+                            context: Editor.preview-timecode-context;
+                            entered(text) => { Editor.preview-timecode-entered(text); }
+                            stepped(frames) => { Editor.preview-timecode-nudged(frames); }
+                            scrubbed(origin, context, frames) => {
+                                Editor.preview-timecode-scrubbed(origin, context, frames);
                             }
-                            parse(text) => {
-                                return Fmt.parse-frames(text, root.frame-rate);
-                            }
-                            changed(v) => { root.seek(v / root.frame-rate); }
                         }
                     }
 
                     Text {
-                        text: "/ " + Fmt.frames-timecode(root.duration, root.frame-rate);
+                        text: "/ " + Editor.preview-duration-timecode;
                         color: Theme.fg-dim;
                         font-family: Theme.font-technical;
                         font-size: Theme.fs;
@@ -1282,13 +1278,13 @@ export component PreviewPane inherits Rectangle {
                         glyph: Glyph.skip-back;
                         label: I18n.t("common.goToStart");
                         enabled: !root.at-start;
-                        clicked => { root.seek(0); }
+                        clicked => { Editor.preview-boundary(true); }
                     }
                     IconButton {
                         glyph: Glyph.step-back;
                         label: I18n.t("previewPane.previousFrame");
                         enabled: !root.at-start;
-                        clicked => { root.step(-1); }
+                        clicked => { Editor.preview-step-frames(-1); }
                     }
 
                     // The one control you reach for without looking, so it is
@@ -1305,13 +1301,13 @@ export component PreviewPane inherits Rectangle {
                         glyph: Glyph.step-forward;
                         label: I18n.t("previewPane.nextFrame");
                         enabled: !root.at-end;
-                        clicked => { root.step(1); }
+                        clicked => { Editor.preview-step-frames(1); }
                     }
                     IconButton {
                         glyph: Glyph.skip-forward;
                         label: I18n.t("common.goToEnd");
                         enabled: !root.at-end;
-                        clicked => { root.seek(root.duration); }
+                        clicked => { Editor.preview-boundary(false); }
                     }
                 }
 
@@ -1341,8 +1337,8 @@ export component PreviewPane inherits Rectangle {
                             snug: true;
                             width: self.natural-width;
                             current: root.quality-index;
-                            options: [I18n.t("common.full"), I18n.t("previewPane.half"), I18n.t("previewPane.quarter")];
-                            details: ["1:1", "1:2", "1:4"];
+                            options: [I18n.t("common.full"), I18n.t("previewPane.half"), I18n.t("previewPane.quarter"), I18n.t("previewPane.auto")];
+                            details: ["1:1", "1:2", "1:4", I18n.t("previewPane.autoDetail")];
                             changed(index) => { root.quality-changed(index); }
                         }
                     }
@@ -1362,6 +1358,18 @@ export component PreviewPane inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Overlay, not transport width: remains restrained on narrow panes.
+    Text {
+        x: viewport.x + 8px;
+        y: viewport.y + 4px;
+        width: Math.max(0px, viewport.width - 16px);
+        text: Editor.preview-status;
+        color: Theme.fg-dim;
+        font-family: Theme.font-technical;
+        font-size: Theme.fs;
+        overflow: elide;
     }
 
     // The picture's right-click menu: one row, hosted here so its surface

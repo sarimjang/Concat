@@ -4,7 +4,490 @@
 
 use super::*;
 
+/// All clip and Adjust instants, still in their original f64 identity space.
+fn key_instants(clip: &Clip) -> Vec<f64> {
+    let mut ats: Vec<_> = clip.keys.iter().map(|key| key.at).collect();
+    if let Some(link) = clip.video_effects.iter().find(|link| link.id == ADJUST_ID) {
+        ats.extend(link.keys.values().flatten().map(|key| key.at));
+    }
+    ats
+}
+
+fn key_mark_positions(clip: &Clip, tolerance: model::KeyTolerance) -> Vec<f64> {
+    let mut ats = key_instants(clip);
+    ats.sort_by(f64::total_cmp);
+    ats.dedup_by(|a, b| tolerance.matches(*a, *b));
+    ats
+}
+
+fn key_step_time(clip: &Clip, at: f64, delta: i32, tolerance: model::KeyTolerance) -> Option<f64> {
+    key_step_target(clip, at, delta, tolerance).map(|target| clip.start + target * clip.duration)
+}
+
+fn key_step_target(clip: &Clip, at: f64, delta: i32, tolerance: model::KeyTolerance) -> Option<f64> {
+    let candidates = key_instants(clip).into_iter()
+        .filter(|&key_at| !tolerance.matches(key_at, at));
+    if delta < 0 {
+        candidates.filter(|&key_at| key_at < at).reduce(f64::max)
+    } else {
+        candidates.filter(|&key_at| key_at > at).reduce(f64::min)
+    }
+}
+
+fn key_ease_index(keys: &[(f64, f64, model::KeyEase)], at: f64, tolerance: model::KeyTolerance) -> i32 {
+    keys.iter().enumerate()
+        .position(|(index, (key_at, _, _))| index > 0 && (*key_at >= at || tolerance.matches(*key_at, at)))
+        .map_or(-1, |index| index as i32)
+}
+
+fn toggle_key_command(clip: &Clip, property: model::KeyProperty, at: f64, tolerance: model::KeyTolerance) -> Command {
+    let clip_id = clip.id.clone();
+    if clip.key_at_with_tolerance(property, at, tolerance).is_some() {
+        Command::ClearClipKey { clip_id, property, at }
+    } else {
+        let value = clip.value_at(property, at);
+        // Preserve the existing inheritance rule, independent of identity.
+        let ease = clip.keys_on(property).rfind(|key| key.at < at)
+            .map_or(model::KeyEase::LINEAR, |key| key.ease);
+        Command::SetClipKey { clip_id, property, at, value, ease }
+    }
+}
+
+fn selected_ease_index<'a>(handles: impl Iterator<Item = &'a str>, selected: Option<&str>, fallback: i32) -> i32 {
+    match selected {
+        Some(selected) => handles.enumerate().find(|(_, handle)| *handle == selected)
+            .filter(|(index, _)| *index > 0).map_or(-1, |(index, _)| index as i32),
+        None => fallback,
+    }
+}
+
+// GUI-only, bounded JSON tokens. Positions are IEEE-754 bits, never display
+// decimals. Scope-local indices distinguish even equal stored positions.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeyContext {
+    epoch: u64,
+    revision: u64,
+    timeline: String,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+enum KeyScope {
+    Clip(model::KeyProperty),
+    Effect { entry: usize, id: String, param: String },
+    Ruler,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeyHandle {
+    version: u8,
+    context: KeyContext,
+    clip: String,
+    scope: KeyScope,
+    index: usize,
+    at: u64,
+}
+
+const KEY_HANDLE_LIMIT: usize = 4096;
+const STALE_KEY: &str = "Keyframe edit was not applied: the selected key changed. Select it again.";
+
+fn key_handle(context: &KeyContext, clip: &Clip, scope: KeyScope, index: usize, at: f64) -> String {
+    let handle = KeyHandle { version: 1, context: context.clone(), clip: clip.id.clone(), scope, index, at: at.to_bits() };
+    serde_json::to_string(&handle).ok().filter(|s| s.len() <= KEY_HANDLE_LIMIT).unwrap_or_default()
+}
+
+fn resolve_key_handle(token: &str, context: &KeyContext, clip: &Clip, scope: &KeyScope, tolerance: model::KeyTolerance) -> Result<KeyHandle, String> {
+    if token.len() > KEY_HANDLE_LIMIT { return Err(STALE_KEY.into()); }
+    let handle: KeyHandle = serde_json::from_str(token).map_err(|_| STALE_KEY.to_owned())?;
+    if handle.version != 1 || handle.context != *context || handle.clip != clip.id || handle.scope != *scope {
+        return Err(STALE_KEY.into());
+    }
+    let at = match scope {
+        KeyScope::Clip(property) => clip.keys_on(*property).nth(handle.index).map(|key| key.at),
+        KeyScope::Effect { entry, id, param } => clip.video_effects.get(*entry)
+            .filter(|link| link.id == *id).and_then(|link| link.keys_on(param).get(handle.index)).map(|key| key.at),
+        KeyScope::Ruler => key_mark_positions(clip, tolerance).get(handle.index).copied(),
+    };
+    if at.is_none_or(|at| !at.is_finite() || at.to_bits() != handle.at) { return Err(STALE_KEY.into()); }
+    Ok(handle)
+}
+
+fn key_handle_time(token: &str, context: &KeyContext, clip: &Clip, scope: &KeyScope, tolerance: model::KeyTolerance) -> Result<f64, String> {
+    let handle = resolve_key_handle(token, context, clip, scope, tolerance)?;
+    Ok(clip.start + f64::from_bits(handle.at) * clip.duration)
+}
+
+#[derive(Clone, Copy)]
+enum KeyChange {
+    Move { delta: f64, value: Option<f64> },
+    Ease(model::KeyEase),
+    Remove,
+}
+
+fn intended_key_edit(clip: &Clip, handle: &KeyHandle, change: KeyChange, tolerance: model::KeyTolerance) -> Result<Clip, String> {
+    if let KeyChange::Move { delta, value } = change {
+        if !delta.is_finite() || value.is_some_and(|value| !value.is_finite()) {
+            return Err("Keyframe edit was not applied: non-finite position or value".into());
+        }
+    }
+    let mut after = clip.clone();
+    let anchor = f64::from_bits(handle.at);
+    let update = |at: &mut f64, value: &mut f64, ease: &mut model::KeyEase, primary: bool| {
+        match change {
+            KeyChange::Move { delta, value: next } => {
+                *at = (*at + delta).clamp(0.0, 1.0);
+                if primary && let Some(next) = next { *value = next; }
+            }
+            KeyChange::Ease(next) => *ease = next,
+            KeyChange::Remove => {}
+        }
+    };
+    match &handle.scope {
+        KeyScope::Clip(property) => {
+            let index = after.keys.iter().enumerate().filter(|(_, key)| key.property == *property)
+                .nth(handle.index).map(|(index, _)| index).ok_or_else(|| STALE_KEY.to_owned())?;
+            if matches!(change, KeyChange::Remove) { after.keys.remove(index); }
+            else {
+                let key = &mut after.keys[index];
+                update(&mut key.at, &mut key.value, &mut key.ease, true);
+            }
+        }
+        KeyScope::Effect { entry, param, .. } => {
+            let link = &mut after.video_effects[*entry];
+            let names = std::iter::once(param.clone()).chain(wheel_partners(param)).collect::<Vec<_>>();
+            for name in names {
+                let index = if name == *param { Some(handle.index) }
+                    else { link.key_at_with_tolerance(&name, anchor, tolerance) };
+                if let Some(index) = index && let Some(run) = link.keys.get_mut(&name) {
+                    if matches!(change, KeyChange::Remove) { run.remove(index); }
+                    else {
+                        let key = &mut run[index];
+                        update(&mut key.at, &mut key.value, &mut key.ease, name == *param);
+                    }
+                }
+            }
+            link.sort_keys();
+        }
+        KeyScope::Ruler => {
+            if !matches!(change, KeyChange::Move { value: None, .. }) { return Err(STALE_KEY.into()); }
+            let anchors = key_mark_positions(clip, tolerance);
+            let belongs = |at| anchors.iter().position(|anchor| tolerance.matches(at, *anchor)) == Some(handle.index);
+            for key in &mut after.keys {
+                if belongs(key.at) { update(&mut key.at, &mut key.value, &mut key.ease, false); }
+            }
+            for link in after.video_effects.iter_mut().filter(|link| link.id == ADJUST_ID) {
+                for key in link.keys.values_mut().flatten() {
+                    if belongs(key.at) { update(&mut key.at, &mut key.value, &mut key.ease, false); }
+                }
+                link.sort_keys();
+            }
+        }
+    }
+    after.sort_keys();
+    Ok(after)
+}
+
+/// Effect runs use the same exact-first diff as clip properties. The temporary
+/// projection is only for command generation, never applied to the document.
+fn key_edit_commands(before: &Clip, after: &Clip, fps: f64) -> Vec<Command> {
+    let mut commands = key_commands(&before.id, before, after, fps);
+    for (entry, link) in before.video_effects.iter().enumerate() {
+        let next = &after.video_effects[entry];
+        let names: std::collections::BTreeSet<_> = link.keys.keys().chain(next.keys.keys()).collect();
+        for name in names {
+            let project_run = |run: &[model::ParamKey]| {
+                let mut clip = Clip::default();
+                clip.duration = after.duration;
+                clip.keys = run.iter().map(|key| model::ClipKey { property: model::KeyProperty::Rotation, at: key.at, value: key.value, ease: key.ease }).collect();
+                clip
+            };
+            let old = project_run(link.keys_on(name));
+            let new = project_run(next.keys_on(name));
+            for command in key_commands(&before.id, &old, &new, fps) {
+                commands.push(match command {
+                    Command::SetClipKey { clip_id, at, value, ease, .. } => Command::SetEffectKey { clip_id, entry, key: name.clone(), at, value, ease },
+                    Command::ClearClipKey { clip_id, at, .. } => Command::ClearEffectKey { clip_id, entry, key: name.clone(), at },
+                    _ => unreachable!("key diff only emits set/clear"),
+                });
+            }
+        }
+    }
+    commands
+}
+
+fn key_edit_batch(project: &model::Project, context: &KeyContext, clip: &Clip, scope: &KeyScope, token: &str, change: KeyChange) -> Result<Vec<Command>, String> {
+    let fps = project.active().video.rate();
+    let tolerance = model::KeyTolerance::new(clip.duration, fps);
+    let handle = resolve_key_handle(token, context, clip, scope, tolerance)?;
+    let after = intended_key_edit(clip, &handle, change, tolerance)?;
+    let commands = key_edit_commands(clip, &after, fps);
+    validate_key_replay(project, &commands, &[after])?;
+    Ok(commands)
+}
+
+#[cfg(test)]
+mod context_tests {
+    use super::*;
+
+    #[test]
+    fn keyprecision_gui_handles_colliding_row_selects_second_original() {
+        let mut clip = Clip::blank("c", "t", model::ClipKind::Video, "c", 0.0, 10000.0);
+        let property = model::KeyProperty::Rotation;
+        for (at, value) in [(0.5, 1.0), (0.5 + 1e-8, 2.0)] {
+            clip.keys.push(model::ClipKey { property, at, value, ease: model::KeyEase::LINEAR });
+        }
+        assert_eq!(clip.keys[0].at as f32, clip.keys[1].at as f32);
+        let context = KeyContext { epoch: 1, revision: 2, timeline: "t".into() };
+        let scope = KeyScope::Clip(property);
+        let token = key_handle(&context, &clip, scope.clone(), 1, clip.keys[1].at);
+        let resolved = resolve_key_handle(&token, &context, &clip, &scope, model::KeyTolerance::new(clip.duration, 30.0)).unwrap();
+        assert_eq!(resolved.index, 1, "selected row must resolve the second original, not its rounded neighbour");
+    }
+
+    fn handle_fixture(effect: bool) -> (concat_project::Editor, KeyContext, Clip, KeyScope, String) {
+        let mut project = model::Project::new();
+        let mut clip = Clip::blank("c:\"|[]", &project.active().tracks[0].id, model::ClipKind::Video, "dense", 0.0, 10000.0);
+        let property = model::KeyProperty::Rotation;
+        for (at, value) in [(0.5, 1.0), (0.5 + 1e-8, 2.0)] {
+            clip.keys.push(model::ClipKey { property, at, value, ease: model::KeyEase::LINEAR });
+        }
+        let scope = if effect {
+            let mut link = AppliedFilter::new(ADJUST_ID);
+            let param = "p:\"|[]".to_owned();
+            link.keys.insert(param.clone(), clip.keys.iter().map(|key| model::ParamKey { at: key.at, value: key.value, ease: key.ease }).collect());
+            clip.video_effects.push(link);
+            KeyScope::Effect { entry: 0, id: ADJUST_ID.into(), param }
+        } else { KeyScope::Clip(property) };
+        project.active_mut().clips.push(std::sync::Arc::new(clip.clone()));
+        let context = KeyContext { epoch: 7, revision: 11, timeline: project.active().id.clone() };
+        let token = key_handle(&context, &clip, scope.clone(), 1, clip.keys[1].at);
+        (concat_project::Editor::staged(&project), context, clip, scope, token)
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_selected_value_ease_move_delete_replay() {
+        for effect in [false, true] {
+            for change in [KeyChange::Move { delta: 0.0, value: Some(9.0) },
+                KeyChange::Ease(model::KeyEase([0.2, 0.3, 0.8, 0.9])),
+                KeyChange::Move { delta: 0.1, value: None }, KeyChange::Remove] {
+                let (mut editor, context, clip, scope, token) = handle_fixture(effect);
+                let original = editor.project().clone();
+                let tolerance = model::KeyTolerance::new(clip.duration, original.active().video.rate());
+                let handle = resolve_key_handle(&token, &context, &clip, &scope, tolerance).unwrap();
+                let intended = intended_key_edit(&clip, &handle, change, tolerance).unwrap();
+                let commands = key_edit_batch(&original, &context, &clip, &scope, &token, change).unwrap();
+                editor.apply(Command::Batch { commands }).unwrap();
+                let actual = editor.project().active().clip(&clip.id).unwrap();
+                assert_eq!(actual.keys, intended.keys);
+                assert_eq!(actual.video_effects, intended.video_effects);
+                assert_eq!(actual.keys[0], clip.keys[0], "the colliding first row remains untouched");
+                if effect {
+                    let KeyScope::Effect { param, .. } = &scope else { unreachable!() };
+                    assert_eq!(actual.video_effects[0].keys_on(param)[0], clip.video_effects[0].keys_on(param)[0]);
+                }
+                assert!(editor.undo());
+                assert_eq!(editor.project(), &original);
+            }
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_dense_moves_and_duplicate_positions_reject_atomically() {
+        for effect in [false, true] {
+            let (mut editor, context, clip, scope, token) = handle_fixture(effect);
+            editor.apply(Command::AddTrack { bottom: true }).unwrap();
+            let original = editor.project().clone();
+            assert!(key_edit_batch(&original, &context, &clip, &scope, &token, KeyChange::Move { delta: 1e-8, value: None }).is_err());
+            assert_eq!(editor.project(), &original);
+            assert!(editor.can_undo());
+            assert!(!editor.can_redo());
+        }
+        let (editor, context, mut clip, scope, _) = handle_fixture(false);
+        clip.keys[1].at = clip.keys[0].at;
+        let token = key_handle(&context, &clip, scope.clone(), 1, clip.keys[1].at);
+        let mut project = editor.project().clone();
+        *project.active_mut().clip_mut(&clip.id).unwrap() = clip.clone();
+        for change in [KeyChange::Remove, KeyChange::Ease(model::KeyEase([0.2, 0.3, 0.8, 0.9]))] {
+            assert!(key_edit_batch(&project, &context, &clip, &scope, &token, change).is_err());
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_stale_scope_index_and_malformed_fail_closed() {
+        let (editor, context, clip, scope, token) = handle_fixture(false);
+        let tolerance = model::KeyTolerance::new(clip.duration, 30.0);
+        for stale in [KeyContext { epoch: 8, ..context.clone() }, KeyContext { revision: 12, ..context.clone() }, KeyContext { timeline: "other".into(), ..context.clone() }] {
+            assert!(resolve_key_handle(&token, &stale, &clip, &scope, tolerance).is_err());
+        }
+        let mut other = clip.clone(); other.id = "other selection".into();
+        assert!(resolve_key_handle(&token, &context, &other, &scope, tolerance).is_err());
+        other = clip.clone(); other.keys[1].at += 1e-9;
+        assert!(resolve_key_handle(&token, &context, &other, &scope, tolerance).is_err());
+        other.keys.truncate(1);
+        assert!(resolve_key_handle(&token, &context, &other, &scope, tolerance).is_err());
+        assert!(resolve_key_handle(&token, &context, &clip, &KeyScope::Clip(model::KeyProperty::Scale), tolerance).is_err());
+        for malformed in ["".to_owned(), "null".into(), "{}".into(), "[]".into(), "x".repeat(KEY_HANDLE_LIMIT + 1)] {
+            assert!(key_edit_batch(editor.project(), &context, &clip, &scope, &malformed, KeyChange::Remove).is_err());
+        }
+        assert!(!editor.can_undo());
+        assert_eq!(editor.project().active().clip(&clip.id).unwrap(), &clip);
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_ruler_uses_original_absolute_position_and_delta() {
+        let (editor, context, mut clip, _, _) = handle_fixture(false);
+        clip.start = 123456.789012345;
+        clip.keys[1].at = 0.5 + 1.0 / (10000.0 * 30.0);
+        let scope = KeyScope::Ruler;
+        let token = key_handle(&context, &clip, scope.clone(), 1, clip.keys[1].at);
+        let mut project = editor.project().clone();
+        *project.active_mut().clip_mut(&clip.id).unwrap() = clip.clone();
+        let tolerance = model::KeyTolerance::new(clip.duration, 30.0);
+        let absolute = key_handle_time(&token, &context, &clip, &scope, tolerance).unwrap();
+        assert_eq!(absolute.to_bits(), (clip.start + clip.keys[1].at * clip.duration).to_bits());
+        assert_ne!(absolute, f64::from(absolute as f32));
+        let commands = key_edit_batch(&project, &context, &clip, &scope, &token, KeyChange::Move { delta: 0.001, value: None }).unwrap();
+        let mut staged = concat_project::Editor::staged(&project);
+        staged.apply(Command::Batch { commands }).unwrap();
+        let actual = staged.project().active().clip(&clip.id).unwrap();
+        assert_eq!(actual.keys[0], clip.keys[0]);
+        assert_eq!(actual.keys[1].at, clip.keys[1].at + 0.001);
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_preset_uses_selected_token_not_playhead() {
+        let (_, context, clip, scope, token) = handle_fixture(false);
+        let first = key_handle(&context, &clip, scope, 0, clip.keys[0].at);
+        let handles = [first.as_str(), token.as_str()];
+        assert_eq!(selected_ease_index(handles.into_iter(), Some(&token), 0), 1);
+        let stale = KeyContext { revision: context.revision + 1, ..context.clone() };
+        let newer = key_handle(&stale, &clip, KeyScope::Clip(model::KeyProperty::Rotation), 1, clip.keys[1].at);
+        assert_eq!(selected_ease_index([newer.as_str()].into_iter(), Some(&token), 0), -1);
+    }
+
+    #[test]
+    fn keyprecision_gui_handles_ruler_groups_do_not_borrow_neighbours() {
+        let (_, context, mut clip, _, _) = handle_fixture(false);
+        // Exact binary quarter-frame units: anchors 0 and 0.375, with
+        // 0.25 assigned only to the first group despite overlapping bands.
+        clip.duration = 2.0;
+        clip.keys = [0.0, 0.25, 0.375].into_iter().map(|at| model::ClipKey {
+            property: model::KeyProperty::Rotation, at, value: 1.0, ease: model::KeyEase::LINEAR,
+        }).collect();
+        let tolerance = model::KeyTolerance::new(2.0, 1.0);
+        assert_eq!(key_mark_positions(&clip, tolerance), vec![0.0, 0.375]);
+        let token = key_handle(&context, &clip, KeyScope::Ruler, 1, 0.375);
+        let handle = resolve_key_handle(&token, &context, &clip, &KeyScope::Ruler, tolerance).unwrap();
+        let after = intended_key_edit(&clip, &handle, KeyChange::Move { delta: 0.125, value: None }, tolerance).unwrap();
+        assert_eq!(after.keys.iter().map(|key| key.at).collect::<Vec<_>>(), vec![0.0, 0.25, 0.5]);
+    }
+
+    #[test]
+    fn keyprecision_gui_context_toggle_and_effect_rows_match_editor() {
+        for (num, den) in [(24, 1), (30, 1), (60, 1), (30000, 1001)] {
+            let mut project = model::Project::new();
+            project.active_mut().video.rate_num = num;
+            project.active_mut().video.rate_den = den;
+            let fps = project.active().video.rate();
+            let track = project.active().tracks[0].id.clone();
+            let mut clip = Clip::blank("context", &track, model::ClipKind::Video, "context", 0.0, 10000.0);
+            let tolerance = model::KeyTolerance::new(clip.duration, fps);
+            let property = model::KeyProperty::Rotation;
+            clip.keys.push(model::ClipKey { property, at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR });
+            let name = adjust_rows(&[], None, tolerance)[0].key.to_string();
+            let mut link = AppliedFilter::new(ADJUST_ID);
+            link.keys.insert(name.clone(), vec![model::ParamKey { at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR }]);
+            clip.video_effects.push(link);
+            project.active_mut().clips.push(std::sync::Arc::new(clip.clone()));
+            let at = 0.5 + 1.0 / (fps * clip.duration);
+            let command = toggle_key_command(&clip, property, at, tolerance);
+            assert!(matches!(command, Command::SetClipKey { .. }));
+            let row = adjust_rows(&clip.video_effects, Some(at), tolerance).into_iter().find(|row| row.key == name).unwrap();
+            assert!(!row.here);
+            assert!(row.prev);
+            let mut editor = concat_project::Editor::staged(&project);
+            editor.apply(Command::Batch { commands: vec![command, Command::SetEffectKey {
+                clip_id: clip.id.clone(), entry: 0, key: name.clone(), at,
+                value: 2.0, ease: model::KeyEase::LINEAR,
+            }] }).unwrap();
+            let actual = editor.project().active().clip(&clip.id).unwrap();
+            assert_eq!(actual.keys.len(), 2);
+            assert_eq!(actual.video_effects[0].keys_on(&name).len(), 2);
+            let row = adjust_rows(&actual.video_effects, Some(at), tolerance).into_iter().find(|row| row.key == name).unwrap();
+            assert!(row.here && row.prev && !row.next);
+            assert_eq!(actual.keys_around_with_tolerance(property, 0.5, tolerance).1, Some(at));
+            let command = toggle_key_command(actual, property, at, tolerance);
+            assert!(matches!(command, Command::ClearClipKey { .. }));
+            editor.apply(Command::Batch { commands: vec![command, Command::ClearEffectKey {
+                clip_id: clip.id.clone(), entry: 0, key: name.clone(), at,
+            }] }).unwrap();
+            let actual = editor.project().active().clip(&clip.id).unwrap();
+            assert_eq!(actual.keys, clip.keys);
+            assert_eq!(actual.video_effects, clip.video_effects);
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_context_ruler_groups_and_steps_one_frame() {
+        for fps in [30.0, 30000.0 / 1001.0] {
+            let mut clip = Clip::blank("context", "t1", model::ClipKind::Video, "context", 0.0, 10000.0);
+            let tolerance = model::KeyTolerance::new(clip.duration, fps);
+            let next = 0.5 + 1.0 / (fps * clip.duration);
+            for at in [0.5, next] {
+                clip.keys.push(model::ClipKey { property: model::KeyProperty::Rotation, at, value: 1.0, ease: model::KeyEase::LINEAR });
+            }
+            let mut link = AppliedFilter::new(ADJUST_ID);
+            link.keys.insert("gain.m".into(), vec![model::ParamKey { at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR }]);
+            clip.video_effects.push(link);
+            assert_eq!(key_mark_positions(&clip, tolerance), vec![0.5, next]);
+            assert_eq!(key_step_target(&clip, 0.5, 1, tolerance), Some(next));
+            assert_eq!(key_step_target(&clip, next, -1, tolerance), Some(0.5));
+            assert_eq!(key_step_target(&clip, 0.5, -1, tolerance), None);
+            assert_eq!(key_step_target(&clip, next, 1, tolerance), None);
+        }
+    }
+
+    #[test]
+    fn keyprecision_navigation_preview_and_timecode_share_f64_time() {
+        for fps in [30.0, 30000.0 / 1001.0] {
+            let mut clip = Clip::blank("clock", "t1", model::ClipKind::Text, "clock", 0.0, 10000.0);
+            let next = 0.5 + 1.0 / (fps * clip.duration);
+            let property = model::KeyProperty::Scale;
+            clip.keys = vec![
+                model::ClipKey { property, at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR },
+                model::ClipKey { property, at: next, value: 2.0, ease: model::KeyEase::LINEAR },
+            ];
+            let tolerance = model::KeyTolerance::new(clip.duration, fps);
+            let time = key_step_time(&clip, 0.5, 1, tolerance).unwrap();
+            let preview = super::super::monitor::resolve_preview_time(time, None, None);
+            assert_eq!(preview.to_bits(), (next * clip.duration).to_bits());
+            let at = place_in(&clip, preview);
+            assert!((clip.value_at(property, at) - 2.0).abs() < 1e-9);
+            assert_eq!(crate::format::frames_timecode_f64(time, fps),
+                if fps == 30.0 { "01:23:20:01" } else { "01:23:15:01" });
+            let previous = key_step_time(&clip, at, -1, tolerance).unwrap();
+            assert_eq!(previous, 5000.0);
+            assert_eq!(clip.value_at(property, place_in(&clip, previous)), 1.0);
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_context_ease_index_does_not_use_f32_marks() {
+        let a = 0.5 + 1e-8;
+        let b = 0.5 + 2e-8;
+        assert_eq!(a as f32, b as f32);
+        let keys = [(0.0, 1.0, model::KeyEase::LINEAR), (a, 2.0, model::KeyEase::LINEAR), (b, 3.0, model::KeyEase::LINEAR)];
+        assert_eq!(key_ease_index(&keys, 0.5 + 1.5e-8, model::KeyTolerance::new(1e9, 60.0)), 2);
+    }
+}
+
 impl Studio {
+    pub(super) fn key_tolerance(&self, clip: &Clip) -> model::KeyTolerance {
+        model::KeyTolerance::new(clip.duration, self.timeline().video.rate())
+    }
+
     // ── keyframes ──
 
     /// The keyable property a field names, or None for a field that is a
@@ -93,11 +576,11 @@ impl Studio {
         model::KeyProperty::ALL
             .iter()
             .map(|&property| {
-                let (prev, next) = clip.keys_around(property, at);
+                let (prev, next) = clip.keys_around_with_tolerance(property, at, self.key_tolerance(clip));
                 ClipKeyData {
                     field: key_field_of(property),
                     keyed: clip.is_keyed(property),
-                    here: clip.key_at(property, at).is_some(),
+                    here: clip.key_at_with_tolerance(property, at, self.key_tolerance(clip)).is_some(),
                     prev: prev.is_some(),
                     next: next.is_some(),
                 }
@@ -115,22 +598,30 @@ impl Studio {
             return Vec::new();
         };
         let at = place_in(clip, self.playhead);
-        let near = |a: f64, b: f64| (a - b).abs() <= model::KEY_EPSILON;
+        let tolerance = self.key_tolerance(clip);
         // A run of keys as marks: each with its value as a fraction of the
         // range and the ease into it, and the ride as a path - a hold to
         // the first key, a cubic per segment (the ease's control points are
         // exactly the curve's, in time and value), a hold after the last.
+        let context = self.key_context();
+        let selection = self.selected_key_handle.as_deref()
+            .and_then(|token| serde_json::from_str::<KeyHandle>(token).ok())
+            .filter(|handle| handle.context == context && handle.clip == clip.id);
         let marks_and_curve = |keys: &[(f64, f64, model::KeyEase)],
+                               scope: KeyScope,
                                to_fraction: &dyn Fn(f64) -> f64|
-         -> (ModelRc<KeyMarkData>, String, i32) {
+         -> (ModelRc<KeyMarkData>, String, i32, i32) {
+            let selected = selection.as_ref().filter(|handle| handle.scope == scope)
+                .and(self.selected_key_handle.as_deref());
             let marks: Vec<KeyMarkData> = keys
                 .iter()
                 .enumerate()
                 .map(|(index, (key_at, value, ease))| {
                     let [x1, y1, x2, y2] = ease.0;
                     KeyMarkData {
+                        handle: key_handle(&context, clip, scope.clone(), index, *key_at).into(),
                         at: *key_at as f32,
-                        here: near(*key_at, at),
+                        here: tolerance.matches(*key_at, at),
                         value: to_fraction(*value).clamp(0.0, 1.0) as f32,
                         ease_x1: x1 as f32,
                         ease_y1: y1 as f32,
@@ -144,7 +635,7 @@ impl Studio {
             if let (Some(first), Some(last)) = (marks.first(), marks.last()) {
                 let y = |value: f32| 1.0 - value;
                 curve.push_str(&format!(
-                    "M 0 {:.4} L {:.4} {:.4}",
+                    "M 0 {} L {} {}",
                     y(first.value),
                     first.at,
                     y(first.value)
@@ -153,7 +644,7 @@ impl Studio {
                     let (a, b) = (&pair[0], &pair[1]);
                     let (dx, dy) = (b.at - a.at, b.value - a.value);
                     curve.push_str(&format!(
-                        " C {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}",
+                        " C {} {} {} {} {} {}",
                         a.at + b.ease_x1 * dx,
                         y(a.value + b.ease_y1 * dy),
                         a.at + b.ease_x2 * dx,
@@ -162,15 +653,18 @@ impl Studio {
                         y(b.value)
                     ));
                 }
-                curve.push_str(&format!(" L 1 {:.4}", y(last.value)));
+                curve.push_str(&format!(" L 1 {}", y(last.value)));
             }
             // The key the ease menu edits: the one at the playhead, else
             // the next, when it has a key behind it to ease from.
-            let ease_index = marks
-                .iter()
-                .position(|mark| mark.eased && f64::from(mark.at) >= at - model::KEY_EPSILON)
+            let ease_index = selected_ease_index(
+                marks.iter().map(|mark| mark.handle.as_str()), selected,
+                key_ease_index(keys, at, tolerance),
+            );
+            let selected_index = selected
+                .and_then(|selected| marks.iter().position(|mark| mark.handle.as_str() == selected))
                 .map_or(-1, |index| index as i32);
-            (ModelRc::new(VecModel::from(marks)), curve, ease_index)
+            (ModelRc::new(VecModel::from(marks)), curve, ease_index, selected_index)
         };
         let mut rows = Vec::new();
         for property in model::KeyProperty::ALL {
@@ -319,9 +813,9 @@ impl Studio {
                 .keys_on(property)
                 .map(|key| (key.at, to_knob(key.value), key.ease))
                 .collect();
-            let (marks, curve, ease_index) =
-                marks_and_curve(&keys, &|value| (value - minimum) / (maximum - minimum));
-            let (prev, next) = clip.keys_around(property, at);
+            let (marks, curve, ease_index, selected_index) =
+                marks_and_curve(&keys, KeyScope::Clip(property), &|value| (value - minimum) / (maximum - minimum));
+            let (prev, next) = clip.keys_around_with_tolerance(property, at, tolerance);
             rows.push(KeyRowData {
                 field: key_field_of(property),
                 param: SharedString::default(),
@@ -330,7 +824,7 @@ impl Studio {
                 state: ClipKeyData {
                     field: key_field_of(property),
                     keyed: !keys.is_empty(),
-                    here: clip.key_at(property, at).is_some(),
+                    here: clip.key_at_with_tolerance(property, at, tolerance).is_some(),
                     prev: prev.is_some(),
                     next: next.is_some(),
                 },
@@ -344,15 +838,17 @@ impl Studio {
                 unit_scale,
                 curve: curve.into(),
                 ease_index,
+                selected_index,
             });
         }
-        if let Some(link) = clip
+        if let Some((entry, link)) = clip
             .video_effects
             .iter()
-            .find(|entry| entry.id == ADJUST_ID)
+            .enumerate()
+            .find(|(_, link)| link.id == ADJUST_ID)
         {
             let inside = self.key_point().map(|(_, at)| at);
-            for row in adjust_rows(&clip.video_effects, inside) {
+            for row in adjust_rows(&clip.video_effects, inside, tolerance) {
                 if !row.keyed {
                     continue;
                 }
@@ -362,7 +858,8 @@ impl Studio {
                     .map(|key| (key.at, key.value, key.ease))
                     .collect();
                 let (minimum, maximum) = (f64::from(row.min), f64::from(row.max));
-                let (marks, curve, ease_index) = marks_and_curve(&keys, &|value| {
+                let scope = KeyScope::Effect { entry, id: link.id.clone(), param: row.key.to_string() };
+                let (marks, curve, ease_index, selected_index) = marks_and_curve(&keys, scope, &|value| {
                     if maximum > minimum {
                         (value - minimum) / (maximum - minimum)
                     } else {
@@ -391,12 +888,13 @@ impl Studio {
                     unit_scale: 1.0,
                     curve: curve.into(),
                     ease_index,
+                    selected_index,
                 });
             }
             // A wheel that rides is one row, drawn from its master's keys;
             // its puck's keys sit at the same instants and move with them.
             if let Some(package) = Catalogue::builtin().get(ADJUST_ID) {
-                let (wheels, _) = grading_rows(package, Some(link), -1, Some(inside));
+                let (wheels, _) = grading_rows(package, Some(link), -1, Some(inside), tolerance);
                 for wheel in wheels.into_iter().filter(|wheel| wheel.keyed) {
                     let [_, _, master] = grading::wheel_keys(&wheel.key);
                     let keys: Vec<(f64, f64, model::KeyEase)> = link
@@ -405,7 +903,8 @@ impl Studio {
                         .map(|key| (key.at, key.value, key.ease))
                         .collect();
                     let (minimum, maximum) = (f64::from(wheel.min), f64::from(wheel.max));
-                    let (marks, curve, ease_index) = marks_and_curve(&keys, &|value| {
+                    let scope = KeyScope::Effect { entry, id: link.id.clone(), param: master.clone() };
+                    let (marks, curve, ease_index, selected_index) = marks_and_curve(&keys, scope, &|value| {
                         if maximum > minimum {
                             (value - minimum) / (maximum - minimum)
                         } else {
@@ -434,6 +933,7 @@ impl Studio {
                         unit_scale: 1.0,
                         curve: curve.into(),
                         ease_index,
+                        selected_index,
                     });
                 }
             }
@@ -443,339 +943,155 @@ impl Studio {
 
     /// Moves the key at `from` to `to` and gives it `fraction` of its
     /// row's range, keeping its ease: a drag of a handle in the curve view.
-    pub fn drag_key(&mut self, field: ClipField, param: &str, from: f32, to: f32, fraction: f32) {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
-            return;
-        };
-        let clip_id = clip.id.clone();
-        let (from, to) = (f64::from(from), f64::from(to).clamp(0.0, 1.0));
+    pub fn drag_key(&mut self, field: ClipField, param: &str, handle: &str, delta: f32, fraction: f32) {
+        if !fraction.is_finite() { self.notify(STALE_KEY, true); return; }
         let fraction = f64::from(fraction).clamp(0.0, 1.0);
-        let commands = if param.is_empty() {
-            let Some(property) = Self::key_property_of(field) else {
-                return;
-            };
-            let Some(index) = clip.key_at(property, from) else {
-                return;
-            };
+        let value = if param.is_empty() {
+            let Some(property) = Self::key_property_of(field) else { return; };
             let (minimum, maximum) = knob_range(property);
-            let value = model_value(property, minimum + fraction * (maximum - minimum));
-            let ease = clip.keys[index].ease;
-            vec![
-                Command::ClearClipKey {
-                    clip_id: clip_id.clone(),
-                    property,
-                    at: from,
-                },
-                Command::SetClipKey {
-                    clip_id,
-                    property,
-                    at: to,
-                    value,
-                    ease,
-                },
-            ]
+            model_value(property, minimum + fraction * (maximum - minimum))
         } else {
-            let Some(entry) = clip
-                .video_effects
-                .iter()
-                .position(|entry| entry.id == ADJUST_ID)
-            else {
-                return;
-            };
-            let link = &clip.video_effects[entry];
-            let Some(index) = link.key_at(param, from) else {
-                return;
-            };
-            let Some(row) = adjust_rows(&clip.video_effects, Some(from))
-                .into_iter()
-                .find(|row| row.key == param)
-            else {
-                return;
-            };
-            let (minimum, maximum) = (f64::from(row.min), f64::from(row.max));
-            let value = minimum + fraction * (maximum - minimum);
-            let ease = link.keys_on(param)[index].ease;
-            let mut commands = vec![
-                Command::ClearEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: param.to_owned(),
-                    at: from,
-                },
-                Command::SetEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: param.to_owned(),
-                    at: to,
-                    value,
-                    ease,
-                },
-            ];
-            commands.extend(partners_moved(link, &clip_id, entry, param, from, to));
-            commands
+            let Some(package) = Catalogue::builtin().get(ADJUST_ID) else { return; };
+            let Some(owner) = package.manifest.owner(param) else { return; };
+            owner.min + fraction * (owner.max - owner.min)
         };
-        self.apply(Command::Batch { commands });
+        self.edit_row_handle(field, param, handle, KeyChange::Move { delta: f64::from(delta), value: Some(value) });
     }
 
     /// The selected clip's keys as instants on the timeline, every property
     /// and Adjust knob together, one diamond per instant: what the ruler
     /// draws while exactly one clip is selected (#188).
-    pub fn key_marks(&self) -> Vec<f32> {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
-            return Vec::new();
-        };
-        let mut ats: Vec<f64> = model::KeyProperty::ALL
-            .iter()
-            .flat_map(|&property| clip.keys_on(property).map(|key| key.at))
-            .collect();
-        if let Some(link) = clip
-            .video_effects
-            .iter()
-            .find(|entry| entry.id == ADJUST_ID)
-        {
-            ats.extend(link.keys.values().flatten().map(|key| key.at));
-        }
-        ats.sort_by(f64::total_cmp);
-        ats.dedup_by(|a, b| (*a - *b).abs() <= model::KEY_EPSILON);
-        ats.iter()
-            .map(|at| (clip.start + at * clip.duration) as f32)
-            .collect()
+    pub fn key_marks(&self) -> Vec<crate::RulerKeyData> {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else { return Vec::new(); };
+        let context = self.key_context();
+        key_mark_positions(clip, self.key_tolerance(clip)).into_iter().enumerate()
+            .map(|(index, at)| crate::RulerKeyData {
+                time: (clip.start + at * clip.duration) as f32,
+                handle: key_handle(&context, clip, KeyScope::Ruler, index, at).into(),
+            }).collect()
     }
 
     /// Moves every key of the selected clip that sits at the instant
     /// `from` to the instant `to`, as one undo step: what a dragged ruler
     /// diamond does.
-    pub fn move_keys_at(&mut self, from: f32, to: f32) {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
-            return;
-        };
-        if clip.duration <= 0.0 {
-            return;
-        }
-        let clip_id = clip.id.clone();
-        let from_at = (f64::from(from) - clip.start) / clip.duration;
-        let to_at = ((f64::from(to) - clip.start) / clip.duration).clamp(0.0, 1.0);
-        let mut commands = Vec::new();
-        for property in model::KeyProperty::ALL {
-            let Some(index) = clip.key_at(property, from_at) else {
-                continue;
-            };
-            let key = &clip.keys[index];
-            commands.push(Command::ClearClipKey {
-                clip_id: clip_id.clone(),
-                property,
-                at: key.at,
-            });
-            commands.push(Command::SetClipKey {
-                clip_id: clip_id.clone(),
-                property,
-                at: to_at,
-                value: key.value,
-                ease: key.ease,
-            });
-        }
-        if let Some(entry) = clip
-            .video_effects
-            .iter()
-            .position(|entry| entry.id == ADJUST_ID)
-        {
-            let link = &clip.video_effects[entry];
-            for name in link.keys.keys() {
-                let Some(index) = link.key_at(name, from_at) else {
-                    continue;
-                };
-                let key = &link.keys_on(name)[index];
-                commands.push(Command::ClearEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: name.clone(),
-                    at: key.at,
-                });
-                commands.push(Command::SetEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: name.clone(),
-                    at: to_at,
-                    value: key.value,
-                    ease: key.ease,
-                });
-            }
-        }
-        if !commands.is_empty() {
-            self.apply(Command::Batch { commands });
-        }
+    pub fn move_keys_at(&mut self, handle: &str, delta_seconds: f32) {
+        self.flush_commit();
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)).cloned() else { return; };
+        if clip.duration <= 0.0 { return; }
+        self.edit_key_handle(&clip, &KeyScope::Ruler, handle,
+            KeyChange::Move { delta: f64::from(delta_seconds) / clip.duration, value: None });
     }
 
     /// Moves the playhead to `at` of the selected clip, `0..1`.
     pub fn jump_to_key(&mut self, at: f32) {
+        self.selected_key_handle = None;
         let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
             return;
         };
         let (start, duration) = (clip.start, clip.duration);
-        self.seek((start + f64::from(at).clamp(0.0, 1.0) * duration) as f32);
+        self.seek_f64(start + f64::from(at).clamp(0.0, 1.0) * duration);
     }
 
     /// Moves the key at `from` to `to` on a property, or on the Adjust
     /// knob `param` names: the same value and ease at the new place, as
     /// one undo step.
-    pub fn move_key(&mut self, field: ClipField, param: &str, from: f32, to: f32) {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
-            return;
-        };
-        let clip_id = clip.id.clone();
-        let (from, to) = (f64::from(from), f64::from(to).clamp(0.0, 1.0));
-        let commands = if param.is_empty() {
-            let Some(property) = Self::key_property_of(field) else {
-                return;
-            };
-            let Some(index) = clip.key_at(property, from) else {
-                return;
-            };
-            let key = &clip.keys[index];
-            let (value, ease) = (key.value, key.ease);
-            vec![
-                Command::ClearClipKey {
-                    clip_id: clip_id.clone(),
-                    property,
-                    at: from,
-                },
-                Command::SetClipKey {
-                    clip_id,
-                    property,
-                    at: to,
-                    value,
-                    ease,
-                },
-            ]
-        } else {
-            let Some(entry) = clip
-                .video_effects
-                .iter()
-                .position(|entry| entry.id == ADJUST_ID)
-            else {
-                return;
-            };
-            let link = &clip.video_effects[entry];
-            let Some(index) = link.key_at(param, from) else {
-                return;
-            };
-            let key = &link.keys_on(param)[index];
-            let (value, ease) = (key.value, key.ease);
-            let mut commands = vec![
-                Command::ClearEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: param.to_owned(),
-                    at: from,
-                },
-                Command::SetEffectKey {
-                    clip_id: clip_id.clone(),
-                    entry,
-                    key: param.to_owned(),
-                    at: to,
-                    value,
-                    ease,
-                },
-            ];
-            commands.extend(partners_moved(link, &clip_id, entry, param, from, to));
-            commands
-        };
-        self.apply(Command::Batch { commands });
+    pub fn move_key(&mut self, field: ClipField, param: &str, handle: &str, delta: f32) {
+        self.edit_row_handle(field, param, handle, KeyChange::Move { delta: f64::from(delta), value: None });
+    }
+
+    pub fn remove_key(&mut self, field: ClipField, param: &str, handle: &str) {
+        self.edit_row_handle(field, param, handle, KeyChange::Remove);
     }
 
     /// Sets the ease into the key at `at`. A drag of the curve editor is
     /// many of these, folded into one undo step.
-    pub fn set_key_ease(&mut self, field: ClipField, param: &str, at: f32, ease: [f32; 4]) {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
-            return;
-        };
-        let clip_id = clip.id.clone();
-        let at = f64::from(at);
-        let ease = model::KeyEase(ease.map(f64::from)).sane();
-        let command = if param.is_empty() {
-            let Some(property) = Self::key_property_of(field) else {
-                return;
-            };
-            let Some(index) = clip.key_at(property, at) else {
-                return;
-            };
-            Command::SetClipKey {
-                clip_id,
-                property,
-                at,
-                value: clip.keys[index].value,
-                ease,
-            }
-        } else {
-            let Some(entry) = clip
-                .video_effects
-                .iter()
-                .position(|entry| entry.id == ADJUST_ID)
-            else {
-                return;
-            };
-            let link = &clip.video_effects[entry];
-            if link.key_at(param, at).is_none() {
-                return;
-            }
-            let mut commands: Vec<Command> = std::iter::once(param.to_owned())
-                .chain(wheel_partners(param))
-                .filter_map(|name| {
-                    let index = link.key_at(&name, at)?;
-                    Some(Command::SetEffectKey {
-                        clip_id: clip_id.clone(),
-                        entry,
-                        value: link.keys_on(&name)[index].value,
-                        key: name,
-                        at,
-                        ease,
+    pub fn set_key_ease(&mut self, field: ClipField, param: &str, handle: &str, ease: [f32; 4]) {
+        if ease.iter().any(|v| !v.is_finite()) { self.notify(STALE_KEY, true); return; }
+        self.edit_row_handle(field, param, handle, KeyChange::Ease(model::KeyEase(ease.map(f64::from)).sane()));
+    }
+
+    fn key_context(&self) -> KeyContext {
+        KeyContext { epoch: crate::host::project_epoch(), revision: self.revision, timeline: self.timeline().id.clone() }
+    }
+
+    fn row_scope(clip: &Clip, field: ClipField, param: &str) -> Option<KeyScope> {
+        if param.is_empty() { Self::key_property_of(field).map(KeyScope::Clip) }
+        else if field == ClipField::Scale {
+            clip.video_effects.iter().position(|link| link.id == ADJUST_ID)
+                .map(|entry| KeyScope::Effect { entry, id: clip.video_effects[entry].id.clone(), param: param.to_owned() })
+        } else { None }
+    }
+
+    fn edit_row_handle(&mut self, field: ClipField, param: &str, token: &str, change: KeyChange) {
+        self.flush_commit();
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)).cloned() else { return; };
+        let Some(scope) = Self::row_scope(&clip, field, param) else { self.notify(STALE_KEY, true); return; };
+        self.edit_key_handle(&clip, &scope, token, change);
+    }
+
+    fn edit_key_handle(&mut self, clip: &Clip, scope: &KeyScope, token: &str, change: KeyChange) {
+        let result = self.session.as_ref().ok_or_else(|| STALE_KEY.to_owned())
+            .and_then(|session| key_edit_batch(session.project(), &self.key_context(), clip, scope, token, change));
+        match result {
+            Ok(commands) if !commands.is_empty() => {
+                if matches!(change, KeyChange::Ease(_)) { self.apply_within("ease", Command::Batch { commands }); }
+                else { self.apply(Command::Batch { commands }); }
+                // Keep the ease preset attached to the explicitly selected row,
+                // even when another key has the same display coordinate.
+                self.selected_key_handle = if matches!(change, KeyChange::Remove) { None } else {
+                    let old: KeyHandle = serde_json::from_str(token).expect("validated token");
+                    let at = match change {
+                        KeyChange::Move { delta, .. } => (f64::from_bits(old.at) + delta).clamp(0.0, 1.0),
+                        _ => f64::from_bits(old.at),
+                    };
+                    self.clip(&clip.id).and_then(|current| {
+                        let moved = at.to_bits() != old.at;
+                        let index = match scope {
+                            KeyScope::Clip(property) if moved => current.keys_on(*property).position(|key| key.at.to_bits() == at.to_bits()),
+                            KeyScope::Effect { entry, param, .. } if moved => current.video_effects.get(*entry)
+                                .and_then(|link| link.keys_on(param).iter().position(|key| key.at.to_bits() == at.to_bits())),
+                            KeyScope::Ruler => None,
+                            _ => Some(old.index),
+                        }?;
+                        Some(key_handle(&self.key_context(), current, scope.clone(), index, at))
                     })
-                })
-                .collect();
-            if commands.len() == 1 {
-                commands.remove(0)
-            } else {
-                Command::Batch { commands }
+                };
             }
-        };
-        self.apply_within("ease", command);
+            Ok(_) => {}
+            Err(error) => { self.take_preview_echo(); self.request_preview(); self.notify(&error, true); }
+        }
+    }
+
+    /// Existing-key navigation resolves the original position before the final
+    /// narrowing required by the playhead renderer. Empty-space scrubbing uses
+    /// `jump_to_key` and is deliberately a different callback.
+    pub fn jump_key_handle(&mut self, token: &str, ruler: bool) {
+        let result = (|| {
+            let clip = self.sole_selection().and_then(|id| self.clip(&id)).ok_or_else(|| STALE_KEY.to_owned())?;
+            if token.len() > KEY_HANDLE_LIMIT { return Err(STALE_KEY.into()); }
+            let decoded: KeyHandle = serde_json::from_str(token).map_err(|_| STALE_KEY.to_owned())?;
+            if ruler != matches!(decoded.scope, KeyScope::Ruler) { return Err(STALE_KEY.into()); }
+            key_handle_time(token, &self.key_context(), clip, &decoded.scope, self.key_tolerance(clip))
+        })();
+        match result {
+            Ok(time) => {
+                self.selected_key_handle = (!ruler).then(|| token.to_owned());
+                self.seek_f64(time);
+            }
+            Err(error) => self.notify(&error, true),
+        }
     }
 
     /// Moves the playhead to the nearest key behind (-1) or ahead (+1) on
     /// any knob of the selected clip.
     pub fn step_any_key(&mut self, delta: i32) {
+        self.selected_key_handle = None;
         let Some((clip, at)) = self.key_point() else {
             return;
         };
-        let mut candidates: Vec<f64> = model::KeyProperty::ALL
-            .iter()
-            .flat_map(|&property| clip.keys_on(property).map(|key| key.at))
-            .collect();
-        if let Some(link) = clip
-            .video_effects
-            .iter()
-            .find(|entry| entry.id == ADJUST_ID)
-        {
-            candidates.extend(link.keys.values().flatten().map(|key| key.at));
+        if let Some(time) = key_step_time(clip, at, delta, self.key_tolerance(clip)) {
+            self.seek_f64(time);
         }
-        let target = if delta < 0 {
-            candidates
-                .iter()
-                .copied()
-                .filter(|&key_at| key_at < at - model::KEY_EPSILON)
-                .reduce(f64::max)
-        } else {
-            candidates
-                .iter()
-                .copied()
-                .filter(|&key_at| key_at > at + model::KEY_EPSILON)
-                .reduce(f64::min)
-        };
-        let Some(target) = target else {
-            return;
-        };
-        let (start, duration) = (clip.start, clip.duration);
-        self.seek((start + target * duration) as f32);
     }
 
     /// Takes every key off the selected clip: its properties and its
@@ -824,31 +1140,7 @@ impl Studio {
         let Some((clip, at)) = self.key_point() else {
             return;
         };
-        let clip_id = clip.id.clone();
-        let command = if clip.key_at(property, at).is_some() {
-            Command::ClearClipKey {
-                clip_id,
-                property,
-                at,
-            }
-        } else {
-            let value = clip.value_at(property, at);
-            // The ease of whichever key this one is joining behind, so
-            // laying a run of keys down does not alternate between shapes.
-            // The first key on a property has nothing to inherit and gets
-            // the straight line.
-            let ease = clip
-                .keys_on(property)
-                .rfind(|key| key.at < at)
-                .map_or(model::KeyEase::LINEAR, |key| key.ease);
-            Command::SetClipKey {
-                clip_id,
-                property,
-                at,
-                value,
-                ease,
-            }
-        };
+        let command = toggle_key_command(clip, property, at, self.key_tolerance(clip));
         self.apply(command);
     }
 
@@ -865,6 +1157,7 @@ impl Studio {
 
     /// Moves the playhead to this field's previous (-1) or next (+1) key.
     pub fn step_key(&mut self, field: ClipField, delta: i32) {
+        self.selected_key_handle = None;
         let Some(property) = Self::key_property_of(field) else {
             return;
         };
@@ -872,11 +1165,11 @@ impl Studio {
             return;
         };
         let (start, duration) = (clip.start, clip.duration);
-        let (prev, next) = clip.keys_around(property, at);
+        let (prev, next) = clip.keys_around_with_tolerance(property, at, self.key_tolerance(clip));
         let Some(target) = (if delta < 0 { prev } else { next }) else {
             return;
         };
-        self.seek((start + target * duration) as f32);
+        self.seek_f64(start + target * duration);
     }
 
     /// The audio tracks the Audio panel offers for the selection: one label
@@ -1058,6 +1351,7 @@ impl Studio {
             enhance.preview.take().unwrap_or_default();
         SelectedClipData {
             present: true,
+            caption_review: self.selection.len() == 1 && clip.needs_caption_review(),
             batch: targets.len() as i32,
             batch_volume,
             frame_width: self.output_size().0 as i32,
@@ -1360,12 +1654,15 @@ impl Studio {
         readout
     }
 
-    /// The source instant of `clip` under the playhead, held to the clip,
-    /// as the engine maps it ([`source_held_to`]).
+    /// The source instant of a picture clip under the playhead for video-frame
+    /// consumers (cutout brushes, empty-matte hints, stabilize brush mapping,
+    /// Enhance preview and colour picking), evaluated on the active timeline's
+    /// video output frame grid and held to the clip.
     pub(super) fn source_at_playhead(&self, clip: &Clip) -> f64 {
-        source_held_to(
-            &concat_project::source_map::engine_clip(clip),
+        concat_project::source_map::video_source_at(
+            clip,
             f64::from(self.playhead),
+            self.timeline().video.frame_rate(),
         )
     }
 
@@ -1766,7 +2063,7 @@ impl Studio {
         editor.set_timeline_name(timeline_name.clone());
         editor.set_project_output(format!("{width} × {height}").into());
         editor.set_project_rate(format!("{:.2} fps", self.frame_rate()).into());
-        editor.set_project_duration(frames_timecode(self.duration(), self.frame_rate()).into());
+        editor.set_project_duration(crate::format::frames_timecode_f64(self.timeline().duration(), self.timeline().video.rate()).into());
         editor.set_count_media(self.project().media.len() as i32);
         editor.set_count_tracks(self.timeline().tracks.len() as i32);
         editor.set_count_clips(self.timeline().clips.len() as i32);
@@ -2566,6 +2863,8 @@ impl Studio {
             .cloned()
             .collect();
         let mut commands = Vec::new();
+        let mut targets = Vec::new();
+        let fps = self.timeline().video.rate();
         for id in ids {
             let Some(before) = self.clip(&id).cloned() else {
                 continue;
@@ -2577,7 +2876,7 @@ impl Studio {
             let next = (shown(&after, model::KeyProperty::Rotation, at) + 90.0 + 180.0)
                 .rem_euclid(360.0)
                 - 180.0;
-            write_keyable(&mut after, model::KeyProperty::Rotation, next, at);
+            write_keyable(&mut after, model::KeyProperty::Rotation, next, at, fps);
             if after.rotation != before.rotation {
                 commands.push(Command::SetClipTransform {
                     clip_id: id.clone(),
@@ -2589,7 +2888,11 @@ impl Studio {
                     stretch_y: Some(after.stretch_y),
                 });
             }
-            commands.extend(key_commands(&id, &before, &after));
+            commands.extend(key_commands(&id, &before, &after, fps));
+            targets.push(after);
+        }
+        if self.validate_key_commit(&commands, &targets).is_err() {
+            return;
         }
         match commands.len() {
             0 => {}
@@ -2654,5 +2957,16 @@ impl Studio {
         let timeline_id = self.project().active_timeline_id.clone();
         self.apply(Command::SetTimelineVideo { timeline_id, video });
         self.request_preview();
+    }
+}
+
+#[cfg(test)]
+mod caption_review_tests {
+    #[test]
+    fn absent_ui_clip_data_does_not_suggest_caption_review() {
+        assert!(!crate::ui::ClipData::default().caption_review);
+        let selected = crate::ui::SelectedClipData::default();
+        assert!(!selected.present);
+        assert!(!selected.caption_review);
     }
 }

@@ -402,6 +402,7 @@ mod tests {
     /// nothing covers it, opaque under an opaque picture, and as covered
     /// as a half-faded picture is, in that picture's own colour (#456).
     #[test]
+    // spectra-scenario: preview-rendering / Clear canvas shows the checker
     fn a_see_through_canvas_keeps_the_alpha_of_what_covers_it() {
         use crate::Compositor;
         use crate::plan::{FramePlan, PlannedLayer, detached_clip};

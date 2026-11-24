@@ -1,0 +1,19 @@
+{
+  "name": "jev-settings: isolated desktop default-off status and API fallback",
+  "usesJev": true,
+  "engine": {"exit": 0, "logLacks": ["panicked", "ts_fake_final_desktop_sentinel"]},
+  "steps": [
+    {"tool": "concat_version", "expect": [{"path": "mcp.mode", "eq": "window"}]},
+    {"tool": "jev_status", "expect": [
+      {"path": "state", "eq": "disabled"},
+      {"path": "reason", "eq": "user_disabled"},
+      {"path": "keySource", "eq": "saved"},
+      {"path": "model", "eq": "jev-1.14.0"}
+    ]},
+    {"tool": "effects_list", "args": {"query": "馬賽克"}, "expect": [
+      {"path": "jev.state", "eq": "fallback"},
+      {"path": "jev.reason", "eq": "user_disabled"}
+    ]},
+    {"tool": "jev_status", "expect": [{"path": "reason", "eq": "user_disabled"}]}
+  ]
+}

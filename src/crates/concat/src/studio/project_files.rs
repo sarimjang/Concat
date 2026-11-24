@@ -149,6 +149,7 @@ impl Studio {
         self.dirty = false;
         self.project_name = info.name.clone();
         self.export.name = projects::folder_name(&info.name);
+        self.clear_marker_focus();
         self.selection.clear();
         self.transition_selected = None;
         self.media.selected.clear();
@@ -443,6 +444,7 @@ impl Studio {
         // the next project's speakers are not left silent.
         self.voiceover = Default::default();
         self.host.playback.set_muted(false);
+        self.clear_marker_focus();
         self.echo = None;
         self.dirty = false;
         self.selection.clear();

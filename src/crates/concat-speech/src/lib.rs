@@ -19,6 +19,7 @@
 
 #[cfg(feature = "chatterbox")]
 pub mod chatterbox;
+pub mod locations;
 pub mod transcribe;
 pub mod tts;
 

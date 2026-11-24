@@ -316,6 +316,18 @@ pub fn ask(
     Ranking::read(&reply, candidates).ok_or(Unavailable::Malformed)
 }
 
+/// Desktop search using the reservation owned by its worker through publication.
+/// Uses exactly the same question and ranking reader as the headless path.
+pub fn ask_with_work(
+    client: &JevClient,
+    key: &SearchKey,
+    candidates: &[Candidate],
+    work: &super::desktop::DesktopWork,
+) -> Result<Ranking, Unavailable> {
+    let reply = client.ask_with_work(&request(key, candidates), work)?;
+    Ranking::read(&reply, candidates).ok_or(Unavailable::Malformed)
+}
+
 /// What `ask` returns, and `busy` when it panics instead: a search
 /// thread runs its ask through this, so that whoever waits on the search
 /// hears either way and a later search asks again.
@@ -375,39 +387,69 @@ impl Ranking {
     }
 
     /// The Choice's winner as a judgement: the package id or `no_match`,
-    /// its probability, and the band [`thresholds`] put it in against the
-    /// substring rule (see [`rule`]).
+    /// its probability, and the band [`thresholds`] put it in against
+    /// [`candidate_rule`] or [`no_match_rule`]. Noul `exists` in the same reply
+    /// never acts as an independent rule signal.
     pub fn judgement(&self, key: &SearchKey, candidates: &[Candidate]) -> JevJudgement<String> {
-        let ascii = key.query.is_ascii();
+        let query = key.query.trim();
+        let ascii = query.is_ascii();
         let (decision, p, verdict) = match self.ranked.first() {
             Some((id, p)) if *p > self.no_match => {
-                let found = candidates
-                    .iter()
-                    .find(|candidate| candidate.id == *id)
-                    .is_some_and(|c| substring(&key.query, &c.name, &c.description));
-                (id.clone(), *p, rule(found, ascii))
+                let verdict = if query.is_empty() {
+                    RuleVerdict::Unsure
+                } else {
+                    let mut winner_matches = false;
+                    let mut other_matches = false;
+                    for candidate in candidates {
+                        if substring(query, &candidate.name, &candidate.description) {
+                            if candidate.id == *id {
+                                winner_matches = true;
+                            } else {
+                                other_matches = true;
+                            }
+                        }
+                    }
+                    candidate_rule(winner_matches, other_matches)
+                };
+                (id.clone(), *p, verdict)
             }
             _ => {
-                let none = !candidates
-                    .iter()
-                    .any(|c| substring(&key.query, &c.name, &c.description));
-                (NO_MATCH.to_owned(), self.no_match, rule(none, ascii))
+                let verdict = if query.is_empty() {
+                    RuleVerdict::Unsure
+                } else {
+                    let any_matches = candidates
+                        .iter()
+                        .any(|c| substring(query, &c.name, &c.description));
+                    no_match_rule(any_matches, ascii)
+                };
+                (NO_MATCH.to_owned(), self.no_match, verdict)
             }
         };
         thresholds().judge(decision, p, verdict)
     }
 }
 
-/// What the substring rule says of Jev's winner: `agrees` when the rule
-/// picks the same (the winner contains the query, or for `no_match`
-/// nothing does). Only an ASCII query can be told against: the substring
-/// search cannot read any other language, so there it is unsure.
-pub fn rule(agrees: bool, ascii: bool) -> RuleVerdict {
-    match (agrees, ascii) {
-        (true, true) => RuleVerdict::Yes,
-        (true, false) => RuleVerdict::Unsure,
-        (false, _) if !ascii => RuleVerdict::Unsure,
-        (false, _) => RuleVerdict::No,
+/// What the lexical rule says when Jev picks a candidate over `no_match`:
+/// [`RuleVerdict::Yes`] when `winner_matches`, [`RuleVerdict::No`] when only
+/// `other_matches` found a literal match among candidates in the same search,
+/// and [`RuleVerdict::Unsure`] when zero candidates matched the query.
+pub fn candidate_rule(winner_matches: bool, other_matches: bool) -> RuleVerdict {
+    match (winner_matches, other_matches) {
+        (true, _) => RuleVerdict::Yes,
+        (false, true) => RuleVerdict::No,
+        (false, false) => RuleVerdict::Unsure,
+    }
+}
+
+/// What the lexical rule says when Jev picks `no_match`: [`RuleVerdict::No`]
+/// if `any_matches` found a literal match among candidates, [`RuleVerdict::Yes`]
+/// if zero candidates matched an `ascii` query, and [`RuleVerdict::Unsure`]
+/// when zero candidates matched a non-ASCII query.
+pub fn no_match_rule(any_matches: bool, ascii: bool) -> RuleVerdict {
+    match (any_matches, ascii) {
+        (true, _) => RuleVerdict::No,
+        (false, true) => RuleVerdict::Yes,
+        (false, false) => RuleVerdict::Unsure,
     }
 }
 
@@ -658,64 +700,234 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: asset-search / Zero substring hits yield unsure rather than rejecting low-confidence candidates
+    // spectra-scenario: asset-search / Another candidate matching substring counter-evidences a different winner
+    // spectra-scenario: asset-search / Separated candidate and no_match rules match the decision matrix
+    // spectra-scenario: asset-search / Separated candidate and no_match rules match the decision matrix / Separated lexical rule outcomes
     fn the_judgement_is_banded_against_the_substring_rule() {
-        let effects = effects();
-        let judge = |query: &str, answer: &[(&str, f64)]| {
-            Ranking::read(&reply(answer), &effects)
+        let judge = |kind: Option<Kind>, query: &str, answer: &[(&str, f64)]| {
+            let group = candidates(Catalogue::builtin(), kind);
+            Ranking::read(&reply(answer), &group)
                 .expect("a ranking")
-                .judgement(&SearchKey::new(Some(Kind::Effect), query), &effects)
+                .judgement(&SearchKey::new(kind, query), &group)
         };
-        // An effect wins: its text holds the query, does not, or cannot be told.
+        // Exact rows of `##### Example: Separated lexical rule outcomes`.
         let cases = [
             (
-                "pixel",
-                &[("pixelate", 0.9), (NO_MATCH, 0.1)][..],
-                "concat.pixelate",
+                Some(Kind::Filter),
+                "vintage",
+                &[("vintage", 1.0), (NO_MATCH, 0.0)][..],
+                "concat.vintage",
                 "auto",
             ),
             (
-                "mosaic",
+                Some(Kind::Transition),
+                "crossfade",
+                &[("dissolve", 0.99), (NO_MATCH, 0.01)][..],
+                "concat.dissolve",
+                "review",
+            ),
+            (
+                Some(Kind::Transition),
+                "crossfaid",
+                &[("dissolve", 0.15), (NO_MATCH, 0.05)][..],
+                "concat.dissolve",
+                "review",
+            ),
+            (
+                Some(Kind::Audio),
+                "reverb",
+                &[("hall", 0.52), (NO_MATCH, 0.01)][..],
+                "concat.hall",
+                "review",
+            ),
+            (
+                Some(Kind::Audio),
+                "reverb",
+                &[("hall", 0.15), (NO_MATCH, 0.05)][..],
+                "concat.hall",
+                "reject",
+            ),
+            (
+                Some(Kind::Effect),
+                "pixel",
                 &[("pixelate", 0.1), ("vignette", 0.15), (NO_MATCH, 0.05)][..],
                 "concat.vignette",
                 "reject",
             ),
             (
+                Some(Kind::Effect),
+                "camera shake",
+                &[("pixelate", 0.1), (NO_MATCH, 0.89)][..],
+                NO_MATCH,
+                "auto",
+            ),
+            (
+                Some(Kind::Effect),
+                "blur",
+                &[("pixelate", 0.1), (NO_MATCH, 0.15)][..],
+                NO_MATCH,
+                "reject",
+            ),
+            (
+                Some(Kind::Effect),
+                "blur",
+                &[("pixelate", 0.1), (NO_MATCH, 0.90)][..],
+                NO_MATCH,
+                "review",
+            ),
+            (
+                Some(Kind::Effect),
                 "馬賽克",
                 &[("pixelate", 0.99), (NO_MATCH, 0.01)][..],
                 "concat.pixelate",
                 "review",
             ),
-            // no_match wins: nothing holds the query, something does, or cannot be told.
             (
-                "zzqx",
-                &[("pixelate", 0.1), (NO_MATCH, 0.9)][..],
-                NO_MATCH,
-                "auto",
-            ),
-            (
-                "blur",
-                &[("pixelate", 0.1), (NO_MATCH, 0.9)][..],
-                NO_MATCH,
-                "review",
-            ),
-            (
+                Some(Kind::Effect),
                 "畫面晃動",
                 &[("motion-blur", 0.42), (NO_MATCH, 0.54)][..],
                 NO_MATCH,
                 "review",
             ),
         ];
-        for (query, answer, decision, band) in cases {
-            let judgement = judge(query, answer);
-            assert_eq!(judgement.decision, decision, "{query}");
+        for (kind, query, answer, decision, band) in cases {
+            let judgement = judge(kind, query, answer);
+            assert_eq!(judgement.decision, decision, "{kind:?} / {query}");
             assert_eq!(
                 serde_json::to_value(judgement.jev_band).expect("JSON"),
                 band,
-                "{query}"
+                "{kind:?} / {query}"
             );
         }
-        assert_eq!(rule(false, true), RuleVerdict::No);
-        assert_eq!(rule(true, false), RuleVerdict::Unsure);
+        // Built-in effects have no substring match for "mosaic", so 0 hits stay review.
+        assert_eq!(
+            judge(
+                Some(Kind::Effect),
+                "mosaic",
+                &[("pixelate", 0.1), ("vignette", 0.15), (NO_MATCH, 0.05)],
+            )
+            .jev_band,
+            super::super::JevBand::Review
+        );
+        // Trimmed empty or whitespace-only queries evaluate as Unsure -> review, never Yes/No.
+        let fx = effects();
+        for answer in [
+            &[("pixelate", 0.99), (NO_MATCH, 0.01)][..],
+            &[("pixelate", 0.1), (NO_MATCH, 0.89)][..],
+            &[("pixelate", 0.1), (NO_MATCH, 0.15)][..],
+        ] {
+            let ranking = Ranking::read(&reply(answer), &fx).expect("a ranking");
+            let untrimmed = SearchKey {
+                kind: Some(Kind::Effect),
+                query: "   ".to_owned(),
+            };
+            assert_eq!(
+                ranking.judgement(&untrimmed, &fx).jev_band,
+                super::super::JevBand::Review
+            );
+        }
+        // Objective literal matches apply even for non-ASCII queries when a candidate actually matches.
+        let zh_candidates = vec![
+            Candidate {
+                id: "concat.pixelate".into(),
+                name: "Pixelate 馬賽克".into(),
+                kind: Kind::Effect,
+                category: "Distort".into(),
+                description: "Pixelates".into(),
+            },
+            Candidate {
+                id: "concat.vignette".into(),
+                name: "Vignette".into(),
+                kind: Kind::Effect,
+                category: "Stylize".into(),
+                description: "Darkens edges".into(),
+            },
+        ];
+        let zh_key = SearchKey::new(Some(Kind::Effect), "馬賽克");
+        assert_eq!(
+            Ranking::read(&reply(&[("pixelate", 0.9), (NO_MATCH, 0.1)]), &zh_candidates)
+                .unwrap()
+                .judgement(&zh_key, &zh_candidates)
+                .jev_band,
+            super::super::JevBand::Auto
+        );
+        assert_eq!(
+            Ranking::read(&reply(&[("vignette", 0.15), (NO_MATCH, 0.05)]), &zh_candidates)
+                .unwrap()
+                .judgement(&zh_key, &zh_candidates)
+                .jev_band,
+            super::super::JevBand::Reject
+        );
+        assert_eq!(
+            Ranking::read(&reply(&[("pixelate", 0.1), (NO_MATCH, 0.15)]), &zh_candidates)
+                .unwrap()
+                .judgement(&zh_key, &zh_candidates)
+                .jev_band,
+            super::super::JevBand::Reject
+        );
+        // Exhaustive truth tables for both separated rule predicates.
+        assert_eq!(candidate_rule(true, false), RuleVerdict::Yes);
+        assert_eq!(candidate_rule(true, true), RuleVerdict::Yes);
+        assert_eq!(candidate_rule(false, true), RuleVerdict::No);
+        assert_eq!(candidate_rule(false, false), RuleVerdict::Unsure);
+        assert_eq!(no_match_rule(false, true), RuleVerdict::Yes);
+        assert_eq!(no_match_rule(false, false), RuleVerdict::Unsure);
+        assert_eq!(no_match_rule(true, true), RuleVerdict::No);
+        assert_eq!(no_match_rule(true, false), RuleVerdict::No);
+    }
+
+    #[test]
+    // spectra-scenario: asset-search / Noul exists does not alter candidate or no_match bands
+    fn noul_exists_does_not_alter_candidate_or_no_match_bands() {
+        let fx = effects();
+        let make_reply = |choice: &str, probs: &[(&str, f64)], exists: Option<f64>| {
+            let mut answers = vec![(
+                "best".to_owned(),
+                Answer::Choice {
+                    choice: choice.to_owned(),
+                    confidence: 0.9,
+                    probabilities: probs
+                        .iter()
+                        .map(|(id, p)| ((*id).to_owned(), *p))
+                        .collect(),
+                },
+            )];
+            if let Some(yes) = exists {
+                answers.push(("exists".to_owned(), Answer::Noul { yes }));
+            }
+            JevReply {
+                model: "jev-1.14.0".to_owned(),
+                answers,
+                input_tokens: 2563,
+                seconds: 0.2,
+            }
+        };
+        let mut expected_cand = None;
+        let mut expected_none = None;
+        for exists in [Some(0.99), Some(0.01), None] {
+            let cand_r = make_reply("pixelate", &[("pixelate", 0.99), (NO_MATCH, 0.01)], exists);
+            let cand_j = Ranking::read(&cand_r, &fx)
+                .unwrap()
+                .judgement(&SearchKey::new(Some(Kind::Effect), "馬賽克"), &fx);
+            assert_eq!(cand_j.jev_band, super::super::JevBand::Review);
+            if let Some(prev) = expected_cand.as_ref() {
+                assert_eq!(&cand_j, prev);
+            } else {
+                expected_cand = Some(cand_j);
+            }
+
+            let none_r = make_reply(NO_MATCH, &[("motion-blur", 0.05), (NO_MATCH, 0.90)], exists);
+            let none_j = Ranking::read(&none_r, &fx)
+                .unwrap()
+                .judgement(&SearchKey::new(Some(Kind::Effect), "畫面晃動"), &fx);
+            assert_eq!(none_j.jev_band, super::super::JevBand::Review);
+            if let Some(prev) = expected_none.as_ref() {
+                assert_eq!(&none_j, prev);
+            } else {
+                expected_none = Some(none_j);
+            }
+        }
     }
 
     #[test]

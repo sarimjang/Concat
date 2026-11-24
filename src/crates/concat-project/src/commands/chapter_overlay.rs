@@ -5,6 +5,42 @@
 
 use super::clips::{first_free_track_above, fresh_track};
 use super::*;
+use crate::model::KeyTolerance;
+
+/// Finish a linked picture deletion using the pre-edit main lane, never
+/// promoting another lane if its last picture was removed. Run after ripple.
+pub(super) fn cap_after_main_removal(timeline: &mut Timeline, main: &str) {
+    let fps = timeline.video.rate();
+    let end = timeline
+        .clips
+        .iter()
+        .filter(|clip| {
+            clip.track_id == main && matches!(clip.kind, ClipKind::Video | ClipKind::Image)
+        })
+        .map(|clip| clip.start + clip.duration)
+        .reduce(f64::max);
+    timeline.clips.retain_mut(|clip| {
+        if clip.kind != ClipKind::ChapterOverlay {
+            return true;
+        }
+        let Some(end) = end else {
+            return false;
+        };
+        if clip.start + clip.duration <= end {
+            return true;
+        }
+        let duration = end - clip.start;
+        if duration < MIN_CLIP_DURATION {
+            return false;
+        }
+        let clip = Arc::make_mut(clip);
+        let old = clip.duration;
+        clip.duration = duration;
+        // Same key window as TrimEdge::End; fades remain stored in seconds.
+        clip.rewindow_keys_with_tolerance(old, 0.0, duration, KeyTolerance::new(old, fps));
+        true
+    });
+}
 
 /// How long an overlay runs on a timeline with nothing on it yet.
 const DEFAULT_CHAPTER_OVERLAY_DURATION: f64 = 5.0;

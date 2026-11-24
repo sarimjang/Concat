@@ -47,8 +47,19 @@ impl Studio {
         self.publish_dock(app, models);
     }
 
-    pub fn publish_dock(&self, _app: &App, models: &Models) {
+    pub fn publish_dock(&self, app: &App, models: &Models) {
         let out = self.dock_layout();
+        // Retain actual flattened SeatBox indices BEFORE model synchronization:
+        // removed/kind-changed panes must not leave live geometry behind.
+        let preview_ids = if self.on_start {
+            Vec::new()
+        } else if app.get_phone() {
+            vec![-1]
+        } else {
+            out.seats.iter().filter(|seat| seat.kind == PaneKind::Preview)
+                .map(|seat| seat.index).collect()
+        };
+        crate::panes::monitor::retain_geometry(preview_ids);
         sync(&models.seats, out.seats);
         sync(&models.dividers, out.dividers);
         // A timeline put back while something plays brings its meters
@@ -164,11 +175,27 @@ impl Studio {
         }
     }
 
-    /// The monitor's picture alone: what a frame arriving during playback
-    /// changes.
+    /// Publish exact timecode text separately from f32 drawing coordinates.
+    pub(crate) fn publish_timecode(&self, app: &App) {
+        let editor = app.global::<Editor>();
+        let time = self.preview_cursor_time();
+        let duration = self.preview_cursor_duration();
+        let rate = self.timeline().video.rate();
+        editor.set_preview_timecode(crate::format::frames_timecode_f64(time, rate).into());
+        editor.set_preview_duration_timecode(crate::format::frames_timecode_f64(duration, rate).into());
+        editor.set_preview_timecode_origin(time.to_string().into());
+        editor.set_preview_timecode_context(self.timecode_context().into());
+        editor.set_preview_at_start((time * rate).round() <= 0.0);
+        editor.set_preview_at_end((self.source.is_some() || self.prefs.playhead_stops_at_end)
+            && (time * rate).round() >= (duration * rate).round());
+    }
+
+    /// The accepted picture and its readouts, including the exact cursor time.
     pub fn publish_frame(&self, app: &App) {
-        app.global::<Editor>()
-            .set_preview_frame(self.monitor.image.clone());
+        self.publish_timecode(app);
+        let editor = app.global::<Editor>();
+        editor.set_preview_frame(self.monitor.image.clone());
+        editor.set_preview_status(self.monitor.status().into());
     }
 
     /// The timeline and the readouts that follow it: what runs on every
@@ -247,6 +274,7 @@ impl Studio {
                             .selected_transition()
                             .is_some_and(|picked| picked.id == clip.id),
                         fx: clip.video_effects.iter().any(|effect| effect.enabled),
+                        caption_review: clip.needs_caption_review(),
                         transition_duration: clip
                             .transition_in
                             .as_ref()
@@ -397,8 +425,23 @@ impl Studio {
             .position(|timeline| timeline.id == project.active_timeline_id)
             .unwrap_or(0);
         editor.set_timeline_current_tab(active as i32);
-        editor.set_playhead(self.playhead);
+        editor.set_playhead(self.playhead as f32);
+        self.publish_timecode(app);
         sync(&models.key_marks, self.key_marks());
+        let selected = self.markers.selected();
+        let rows = super::markers::marker_rows(project, selected);
+        let mut groups = super::markers::marker_groups(&rows, self.lanes.seconds_per_pixel);
+        if self.marker_echo {
+            // Keep pointer-owning instances in document order during preview.
+            if let Some(session) = &self.session {
+                let original = super::markers::marker_rows(session.project(), selected);
+                groups = super::markers::marker_groups(&original, self.lanes.seconds_per_pixel);
+                super::markers::preview_marker_groups(&mut groups, &rows);
+            }
+        }
+        editor.set_marker_extent(rows.iter().map(|m| m.time).fold(0.0, f32::max));
+        sync(&models.markers, rows);
+        sync(&models.marker_groups, groups);
         editor.set_scroll_left(self.lanes.scroll_left);
         editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
         editor.set_duration_seconds(self.duration());
@@ -501,7 +544,7 @@ impl Studio {
             &models.adjust_params,
             match self.sole_selection().and_then(|id| self.clip(&id)) {
                 Some(clip) if graded(clip.kind) => {
-                    adjust_rows(&clip.video_effects, self.key_point().map(|(_, at)| at))
+                    adjust_rows(&clip.video_effects, self.key_point().map(|(_, at)| at), self.key_tolerance(clip))
                 }
                 _ => Vec::new(),
             },
@@ -512,7 +555,7 @@ impl Studio {
         // kept for it.
         let clip = self.sole_selection().and_then(|id| self.clip(&id));
         let (visual_wheels, visual_curves) =
-            clip.map_or_else(Default::default, |clip| chain_grading(&clip.video_effects));
+            clip.map_or_else(Default::default, |clip| chain_grading(&clip.video_effects, self.key_tolerance(clip)));
         let (adjust_wheels, adjust_curves) = match (clip, Catalogue::builtin().get(ADJUST_ID)) {
             (Some(clip), Some(package)) if graded(clip.kind) => grading_rows(
                 package,
@@ -521,6 +564,7 @@ impl Studio {
                     .find(|entry| entry.id == ADJUST_ID),
                 -1,
                 Some(self.key_point().map(|(_, at)| at)),
+                self.key_tolerance(clip),
             ),
             _ => Default::default(),
         };

@@ -33,7 +33,51 @@ use std::sync::{Arc, Mutex, OnceLock};
 use concat_host::{AppDirs, SingleFlight, projects};
 use serde::{Deserialize, Serialize};
 
+use crate::locations::{
+    managed::ManagedRoot,
+    resolver::{self, EnvironmentRoots, FileIdentity, Provenance},
+    store::{ModelStore, StoreSnapshot},
+};
 use crate::{DownloadProgress, JobStage};
+
+fn managed_root(snapshot: &StoreSnapshot) -> Result<ManagedRoot, String> {
+    Ok(ManagedRoot::new(
+        snapshot.locations().tts_root(snapshot.dirs())?,
+        snapshot.locations().tts.is_some(),
+        snapshot.environment().clone(),
+    ))
+}
+
+#[cfg_attr(not(feature = "chatterbox"), allow(dead_code))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct EngineKey {
+    id: String,
+    generation: u64,
+    path: PathBuf,
+    files: Vec<FileIdentity>,
+}
+
+#[cfg(feature = "chatterbox")]
+fn engine_key(snapshot: &StoreSnapshot, id: &str) -> Result<EngineKey, String> {
+    let root = managed_root(snapshot)?;
+    let path = root
+        .destination(Path::new(id))?
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let files = crate::chatterbox::bundle_files()
+        .map(|file| {
+            let file = root.destination(&Path::new(id).join(file))?;
+            resolver::identity(&file)
+                .map_err(|e| format!("invalid TTS bundle {}: {e:?}", file.display()))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(EngineKey {
+        id: id.into(),
+        generation: snapshot.generation(),
+        path,
+        files,
+    })
+}
 
 /// Which voice engine a model is, and so which voices it reads with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize)]
@@ -192,32 +236,18 @@ fn known(id: &str) -> Option<&'static KnownModel> {
     KNOWN_MODELS.iter().find(|model| model.id == id)
 }
 
-/// Where downloaded models live: `<app data>/tts-models/<id>/`.
-fn models_dir(dirs: &AppDirs) -> Result<PathBuf, String> {
-    let dir = dirs.data.join("tts-models");
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-    Ok(dir)
-}
-
-fn model_dir(dirs: &AppDirs, id: &str) -> Result<PathBuf, String> {
-    // Ids come from our own table; anything else is a bug, not input.
-    known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
-    Ok(models_dir(dirs)?.join(id))
-}
-
 /// Whether a model is ready to read with: every one of Chatterbox's files
 /// in place, or a phone with a voice to offer.
-fn model_downloaded(dirs: &AppDirs, id: &str) -> bool {
+fn model_downloaded(snapshot: &StoreSnapshot, id: &str) -> bool {
     match family_of(id) {
         Family::System => system_voice().is_some(),
         #[cfg(feature = "chatterbox")]
         Family::Chatterbox => {
-            model_dir(dirs, id).is_ok_and(|dir| crate::chatterbox::installed(&dir))
+            engine_key(snapshot, id).is_ok_and(|key| key.files.iter().all(|file| file.bytes > 0))
         }
         #[cfg(not(feature = "chatterbox"))]
         Family::Chatterbox => {
-            let _ = dirs;
+            let _ = snapshot;
             false
         }
     }
@@ -325,6 +355,7 @@ pub struct SpeakResult {
 #[cfg(feature = "chatterbox")]
 struct CachedEngine {
     model_id: String,
+    key: EngineKey,
     tts: Box<crate::chatterbox::Engine>,
     /// Whether it was loaded for the accelerator rather than the CPU.
     accelerated: bool,
@@ -435,7 +466,9 @@ pub struct Speech {
     /// the CPU from then on, rather than tried there and failed again each
     /// time one is loaded.
     #[cfg_attr(not(feature = "chatterbox"), allow(dead_code))]
-    on_cpu: Mutex<std::collections::HashSet<String>>,
+    on_cpu: Mutex<Vec<EngineKey>>,
+    store: Mutex<Option<ModelStore>>,
+    environment: EnvironmentRoots,
 }
 
 impl Default for Speech {
@@ -451,13 +484,60 @@ impl Speech {
             gate: Arc::new(SingleFlight::new()),
             downloads: Arc::new(SingleFlight::new()),
             engine: Mutex::new(None),
-            on_cpu: Mutex::new(std::collections::HashSet::new()),
+            on_cpu: Mutex::new(Vec::new()),
+            store: Mutex::new(None),
+            environment: EnvironmentRoots {
+                hf_hub_cache: std::env::var_os("HF_HUB_CACHE"),
+                hf_home: std::env::var_os("HF_HOME"),
+                home: std::env::var_os("HOME"),
+            },
         }
     }
 
-    /// Models and voices, for the settings panel and the speech dialog.
-    pub fn status(dirs: &AppDirs) -> Result<TtsStatus, String> {
-        let dir = models_dir(dirs)?;
+    /// Use the host's shared admission and immutable location policy.
+    pub fn with_store(store: ModelStore) -> Self {
+        Self {
+            gate: Arc::new(SingleFlight::new()),
+            downloads: Arc::new(SingleFlight::new()),
+            engine: Mutex::new(None),
+            on_cpu: Mutex::new(Vec::new()),
+            environment: store.snapshot().environment().clone(),
+            store: Mutex::new(Some(store)),
+        }
+    }
+
+    pub fn location_store(&self, dirs: &AppDirs) -> Result<ModelStore, String> {
+        let mut slot = self.store.lock().map_err(|_| "model store lock poisoned")?;
+        if let Some(store) = slot.as_ref() {
+            let snapshot = store.snapshot();
+            if snapshot.dirs().config != dirs.config || snapshot.dirs().data != dirs.data {
+                return Err("speech already bound to different application directories".into());
+            }
+            return Ok(store.clone());
+        }
+        let store = ModelStore::new(dirs.clone(), self.environment.clone())?;
+        *slot = Some(store.clone());
+        Ok(store)
+    }
+
+    /// Discard idle engines and accelerator failures after applying locations.
+    pub fn clear_idle(&self) -> Result<(), String> {
+        let _job = self.gate.begin("clear speech cache")?;
+        *self.engine.lock().map_err(|_| "speech state poisoned")? = None;
+        self.on_cpu
+            .lock()
+            .map_err(|_| "speech state poisoned")?
+            .clear();
+        Ok(())
+    }
+
+    /// Models and voices, without creating directories or hashing weights.
+    pub fn status(&self, dirs: &AppDirs) -> Result<TtsStatus, String> {
+        let snapshot = self.location_store(dirs)?.snapshot();
+        let dir = snapshot.locations().tts_root(dirs)?;
+        if KNOWN_MODELS.iter().any(|model| offered(model.id) && family_of(model.id) != Family::System) {
+            managed_root(&snapshot)?.boundary()?;
+        }
         Ok(TtsStatus {
             models_dir: dir.to_string_lossy().into_owned(),
             models: KNOWN_MODELS
@@ -469,7 +549,7 @@ impl Speech {
                     label: model.label.to_owned(),
                     blurb: model.blurb.to_owned(),
                     size_bytes: model.approx_bytes,
-                    downloaded: model_downloaded(dirs, model.id),
+                    downloaded: model_downloaded(&snapshot, model.id),
                 })
                 .collect(),
             voices: CHATTERBOX_VOICES
@@ -509,16 +589,21 @@ impl Speech {
         id: &str,
         mut progress: impl FnMut(DownloadProgress),
     ) -> Result<(), String> {
+        let lease = self.location_store(dirs)?.admit()?;
+        known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let _generation = self.gate.begin("voice model download")?;
         let job = self.downloads.begin("voice model download")?;
         let cancel = job.cancel_flag();
-        let destination = model_dir(dirs, id)?;
+        let root = managed_root(lease.snapshot())?;
         match family_of(id) {
             Family::System => Ok(()),
             #[cfg(feature = "chatterbox")]
-            Family::Chatterbox => crate::chatterbox::download(&destination, cancel, &mut progress),
+            Family::Chatterbox => {
+                crate::chatterbox::download(&root, Path::new(id), cancel, &mut progress)
+            }
             #[cfg(not(feature = "chatterbox"))]
             Family::Chatterbox => {
-                let _ = (destination, cancel, &mut progress);
+                let _ = (root, cancel, &mut progress);
                 Err("Chatterbox is not part of this build".to_owned())
             }
         }
@@ -541,10 +626,14 @@ impl Speech {
     /// Removes a downloaded model folder, unless the engine is speaking from
     /// it. The phone's voice is the phone's, and is not Concat's to remove.
     pub fn delete_model(&self, dirs: &AppDirs, id: &str) -> Result<(), String> {
+        let lease = self.location_store(dirs)?.admit()?;
+        known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let _generation = self.gate.begin("voice model deletion")?;
+        let _download = self.downloads.begin("voice model deletion")?;
         if family_of(id) == Family::System {
             return Err("the phone's voice is part of the phone".to_owned());
         }
-        let dir = model_dir(dirs, id)?;
+        let root = managed_root(lease.snapshot())?;
         let mut engine = self
             .engine
             .try_lock()
@@ -555,8 +644,11 @@ impl Speech {
         }
         #[cfg(not(feature = "chatterbox"))]
         let _ = &mut engine;
-        std::fs::remove_dir_all(&dir)
-            .map_err(|error| format!("could not remove {}: {error}", dir.display()))
+        self.on_cpu
+            .lock()
+            .map_err(|_| "speech state poisoned")?
+            .retain(|key| key.id != id);
+        root.remove(Path::new(id), Provenance::Managed)
     }
 
     /// The model still loaded from the last read, which the next read
@@ -579,6 +671,8 @@ impl Speech {
         request: &SpeakRequest,
         mut progress: impl FnMut(JobStage) + Send + 'static,
     ) -> Result<SpeakResult, String> {
+        let lease = self.location_store(dirs)?.admit()?;
+        known(&request.model_id).ok_or_else(|| format!("unknown model {:?}", request.model_id))?;
         let job = self.gate.begin("speech generation")?;
         let cancel = job.cancel_handle();
         let started = std::time::Instant::now();
@@ -620,8 +714,10 @@ impl Speech {
             1.0
         };
 
-        let dir = model_dir(dirs, &request.model_id)?;
-        if !model_downloaded(dirs, &request.model_id) {
+        if family != Family::System {
+            managed_root(lease.snapshot())?.boundary()?;
+        }
+        if !model_downloaded(lease.snapshot(), &request.model_id) {
             return Err(format!(
                 "model {} is not downloaded - see Settings > Speech",
                 request.model_id
@@ -664,19 +760,23 @@ impl Speech {
 
         #[cfg(not(feature = "chatterbox"))]
         {
-            let _ = (dir, speed, cancel, &mut progress);
+            let _ = (speed, cancel, &mut progress);
             Err("Chatterbox is not part of this build".to_owned())
         }
         #[cfg(feature = "chatterbox")]
         {
             let _ = speed;
+            let key = engine_key(lease.snapshot(), &request.model_id)?;
+            let dir = key.path.clone();
+            self.on_cpu
+                .lock()
+                .map_err(|_| "speech state poisoned")?
+                .retain(|old| old == &key);
             let mut engine = self
                 .engine
                 .lock()
                 .map_err(|_| "speech state poisoned".to_owned())?;
-            let stale = engine
-                .as_ref()
-                .is_none_or(|cached| cached.model_id != request.model_id);
+            let stale = engine.as_ref().is_none_or(|cached| cached.key != key);
             if stale {
                 // Load before overwriting: a failed load keeps the old engine.
                 progress(JobStage::Loading);
@@ -698,10 +798,7 @@ impl Speech {
                 // all, and nobody should have to find a setting to get the
                 // voice back. A model the accelerator failed to run this
                 // session goes straight to the CPU.
-                let refused = self
-                    .on_cpu
-                    .lock()
-                    .is_ok_and(|models| models.contains(&request.model_id));
+                let refused = self.on_cpu.lock().is_ok_and(|models| models.contains(&key));
                 let (tts, accelerated) = match load(crate::accelerated() && !refused) {
                     Ok(tts) => (tts, crate::accelerated() && !refused),
                     Err(error) if crate::accelerated() && !refused => {
@@ -709,7 +806,12 @@ impl Speech {
                             "tts: {} would not load on the accelerator ({error}); loading it for the CPU",
                             request.model_id
                         );
-                        (load(false)?, false)
+                        let cpu = load(false)?;
+                        self.on_cpu
+                            .lock()
+                            .map_err(|_| "speech state poisoned")?
+                            .push(key.clone());
+                        (cpu, false)
                     }
                     Err(error) => return Err(error),
                 };
@@ -720,9 +822,14 @@ impl Speech {
                 );
                 *engine = Some(CachedEngine {
                     model_id: request.model_id.clone(),
+                    key: key.clone(),
                     tts,
                     accelerated,
                 });
+            }
+            if engine_key(lease.snapshot(), &request.model_id)? != key {
+                *engine = None;
+                return Err("TTS bundle changed while loading; retry".into());
             }
             let cached = engine.as_ref().expect("engine cached above");
             let (chatterbox, accelerated) = (&cached.tts, cached.accelerated);
@@ -758,10 +865,11 @@ impl Speech {
             // loaded for the CPU from now on.
             if let Some(cpu) = on_cpu {
                 if let Ok(mut models) = self.on_cpu.lock() {
-                    models.insert(request.model_id.clone());
+                    models.push(key.clone());
                 }
                 *engine = Some(CachedEngine {
                     model_id: request.model_id.clone(),
+                    key: key.clone(),
                     tts: Box::new(cpu),
                     accelerated: false,
                 });
@@ -807,7 +915,7 @@ const REFERENCE_RATE: u32 = 24_000;
 /// reads any file.
 #[cfg(feature = "chatterbox")]
 fn recordings_dir(dirs: &AppDirs) -> Result<PathBuf, String> {
-    let dir = models_dir(dirs)?.join("voices");
+    let dir = dirs.data.join("tts-models").join("voices");
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
     for (name, bytes) in RECORDINGS {
@@ -994,6 +1102,115 @@ fn reference_samples(dir: &Path, request: &SpeakRequest) -> Result<Vec<f32>, Str
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "chatterbox")]
+    #[test]
+    // spectra-scenario: model-location / Admission races with location change
+    fn location_policy_identity_and_queued_admission() {
+        use super::*;
+        use crate::locations::ModelLocations;
+        let base = std::env::temp_dir().join(format!(
+            "concat-tts-location-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dirs = AppDirs {
+            config: base.join("config"),
+            data: base.join("original-library"),
+        };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        let speech = Speech::with_store(store.clone());
+        let transcriber = crate::Transcriber::with_store(store.clone());
+        assert_eq!(
+            speech.status(&dirs).unwrap().models_dir,
+            dirs.data.join("tts-models").to_string_lossy()
+        );
+        assert!(!dirs.data.exists());
+        let first = base.join("first");
+        let second = base.join("second");
+        for root in [&first, &second] {
+            std::fs::create_dir_all(root).unwrap();
+            let managed = ManagedRoot::new(root.clone(), true, EnvironmentRoots::default());
+            for file in crate::chatterbox::bundle_files() {
+                managed
+                    .with_write_destination(
+                        &Path::new(crate::chatterbox::BUNDLE_ID).join(file),
+                        |path| std::fs::write(path, b"abc").map_err(|e| e.to_string()),
+                    )
+                    .unwrap();
+            }
+        }
+        store
+            .apply(ModelLocations {
+                tts: Some(first.clone()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(
+            transcriber.status(&dirs).unwrap().models_dir,
+            dirs.data.join("whisper-models").to_string_lossy()
+        );
+        let id = crate::chatterbox::BUNDLE_ID;
+        let old = engine_key(&store.snapshot(), id).unwrap();
+        speech.on_cpu.lock().unwrap().push(old.clone());
+        let queued = speech.location_store(&dirs).unwrap().admit().unwrap();
+        assert!(
+            store
+                .apply(ModelLocations {
+                    tts: Some(second.clone()),
+                    ..Default::default()
+                })
+                .unwrap_err()
+                .contains("busy")
+        );
+        drop(queued);
+        store
+            .apply(ModelLocations {
+                tts: Some(second.clone()),
+                ..Default::default()
+            })
+            .unwrap();
+        let new = engine_key(&store.snapshot(), id).unwrap();
+        // A fake cached engine and accelerator-failure entry both reject the same id at another root.
+        let fake_engine = (old.clone(), "fake engine");
+        assert_ne!(fake_engine.0, new);
+        assert!(!speech.on_cpu.lock().unwrap().contains(&new));
+        std::fs::write(second.join(id).join("tokenizer.json"), b"changed").unwrap();
+        assert_ne!(new, engine_key(&store.snapshot(), id).unwrap());
+        let generating = speech.gate.begin("fake synthesis").unwrap();
+        assert!(speech.delete_model(&dirs, id).is_err());
+        assert!(
+            speech
+                .download_model(&dirs, id, |_| panic!("must not download while speaking"))
+                .is_err()
+        );
+        drop(generating);
+        let downloading = speech.downloads.begin("fake download").unwrap();
+        assert!(speech.delete_model(&dirs, id).is_err());
+        drop(downloading);
+        speech.clear_idle().unwrap();
+        assert!(speech.on_cpu.lock().unwrap().is_empty());
+        // System operations need admission, but never validate a model directory.
+        std::fs::remove_dir_all(&second).unwrap();
+        speech
+            .download_model(&dirs, SYSTEM_ID, |_| panic!("system download"))
+            .unwrap();
+        assert!(!dirs.data.exists());
+        assert!(
+            speech
+                .location_store(&AppDirs {
+                    config: base.join("other"),
+                    data: dirs.data.clone()
+                })
+                .is_err()
+        );
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        std::fs::write(dirs.config.join("model-locations.json"), b"bad config").unwrap();
+        assert!(Speech::new().status(&dirs).is_err());
+        std::fs::remove_dir_all(base).unwrap();
+    }
     use super::*;
 
     /// Text longer than the phone reads at once is cut at sentences where
@@ -1209,6 +1426,32 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&dirs.data);
+    }
+
+    #[cfg(feature = "chatterbox")]
+    #[test]
+    fn selected_root_errors_are_not_missing_bundles() {
+        let root = std::env::temp_dir().join(format!("concat-tts-root-status-{}", std::process::id()));
+        let chosen = root.join("chosen");
+        std::fs::create_dir_all(&chosen).unwrap();
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let defaults = Speech::with_store(ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap());
+        assert!(defaults.status(&dirs).unwrap().models.iter().all(|m| !m.downloaded));
+        assert!(!dirs.data.exists(), "status must not create absent default roots");
+        crate::locations::ModelLocations { transcription: None, tts: Some(chosen.clone()) }.save(&dirs).unwrap();
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        let speech = Speech::with_store(store);
+        let request = SpeakRequest { model_id: "chatterbox-turbo-q8".into(), voice: CHATTERBOX_VOICES[0].0, reference: None, text: "hello".into(), speed: 1.0, project: String::new() };
+        assert!(speech.status(&dirs).unwrap().models.iter().all(|m| !m.downloaded));
+        assert!(speech.speak(&dirs, &request, |_| {}).unwrap_err().contains("not downloaded"));
+        std::fs::remove_dir(&chosen).unwrap();
+        for replaced in [false, true] {
+            if replaced { std::fs::write(&chosen, b"file").unwrap(); }
+            assert!(speech.status(&dirs).is_err(), "invalid selected root must be reported");
+            let error = speech.speak(&dirs, &request, |_| {}).unwrap_err();
+            assert!(!error.contains("not downloaded"), "{error}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

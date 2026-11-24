@@ -10,6 +10,7 @@ impl Studio {
     /// A press resolves the selection before anything moves, so a drag that
     /// starts on an already-selected clip carries the whole set.
     pub fn clip_pressed(&mut self, id: &str, additive: bool, edge: i32) {
+        self.clear_marker_focus();
         let Some(clip) = self.clip(id).cloned() else {
             return;
         };
@@ -287,7 +288,7 @@ impl Studio {
                         })
                     })
                     .collect();
-                self.echo = None;
+                self.take_preview_echo();
                 // A press and a release with no drag between them is a
                 // click: nothing moved, and a MoveClips of the clips onto
                 // their own places is still an undo step and still a pass
@@ -305,7 +306,7 @@ impl Studio {
                 ..
             } => {
                 let after = echo.active().clip(&clip).cloned();
-                self.echo = None;
+                self.take_preview_echo();
                 let Some(after) = after else { return };
                 let delta = match edge {
                     Edge::Start => after.start - f64::from(start),
@@ -339,7 +340,7 @@ impl Studio {
                 original_duration,
             } => {
                 let after = echo.active().clip(&clip).cloned();
-                self.echo = None;
+                self.take_preview_echo();
                 let Some(after) = after else { return };
                 let new_duration = after
                     .transition_in
@@ -351,7 +352,7 @@ impl Studio {
                 }
             }
             Gesture::None => {
-                self.echo = None;
+                self.take_preview_echo();
             }
             // Not a lane gesture: hand it back untouched, echo and all.
             other @ (Gesture::StageMove { .. }
@@ -364,6 +365,9 @@ impl Studio {
             | Gesture::Paint { .. }) => {
                 self.gesture = other;
             }
+        }
+        if self.echo.is_none() {
+            self.request_preview();
         }
     }
 }

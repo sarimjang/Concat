@@ -63,6 +63,7 @@ pub mod segment;
 pub mod stabilize;
 pub mod store;
 pub mod strokes;
+pub mod track_region;
 
 pub use apply::{Mapping, cut, highlight};
 #[cfg(feature = "infer")]

@@ -14,6 +14,7 @@ impl Studio {
     pub fn shortcut(&mut self, action: &str) {
         log::info!("shortcut: {action}");
         match action {
+            "add-marker" => self.add_marker(),
             // The selected clips when there are any, as the tray's button
             // and the menu split: the chord cut every track under the
             // playhead whatever was selected, titles and music with it.
@@ -41,6 +42,7 @@ impl Studio {
             // The phone's way out of the clip tools: nothing selected, the
             // way a press on an empty lane leaves it.
             "deselect" => {
+                self.clear_marker_focus();
                 self.flush_commit();
                 self.end_audition();
                 self.selection.clear();
@@ -242,6 +244,7 @@ impl Studio {
 
     /// Every clip on an unlocked lane.
     pub fn select_all(&mut self) {
+        self.clear_marker_focus();
         self.flush_commit();
         self.selection = self
             .timeline()

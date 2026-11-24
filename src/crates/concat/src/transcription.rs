@@ -48,8 +48,12 @@ struct Headless {
 }
 
 impl Transcription for Headless {
+    fn admit(&self, dirs: &AppDirs) -> Result<Box<dyn Send>, String> {
+        Ok(Box::new(self.transcriber.location_store(dirs)?.admit()?))
+    }
+
     fn models(&self, dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
-        models(dirs)
+        models(&self.transcriber, dirs)
     }
 
     fn knows_language(&self, code: &str) -> bool {
@@ -126,8 +130,12 @@ impl Window {
 }
 
 impl Transcription for Window {
+    fn admit(&self, dirs: &AppDirs) -> Result<Box<dyn Send>, String> {
+        Ok(Box::new(self.transcriber.location_store(dirs)?.admit()?))
+    }
+
     fn models(&self, dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
-        models(dirs)
+        models(&self.transcriber, dirs)
     }
 
     fn knows_language(&self, code: &str) -> bool {
@@ -434,8 +442,9 @@ fn bytes(megabytes: f32) -> u64 {
 
 /// The model table as the API lists it: every model in table order, with
 /// its download size and whether its complete file is on disk.
-fn models(dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
-    Ok(Transcriber::status(dirs)?
+fn models(transcriber: &Transcriber, dirs: &AppDirs) -> Result<Vec<TranscriptionModel>, String> {
+    Ok(transcriber
+        .status(dirs)?
         .models
         .into_iter()
         .map(|model| TranscriptionModel {
@@ -527,6 +536,61 @@ mod tests {
         assert_eq!(Arc::strong_count(&panels), 1);
     }
 
+    #[test]
+    // spectra-scenario: model-location / Defaults and independent selection
+    fn window_and_headless_use_the_same_configured_policy() {
+        use concat_speech::locations::{
+            ModelLocations, resolver::EnvironmentRoots, store::ModelStore,
+        };
+        let root = scratch("shared-policy");
+        let dirs = AppDirs::under(&root);
+        let managed = root.join("chosen");
+        std::fs::create_dir_all(&managed).unwrap();
+        ModelLocations {
+            transcription: Some(managed.clone()),
+            tts: None,
+        }
+        .save(&dirs)
+        .unwrap();
+        std::fs::write(managed.join("ggml-tiny.bin"), b"cheap status only").unwrap();
+        let headless = Headless {
+            transcriber: Transcriber::with_store(
+                ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap(),
+            ),
+        };
+        let panels = Arc::new(Transcriber::with_store(
+            ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap(),
+        ));
+        let window = window_transcriber(panels.clone(), |_| {});
+        for service in [&headless as &dyn Transcription, window.as_ref()] {
+            let guard = service.admit(&dirs).unwrap();
+            assert!(
+                !service
+                    .models(&dirs)
+                    .unwrap()
+                    .iter()
+                    .find(|m| m.id == "tiny")
+                    .unwrap()
+                    .installed
+            );
+            drop(guard);
+        }
+        assert_eq!(panels.status(&dirs).unwrap().models_dir, managed.display().to_string());
+        assert_eq!(headless.transcriber.status(&dirs).unwrap().models_dir, managed.display().to_string());
+        let guard = window.admit(&dirs).unwrap();
+        assert!(
+            panels
+                .location_store(&dirs)
+                .unwrap()
+                .apply(ModelLocations::default())
+                .unwrap_err()
+                .contains("busy")
+        );
+        drop(guard);
+        assert!(!dirs.data.join("whisper-models").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     /// A fresh data folder lists the whole table, the turbo last, with
     /// nothing installed - and nothing is downloaded to find that out.
     #[test]
@@ -545,6 +609,7 @@ mod tests {
                 "base",
                 "small.en",
                 "small",
+                "large-v3",
                 "large-v3-turbo-q8_0"
             ]
         );

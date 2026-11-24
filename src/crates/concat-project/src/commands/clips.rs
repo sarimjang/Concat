@@ -7,6 +7,7 @@
 //! everything these arms share lives in the parent module.
 
 use super::*;
+use crate::model::KeyTolerance;
 
 /// Applies one of this module's commands. Any other is a routing error.
 pub(super) fn apply(
@@ -14,6 +15,7 @@ pub(super) fn apply(
     mint: &mut IdMint,
     command: Command,
 ) -> Result<Outcome, CommandError> {
+    let fps = project.active().video.rate();
     match command {
         Command::AddClip {
             media_id,
@@ -117,6 +119,44 @@ pub(super) fn apply(
                 created_id: first,
                 applied: true,
             })
+        }
+
+        Command::AddTranscribedCaption {
+            track_id,
+            above,
+            start,
+            style,
+            duration,
+            offset_y,
+            confidence,
+        } => {
+            let outcome = apply(
+                project,
+                mint,
+                Command::AddTextClip {
+                    track_id,
+                    above,
+                    start,
+                    style,
+                    duration,
+                    offset_y,
+                },
+            )?;
+            // Only validate the evidence: tidying the whole clip would also
+            // change the existing AddTextClip placement/style semantics.
+            if [confidence.min_token_p, confidence.no_speech_p]
+                .into_iter()
+                .all(|p| p.is_finite() && (0.0..=1.0).contains(&p))
+            {
+                if let Some(clip) = outcome
+                    .created_id
+                    .as_deref()
+                    .and_then(|id| project.active_mut().clip_mut(id))
+                {
+                    clip.caption_confidence = Some(confidence);
+                }
+            }
+            Ok(outcome)
         }
 
         Command::AddTextClip {
@@ -350,7 +390,9 @@ pub(super) fn apply(
                     let old = clip.duration;
                     let applied = assign(&mut clip.duration, duration);
                     if applied {
-                        clip.rewindow_keys(old, 0.0, duration);
+                        clip.rewindow_keys_with_tolerance(
+                            old, 0.0, duration, KeyTolerance::new(old, fps),
+                        );
                         crate::speed::rewindow_clip(clip, old, 0.0, duration);
                     }
                     (applied, duration - old, old_end - JOIN_EPSILON)
@@ -386,7 +428,9 @@ pub(super) fn apply(
                         | assign(&mut clip.duration, duration)
                         | assign(&mut clip.source_start, source_start);
                     if applied {
-                        clip.rewindow_keys(old, moved, old);
+                        clip.rewindow_keys_with_tolerance(
+                            old, moved, old, KeyTolerance::new(old, fps),
+                        );
                         clip.speed = retimed.speed;
                         clip.speed_curve = retimed.speed_curve;
                     }
@@ -460,14 +504,18 @@ pub(super) fn apply(
                 // an entrance or an exit the whole did not have at the cut.
                 tail.transition_in = None;
                 tail.fade_in = 0.0;
-                tail.rewindow_keys(whole, offset, whole);
+                tail.rewindow_keys_with_tolerance(
+                    whole, offset, whole, KeyTolerance::new(whole, fps),
+                );
                 created = Some(tail.id.clone());
                 let head = timeline.clip_at_mut(index);
                 crate::speed::rewindow_clip(head, whole, 0.0, offset);
                 head.duration = offset;
                 head.source_start = head_source;
                 head.fade_out = 0.0;
-                head.rewindow_keys(whole, 0.0, offset);
+                head.rewindow_keys_with_tolerance(
+                    whole, 0.0, offset, KeyTolerance::new(whole, fps),
+                );
                 timeline.clips.insert(index + 1, Arc::new(tail));
             }
             // A split always mints the tail, so "minted anything" and
@@ -673,13 +721,17 @@ pub(super) fn apply(
             tail.source_start = tail_source;
             tail.transition_in = None;
             tail.fade_in = 0.0;
-            tail.rewindow_keys(clip_duration, offset, clip_duration);
+            tail.rewindow_keys_with_tolerance(
+                clip_duration, offset, clip_duration, KeyTolerance::new(clip_duration, fps),
+            );
             let head = timeline.clip_at_mut(index);
             crate::speed::rewindow_clip(head, clip_duration, 0.0, offset);
             head.duration = offset;
             head.source_start = head_source;
             head.fade_out = 0.0;
-            head.rewindow_keys(clip_duration, 0.0, offset);
+            head.rewindow_keys_with_tolerance(
+                clip_duration, 0.0, offset, KeyTolerance::new(clip_duration, fps),
+            );
             timeline.clips.insert(index + 1, Arc::new(tail));
 
             // Ripple every later placement on this track (including the new
@@ -754,9 +806,12 @@ pub(super) fn apply(
             survivor.duration = merged_duration;
             // Every piece's keys land where they were on the picture; the
             // way out is the last piece's, as the way in is the first's.
-            survivor.rewindow_keys(first.duration, 0.0, merged_duration);
+            survivor.rewindow_keys_with_tolerance(
+                first.duration, 0.0, merged_duration, KeyTolerance::new(first.duration, fps),
+            );
+            let tolerance = KeyTolerance::new(merged_duration, fps);
             for piece in ordered.iter().skip(1) {
-                survivor.absorb_keys(piece, piece.start - first.start);
+                survivor.absorb_keys_with_tolerance(piece, piece.start - first.start, tolerance);
             }
             survivor.fade_out = last.fade_out;
             // A validated merge always absorbs at least one piece.
@@ -822,6 +877,11 @@ pub(super) fn apply(
             // The main lane before it loses anything: deleting its last
             // picture is still an edit of it.
             let main = timeline.background_lane().map(str::to_owned);
+            let removed_main_picture = timeline.clips.iter().any(|clip| {
+                Some(clip.track_id.as_str()) == main.as_deref()
+                    && matches!(clip.kind, ClipKind::Video | ClipKind::Image)
+                    && doomed.contains(clip.id.as_str())
+            });
             let clip_count = timeline.clips.len();
             timeline
                 .clips
@@ -836,6 +896,9 @@ pub(super) fn apply(
                         .map(|(_, start, end)| (*start, *end))
                         .collect();
                     follow_main(timeline, Some(main), main, Ripple::Removed(spans));
+                    if timeline.linkage && removed_main_picture {
+                        super::chapter_overlay::cap_after_main_removal(timeline, main);
+                    }
                 }
             }
             Ok(Outcome {

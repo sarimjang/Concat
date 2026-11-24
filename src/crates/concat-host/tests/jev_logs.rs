@@ -298,6 +298,157 @@ fn a_key_with_backslashes_is_not_rebuilt_by_escaping() {
     }
 }
 
+/// A finite stand-in whose listener is also closed when an assertion unwinds.
+struct RefusalServer {
+    url: String,
+    stop: std::sync::mpsc::Sender<()>,
+    worker: Option<std::thread::JoinHandle<usize>>,
+}
+
+impl RefusalServer {
+    fn read_bounded(stream: &mut TcpStream) -> Option<()> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 4096];
+        loop {
+            if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                let head = end + 4;
+                let length = String::from_utf8_lossy(&bytes[..head])
+                    .lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if bytes.len() - head >= length {
+                    return Some(());
+                }
+            }
+            if bytes.len() >= 64 * 1024 {
+                return None;
+            }
+            let left = deadline.checked_duration_since(std::time::Instant::now())?;
+            if left.is_zero() {
+                return None;
+            }
+            stream.set_read_timeout(Some(left)).ok()?;
+            let count = stream.read(&mut chunk).ok()?;
+            if count == 0 {
+                return None;
+            }
+            bytes.extend_from_slice(&chunk[..count]);
+        }
+    }
+
+    fn start(body: String) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        listener.set_nonblocking(true).expect("nonblocking accept");
+        let url = format!("http://{}", listener.local_addr().expect("its address"));
+        let (stop, stopped) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            let replies = [http(401, "", &body), http(200, "", ANSWER)];
+            let mut served = 0;
+            while served < replies.len() && std::time::Instant::now() < deadline {
+                match stopped.recv_timeout(Duration::from_millis(5)) {
+                    Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                }
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        // macOS may inherit the listener's nonblocking flag.
+                        stream.set_nonblocking(false).expect("blocking accepted socket");
+                        // Absolute read deadline and bounded writes also
+                        // bound cleanup if the client stops midway.
+                        stream
+                            .set_write_timeout(Some(Duration::from_secs(2)))
+                            .expect("bounded writes");
+                        if Self::read_bounded(&mut stream).is_none() {
+                            break;
+                        }
+                        if stream.write_all(replies[served].as_bytes()).is_err() {
+                            break;
+                        }
+                        served += 1;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => break,
+                }
+            }
+            served
+        });
+        Self { url, stop, worker: Some(worker) }
+    }
+
+    fn finish(mut self) -> usize {
+        self.worker.take().expect("server worker").join().expect("server finished")
+    }
+}
+
+impl Drop for RefusalServer {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+#[test]
+// spectra-scenario: jev-mcp-tools / A refused key
+fn a_refused_key_logs_one_sanitized_warning_across_status_replacement_and_recovery() {
+    use concat_host::jev::{status, Disabled, JevState, KeySource};
+    use concat_host::jev::Unavailable;
+
+    const REFUSED: &str = "ts_fake_refusal_log_a_42";
+    const REPLACEMENT: &str = "ts_fake_refusal_log_b_42";
+    const ECHO: &str = "REFUSAL-RESPONSE-BODY-42";
+    const WARNING: &str = "jev: TypeSafe refused the API key; jev_status reports key_rejected until a request with it works";
+
+    capture();
+    let before = logged().len();
+    log::trace!("refusal-log-capture-positive-control");
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dirs = AppDirs::under(folder.path());
+    let body = serde_json::json!({"error": format!("{ECHO} {REFUSED} {MARKER}")}).to_string();
+    let server = RefusalServer::start(body.clone());
+    let config = JevConfig {
+        deadline: Duration::from_secs(3),
+        ..JevConfig::default()
+    };
+    let client = JevClient::new(Some(Secret::new(REFUSED).expect("fake key")), config.clone(), &dirs)
+        .with_endpoint(&server.url)
+        .expect("a loopback endpoint");
+    let status_with = |key: &str| {
+        secrets::save_jev_key(&dirs, &Secret::new(key).expect("fake key")).expect("saved in scratch");
+        status(KeySource::Saved, &config, &dirs).state
+    };
+    assert_eq!(status_with(REFUSED), JevState::Enabled);
+    // Keep calls on this test thread: logged() filters by ThreadId.
+    assert_eq!(client.ask(&request()), Err(Unavailable::Unauthorized));
+    for _ in 0..3 {
+        assert_eq!(status_with(REFUSED), JevState::Disabled { reason: Disabled::KeyRejected });
+    }
+    assert_eq!(status_with(REPLACEMENT), JevState::Enabled);
+    assert_eq!(status_with(REFUSED), JevState::Disabled { reason: Disabled::KeyRejected });
+    assert!(client.ask(&request()).is_ok(), "the original key recovers");
+    assert_eq!(status_with(REFUSED), JevState::Enabled);
+    assert_eq!(server.finish(), 2, "status never sends a request");
+
+    let lines = logged();
+    let lines = &lines[before..];
+    for seen in ["refusal-log-capture-positive-control", "try 1: 401", "try 1: 200", "Authorization: ***"] {
+        assert!(lines.iter().any(|line| line.contains(seen)), "missing capture control {seen:?}: {lines:#?}");
+    }
+    let warnings: Vec<_> = lines.iter().filter(|line| line.starts_with("WARN ")).collect();
+    assert_eq!(warnings.len(), 1, "status/replacement/recovery must not repeat the warning: {warnings:#?}");
+    assert!(warnings[0].ends_with(WARNING), "unexpected warning: {warnings:?}");
+    for line in lines {
+        for secret in [REFUSED, REPLACEMENT, KEY, MARKER, ECHO, body.as_str()] {
+            assert!(!line.contains(secret), "private request/response content reached the log: {line}");
+        }
+    }
+}
+
 #[test]
 fn the_key_is_in_no_file_but_secrets_json() {
     let folder = tempfile::tempdir().expect("a scratch folder");

@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { Theme } from "../theme/theme.slint";
+import { Fmt, Focus } from "../util.slint";
+import { FocusRing } from "focus-ring.slint";
+
+// A timecode is text plus relative frame steps, not an absolute f32 number.
+// Rust owns formatting/parsing and the precise origin of a scrub.
+export component TimecodeField inherits Rectangle {
+    in property <string> value;
+    in property <string> origin;
+    in property <string> context;
+    callback entered(text: string);
+    callback stepped(frames: float);
+    callback scrubbed(origin: string, context: string, frames: float);
+    property <bool> editing: false;
+    property <string> initial-text;
+    height: Theme.h;
+    min-width: 100px;
+    background: input.has-focus || touch.has-hover ? Theme.field-hover : Theme.field;
+    border-radius: Theme.r;
+
+    changed value => { if (!root.editing) { input.text = root.value; } }
+    changed context => {
+        let was-editing = root.editing;
+        root.editing = false;
+        touch.dragging = false;
+        input.text = root.value;
+        if (was-editing) { Focus.release(); }
+    }
+    function commit() {
+        if (!root.editing) { return; }
+        root.editing = false;
+        if (input.text != root.initial-text) { root.entered(input.text); }
+        input.text = root.value;
+        Focus.release();
+    }
+    input := TextInput {
+        x: 8px; width: parent.width - 16px; height: parent.height;
+        text: root.value;
+        color: Theme.fg;
+        font-family: Theme.font-technical;
+        font-size: Theme.fs;
+        vertical-alignment: center;
+        single-line: true;
+        accepted => { root.commit(); }
+        changed has-focus => {
+            if (self.has-focus) {
+                root.editing = true;
+                root.initial-text = root.value;
+                self.text = root.value;
+                self.select-all();
+            } else { root.commit(); }
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.editing = false;
+                self.text = root.value;
+                Focus.release();
+                return accept;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                root.stepped((event.text == Key.UpArrow ? 1 : -1) * (event.modifiers.shift ? 10 : event.modifiers.alt ? 0.1 : 1));
+                self.text = root.value;
+                root.initial-text = root.value;
+                self.select-all();
+                return accept;
+            }
+            // On macOS these otherwise reach the window's transport shortcuts.
+            if (event.text == Key.Home) {
+                self.set-selection-offsets(0, 0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                self.set-selection-offsets(1000000000, 1000000000);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: !root.editing;
+        mouse-cursor: ew-resize;
+        property <length> start-x;
+        property <string> start-origin;
+        property <string> start-context;
+        property <bool> dragging: false;
+        property <bool> shift: false;
+        property <bool> alt: false;
+        pointer-event(event) => {
+            self.shift = event.modifiers.shift;
+            self.alt = event.modifiers.alt;
+            if (event.button != PointerEventButton.left) { return; }
+            if (event.kind == PointerEventKind.down) {
+                self.start-x = self.mouse-x;
+                self.start-origin = root.origin;
+                self.start-context = root.context;
+                self.dragging = false;
+            } else if (event.kind == PointerEventKind.up) {
+                if (!self.dragging) {
+                    root.editing = true;
+                    input.text = root.value;
+                    input.focus();
+                    input.select-all();
+                }
+                self.dragging = false;
+            } else if (event.kind == PointerEventKind.cancel) {
+                self.dragging = false;
+            }
+        }
+        moved => {
+            if (self.pressed && self.start-context == root.context) {
+                let dx = (self.mouse-x - self.start-x) / 1px;
+                if (Math.abs(dx) > 2 || self.dragging) {
+                    self.dragging = true;
+                    root.scrubbed(self.start-origin, self.start-context,
+                        Fmt.round-to(dx / 3 * (self.shift ? 10 : self.alt ? 0.1 : 1), self.alt ? 1 : 0));
+                }
+            }
+        }
+    }
+    FocusRing { active: input.has-focus; radius: Theme.r; }
+}

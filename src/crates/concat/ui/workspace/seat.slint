@@ -170,6 +170,7 @@ export component Seat inherits Rectangle {
         }
 
     if root.kind == PaneKind.preview: PreviewPane {
+            geometry-id: root.index;
             x: 0;
             y: 0;
             width: root.width;
@@ -459,7 +460,8 @@ export component Seat inherits Rectangle {
             zoom(factor, anchor) => { Editor.zoom(factor, anchor); }
             lanes-resized(width) => { Editor.lanes-resized(width); }
             floor-pressed => { Editor.blur(); }
-            key-mark-moved(from, to) => { Editor.key-mark-moved(from, to); }
+            key-mark-moved(handle, delta) => { Editor.key-mark-moved(handle, delta); }
+            key-mark-jumped(handle) => { Editor.key-mark-jumped(handle); }
             key-mark-opened => { Editor.key-mark-opened(); }
             scrubbed(seconds) => {
                 Editor.blur();

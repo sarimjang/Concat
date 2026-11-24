@@ -9,7 +9,8 @@ impl Studio {
 
     /// Split at `at`: every selected clip the instant runs through, or every
     /// clip at all when nothing is selected.
-    pub fn split_at(&mut self, at: f32, only_selected: bool) {
+    pub fn split_at(&mut self, at: impl Into<f64>, only_selected: bool) {
+        let at = at.into();
         let selection = self.selection.clone();
         let at = f64::from(at);
         let victims: Vec<String> = self
@@ -117,7 +118,7 @@ impl Studio {
         if self.playing {
             self.pause();
         }
-        let Some((clips, settings)) = self.preview_clips() else {
+        let Some((clips, settings)) = self.preview_clips(self.output_size()) else {
             return;
         };
         let Some(project_dir) = self
@@ -142,7 +143,7 @@ impl Studio {
         let out_dir = project_dir.join("frames");
         let suggested = format!(
             "frame-{}.png",
-            frames_timecode(self.playhead, self.frame_rate()).replace(':', ".")
+            crate::format::frames_timecode_f64(self.playhead, self.timeline().video.rate()).replace(':', ".")
         );
         let title = t("lib.saveFrame");
         let family = t("lib.pngImage");
@@ -235,6 +236,7 @@ impl Studio {
             self.flush_commit();
         }
         self.commit_targets = vec![id.to_owned()];
+        let fps = self.timeline().video.rate();
         self.begin_echo();
         if let Some(clip) = self.echo_clip_mut(id) {
             write_keyable(
@@ -242,6 +244,7 @@ impl Studio {
                 model::KeyProperty::Volume,
                 f64::from(gain).clamp(0.0, 2.0),
                 at,
+                fps,
             );
         }
         self.clip_commit();
@@ -300,6 +303,9 @@ impl Studio {
     /// Delete: the selection goes, and the hole stays unless the timeline
     /// is magnetic.
     pub fn delete_selected(&mut self) {
+        if self.delete_marker_owned(None, false) {
+            return;
+        }
         // A selected transition goes on its own, leaving a plain cut.
         if self.selected_transition().is_some() {
             self.remove_transition();
@@ -334,6 +340,9 @@ impl Studio {
     /// it, so a rough cut needs no dragging-left after every deletion.
     /// https://github.com/jub0t/Concat/issues/106
     pub fn ripple_delete_selected(&mut self) {
+        if self.delete_marker_owned(None, true) {
+            return;
+        }
         if self.selected_transition().is_some() {
             self.remove_transition();
             return;
@@ -397,7 +406,7 @@ impl Studio {
                 return;
             };
             let project_path = session.path().to_owned();
-            let (source_time, key) = freeze_still(&clip, at);
+            let (source_time, key) = freeze_still(&clip, at, self.timeline().video.frame_rate());
             let frame = match media::still_at(&media.path, source_time, 1280) {
                 Ok(frame) => frame,
                 Err(error) => {

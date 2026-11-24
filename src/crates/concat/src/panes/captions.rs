@@ -266,13 +266,7 @@ impl CaptionsPane {
                         let commands: Vec<Command> = segments
                             .into_iter()
                             .filter_map(|segment| {
-                                let text = segment.text.trim().to_owned();
-                                if text.is_empty() {
-                                    return None;
-                                }
-                                let (start, duration) =
-                                    caption_span(&subject.clip, segment.start, segment.end)?;
-                                Some(caption_clip(text, start, duration, look, base.as_ref()))
+                                transcribed_caption(&subject.clip, segment, look, base.as_ref())
                             })
                             .collect();
                         let count = commands.len();
@@ -586,6 +580,16 @@ impl CaptionsPane {
         };
         let dirs = studio.host.dirs.clone();
         let transcriber = Arc::clone(&studio.host.transcriber);
+        let admission = match transcriber
+            .location_store(&dirs)
+            .and_then(|store| store.admit())
+        {
+            Ok(lease) => lease,
+            Err(error) => {
+                self.message = error;
+                return;
+            }
+        };
         // The run as the bar lays it out: the sound read in at a few
         // hundred times its length, the model loaded unless it still is,
         // and whisper a window at a time - at the pace the last run on
@@ -620,6 +624,7 @@ impl CaptionsPane {
         self.cancelled = false;
         spawn_in_project(
             move || {
+                let _admission = admission;
                 transcriber.transcribe_until(&dirs, &request, stop, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
@@ -905,6 +910,45 @@ fn caption_span(clip: &concat_core::Clip, a: f64, b: f64) -> Option<(f64, f64)> 
     Some((start, (end.as_f64() - start).max(SHORTEST_CAPTION)))
 }
 
+/// A speech segment placed using the same timing and look as other captions.
+fn transcribed_caption(
+    clip: &concat_core::Clip,
+    segment: concat_speech::transcribe::Segment,
+    look: (f64, f64),
+    base: Option<&TextStyle>,
+) -> Option<Command> {
+    let text = segment.text.trim().to_owned();
+    if text.is_empty() {
+        return None;
+    }
+    let (start, duration) = caption_span(clip, segment.start, segment.end)?;
+    let confidence = concat_project::model::CaptionConfidence {
+        text: text.clone(),
+        min_token_p: segment.min_token_p,
+        no_speech_p: segment.no_speech_p,
+    };
+    let Command::AddTextClip {
+        track_id,
+        above,
+        start,
+        style,
+        duration,
+        offset_y,
+    } = caption_clip(text, start, duration, look, base)
+    else {
+        unreachable!("caption_clip creates a text clip");
+    };
+    Some(Command::AddTranscribedCaption {
+        track_id,
+        above,
+        start,
+        style,
+        duration,
+        offset_y,
+        confidence,
+    })
+}
+
 /// One caption as a title clip: its words, when and for how long, and
 /// its look.
 fn caption_clip(
@@ -1038,6 +1082,87 @@ fn wrap_caption(sentence: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{script_captions, source_label};
+
+    fn speech_segment(text: &str, start: f64) -> concat_speech::transcribe::Segment {
+        concat_speech::transcribe::Segment {
+            start,
+            end: start + 2.0,
+            text: text.into(),
+            min_token_p: 0.23,
+            no_speech_p: 0.87,
+        }
+    }
+
+    #[test]
+    fn transcribed_caption_keeps_trimmed_source_confidence_and_caption_style() {
+        let clip = played(10.0, 5.0, 2.0, None);
+        let base = concat_project::model::TextStyle {
+            font_family: "Caption test face".into(),
+            font_weight: 800.0,
+            ..Default::default()
+        };
+        let command = super::transcribed_caption(
+            &clip,
+            speech_segment("  Hello there \n", 4.0),
+            (0.35, 0.04),
+            Some(&base),
+        )
+        .expect("placed");
+        let concat_project::Command::AddTranscribedCaption {
+            track_id,
+            above,
+            start,
+            style,
+            duration,
+            offset_y,
+            confidence,
+        } = command
+        else {
+            panic!("speech caption must carry confidence");
+        };
+        assert_eq!(confidence.text, "Hello there");
+        assert_eq!(confidence.min_token_p, 0.23);
+        assert_eq!(confidence.no_speech_p, 0.87);
+        assert!(track_id.is_none());
+        assert!(above);
+        assert_eq!(start, 12.0);
+        assert_eq!(duration, Some(1.0));
+        assert_eq!(offset_y, Some(0.35));
+        let expected =
+            super::caption_clip("Hello there".into(), 12.0, 1.0, (0.35, 0.04), Some(&base));
+        let concat_project::Command::AddTextClip {
+            style: expected, ..
+        } = expected
+        else {
+            panic!("ordinary caption must have no confidence metadata");
+        };
+        assert_eq!(style, expected);
+        let style = style.unwrap();
+        assert_eq!(style.content, confidence.text);
+        assert_eq!(style.font_family, base.font_family);
+        assert_eq!(style.font_weight, base.font_weight);
+        assert_eq!(style.font_size, 0.04);
+    }
+
+    #[test]
+    fn transcribed_caption_omits_empty_and_outside_segments() {
+        let clip = played(10.0, 5.0, 2.0, None);
+        for segment in [
+            speech_segment(" \n ", 4.0),
+            speech_segment("after", 10.0),
+            speech_segment("before", -1.0),
+        ] {
+            assert!(super::transcribed_caption(&clip, segment, (0.35, 0.04), None).is_none());
+        }
+    }
+
+    #[test]
+    fn ordinary_caption_has_no_confidence_metadata() {
+        assert!(matches!(
+            super::caption_clip("Script or SRT".into(), 1.0, 2.0, (0.35, 0.04), None),
+            concat_project::Command::AddTextClip { .. }
+        ));
+    }
 
     #[test]
     fn imported_srt_preserves_short_cues_and_multiline_text() {

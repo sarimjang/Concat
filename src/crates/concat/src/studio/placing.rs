@@ -391,6 +391,7 @@ impl Studio {
             self.notify(&t("studio.showingLookOverPicture"), false);
         }
         self.audition = (!same).then(|| id.to_owned());
+        self.invalidate_preview();
         self.request_preview();
     }
 
@@ -400,6 +401,7 @@ impl Studio {
     /// tab to take it off by.
     pub fn end_audition(&mut self) {
         if self.audition.take().is_some() {
+            self.invalidate_preview();
             self.request_preview();
         }
     }
@@ -408,7 +410,7 @@ impl Studio {
     /// page's double-click and plus do - and ends the showing, the layer
     /// now being on the timeline to see.
     pub fn place_filter_layer(&mut self, id: &str, label: &str) {
-        self.audition = None;
+        self.end_audition();
         self.place_at_playhead(&format!("filter:{id}:{label}"));
     }
 

@@ -87,3 +87,9 @@ Names in effect manifests and text presets are never looked up, so add no
 key for them. Run `python3 scripts/locales.py` after adding strings;
 `--check` fails on a key with no English, English written where a key
 belongs, or a stale line.
+
+The inventory skips individual Rust `#[cfg(test)]` items, not the code
+that follows them. Keys returned indirectly and translated later need an
+explicit registration in `scripts/locales.py`, with producer/consumer
+validation and regression coverage. Inventory errors stop synchronization
+before any locale file is written.

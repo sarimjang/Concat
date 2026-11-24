@@ -161,6 +161,9 @@ pub enum Action {
     /// `ocr.start`, `ocr.status` or `ocr.cancel` by the arguments, then
     /// waiting until the job ends or the time is up.
     Ocr,
+    /// `maskTrack.start`, `maskTrack.status` or `maskTrack.cancel` by the
+    /// arguments, then waiting until the job ends or the time is up.
+    MaskTrack,
 }
 
 /// How a reply is shown to the agent.
@@ -686,6 +689,15 @@ pub fn catalogue() -> Vec<Tool> {
             idempotent: false,
             action: Action::Ocr,
         },
+        Tool {
+            name: "mask_track",
+            title: "Track a mask region",
+            description: "CPU ROI translation tracking on a bin video. Start: `path`, `mediaId`, `seedRect`, optional `space`, `unit`, `start`, `end`, `every`, `tolerancePx`. Wait: `job`; cancel: `job` + `cancel: true` (`timeoutSeconds` 60 default, 600 max). Apply via `edit_apply` `applyMaskTrack`.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::MaskTrack,
+        },
     ]
 }
 
@@ -770,6 +782,87 @@ fn ocr_redaction(
         if Instant::now() >= until {
             current["note"] = json!(
                 "still going: call ocr_redaction with this `job` to keep waiting, or with `cancel: true` to stop"
+            );
+            return Ok(Outcome::json(current));
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// `mask_track`: a mask-tracking job started, waited on, or cancelled through one tool.
+fn mask_track(
+    mut arguments: Value,
+    backend: &mut dyn Backend,
+    cancelled: &AtomicBool,
+    progress: Option<&dyn Fn(f64, f64, String)>,
+) -> Result<Outcome, ApiError> {
+    let older = |why: &str| {
+        ApiError::invalid(format!(
+            "the Concat window this server goes through is an older build that cannot track masks ({why}): update Concat"
+        ))
+    };
+    if !backend.serves(crate::backend::MASK_TRACKING)? {
+        return Err(older(&format!(
+            "its version lacks \"{}\"",
+            crate::backend::MASK_TRACKING
+        )));
+    }
+    let timeout = timeout_seconds(&mut arguments)?;
+    let Some(fields) = arguments.as_object_mut() else {
+        return Err(ApiError::invalid("the arguments are an object"));
+    };
+    let cancel = fields
+        .remove("cancel")
+        .is_some_and(|cancel| cancel.as_bool() == Some(true));
+    let job = fields.remove("job");
+    let call = |backend: &mut dyn Backend, request: Request| {
+        backend.call(request).map_err(|error| {
+            if error.message.starts_with("unknown variant `maskTrack.") {
+                older("it does not know maskTrack.start")
+            } else {
+                error
+            }
+        })
+    };
+    let job = if cancel {
+        call(backend, request("maskTrack.cancel", json!({ "job": job }))?)?;
+        job
+    } else if fields.contains_key("seedRect") || fields.contains_key("mediaId") {
+        let started = call(backend, request("maskTrack.start", arguments)?)?;
+        Some(started["job"].clone())
+    } else {
+        job
+    };
+    let status = request("maskTrack.status", json!({ "job": job }))?;
+    let until = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut reported = -1.0_f64;
+    loop {
+        let mut current = call(backend, status.clone())?;
+        let state = current["state"].as_str().unwrap_or_default().to_owned();
+        let running = state == "running";
+        if let Some(progress) = progress {
+            let overall = if running {
+                current["done"].as_f64().unwrap_or(0.0) * 99.9
+            } else {
+                100.0
+            };
+            if overall > reported {
+                reported = overall;
+                progress((overall * 10.0).round() / 10.0, 100.0, state.clone());
+            }
+        }
+        if !running {
+            return Ok(Outcome::json(current));
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "stopped waiting; the mask-tracking job goes on",
+            ));
+        }
+        if Instant::now() >= until {
+            current["note"] = json!(
+                "still going: call mask_track with this `job` to keep waiting, or with `cancel: true` to stop"
             );
             return Ok(Outcome::json(current));
         }
@@ -1077,6 +1170,38 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
             });
             Some(schema)
         }
+        Action::MaskTrack => {
+            fn strip_descriptions(v: &mut Value) {
+                match v {
+                    Value::Object(map) => {
+                        map.remove("description");
+                        for val in map.values_mut() {
+                            strip_descriptions(val);
+                        }
+                    }
+                    Value::Array(arr) => {
+                        for val in arr {
+                            strip_descriptions(val);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut schema = schemas.method("maskTrack.start")?;
+            if let Some(fields) = schema.as_object_mut() {
+                fields.remove("required");
+            }
+            strip_descriptions(&mut schema);
+            schema["properties"]["job"] = json!({ "type": "string" });
+            schema["properties"]["cancel"] = json!({ "type": "boolean" });
+            schema["properties"]["timeoutSeconds"] = json!({
+                "type": "number",
+                "minimum": 0,
+                "maximum": WAIT_LONGEST,
+                "default": WAIT_DEFAULT,
+            });
+            Some(schema)
+        }
     }
 }
 
@@ -1302,6 +1427,7 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
         }
         Action::EditSchema => edit_schema(&arguments),
         Action::Ocr => ocr_redaction(arguments, backend, context.cancelled, context.progress),
+        Action::MaskTrack => mask_track(arguments, backend, context.cancelled, context.progress),
     }
 }
 
@@ -1870,6 +1996,10 @@ mod tests {
                 "ocr_redaction",
                 json!({ "path": "/tmp/Cut", "mediaId": "m1", "rules": [{"id": "pinned", "keywords": ["已釘選", "已钉选"], "minScore": 0.05, "region": {"left": -150, "top": -100, "right": 300, "bottom": "frame"}}], "start": 60.0, "end": 360.0, "every": 0.5, "iou": 0.3, "bridge": 2.0, "timeoutSeconds": 0 }),
             ),
+            (
+                "mask_track",
+                json!({ "path": "/tmp/Cut", "mediaId": "m1", "seedRect": {"x0": 60.0, "y0": 50.0, "x1": 180.0, "y1": 130.0}, "space": "media-source", "unit": "px", "start": 0.0, "end": 1.0, "every": 0.033333, "timeoutSeconds": 0 }),
+            ),
         ]
     }
 
@@ -2020,6 +2150,153 @@ mod tests {
         assert!(message.contains("update Concat"), "{message}");
     }
 
+    struct Tracking {
+        sent: Vec<String>,
+        statuses: usize,
+        serves: bool,
+    }
+
+    impl Backend for Tracking {
+        fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+            assert_eq!(capability, crate::backend::MASK_TRACKING);
+            Ok(self.serves)
+        }
+
+        fn call(&mut self, request: Request) -> Result<Value, ApiError> {
+            match request {
+                Request::MaskTrackStart { .. } => {
+                    self.sent.push("maskTrack.start".to_owned());
+                    Ok(json!({ "job": "mt1", "mediaId": "m1", "start": 0.0, "end": 1.0, "every": 0.033333, "samples": 30 }))
+                }
+                Request::MaskTrackStatus { .. } => {
+                    self.sent.push("maskTrack.status".to_owned());
+                    self.statuses += 1;
+                    if self.statuses < 3 {
+                        Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "running", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }))
+                    } else {
+                        Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "finished", "done": 1.0, "read": 30, "samples": 30, "rawSamples": 30, "simplifiedCount": 2, "keyframes": [] }))
+                    }
+                }
+                Request::MaskTrackCancel { .. } => {
+                    self.sent.push("maskTrack.cancel".to_owned());
+                    Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "cancelled", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }))
+                }
+                _ => panic!("unexpected mask_track backend request"),
+            }
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+    }
+
+    #[test]
+    fn mask_track_starts_waits_and_cancels_through_one_tool() {
+        let mut window = Tracking {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: true,
+        };
+        let done = call_tool(
+            &mut window,
+            "mask_track",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "seedRect": {"x0": 10.0, "y0": 10.0, "x1": 100.0, "y1": 80.0}, "timeoutSeconds": 30 }),
+        );
+        assert!(!done.is_error, "{:?}", done.content);
+        assert_eq!(
+            done.structured.expect("structured")["state"],
+            json!("finished")
+        );
+        assert_eq!(
+            window.sent,
+            vec!["maskTrack.start", "maskTrack.status", "maskTrack.status", "maskTrack.status"]
+        );
+
+        let mut window = Tracking {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: true,
+        };
+        let waiting = call_tool(&mut window, "mask_track", json!({ "job": "mt1", "timeoutSeconds": 0 }));
+        let waiting = waiting.structured.expect("structured");
+        assert_eq!(waiting["state"], json!("running"));
+        assert!(waiting["note"].as_str().is_some_and(|n| n.contains("`job`")));
+        assert_eq!(window.sent, vec!["maskTrack.status"]);
+
+        let mut window = Tracking {
+            sent: Vec::new(),
+            statuses: 5,
+            serves: true,
+        };
+        call_tool(&mut window, "mask_track", json!({ "job": "mt1", "cancel": true }));
+        assert_eq!(window.sent, vec!["maskTrack.cancel", "maskTrack.status"]);
+    }
+
+    #[test]
+    // spectra-scenario: mask-tracking / Older window without mask-tracking capability
+    fn mask_track_is_not_asked_of_a_window_without_the_capability() {
+        let mut window = Tracking {
+            sent: Vec::new(),
+            statuses: 0,
+            serves: false,
+        };
+        let outcome = call_tool(
+            &mut window,
+            "mask_track",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "seedRect": {"x0": 10.0, "y0": 10.0, "x1": 100.0, "y1": 80.0} }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(
+            message.contains("\"mask-tracking\"") && message.contains("update Concat"),
+            "{message}"
+        );
+        assert!(window.sent.is_empty(), "{:?}", window.sent);
+    }
+
+    struct UnheardMaskTrack;
+
+    impl Backend for UnheardMaskTrack {
+        fn serves(&mut self, capability: &str) -> Result<bool, ApiError> {
+            assert_eq!(capability, crate::backend::MASK_TRACKING);
+            Ok(true)
+        }
+
+        fn call(&mut self, _request: Request) -> Result<Value, ApiError> {
+            Err(ApiError::invalid(
+                "unknown variant `maskTrack.start`, expected one of `version`, `project.create`",
+            ))
+        }
+
+        fn describe(&self) -> Value {
+            json!({ "mode": "window" })
+        }
+    }
+
+    #[test]
+    // spectra-scenario: mask-tracking / Older window without mask-tracking capability
+    fn mask_track_through_a_window_that_does_not_know_it_says_to_update() {
+        let outcome = call_tool(
+            &mut UnheardMaskTrack,
+            "mask_track",
+            json!({ "path": "/tmp/Cut", "mediaId": "m1", "seedRect": {"x0": 10.0, "y0": 10.0, "x1": 100.0, "y1": 80.0} }),
+        );
+        let (code, message) = refusal(&outcome);
+        assert_eq!(code, "invalid");
+        assert!(message.contains("update Concat"), "{message}");
+    }
+
+    #[test]
+    // spectra-scenario: mask-tracking / Tool list stays within MCP budget
+    fn mask_track_tools_list_stays_under_150000_bytes() {
+        let serialized = serde_json::to_vec(&Toolbox::new().list()).expect("serialize tools/list");
+        assert!(
+            serialized.len() < 150_000,
+            "MCP tools/list size {} bytes exceeds 150,000-byte budget",
+            serialized.len()
+        );
+    }
+
     #[test]
     fn a_queued_job_offers_no_queue_or_release_of_its_own() {
         let listed = Toolbox::new().list();
@@ -2124,6 +2401,11 @@ mod tests {
                     let mut sample = sample.clone();
                     timeout_seconds(&mut sample).expect("a timeout");
                     request("ocr.start", sample)
+                }
+                Action::MaskTrack => {
+                    let mut sample = sample.clone();
+                    timeout_seconds(&mut sample).expect("a timeout");
+                    request("maskTrack.start", sample)
                 }
             };
             let built = built.unwrap_or_else(|error| panic!("{name}: {error}"));

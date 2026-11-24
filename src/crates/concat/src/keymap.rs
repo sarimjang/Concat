@@ -181,6 +181,11 @@ pub const ACTIONS: &[Action] = &[
         id: "next-edit",
         defaults: &["down"],
     },
+    // Last so pre-existing custom bindings keep their precedence.
+    Action {
+        id: "add-marker",
+        defaults: &["shift+m"],
+    },
 ];
 
 /// The action a row and a dispatch speak, by its id.
@@ -227,6 +232,7 @@ pub fn name(id: &str) -> String {
         "step-forward" => i18n::t("shortcuts.stepForward"),
         "prev-edit" => i18n::t("shortcuts.prevEdit"),
         "next-edit" => i18n::t("shortcuts.nextEdit"),
+        "add-marker" => i18n::t("shortcuts.addChapter"),
         _ => String::new(),
     }
 }
@@ -239,6 +245,11 @@ pub fn bound<'a>(prefs: &'a Preferences, id: &str) -> Option<&'a str> {
     match prefs.keybinds.get(id) {
         Some(custom) if custom.is_empty() => None,
         Some(custom) => Some(custom.as_str()),
+        None if id == "add-marker" => action
+            .defaults
+            .first()
+            .copied()
+            .filter(|chord| resolve(prefs, chord) == Some(id)),
         None => action.defaults.first().copied(),
     }
 }
@@ -512,6 +523,34 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    // spectra-scenario: timeline-markers / Existing custom binding wins
+    fn marker_shortcut_defaults_and_legacy_override_are_read_only() {
+        let mut prefs = Preferences::default();
+        assert_eq!(resolve(&prefs, "shift+m"), Some("add-marker"));
+        assert_eq!(resolve(&prefs, "m"), Some("mute"));
+        prefs.keybinds.insert("split".into(), "shift+m".into());
+        let before = prefs.keybinds.clone();
+        assert_eq!(resolve(&prefs, "shift+m"), Some("split"));
+        assert_eq!(bound(&prefs, "add-marker"), None);
+        assert_eq!(label(&prefs, "add-marker"), "");
+        assert_eq!(prefs.keybinds, before);
+    }
+
+    #[test]
+    fn marker_shortcut_binding_and_reset_use_existing_conflict_policy() {
+        let mut prefs = Preferences::default();
+        bind(&mut prefs, "add-marker", "ctrl+j");
+        assert_eq!(resolve(&prefs, "ctrl+j"), Some("add-marker"));
+        assert_eq!(bound(&prefs, "add-marker"), Some("ctrl+j"));
+        bind(&mut prefs, "split", "shift+m");
+        assert_eq!(reset(&mut prefs, "add-marker"), Some("split"));
+        assert_eq!(resolve(&prefs, "shift+m"), Some("add-marker"));
+        assert_eq!(bound(&prefs, "split"), None);
+        assert_eq!(bind(&mut prefs, "mute", "shift+m"), Some("add-marker"));
+        assert_eq!(label(&prefs, "add-marker"), "");
+    }
 
     /// A pair of keys as the window would hand them over: the text and
     /// the modifiers as Slint reports them after the platform's own

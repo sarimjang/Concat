@@ -635,11 +635,20 @@ impl SpeechPane {
         };
         let dirs = studio.host.dirs.clone();
         let speech = Arc::clone(&studio.host.speech);
+        let admission = match speech.location_store(&dirs).and_then(|store| store.admit()) {
+            Ok(lease) => lease,
+            Err(error) => {
+                self.message = error;
+                self.reading = None;
+                return;
+            }
+        };
         self.running = true;
         self.message.clear();
         let epoch = crate::host::project_epoch();
         spawn_in_project(
             move || {
+                let _admission = admission;
                 let spoken = speech.speak(&dirs, &request, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Speech(SpeechMsg::Progress(stage)));

@@ -16,6 +16,11 @@
 /// from the Stickers page, drawn over the picture like a title is. A sound
 /// layer is a filter's sibling for the ear: an audio effect dragged from
 /// the Effects page's sound shelf, treating everything heard under its span.
+// Marker kind: 0 chapter (filled), 1 note (outlined).
+export struct MarkerData { id: string, label: string, kind: int, time: float, selected: bool }
+// Semantic time belongs to the chosen marker; anchor-time keeps the hit target stable.
+export struct MarkerGroupData { id: string, label: string, time: float, anchor-time: float, kind: int, selected: bool, first: int, count: int }
+
 export enum ClipKind { video, audio, image, text, filter, shape, sound-layer }
 
 /// What a press on a clip means. One tool since the razor went - a cut
@@ -110,6 +115,8 @@ export struct ClipData {
     transition-selected: bool,
     /// at least one video effect is live: draws the `fx` chip in the header
     fx: bool,
+    /// Unchanged speech caption whose recognition confidence suggests review.
+    caption-review: bool,
     /// Seconds of transition on the cut into this clip; zero for none. The
     /// marker at the clip's head is sized to this, in step with what the
     /// cut actually rides.
@@ -212,6 +219,11 @@ export enum ClipField {
 }
 
 /// One keyable property's state at the playhead, as the inspector needs it.
+export struct RulerKeyData {
+    time: float,
+    handle: string,
+}
+
 export struct ClipKeyData {
     /// Which property this row is about.
     field: ClipField,
@@ -357,6 +369,8 @@ export struct SelectedTransitionData {
 
 export struct SelectedClipData {
     present: bool,
+    /// Only a single selected caption can carry a review hint.
+    caption-review: bool,
     /// how many clips the panel writes to: one, or every selected title
     /// when several are selected together, shown by the first's values
     batch: int,

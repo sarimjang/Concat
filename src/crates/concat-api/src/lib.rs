@@ -35,6 +35,7 @@ mod jev;
 mod job;
 pub mod message;
 mod ocr;
+mod mask_track;
 pub mod rpc;
 mod search;
 pub mod transcription;
@@ -74,6 +75,7 @@ pub use message::{
     TranscriptionStatus,
 };
 pub use ocr::{OcrStarted, OcrState, OcrStatus};
+pub use mask_track::{MaskTrackStarted, MaskTrackState, MaskTrackStatus};
 pub use search::Respond;
 pub use transcription::{
     TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
@@ -94,6 +96,7 @@ const CAPABILITIES: &[&str] = &[
     "jev",
     "media-frames",
     "ocr-redaction",
+    "mask-tracking",
 ];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
@@ -393,9 +396,11 @@ pub struct Api {
     transcriptions: transcription::Transcriptions,
     /// The OCR job and the recognizer it runs.
     ocrs: ocr::Ocrs,
+    mask_tracks: mask_track::MaskTracks,
     /// Where Jev's key is read from: the environment unless the embedder
     /// says otherwise ([`Api::read_jev_key_from`]).
     jev_keys: concat_host::jev::KeySource,
+    jev_desktop: Option<Arc<concat_host::jev::DesktopControl>>,
     /// What Jev answered to searches, and the client they ask it with.
     searches: search::Searches,
     /// An export to this output fails to start, as a thread that cannot
@@ -473,7 +478,9 @@ impl Api {
             capabilities: CAPABILITIES.iter().map(|name| (*name).to_owned()).collect(),
             transcriptions: transcription::Transcriptions::default(),
             ocrs: ocr::Ocrs::default(),
+            mask_tracks: mask_track::MaskTracks::default(),
             jev_keys: concat_host::jev::KeySource::default(),
+            jev_desktop: None,
             searches: search::Searches::default(),
             #[cfg(test)]
             refuse_launch: None,
@@ -605,6 +612,7 @@ impl Api {
         self.jobs.finish();
         self.transcriptions.finish();
         self.ocrs.finish();
+        self.mask_tracks.finish();
     }
 
     /// Runs one request. The response is what the request is worth; a job
@@ -786,6 +794,35 @@ impl Api {
                 Ok(Reply::Ocr(self.ocr_status(job.as_deref(), from)?))
             }
             Request::OcrCancel { job } => Ok(Reply::Ocr(self.ocr_cancel(job.as_deref())?)),
+            Request::MaskTrackStart {
+                path,
+                media_id,
+                seed_rect,
+                space,
+                unit,
+                start,
+                end,
+                every,
+                tolerance_px,
+            } => Ok(Reply::MaskTrackStarted(self.mask_track_start(
+                &path,
+                &media_id,
+                mask_track::Ask {
+                    seed_rect,
+                    space,
+                    unit,
+                    start,
+                    end,
+                    every,
+                    tolerance_px,
+                },
+            )?)),
+            Request::MaskTrackStatus { job } => {
+                Ok(Reply::MaskTrack(self.mask_track_status(job.as_deref())?))
+            }
+            Request::MaskTrackCancel { job } => {
+                Ok(Reply::MaskTrack(self.mask_track_cancel(job.as_deref())?))
+            }
         }
     }
 
@@ -1946,7 +1983,8 @@ mod tests {
                 "source-time".to_owned(),
                 "jev".to_owned(),
                 "media-frames".to_owned(),
-                "ocr-redaction".to_owned()
+                "ocr-redaction".to_owned(),
+                "mask-tracking".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -1964,6 +2002,7 @@ mod tests {
                 "jev",
                 "media-frames",
                 "ocr-redaction",
+                "mask-tracking",
                 "json-rpc",
                 "grpc"
             ]),
@@ -3051,6 +3090,7 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: preview-rendering / Manual and headless independence
     fn a_frame_comes_back_inline_when_no_output_is_named() {
         let (mut api, scratch, _) = api();
         let path = project(&mut api, &scratch, "Frame");
@@ -3539,6 +3579,7 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: timeline-markers / Save and cross-surface reopening
     fn chapters_are_the_text_youtube_reads_and_change_nothing() {
         use concat_project::model::MarkerKind::{Chapter, Note};
         let (mut api, scratch, _) = api();

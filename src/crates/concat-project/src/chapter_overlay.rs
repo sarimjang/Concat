@@ -491,8 +491,8 @@ mod tests {
         let after = chapters_of(&editor, &clip_id);
         let overlay = editor.project().active().clip(&clip_id).expect("kept");
         assert!(
-            close(overlay.start, 0.0) && close(overlay.duration, 12.0),
-            "the overlay stays"
+            close(overlay.start, 0.0) && close(overlay.duration, 8.0),
+            "the stored overlay ends with the remaining picture"
         );
         assert_eq!(
             spans(&after),
@@ -504,6 +504,263 @@ mod tests {
             Some((1, 0.25))
         );
         assert_eq!(after.at(9.0), None, "past the footage nothing is drawn");
+        assert_eq!(editor.project().active().duration(), 8.0);
+    }
+
+    fn alter_document(editor: &Editor, change: impl FnOnce(&mut serde_json::Value)) -> Editor {
+        let mut document = editor.to_document(&settings());
+        change(&mut document["timelines"][0]);
+        Editor::from_document(&document).expect("fixture opens")
+    }
+
+    fn remove(editor: &mut Editor, ids: Vec<String>, ripple: bool) {
+        editor
+            .apply(Command::RemoveClips {
+                clip_ids: ids,
+                ripple,
+            })
+            .expect("removes");
+    }
+
+    fn assert_round_trip(editor: &Editor) {
+        let saved = editor.to_document(&settings());
+        let reopened = Editor::from_document(&saved).expect("reopens");
+        assert_eq!(reopened.project(), editor.project());
+    }
+
+    #[test]
+    // spectra-scenario: chapter-overlays / Main-lane ripple deletion shortens stored overlays
+    // spectra-scenario: chapter-overlays / Main-lane ripple deletion shortens stored overlays / Caps do not extend short overlays
+    // spectra-scenario: chapter-overlays / Save and reopen preserves the adjustment
+    fn deletion_caps_shifted_spans_without_extending_them_and_is_one_history_step() {
+        for (start, duration, expected) in [
+            (0.0, 12.0, Some(8.0)),
+            (0.0, 6.0, Some(6.0)),
+            (13.0, 3.0, None),
+        ] {
+            let (mut editor, _, clips) = cut(3);
+            marker(&mut editor, 8.0, "Chapter", MarkerKind::Chapter);
+            let id = overlay(&mut editor);
+            let mut editor = alter_document(&editor, |timeline| {
+                let clip = timeline["clips"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|c| c["id"] == id)
+                    .unwrap();
+                clip["start"] = json!(start);
+                clip["duration"] = json!(duration);
+            });
+            let before = editor.project().clone();
+            remove(&mut editor, vec![clips[1].clone()], true);
+            let actual = editor.project().active().clip(&id);
+            assert_eq!(actual.map(|c| c.duration), expected);
+            if let Some(clip) = actual {
+                assert_eq!(clip.start, start);
+            }
+            let after = editor.project().clone();
+            assert_round_trip(&editor);
+            assert!(editor.undo());
+            assert_eq!(editor.project(), &before);
+            assert_round_trip(&editor);
+            assert!(editor.redo());
+            assert_eq!(editor.project(), &after);
+        }
+    }
+
+    #[test]
+    // spectra-scenario: chapter-overlays / All main pictures removed with undo
+    // spectra-scenario: chapter-overlays / Save and reopen preserves the adjustment
+    fn deleting_all_main_pictures_does_not_promote_an_upper_image() {
+        let (mut editor, _, clips) = cut(3);
+        let id = overlay(&mut editor);
+        marker(&mut editor, 8.0, "Chapter", MarkerKind::Chapter);
+        let mut editor = alter_document(&editor, |timeline| {
+            let list = timeline["clips"].as_array_mut().unwrap();
+            let mut image = list[0].clone();
+            image["id"] = json!("upper-image");
+            image["kind"] = json!("image");
+            image["trackId"] = list.last().unwrap()["trackId"].clone();
+            image["start"] = json!(20.0);
+            list.push(image);
+        });
+        let before = editor.project().clone();
+        remove(&mut editor, clips, true);
+        assert!(editor.project().active().clip(&id).is_none());
+        assert!(editor.project().active().clip("upper-image").is_some());
+        let after = editor.project().clone();
+        assert_round_trip(&editor);
+        assert!(editor.undo());
+        assert_eq!(editor.project(), &before);
+        assert!(editor.redo());
+        assert_eq!(editor.project(), &after);
+    }
+
+    #[test]
+    fn image_removal_caps_to_pictures_not_later_audio_or_upper_pictures() {
+        let (mut editor, main, clips) = cut(3);
+        let id = overlay(&mut editor);
+        let mut editor = alter_document(&editor, |timeline| {
+            let list = timeline["clips"].as_array_mut().unwrap();
+            for clip in list.iter_mut().filter(|clip| clip["trackId"] == main) {
+                clip["kind"] = json!("image");
+            }
+            let mut audio = list[0].clone();
+            audio["id"] = json!("audio");
+            audio["kind"] = json!("audio");
+            audio["start"] = json!(20.0);
+            let mut upper = list[0].clone();
+            upper["id"] = json!("upper");
+            upper["trackId"] = list.last().unwrap()["trackId"].clone();
+            upper["start"] = json!(24.0);
+            list.extend([audio, upper]);
+        });
+        let mut expected_audio = editor.project().active().clip("audio").unwrap().clone();
+        expected_audio.start = 16.0;
+        let mut expected_upper = editor.project().active().clip("upper").unwrap().clone();
+        expected_upper.start = 20.0;
+        remove(&mut editor, vec![clips[1].clone()], true);
+        let timeline = editor.project().active();
+        assert_eq!(timeline.clip(&id).unwrap().duration, 8.0);
+        assert_eq!(timeline.clip("audio"), Some(&expected_audio));
+        assert_eq!(timeline.clip("upper"), Some(&expected_upper));
+    }
+
+    #[test]
+    // spectra-scenario: chapter-overlays / Non-triggering edits retain prior behavior
+    fn non_triggering_deletions_do_not_cap_overlays() {
+        for case in [
+            "linkage-off",
+            "ripple-off",
+            "nonmain",
+            "unknown",
+            "empty",
+            "nonpicture",
+        ] {
+            let (mut editor, main, clips) = cut(3);
+            let id = overlay(&mut editor);
+            let mut editor = alter_document(&editor, |timeline| {
+                if case == "linkage-off" {
+                    timeline["linkage"] = json!(false);
+                }
+                let list = timeline["clips"].as_array_mut().unwrap();
+                let mut extra = list[0].clone();
+                extra["id"] = json!("extra");
+                extra["start"] = json!(12.0);
+                if case == "nonpicture" {
+                    extra["kind"] = json!("audio");
+                    extra["trackId"] = json!(main);
+                } else {
+                    extra["trackId"] = list.last().unwrap()["trackId"].clone();
+                }
+                list.push(extra);
+            });
+            let ids = match case {
+                "nonmain" | "nonpicture" => vec!["extra".into()],
+                "unknown" => vec!["missing".into()],
+                "empty" => vec![],
+                _ => vec![clips[1].clone()],
+            };
+            let before = editor.project().active().clip(&id).unwrap().clone();
+            remove(&mut editor, ids, case != "ripple-off");
+            assert_eq!(editor.project().active().clip(&id), Some(&before), "{case}");
+        }
+    }
+
+    #[test]
+    fn split_overlays_are_capped_after_multitrack_shifts() {
+        let (mut editor, _, clips) = cut(3);
+        let id = overlay(&mut editor);
+        editor
+            .apply(Command::SplitClips {
+                clip_ids: vec![id.clone()],
+                time: 5.0,
+            })
+            .unwrap();
+        let tail = editor
+            .project()
+            .active()
+            .clips
+            .iter()
+            .find(|c| c.kind == ClipKind::ChapterOverlay && c.id != id)
+            .unwrap()
+            .id
+            .clone();
+        let mut editor = alter_document(&editor, |timeline| {
+            let list = timeline["clips"].as_array_mut().unwrap();
+            let mut extra = list[0].clone();
+            extra["id"] = json!("extra");
+            extra["trackId"] = list.last().unwrap()["trackId"].clone();
+            extra["duration"] = json!(1.0);
+            list.push(extra);
+        });
+        remove(&mut editor, vec![clips[1].clone(), "extra".into()], true);
+        let timeline = editor.project().active();
+        let head = timeline.clip(&id).unwrap();
+        let tail = timeline.clip(&tail).unwrap();
+        assert_eq!((head.start, head.duration), (0.0, 5.0));
+        assert_eq!((tail.start, tail.duration), (4.0, 4.0));
+        assert_eq!(head.chapter_overlay, tail.chapter_overlay);
+    }
+
+    #[test]
+    fn the_minimum_span_is_kept_but_a_smaller_span_is_removed() {
+        let min = crate::model::ranges::MIN_CLIP_DURATION;
+        for end in [min, min / 2.0] {
+            let (mut editor, _, clips) = cut(3);
+            let id = overlay(&mut editor);
+            let mut editor = alter_document(&editor, |timeline| {
+                // End at min, then start the overlay halfway through it for the short case.
+                timeline["clips"][0]["duration"] = json!(min);
+                let clip = timeline["clips"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|c| c["id"] == id)
+                    .unwrap();
+                clip["start"] = json!(min - end);
+            });
+            remove(&mut editor, clips[1..].to_vec(), true);
+            let actual = editor.project().active().clip(&id);
+            if end == min {
+                assert_eq!(actual.unwrap().duration, min);
+            } else {
+                assert!(actual.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn capping_uses_end_trim_key_windows_and_keeps_fades() {
+        let (mut editor, _, clips) = cut(3);
+        let id = overlay(&mut editor);
+        let mut editor = alter_document(&editor, |timeline| {
+            let clip = timeline["clips"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|c| c["id"] == id)
+                .unwrap();
+            clip["fadeIn"] = json!(2.0);
+            clip["fadeOut"] = json!(10.0);
+            clip["keys"] = json!([
+                {"property":"opacity", "at":0.0, "value":0.0, "ease":"linear"},
+                {"property":"opacity", "at":0.5, "value":0.6, "ease":"linear"},
+                {"property":"opacity", "at":1.0, "value":1.0, "ease":"linear"}
+            ]);
+        });
+        let mut expected = editor.project().active().clip(&id).unwrap().clone();
+        assert_eq!(expected.keys.len(), 3);
+        expected.duration = 8.0;
+        expected.rewindow_keys_with_tolerance(
+            12.0, 0.0, 8.0,
+            crate::model::KeyTolerance::new(12.0, editor.project().active().video.rate()),
+        );
+        remove(&mut editor, vec![clips[1].clone()], true);
+        assert_eq!(editor.project().active().clip(&id), Some(&expected));
+        assert_eq!((expected.fade_in, expected.fade_out), (2.0, 10.0));
+        assert!(expected.keys.iter().any(|key| close(key.at, 0.75)));
+        assert_round_trip(&editor);
     }
 
     #[test]
@@ -636,6 +893,7 @@ mod tests {
     }
 
     #[test]
+    // spectra-scenario: chapter-overlays / Split keeps the look
     fn a_split_gives_two_overlays_with_one_look() {
         let (mut editor, _, _) = cut(3);
         let clip_id = overlay(&mut editor);

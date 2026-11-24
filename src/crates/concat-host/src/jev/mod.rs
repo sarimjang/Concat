@@ -34,15 +34,21 @@ use crate::secrets::Secret;
 use ledger::Ledger;
 
 mod band;
+pub mod desktop;
 #[cfg(test)]
 pub(crate) mod fake;
 mod ledger;
+#[cfg(test)]
+mod desktop_generation_tests;
 pub mod search;
 mod status;
+mod usage;
+pub use usage::{UsageSnapshot, read_usage};
 mod wire;
 
 pub use band::{BandThresholds, JevBand, JevJudgement, RuleVerdict};
-pub use status::{Disabled, JevState, JevStatus, KeySource, status};
+pub use desktop::{DesktopControl, DesktopError, DesktopPolicy};
+pub use status::{Disabled, JevState, JevStatus, KeySource, desktop_status, status};
 pub use wire::{Answer, JevReply, JevRequest, NoulCriteria, Question};
 
 /// Where calls go, unless a test points a client at a stand-in.
@@ -89,7 +95,30 @@ pub struct JevClient {
     agent: ureq::Agent,
     ledger: Ledger,
     slots: Slots,
+    desktop: Option<desktop::DesktopCapture>,
+    #[cfg(test)]
+    desktop_hook: Option<std::sync::Arc<dyn Fn(DesktopHookPoint) + Send + Sync>>,
+    #[cfg(test)]
+    http_observer: Option<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
 }
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DesktopHookPoint { BeforeSlot, BeforeAttempt, AfterAdmission, BeforeRetry, AfterResponse }
+
+#[cfg(test)]
+static HTTP_OBSERVERS: std::sync::OnceLock<Mutex<std::collections::HashMap<std::path::PathBuf, std::sync::Weak<std::sync::atomic::AtomicUsize>>>> = std::sync::OnceLock::new();
+
+/// Test-only observation keyed to an isolated data directory, including clients
+/// constructed on background threads. Expired observers cannot affect peers.
+#[cfg(test)]
+fn observe_http(dirs: &AppDirs) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    HTTP_OBSERVERS.get_or_init(Default::default).lock().unwrap()
+        .insert(dirs.data.clone(), std::sync::Arc::downgrade(&count));
+    count
+}
+
 
 /// A client is shared between threads: features call it from their own.
 const _: () = {
@@ -118,7 +147,49 @@ impl JevClient {
             endpoint: ENDPOINT.to_owned(),
             key,
             config,
+            desktop: None,
+            #[cfg(test)]
+            desktop_hook: None,
+            #[cfg(test)]
+            http_observer: HTTP_OBSERVERS.get().and_then(|observers| {
+                observers.lock().unwrap().get(&dirs.data).and_then(std::sync::Weak::upgrade)
+            }),
         }
+    }
+
+    /// Bind only the ticket captured before loading this client's credential.
+    /// An already-bound client cannot be rebound to refresh an old credential.
+    pub fn with_desktop(mut self, capture: desktop::DesktopCapture) -> Self {
+        if self.desktop.is_none() {
+            self.config.monthly_budget_usd = capture.policy().monthly_budget_usd;
+            self.desktop = Some(capture);
+        }
+        self
+    }
+
+    /// Borrow the worker's reservation; retain ownership through publication.
+    pub fn ask_with_work(&self, request: &JevRequest, work: &desktop::DesktopWork) -> Result<JevReply, Unavailable> {
+        let capture = self.desktop.as_ref().ok_or(Unavailable::Busy)?;
+        capture.authorize(work, desktop::Purpose::Search)?;
+        let result = self.ask_inner(request);
+        // Billing happens in ask_inner before obsolete success is discarded.
+        // Consumers still recheck at their own publication boundary.
+        capture.ensure_search_current()?;
+        result
+    }
+
+    /// The reservation supplies explicit-action authority, including while off.
+    pub fn check_with_work(&self, work: &desktop::DesktopWork) -> Result<Vec<String>, Unavailable> {
+        let capture = self.desktop.as_ref().ok_or(Unavailable::Busy)?;
+        capture.authorize(work, desktop::Purpose::Check)?;
+        let result = self.check_inner();
+        capture.ensure_current()?;
+        result
+    }
+
+    #[cfg(test)]
+    fn hook(&self, point: DesktopHookPoint) {
+        if let Some(hook) = &self.desktop_hook { hook(point); }
     }
 
     /// The client calling `url` in place of TypeSafe: for a test's
@@ -146,6 +217,13 @@ impl JevClient {
     /// file cannot be opened to add the call's line. An answered call adds
     /// its line to that file.
     pub fn ask(&self, request: &JevRequest) -> Result<JevReply, Unavailable> {
+        if let Some(capture) = &self.desktop {
+            return Err(capture.refusal());
+        }
+        self.ask_inner(request)
+    }
+
+    fn ask_inner(&self, request: &JevRequest) -> Result<JevReply, Unavailable> {
         let began = Instant::now();
         let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
         // A place first, so that the budget is checked against what the
@@ -185,6 +263,13 @@ impl JevClient {
     /// to the usage file: its response reports no usage. It blocks like
     /// [`ask`](JevClient::ask), and shares its places in flight.
     pub fn check(&self) -> Result<Vec<String>, Unavailable> {
+        if let Some(capture) = &self.desktop {
+            return Err(capture.refusal());
+        }
+        self.check_inner()
+    }
+
+    fn check_inner(&self) -> Result<Vec<String>, Unavailable> {
         let began = Instant::now();
         let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
         let _slot = self.slot()?;
@@ -207,6 +292,8 @@ impl JevClient {
     /// A place among the calls in flight, waiting for one as long as the
     /// configuration says; [`Unavailable::Busy`] when none comes free.
     fn slot(&self) -> Result<Slot<'_>, Unavailable> {
+        #[cfg(test)]
+        self.hook(DesktopHookPoint::BeforeSlot);
         self.slots.take(self.config.queue_wait).ok_or_else(|| {
             log::debug!("jev: not sent: busy");
             Unavailable::Busy
@@ -277,6 +364,20 @@ impl JevClient {
         let mut attempt = 0;
         loop {
             attempt += 1;
+            #[cfg(test)]
+            self.hook(DesktopHookPoint::BeforeAttempt);
+            let _admission = if let Some(capture) = &self.desktop {
+                let purpose = if method == "GET" { desktop::Purpose::Check } else { desktop::Purpose::Search };
+                Some(capture.admit(purpose)?)
+            } else {
+                None
+            };
+            #[cfg(test)]
+            self.hook(DesktopHookPoint::AfterAdmission);
+            #[cfg(test)]
+            if let Some(count) = &self.http_observer {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
             let tried = Instant::now();
             let request = self
                 .agent
@@ -291,6 +392,8 @@ impl JevClient {
             };
             let (busy, response) = match sent {
                 Ok(response) => {
+                    #[cfg(test)]
+                    self.hook(DesktopHookPoint::AfterResponse);
                     log::debug!(
                         "jev: {method} {path}, try {attempt}: {} in {} ms",
                         response.status(),
@@ -344,6 +447,8 @@ impl JevClient {
             if began.elapsed().saturating_add(wait) > self.config.deadline {
                 return Err(busy);
             }
+            #[cfg(test)]
+            self.hook(DesktopHookPoint::BeforeRetry);
             std::thread::sleep(wait);
         }
     }
@@ -378,6 +483,8 @@ struct Slots {
     taken: Mutex<usize>,
     freed: Condvar,
     limit: usize,
+    #[cfg(test)]
+    wait_observed: Option<std::sync::mpsc::Sender<()>>,
 }
 
 impl Slots {
@@ -387,6 +494,8 @@ impl Slots {
             taken: Mutex::new(0),
             freed: Condvar::new(),
             limit: limit.max(1),
+            #[cfg(test)]
+            wait_observed: None,
         }
     }
 
@@ -397,7 +506,15 @@ impl Slots {
         let taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
         let (mut taken, _) = self
             .freed
-            .wait_timeout_while(taken, wait, |taken| *taken >= self.limit)
+            .wait_timeout_while(taken, wait, |taken| {
+                #[cfg(test)]
+                if *taken >= self.limit {
+                    if let Some(observed) = &self.wait_observed {
+                        let _ = observed.send(());
+                    }
+                }
+                *taken >= self.limit
+            })
             .unwrap_or_else(PoisonError::into_inner);
         if *taken >= self.limit {
             return None;
@@ -444,7 +561,10 @@ fn usd(nano: u64) -> f64 {
 /// connection; [`Unavailable::BudgetUnknown`] when the file is there but
 /// cannot be read.
 fn month_spend(ledger: &Ledger, budget_usd: f64) -> Result<Spend, Unavailable> {
-    let now = SystemTime::now();
+    month_spend_at(ledger, budget_usd, SystemTime::now())
+}
+
+fn month_spend_at(ledger: &Ledger, budget_usd: f64, now: SystemTime) -> Result<Spend, Unavailable> {
     let input_tokens = ledger.tokens(now).map_err(|error| {
         log::warn!(
             "jev: {} could not be read, so the budget cannot be checked: {error}",
@@ -711,6 +831,8 @@ impl Default for JevConfig {
 /// [`reason`](Unavailable::reason).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unavailable {
+    /// Desktop policy is disabled, failure-latched, or being changed.
+    UserDisabled,
     /// The client was made without a key. Nothing was sent.
     NoKey,
     /// This month's spend has reached the budget. Nothing was sent.
@@ -762,9 +884,10 @@ impl Unavailable {
     /// for a feature or a tool to act on: `no_key`, `budget_exceeded`,
     /// `budget_unknown`, `busy`, `offline`, `untrusted_certificate`,
     /// `timeout`, `unauthorized`, `rate_limited`, `overloaded`, `rejected`,
-    /// `server_error` or `malformed`.
+    /// `server_error`, `malformed` or desktop-only `user_disabled`.
     pub fn reason(&self) -> &'static str {
         match self {
+            Unavailable::UserDisabled => "user_disabled",
             Unavailable::NoKey => "no_key",
             Unavailable::BudgetExceeded { .. } => "budget_exceeded",
             Unavailable::BudgetUnknown => "budget_unknown",
@@ -785,6 +908,7 @@ impl Unavailable {
 impl fmt::Display for Unavailable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Unavailable::UserDisabled => f.write_str("desktop Jev use is disabled"),
             Unavailable::NoKey => f.write_str("no Jev API key is set"),
             Unavailable::BudgetExceeded {
                 spent_usd,
@@ -1609,11 +1733,12 @@ mod tests {
         assert_eq!(scrubbed("b-a**-c", &key, NAME_LIMIT), "b-***-c");
     }
 
-    /// Thirteen reasons, each a code that does not change, none of them
+    /// Stable reasons, each a code that does not change, none of them
     /// saying the key.
     #[test]
-    fn every_reason_is_one_of_thirteen_codes() {
+    fn every_reason_is_one_of_fourteen_codes() {
         let reasons = [
+            (Unavailable::UserDisabled, "user_disabled"),
             (Unavailable::NoKey, "no_key"),
             (
                 Unavailable::BudgetExceeded {
@@ -1647,7 +1772,7 @@ mod tests {
         }
         let codes: std::collections::BTreeSet<_> =
             reasons.iter().map(|(reason, _)| reason.reason()).collect();
-        assert_eq!(codes.len(), 13);
+        assert_eq!(codes.len(), 14);
     }
 
     #[test]

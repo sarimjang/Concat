@@ -67,6 +67,20 @@ impl Editor {
         }
     }
 
+    /// Isolated replay editor with a cheap project clone and no undo history.
+    /// Adopts existing ids without serializing, upgrading, or tidying the input;
+    /// subsequent edits go through the same validation and tidy as live edits.
+    pub fn staged(project: &Project) -> Self {
+        let mut mint = IdMint::default();
+        mint.adopt_project(project);
+        Self {
+            project: project.clone(),
+            mint,
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+        }
+    }
+
     /// Restores a project from a document, adopting every id it uses so the
     /// mint can never re-issue one. Returns None when the document holds
     /// nothing recognisable.
@@ -174,9 +188,8 @@ impl Editor {
                 let clip = Arc::make_mut(&mut timeline.clips[index]);
                 clip.video_effects.remove(entry);
                 clip.mask = Some(mask.tidy());
-                for key in keys {
-                    clip.set_key(key.property, key.at, key.value, key.ease);
-                }
+                clip.keys.extend(keys);
+                clip.sort_keys();
             }
         }
         upgraded
@@ -540,6 +553,33 @@ fn old_mask_knobs(shape: crate::model::MaskShape, wide: f64, tall: f64) -> [Opti
 }
 
 #[cfg(test)]
+mod staged_tests {
+    use super::*;
+
+    #[test]
+    fn keyprecision_gui_replay_staged_editor_is_isolated_and_adopts_ids() {
+        let mut live = Editor::new();
+        let id = live.apply(Command::AddTrack { bottom: true }).unwrap().created_id.unwrap();
+        live.apply(Command::AddTrack { bottom: true }).unwrap();
+        assert!(live.undo());
+        let original = live.project().clone();
+        let mut staged = Editor::staged(live.project());
+        assert_eq!(staged.project(), &original);
+        assert!(!staged.can_undo());
+        assert!(!staged.can_redo());
+        let created = staged.apply(Command::AddTrack { bottom: true }).unwrap().created_id.unwrap();
+        assert_ne!(created, id);
+        assert!(!original.active().tracks.iter().any(|track| track.id == created));
+        assert_eq!(live.project(), &original);
+        assert!(live.can_undo());
+        assert!(live.can_redo());
+        assert!(staged.undo());
+        assert_eq!(staged.project(), &original);
+        assert!(live.redo());
+    }
+}
+
+#[cfg(test)]
 mod mask_upgrade_tests {
     use super::*;
     use crate::model::{AppliedFilter, ClipKind, KeyEase, KeyProperty, MaskShape};
@@ -561,6 +601,58 @@ mod mask_upgrade_tests {
         editor
     }
 
+    #[test]
+    fn legacy_mask_upgrade_preserves_dense_key_positions_values_and_easing() {
+        use crate::model::ParamKey;
+
+        // Construct stored runs directly: interactive insertion must not decide
+        // which of an older document's distinct keys the reader preserves.
+        for (id, param, properties, expected) in [
+            ("concat.mask-circle", "size", vec![KeyProperty::MaskWidth, KeyProperty::MaskHeight], [0.2, 0.4, 0.8]),
+            ("concat.mask-rectangle", "width", vec![KeyProperty::MaskWidth], [0.4, 0.8, 1.6]),
+            ("concat.mask-linear", "position", vec![KeyProperty::MaskX], [-0.3, -0.1, 0.3]),
+        ] {
+            let positions = [0.5, 0.5005, 0.501];
+            let eases = [KeyEase::IN, KeyEase::OUT, KeyEase::IN_OUT];
+            let mut link = AppliedFilter::new(id);
+            link.keys.insert(param.into(), (0..3).rev().map(|i| ParamKey {
+                at: positions[i],
+                value: [20.0, 40.0, 80.0][i],
+                ease: eases[i],
+            }).collect());
+            let fixture = with_link(link, (200, 100));
+            let settings = DocumentSettings {
+                name: "Legacy dense keys".into(), width: 200, height: 100,
+                rate_num: 30, rate_den: 1, canvas: [0, 0, 0, 255],
+            };
+            let mut editor = Editor::from_document(&fixture.to_document(&settings))
+                .expect("legacy effect document opens");
+            let source = editor.project().active().clips[0].video_effects[1].keys_on(param);
+            assert_eq!(source.len(), 3, "reader retains dense source keys");
+            assert_eq!(source.iter().map(|key| key.at).collect::<Vec<_>>(), positions);
+            assert_eq!(editor.upgrade_mask_effects(), vec![id]);
+            let check = |editor: &Editor| {
+                let clip = &editor.project().active().clips[0];
+                assert_eq!(clip.keys.len(), properties.len() * 3, "{id}: no converted keys lost");
+                assert_eq!(clip.video_effects, vec![AppliedFilter::new("concat.mono")]);
+                for property in &properties {
+                    let run: Vec<_> = clip.keys.iter().filter(|key| key.property == *property).collect();
+                    assert_eq!(run.len(), 3, "{id}: all nearby positions survive");
+                    for (i, key) in run.iter().enumerate() {
+                        assert_eq!(key.at, positions[i]);
+                        assert_eq!(key.ease, eases[i]);
+                        assert!((key.value - expected[i]).abs() < 1e-12, "{id}: converted value");
+                    }
+                }
+            };
+            check(&editor);
+            assert!(editor.upgrade_mask_effects().is_empty());
+            let saved = editor.to_document(&settings);
+            assert_eq!(saved["version"], serde_json::json!(crate::doc::DOCUMENT_VERSION));
+            check(&Editor::from_document(&saved).expect("converted keys reopen"));
+        }
+    }
+
     /// 0.2.4's Mask: Circle on a clip opens as the clip's own circle,
     /// the same size, softness and place, and the link goes; its keys
     /// carry over as the mask's.
@@ -571,8 +663,9 @@ mod mask_upgrade_tests {
         link.params.insert("feather".into(), 20.0);
         link.params.insert("x".into(), 75.0);
         link.params.insert("invert".into(), 1.0);
-        link.set_key("y", 0.0, 50.0, KeyEase::LINEAR);
-        link.set_key("y", 1.0, 25.0, KeyEase::LINEAR);
+        // Construct stored legacy keys without an interactive timeline lookup.
+        link.set_key_with_tolerance("y", 0.0, 50.0, KeyEase::LINEAR, crate::model::KeyTolerance::exact());
+        link.set_key_with_tolerance("y", 1.0, 25.0, KeyEase::LINEAR, crate::model::KeyTolerance::exact());
         let mut editor = with_link(link, (1920, 1080));
         assert_eq!(editor.upgrade_mask_effects(), vec!["concat.mask-circle"]);
         let clip = &editor.project.timelines[0].clips[0];

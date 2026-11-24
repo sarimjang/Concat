@@ -60,9 +60,9 @@ pub use platform::{LinkOpener, install_link_opener};
 pub use platform::{MicrophoneAccess, install_microphone_access};
 mod panes;
 mod prefs;
+mod presets;
 #[cfg(target_os = "macos")]
 mod quit_mac;
-mod presets;
 mod source;
 mod speed_ramp;
 mod studio;
@@ -214,6 +214,9 @@ fn asked_before_leaving(shell: &Shell, app: &App) -> bool {
 /// The frames the caches keep between them once the app has gone quiet:
 /// a few seconds of scrubbing around where the monitor is, at its size.
 const IDLE_FRAMES: usize = 96 * 1024 * 1024;
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+mod jev_routing_tests;
 
 fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::PlatformError> {
     // What Import and a finished export reach on an iPhone. Android's own
@@ -474,6 +477,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         editor.set_timeline_tabs(ModelRc::from(models.tabs.clone()));
         editor.set_tracks(ModelRc::from(models.tracks.clone()));
         editor.set_clips(ModelRc::from(models.clips.clone()));
+        editor.set_markers(ModelRc::from(models.markers.clone()));
+        editor.set_marker_groups(ModelRc::from(models.marker_groups.clone()));
+        editor.set_marker_choices(ModelRc::from(models.marker_choices.clone()));
         editor.set_stage_items(ModelRc::from(models.stage.clone()));
         editor.set_stage_guides(ModelRc::from(models.guides.clone()));
         editor.set_media(ModelRc::from(models.media.clone()));
@@ -748,13 +754,29 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         ($publish:ident, |$state:ident $(, $arg:ident : $ty:ty)*| $body:block) => {{
             move |$($arg : $ty),*| {
                 Shell::with(|shell, app| {
+                    let notice_token = shell.studio.borrow().toast.token;
                     {
                         let mut $state = shell.studio.borrow_mut();
                         #[allow(clippy::redundant_closure_call)]
                         (|| $body)();
                     }
+                    shell.studio.borrow_mut().reconcile_markers();
+                    let (id, label) = shell.studio.borrow().marker_rename_state();
+                    app.global::<Editor>().set_marker_rename_label(label.into());
+                    app.global::<Editor>().set_marker_rename_id(id.into());
                     shell.studio.borrow_mut().refresh_art();
-                    shell.studio.borrow().$publish(&app, &shell.models);
+                    let state = shell.studio.borrow();
+                    // A lanes-only callback can flush a held inspector edit.
+                    // If replay rejects it, publish the notice as well as the
+                    // restored lanes rather than hiding it until another click.
+                    if stringify!($publish) == "publish_lanes"
+                        && state.toast.failed
+                        && state.toast.token != notice_token
+                    {
+                        state.publish(&app, &shell.models);
+                    } else {
+                        state.$publish(&app, &shell.models);
+                    }
                 });
             }
         }};
@@ -898,6 +920,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     // Not on a phone or in the compact dock: there the two seats are the
     // monitor and the timeline, and a third would squeeze both.
     editor.on_key_mark_opened(on_dock!(|state| {
+        state.clear_marker_focus();
         if !state.compact && !state.meters.phone && !state.dock.contains(PaneKind::Keyframes) {
             add_pane(&mut state, PaneKind::Keyframes);
         }
@@ -1078,6 +1101,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
 
     // ── tabs ──
     editor.on_tab_selected(on_window!(|state, index: i32| {
+        state.clear_marker_focus();
         let Some(id) = state
             .project()
             .timelines
@@ -1110,12 +1134,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         state.move_timeline(from, to);
     }));
     editor.on_tab_added(on_window!(|state| {
+        state.clear_marker_focus();
         if let Some(id) = state.apply(concat_project::Command::AddTimeline) {
             state.selection.clear();
             state.apply(concat_project::Command::SelectTimeline { timeline_id: id });
         }
     }));
     editor.on_tab_close_requested(on_window!(|state, index: i32| {
+        state.clear_marker_focus();
         let Some(id) = state
             .project()
             .timelines
@@ -1186,11 +1212,52 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         state.merge();
     }));
 
+    editor.on_marker_rename(on_lanes!(|state, id: SharedString| {
+        state.marker_rename(&id);
+    }));
+    editor.on_marker_renamed(on_window!(
+        |state, id: SharedString, label: SharedString, cancel: bool| {
+            state.marker_renamed(&id, &label, cancel);
+        }
+    ));
+    editor.on_marker_delete(on_lanes!(|state, id: SharedString| {
+        state.marker_delete(&id);
+    }));
+    editor.on_marker_add(on_lanes!(|state| {
+        state.add_marker();
+    }));
+    editor.on_marker_select(on_lanes!(|state, id: SharedString| {
+        state.select_marker(&id);
+    }));
+    editor.on_marker_drag_start(on_lanes!(|state, id: SharedString| {
+        state.marker_drag_start(&id);
+    }));
+    editor.on_marker_drag(on_lanes!(|state, delta: f32| {
+        state.marker_drag(delta);
+    }));
+    editor.on_marker_drag_end(on_lanes!(|state, cancelled: bool| {
+        state.marker_drag_end(cancelled);
+    }));
+    editor.on_marker_chooser(|first, count| {
+        Shell::with(|shell, app| {
+            let rows = shell.studio.borrow_mut().marker_choices(first, count);
+            shell.models.marker_choices.set_vec(rows);
+            let editor = app.global::<Editor>();
+            editor.set_marker_chooser_token(editor.get_marker_chooser_token() + 1);
+        });
+    });
+
     // ── the view ──
-    editor.on_key_mark_moved(on_lanes!(|state, from: f32, to: f32| {
-        state.move_keys_at(from, to);
+    editor.on_key_mark_moved(on_lanes!(|state, handle: SharedString, delta: f32| {
+        state.clear_marker_focus();
+        state.move_keys_at(handle.as_str(), delta);
+    }));
+    editor.on_key_mark_jumped(on_lanes!(|state, handle: SharedString| {
+        state.clear_marker_focus();
+        state.jump_key_handle(handle.as_str(), true);
     }));
     editor.on_scrubbed(on_lanes!(|state, seconds: f32| {
+        state.clear_marker_focus();
         state.scrub(seconds);
     }));
     editor.on_finger_held(on_lanes!(|state| {
@@ -1274,6 +1341,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     editor.on_band_selected(on_lanes!(
         |state, from: f32, to: f32, from_y: f32, to_y: f32, additive: bool| {
+            state.clear_marker_focus();
             // As on a clip press and on the stage: what the inspector still
             // holds for the selection lands before the selection moves. A
             // press on the lanes' floor is the commonest way out of a
@@ -1382,28 +1450,38 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     {
         let editor = app.global::<KeyEditor>();
         editor.on_jump(on_lanes!(|state, at: f32| {
+            state.clear_marker_focus();
             state.jump_to_key(at);
+        }));
+        editor.on_jump_key(on_lanes!(|state, handle: SharedString| {
+            state.clear_marker_focus();
+            state.jump_key_handle(handle.as_str(), false);
         }));
         editor.on_move_key(on_lanes!(|state,
                                       field: ClipField,
                                       param: SharedString,
-                                      from: f32,
-                                      to: f32| {
-            state.move_key(field, param.as_str(), from, to);
+                                      handle: SharedString,
+                                      delta: f32| {
+            state.clear_marker_focus();
+            state.move_key(field, param.as_str(), handle.as_str(), delta);
+        }));
+        editor.on_remove_key(on_lanes!(|state, field: ClipField, param: SharedString, handle: SharedString| {
+            state.remove_key(field, param.as_str(), handle.as_str());
         }));
         editor.on_set_ease(on_lanes!(|state,
                                       field: ClipField,
                                       param: SharedString,
-                                      at: f32,
+                                      handle: SharedString,
                                       x1: f32,
                                       y1: f32,
                                       x2: f32,
                                       y2: f32| {
-            state.set_key_ease(field, param.as_str(), at, [x1, y1, x2, y2]);
+            state.set_key_ease(field, param.as_str(), handle.as_str(), [x1, y1, x2, y2]);
         }));
         editor.on_drag_key(on_lanes!(
-            |state, field: ClipField, param: SharedString, from: f32, to: f32, value: f32| {
-                state.drag_key(field, param.as_str(), from, to, value);
+            |state, field: ClipField, param: SharedString, handle: SharedString, delta: f32, value: f32| {
+                state.clear_marker_focus();
+                state.drag_key(field, param.as_str(), handle.as_str(), delta, value);
             }
         ));
         editor.on_step_all(on_lanes!(|state, delta: i32| {
@@ -1523,6 +1601,21 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     ));
 
     // ── the monitor ──
+    editor.on_preview_timecode_entered(on_window!(|state, text: SharedString| {
+        state.enter_preview_timecode(text.as_str());
+    }));
+    editor.on_preview_timecode_nudged(on_window!(|state, frames: f32| {
+        state.nudge_preview_timecode(frames);
+    }));
+    editor.on_preview_timecode_scrubbed(on_window!(|state, origin: SharedString, context: SharedString, frames: f32| {
+        state.scrub_preview_timecode(origin.as_str(), context.as_str(), frames);
+    }));
+    editor.on_preview_step_frames(on_window!(|state, frames: f32| {
+        state.step_preview_frames(frames);
+    }));
+    editor.on_preview_boundary(on_window!(|state, start: bool| {
+        state.preview_boundary(start);
+    }));
     editor.on_seek(on_lanes!(|state, seconds: f32| {
         state.stop_glide();
         state.pause();
@@ -1531,13 +1624,16 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_step_frames(on_lanes!(|state, frames: f32| {
         state.stop_glide();
         state.pause();
-        let fps = state.frame_rate().round().max(1.0);
-        let at = (state.playhead * fps).round() + frames;
-        state.seek(at / fps);
+        let fps = state.timeline().video.rate().max(1.0);
+        let at = (state.playhead * fps).round() + f64::from(frames);
+        state.seek_f64(at / fps);
     }));
     editor.on_ratio_changed(on_window!(|state, index: i32| {
         state.set_output((index.max(0) as usize).min(OUTPUTS.len() - 1));
     }));
+    editor.on_preview_geometry_changed(|id, width, height| {
+        panes::monitor::queue_geometry(Some((id, f64::from(width), f64::from(height))));
+    });
     editor.on_quality_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Monitor(MonitorMsg::QualityChanged(index)));
     }));
@@ -1745,6 +1841,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
 
     // ── the context menu ──
     editor.on_clip_context(on_window!(|state, id: SharedString| {
+        state.clear_marker_focus();
         state.menu_token += 1;
         state.menu_media = None;
         if state.clip(id.as_str()).is_none() {
@@ -1808,6 +1905,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         }
         _ => Shell::with(|shell, app| {
             shell.studio.borrow_mut().shortcut(action.as_str());
+            shell.studio.borrow_mut().reconcile_markers();
+            let (id, label) = shell.studio.borrow().marker_rename_state();
+            app.global::<Editor>().set_marker_rename_label(label.into());
+            app.global::<Editor>().set_marker_rename_id(id.into());
             shell.studio.borrow_mut().refresh_art();
             shell.studio.borrow().publish(&app, &shell.models);
         }),
@@ -1884,6 +1985,17 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                 // is handled above, so its keys work there too.
                 return;
             }
+            // Marker Escape obeys the same text/sheet ownership as edits,
+            // but is not a configurable keymap action.
+            if chord == "escape"
+                && !typing(&app)
+                && !shell.studio.borrow().sheet_open()
+                && shell.studio.borrow_mut().cancel_marker_drag()
+            {
+                handled = true;
+                shell.studio.borrow().publish_lanes(&app, &shell.models);
+                return;
+            }
             let action = {
                 let state = shell.studio.borrow();
                 keymap::resolve(&state.prefs, &chord)
@@ -1912,7 +2024,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                     shell.studio.borrow().publish(&app, &shell.models);
                 }
                 step @ ("step-back" | "step-back-10" | "step-forward" | "step-forward-10") => {
-                    let frames: f32 = match step {
+                    let frames: f64 = match step {
                         "step-back" => -1.0,
                         "step-back-10" => -10.0,
                         "step-forward" => 1.0,
@@ -1921,9 +2033,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                     {
                         let mut state = shell.studio.borrow_mut();
                         state.pause();
-                        let fps = state.frame_rate().round().max(1.0);
+                        let fps = state.timeline().video.rate().max(1.0);
                         let at = (state.playhead * fps).round() + frames;
-                        state.seek(at / fps);
+                        state.seek_f64(at / fps);
                     }
                     shell.studio.borrow_mut().refresh_art();
                     shell.studio.borrow().publish_lanes(&app, &shell.models);
@@ -1940,6 +2052,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                 // buttons and the tray reach it.
                 _ => {
                     shell.studio.borrow_mut().shortcut(action);
+                    shell.studio.borrow_mut().reconcile_markers();
+                    let (id, label) = shell.studio.borrow().marker_rename_state();
+                    app.global::<Editor>().set_marker_rename_label(label.into());
+                    app.global::<Editor>().set_marker_rename_id(id.into());
                     shell.studio.borrow_mut().refresh_art();
                     shell.studio.borrow().publish(&app, &shell.models);
                 }
@@ -2176,6 +2292,33 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
 
     // ── settings ──
+    app.on_settings_jev_enabled(on_window!(|state, value: bool| {
+        state.handle(Msg::Settings(SettingsMsg::JevEnabled(value)));
+    }));
+    app.on_settings_jev_budget(on_window!(|state, raw: SharedString| {
+        let control = state.host.jev_desktop.clone();
+        if let Some(adapter) = &mut state.settings.jev {
+            adapter.budget(&control, raw.to_string());
+        }
+    }));
+    app.on_settings_jev_draft_present(on_window!(|state, present: bool| {
+        state.handle(Msg::Settings(SettingsMsg::JevEvent(
+            panes::settings::jev::Event::DraftPresent(present))));
+    }));
+    app.on_settings_jev_check(on_window!(|state| {
+        state.handle(Msg::Settings(SettingsMsg::JevCheck));
+    }));
+    app.on_settings_jev_clear(on_window!(|state| {
+        state.handle(Msg::Settings(SettingsMsg::JevClear));
+    }));
+    app.on_settings_jev_save_key(on_window!(|state, text: SharedString| {
+        // Deliberately bypass Debug-logged messages: credential text is transient.
+        let control = state.host.jev_desktop.clone();
+        let dirs = state.host.dirs.clone();
+        if let Some(adapter) = &mut state.settings.jev {
+            adapter.save_key(&control, dirs, text.as_str());
+        }
+    }));
     app.on_settings_page_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Settings(SettingsMsg::PageChanged(index)));
     }));
@@ -2267,6 +2410,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     app.on_model_open_link(on_window!(|state, id: SharedString| {
         state.handle(Msg::Settings(SettingsMsg::ModelOpenLink(id.to_string())));
+    }));
+    app.on_model_folder_choose(on_window!(|state, transcription: bool| {
+        state.handle(Msg::Settings(SettingsMsg::ModelFolderChoose(transcription)));
+    }));
+    app.on_model_folder_reset(on_window!(|state, transcription: bool| {
+        state.handle(Msg::Settings(SettingsMsg::ModelFolderReset(transcription)));
     }));
     app.on_model_choose_file(on_window!(|state, id: SharedString| {
         state.handle(Msg::Settings(SettingsMsg::ModelChooseFile(id.to_string())));
@@ -2514,7 +2663,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                         edit @ ("prev-edit" | "next-edit") => {
                             state.pause();
                             let at = state.edit_point(edit == "next-edit");
-                            state.seek(at);
+                            state.seek_f64(at);
                         }
                         "delete" => state.delete_selected(),
                         // The selected clips, as the tray's button splits, or
@@ -2726,6 +2875,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     {
         shell.studio.borrow_mut().refresh_art();
         shell.studio.borrow().publish(&app, &shell.models);
+    }
+
+    // Tests enter only after the real callback registrations and initial publish.
+    // Returning here avoids both the smoke exit and the native event loop.
+    #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+    if jev_routing_tests::active() {
+        jev_routing_tests::after_binding(&app, &shell);
+        return Ok(());
     }
 
     // As far as a smoke run goes: everything the first frame needs exists

@@ -81,6 +81,10 @@ pub const MEDIA_FRAMES: &str = "media-frames";
 /// refuses the methods as unknown.
 pub const OCR_REDACTION: &str = "ocr-redaction";
 
+/// The capability a Concat lists when it answers `maskTrack.*`. An older one
+/// refuses the methods as unknown.
+pub const MASK_TRACKING: &str = "mask-tracking";
+
 /// Whether a request is sent again on a fresh connection when the first
 /// dropped mid-call. Not one that starts an export: it may have been
 /// queued before the connection went, and a second would render twice.
@@ -93,6 +97,7 @@ pub fn resendable(request: &Request) -> bool {
             | Request::ExportEnqueue { .. }
             | Request::TranscriptionStart { .. }
             | Request::OcrStart { .. }
+            | Request::MaskTrackStart { .. }
     )
 }
 
@@ -106,6 +111,9 @@ fn not_resent(request: &Request) -> &'static str {
         }
         Request::OcrStart { .. } => {
             "while the OCR job was being started, so it may or may not have begun: call ocr_redaction with no arguments, which reports the last job started, before starting it again"
+        }
+        Request::MaskTrackStart { .. } => {
+            "while the mask-tracking job was being started, so it may or may not have begun: call mask_track with no arguments, which reports the last job started, before starting it again"
         }
         _ => {
             "while the export was being sent, so it may or may not have been queued: look with export_list before sending it again"

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { I18n } from "../i18n.slint";
+import { Button, DialogSection, Field } from "../primitives/modal.slint";
+
+// Password editing only. Revealed draft is nonselectable Text, never an input.
+// The parent destroys this whole subtree on every submission/reset/close.
+component SecureDraft inherits VerticalLayout {
+    callback submit(string);
+    callback draft-present(bool);
+    in property <bool> busy;
+    property <bool> revealed: false;
+    spacing: 8px;
+    property <string> kept;
+    in property <int> max-length: 512;
+    Rectangle {
+        height: 34px;
+        Rectangle { background: Theme.field; border-radius: 4px; }
+        Rectangle {
+            x: 8px; width: parent.width - 16px; height: parent.height;
+            clip: true;
+        input := TextInput {
+            property <length> scroll;
+            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.scroll));
+            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+            y: (parent.height - self.height) / 2;
+            height: self.preferred-height;
+            color: Theme.fg;
+            font-size: Theme.fs-sm;
+            input-type: password;
+            single-line: true;
+            read-only: root.busy;
+            key-pressed(event) => {
+                // Intercept before TextInput's native clipboard handling.
+                if ((event.modifiers.control || event.modifiers.meta) &&
+                    (event.text == "c" || event.text == "C" || event.text == "x" || event.text == "X" || event.text == Key.Insert)) ||
+                    (event.modifiers.shift && event.text == Key.Delete) { return accept; }
+                if event.text == Key.Home { self.set-selection-offsets(0, 0); return accept; }
+                if event.text == Key.End { self.set-selection-offsets(1000000000, 1000000000); return accept; }
+                return reject;
+            }
+            cursor-position-changed(caret) => {
+                if caret.x + self.scroll < 0px { self.scroll = -caret.x; }
+                else if caret.x + self.scroll > parent.width - self.text-cursor-width {
+                    self.scroll = parent.width - caret.x - self.text-cursor-width;
+                }
+            }
+            // Enforced independently again by Secret::new at the Rust boundary.
+            edited => {
+                if self.text.character-count > root.max-length { self.text = root.kept; }
+                else { root.kept = self.text; }
+                root.draft-present(self.text != "");
+            }
+        }
+        }
+    }
+    Button {
+        label: root.revealed ? I18n.t("settings.jevHideDraft") : I18n.t("settings.jevRevealDraft");
+        glyph: Glyph.eye;
+        enabled: !root.busy && input.text != "";
+        clicked => { root.revealed = !root.revealed; }
+    }
+    if root.revealed: Text {
+        text: input.text;
+        color: Theme.fg;
+        wrap: word-wrap;
+    }
+    Button {
+        label: I18n.t("settings.jevSaveKey");
+        enabled: !root.busy && input.text != "";
+        clicked => { root.submit(input.text); }
+    }
+}
+export component JevSettings inherits VerticalLayout {
+    in property <bool> opened;
+    in property <bool> active;
+    in property <string> model;
+    in property <string> usage-month;
+    in property <string> usage-tokens;
+    in property <string> usage-cost;
+    in property <string> usage-budget;
+    in property <bool> check-enabled;
+    in property <bool> check-draft;
+    in property <string> check-status;
+    in property <bool> busy;
+    in property <bool> restart;
+    in property <int> reset;
+    in property <string> budget;
+    in property <string> status;
+    in property <string> presence;
+    callback enabled-changed(bool);
+    callback budget-save(string);
+    callback key-save(string);
+    callback key-clear();
+    callback check();
+    callback draft-present(bool);
+    init => { root.budget-draft = root.budget; }
+    changed opened => {
+        root.resetting = true;
+        root.budget-draft = root.opened ? root.budget : "";
+    }
+    property <int> generation: 0;
+    property <bool> resetting: false;
+    // Backend-driven resets already update its draft flag. Do not call back
+    // into Rust while a model publication may still borrow the Studio.
+    changed reset => { root.resetting = true; }
+    Timer {
+        interval: 1ms;
+        running: root.resetting;
+        triggered => { root.generation += 1; root.resetting = false; }
+    }
+    padding: 16px;
+    spacing: 12px;
+    Text { text: I18n.t("settings.jevCaption"); color: Theme.fg-dim; wrap: word-wrap; font-size: Theme.fs-sm; }
+    DialogSection {
+        first: true;
+        title: I18n.t("settings.jevEnabled");
+        switchable: true;
+        switch-enabled: root.opened && !root.busy;
+        on: root.active;
+        switched(value) => { root.enabled-changed(value); }
+    }
+    Text { text: root.active ? I18n.t("settings.jevOn") : I18n.t("settings.jevOff"); color: Theme.fg-dim; }
+    DialogSection {
+        title: I18n.t("settings.jevBudget");
+        if root.opened && !root.busy: Field {
+            value: root.budget-draft;
+            edited(value) => { root.budget-draft = value; }
+        }
+        if root.busy: Text { text: root.budget-draft; color: Theme.fg-dim; }
+        Button { label: I18n.t("settings.jevSaveBudget"); enabled: !root.busy; clicked => { root.budget-save(root.budget-draft); } }
+    }
+    property <string> budget-draft;
+    DialogSection {
+        title: I18n.t("settings.jevKey");
+        Text { text: root.presence; color: Theme.fg-dim; }
+        if root.opened && !root.resetting && Math.mod(root.generation, 2) == 0: SecureDraft {
+            busy: root.busy;
+            draft-present(present) => { root.draft-present(present); }
+            submit(text) => { root.resetting = true; root.key-save(text); }
+        }
+        if root.opened && !root.resetting && Math.mod(root.generation, 2) == 1: SecureDraft {
+            busy: root.busy;
+            draft-present(present) => { root.draft-present(present); }
+            submit(text) => { root.resetting = true; root.key-save(text); }
+        }
+        Button {
+            label: I18n.t("settings.jevClearKey"); enabled: !root.busy;
+            clicked => { root.resetting = true; root.key-clear(); }
+        }
+    }
+    Button {
+        label: I18n.t("settings.jevCheck");
+        enabled: root.opened && !root.busy && !root.check-draft && root.check-enabled;
+        clicked => { root.check(); }
+    }
+    Text {
+        text: root.check-draft ? I18n.t("settings.jevCheckDraft") : I18n.t("settings.jevCheckHint");
+        color: Theme.fg; wrap: word-wrap; font-size: Theme.fs-sm;
+    }
+    if root.check-status != "": Text { text: root.check-status; color: Theme.fg; wrap: word-wrap; }
+    Text { text: root.status; color: Theme.fg; wrap: word-wrap; }
+    if root.restart: Text { text: I18n.t("settings.jevRestart"); color: Theme.fg-dim; wrap: word-wrap; }
+    if root.model != "": DialogSection {
+        title: I18n.t("settings.jevUsageTitle");
+        Text { text: I18n.t1("settings.jevModel", root.model); color: Theme.fg; wrap: word-wrap; }
+        Text { text: I18n.t1("settings.jevUsageMonth", root.usage-month); color: Theme.fg; wrap: word-wrap; }
+        Text { text: I18n.t1("settings.jevUsageTokens", root.usage-tokens); color: Theme.fg; wrap: word-wrap; }
+        Text { text: I18n.t1("settings.jevUsageCost", root.usage-cost); color: Theme.fg; wrap: word-wrap; }
+        Text { text: I18n.t1("settings.jevUsageBudget", root.usage-budget); color: Theme.fg; wrap: word-wrap; }
+        Text { text: I18n.t("settings.jevCostDisclosure"); color: Theme.fg; wrap: word-wrap; font-size: Theme.fs-sm; }
+        Text { text: I18n.t("settings.jevDataDisclosure"); color: Theme.fg; wrap: word-wrap; font-size: Theme.fs-sm; }
+    }
+}

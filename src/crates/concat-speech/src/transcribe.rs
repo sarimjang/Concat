@@ -153,7 +153,78 @@ pub fn english_only(id: &str) -> bool {
     known(id).is_some_and(|model| model.english_only)
 }
 
+use crate::locations::{
+    managed::ManagedRoot,
+    resolver::{self, EnvironmentRoots, FileIdentity, ModelManifest, Provenance},
+    store::{ModelStore, StoreSnapshot},
+};
 use crate::{DownloadProgress, JobStage};
+
+fn managed_root(snapshot: &StoreSnapshot) -> Result<ManagedRoot, String> {
+    Ok(ManagedRoot::new(
+        snapshot.locations().transcription_root(snapshot.dirs())?,
+        snapshot.locations().transcription.is_some(),
+        snapshot.environment().clone(),
+    ))
+}
+
+fn resolve_model(
+    snapshot: &StoreSnapshot,
+    id: &str,
+) -> Result<Option<resolver::ResolvedModel>, String> {
+    let model = known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
+    let file = model_archive(id);
+    let manifest = ModelManifest {
+        id,
+        file: &file,
+        bytes: model.approx_bytes,
+        sha256: model.sha256,
+    };
+    Ok(resolver::resolve(
+        &manifest,
+        &snapshot.locations().transcription_root(snapshot.dirs())?,
+        snapshot.locations().transcription.is_some(),
+        snapshot.environment(),
+    )?
+    .model)
+}
+
+// Worker-only resolve/fetch seam. The downloader verifies the manifest digest;
+// every path it may mutate is admitted separately, including supplied-file staging.
+fn fetch_managed(
+    snapshot: &StoreSnapshot,
+    manifest: &ModelManifest<'_>,
+    fetch: impl FnOnce(&std::path::Path) -> Result<(u64, u64), String>,
+) -> Result<Option<(u64, u64)>, String> {
+    if resolver::resolve(
+        manifest,
+        &snapshot.locations().transcription_root(snapshot.dirs())?,
+        snapshot.locations().transcription.is_some(),
+        snapshot.environment(),
+    )?
+    .model
+    .is_some()
+    {
+        return Ok(None);
+    }
+    let root = managed_root(snapshot)?;
+    let file = PathBuf::from(manifest.file);
+    let part = file.with_extension("bin.part");
+    let chosen = part.with_extension("chosen");
+    let destination = root.destination(&file)?;
+    root.with_write_destination(&part, |_| Ok(()))?;
+    let partial = root.destination(&part)?;
+    root.destination(&chosen)?;
+    let lock = PathBuf::from(format!("{}.lock", part.to_string_lossy()));
+    root.destination(&lock)?;
+    let counts = fetch(&partial)?;
+    if root.destination(&file)? != destination || root.destination(&part)? != partial {
+        return Err("managed destination changed during download".into());
+    }
+    std::fs::rename(&partial, &destination)
+        .map_err(|error| format!("could not finish {}: {error}", destination.display()))?;
+    Ok(Some(counts))
+}
 
 /// One downloadable Whisper model. Sizes are approximate, for progress bars
 /// when the server declines to send a Content-Length.
@@ -174,7 +245,8 @@ struct KnownModel {
 /// All from the official `ggerganov/whisper.cpp` conversions. On a CPU,
 /// nothing bigger than `small` is worth offering: `medium` is 1.5 GB and
 /// minutes-per-minute there, the opposite of what this feature is for. The
-/// one larger model is large-v3-turbo in its q8_0 quantisation (874 MB):
+/// larger choices are large-v3 (3.1 GB of weights) and large-v3-turbo
+/// in its q8_0 quantisation (874 MB):
 /// on a Mac whisper runs on the GPU, where it is the best of the list at a
 /// usable speed, and it is what an API transcription uses when it names no
 /// model. Its blurb says a CPU-only build runs it slowly.
@@ -225,6 +297,14 @@ const KNOWN_MODELS: &[KnownModel] = &[
         blurb: "Noticeably better wording, any language.",
         approx_bytes: 487_601_967,
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        english_only: false,
+    },
+    KnownModel {
+        id: "large-v3",
+        label: "Large v3 (Multilingual)",
+        blurb: "Full Large v3. About 3.1 GB of weights; more memory and slower than Turbo. Best on a Mac's GPU.",
+        approx_bytes: 3_095_033_483,
+        sha256: "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
         english_only: false,
     },
     KnownModel {
@@ -383,8 +463,12 @@ const VAD_MODEL: &[u8] = include_bytes!("../assets/ggml-silero-v6.2.0.bin");
 /// contexts are made without a built-in state, which `whisper_vad` writes
 /// through regardless - a null pointer. Cutting the speech out here works
 /// on every path, and keeps the spans for timing the captions as well.
-fn speech_spans(dirs: &AppDirs, samples: &[f32], threads: usize) -> Option<Vec<(f64, f64)>> {
-    let spans = vad_model(dirs).and_then(|path| {
+fn speech_spans(
+    snapshot: &StoreSnapshot,
+    samples: &[f32],
+    threads: usize,
+) -> Option<Vec<(f64, f64)>> {
+    let spans = vad_model(snapshot).and_then(|path| {
         let path = path
             .to_str()
             .ok_or_else(|| format!("{} is not a path whisper can open", path.display()))?
@@ -528,17 +612,23 @@ fn on_speech(start: f64, end: f64, speech: &[(f64, f64)]) -> (f64, f64) {
 
 /// The VAD model as a file whisper can open, written beside the
 /// transcription models the first time it is wanted.
-fn vad_model(dirs: &AppDirs) -> Result<PathBuf, String> {
-    let path = models_dir(dirs)?.join("ggml-silero-v6.2.0.bin");
+fn vad_model(snapshot: &StoreSnapshot) -> Result<PathBuf, String> {
+    let root = managed_root(snapshot)?;
+    let file = PathBuf::from("ggml-silero-v6.2.0.bin");
+    let path = root.destination(&file)?;
     let whole = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == VAD_MODEL.len() as u64);
     if !whole {
         // Named for this process, so two windows writing it at once do
         // not write into one file; whichever renames last wins, and both
         // wrote the same bytes.
-        let part = path.with_extension(format!("part-{}", std::process::id()));
-        std::fs::write(&part, VAD_MODEL)
-            .and_then(|()| std::fs::rename(&part, &path))
-            .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+        let part = file.with_extension(format!("part-{}", std::process::id()));
+        root.with_write_destination(&part, |partial| {
+            std::fs::write(partial, VAD_MODEL).map_err(|e| e.to_string())?;
+            if root.destination(&file)? != path || root.destination(&part)? != partial {
+                return Err("VAD destination changed".into());
+            }
+            std::fs::rename(partial, &path).map_err(|e| e.to_string())
+        })?;
     }
     Ok(path)
 }
@@ -641,11 +731,396 @@ fn whisper_language(multilingual: bool, requested: Option<&str>) -> &str {
     }
 }
 
-struct LoadedModel {
+#[cfg(test)]
+mod location_tests {
+    use super::*;
+    use crate::locations::ModelLocations;
+
+    const SYNTHETIC_MODELS: &[KnownModel] = &[KnownModel {
+        id: "tiny.en", label: "Synthetic", blurb: "Test", approx_bytes: 3,
+        sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        english_only: true,
+    }];
+
+    #[test]
+    // spectra-scenario: model-location / Verification and replacement
+    fn headless_listing_discovers_borrowed_and_rejects_replacement_and_stale_publication() {
+        let root = std::env::temp_dir().join(format!("concat-discovery-{}", std::process::id()));
+        let revision = root.join("hub/models--ggerganov--whisper.cpp/snapshots/test");
+        std::fs::create_dir_all(&revision).unwrap();
+        let path = revision.join("ggml-tiny.en.bin");
+        std::fs::write(&path, b"abc").unwrap();
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
+        let mut transcriber = Transcriber::with_store(store.clone());
+        transcriber.manifests = SYNTHETIC_MODELS;
+        // The production status path itself starts discovery, without a GUI hook.
+        transcriber.status(&dirs).unwrap();
+        let (send, recv) = std::sync::mpsc::channel();
+        if transcriber.discover(&dirs, move |g| { send.send(g).unwrap(); }).unwrap() {
+            assert_eq!(recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), 0);
+        }
+        assert!(transcriber.status(&dirs).unwrap().models[0].downloaded);
+        assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
+        assert!(transcriber.delete_model(&dirs, "tiny.en").unwrap_err().contains("borrowed"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+        let old_results = transcriber.discovery.lock().unwrap().results.clone();
+        // A generation change cannot reuse even an unchanged verified path.
+        transcriber.discovery.lock().unwrap().generation = Some(u64::MAX);
+        assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().source.is_empty());
+        transcriber.discovery.lock().unwrap().generation = Some(0);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, b"abd").unwrap();
+        assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
+        assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
+        let (send, recv) = std::sync::mpsc::channel();
+        if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
+            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        }
+        assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
+        assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().error.is_empty());
+        let generation = store.apply(ModelLocations::default()).unwrap();
+        {
+            let mut cache = transcriber.discovery.lock().unwrap();
+            cache.in_flight = Some(generation);
+            cache.publish(&store, 0, old_results.clone());
+            assert_eq!(cache.in_flight, Some(generation), "old completion cannot clear new flight");
+            cache.publish(&store, generation, Vec::new());
+            cache.publish(&store, 0, old_results);
+            assert_eq!(cache.generation, Some(generation));
+            assert!(cache.results.is_empty(), "old completion cannot overwrite current results");
+        }
+        transcriber.refresh_discovery();
+        let (send, recv) = std::sync::mpsc::channel();
+        if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
+            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        }
+        assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stale_selection_is_withdrawn_before_discovery_publication() {
+        let root = std::env::temp_dir().join(format!("concat-stale-publication-{}", std::process::id()));
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let repo = root.join("hub/models--ggerganov--whisper.cpp");
+        let reference = repo.join("snapshots/test/ggml-tiny.en.bin");
+        let blob = repo.join("blobs/model");
+        std::fs::create_dir_all(reference.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        std::fs::write(&blob, b"abc").unwrap();
+        std::os::unix::fs::symlink(&blob, &reference).unwrap();
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
+        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        std::fs::create_dir_all(&managed).unwrap();
+        let mut transcriber = Transcriber::with_store(store);
+        transcriber.manifests = SYNTHETIC_MODELS;
+        let (send, recv) = std::sync::mpsc::channel();
+        assert!(transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap());
+        recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert!(transcriber.status(&dirs).unwrap().models[0].downloaded);
+        assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
+        // Seed an in-flight marker without launching a worker. Production
+        // status coalesces with it, deterministically preventing publication
+        // from racing the assertions; no sleeps or background writer exist.
+        transcriber.discovery.lock().unwrap().in_flight = Some(0);
+        for managed_override in [false, true] {
+            if managed_override {
+                std::os::unix::fs::symlink(&blob, &reference).unwrap();
+                std::fs::write(managed.join("ggml-tiny.en.bin"), b"abd").unwrap();
+            } else {
+                std::fs::remove_file(&reference).unwrap();
+            }
+            assert!(blob.exists());
+            let status = transcriber.status(&dirs).unwrap();
+            let source = transcriber.model_source(&dirs, "tiny.en").unwrap();
+            assert!(!status.models[0].downloaded && source.source.is_empty() && !source.borrowed,
+                "stale selection must withdraw immediately: installed={}, source={source:?}, managed_override={managed_override}", status.models[0].downloaded);
+        }
+        transcriber.discovery.lock().unwrap().in_flight = None;
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    // spectra-scenario: model-location / Same model id at a new location
+    fn discovery_refresh_reuses_only_current_selected_models() {
+        let root = std::env::temp_dir().join(format!("concat-discovery-reuse-{}", std::process::id()));
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let revision = root.join("hub/models--ggerganov--whisper.cpp/snapshots/test");
+        std::fs::create_dir_all(&revision).unwrap();
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
+        let snapshot = store.snapshot();
+        let managed = snapshot.locations().transcription_root(&dirs).unwrap();
+        std::fs::create_dir_all(&managed).unwrap();
+        let manifest = ModelManifest { id: "tiny.en", file: "ggml-tiny.en.bin", bytes: 3, sha256: SYNTHETIC_MODELS[0].sha256 };
+        let missing = ModelManifest { id: "tiny", file: "ggml-tiny.bin", ..manifest.clone() };
+        let path = revision.join(manifest.file);
+        std::fs::write(&path, b"abc").unwrap();
+        let calls = std::cell::Cell::new(0);
+        let resolve = |m: &ModelManifest<'_>, p: &std::path::Path, explicit, env: &EnvironmentRoots| {
+            calls.set(calls.get() + 1);
+            resolver::resolve(m, p, explicit, env)
+        };
+        let good = discover_model(&snapshot, &manifest, None, resolve);
+        let absent = discover_model(&snapshot, &missing, None, resolve);
+        assert_eq!(calls.get(), 2);
+        let good = discover_model(&snapshot, &manifest, Some(&good), resolve);
+        let _ = discover_model(&snapshot, &missing, Some(&absent), resolve);
+        assert_eq!(calls.get(), 3, "negative refresh must not re-resolve/hash unchanged success");
+        std::fs::write(&path, b"abd").unwrap();
+        let bad = discover_model(&snapshot, &manifest, Some(&good), resolve);
+        assert_eq!(calls.get(), 4);
+        assert!(bad.unwrap().model.is_none());
+        std::fs::write(&path, b"abc").unwrap();
+        let borrowed = discover_model(&snapshot, &manifest, None, resolve);
+        std::fs::write(managed.join(manifest.file), b"abc").unwrap();
+        let selected = discover_model(&snapshot, &manifest, Some(&borrowed), resolve);
+        assert_eq!(calls.get(), 6, "new managed candidate must be verified");
+        assert_eq!(selected.as_ref().unwrap().model.as_ref().unwrap().provenance, Provenance::Managed);
+        let _ = discover_model(&snapshot, &manifest, Some(&selected), resolve);
+        assert_eq!(calls.get(), 6, "managed success is reusable too");
+        std::fs::write(managed.join(manifest.file), b"abd").unwrap();
+        assert!(discover_model(&snapshot, &manifest, Some(&selected), resolve).is_err());
+        assert_eq!(calls.get(), 7);
+        #[cfg(unix)]
+        {
+            // Same verified target still exists, but its configured name now
+            // selects another file: identity of the old target is not enough.
+            let candidate = managed.join(manifest.file);
+            std::fs::remove_file(&candidate).unwrap();
+            let first = managed.join("first.bin");
+            let second = managed.join("second.bin");
+            std::fs::write(&first, b"abc").unwrap();
+            std::fs::write(&second, b"abc").unwrap();
+            std::os::unix::fs::symlink(&first, &candidate).unwrap();
+            let old = discover_model(&snapshot, &manifest, None, resolve);
+            std::fs::remove_file(&candidate).unwrap();
+            std::os::unix::fs::symlink(&second, &candidate).unwrap();
+            let new = discover_model(&snapshot, &manifest, Some(&old), resolve).unwrap();
+            assert_eq!(calls.get(), 9);
+            assert_eq!(new.model.unwrap().path, second.canonicalize().unwrap());
+            std::fs::remove_file(&candidate).unwrap();
+            // Relocating the effective repository invalidates a borrowed cache.
+            let old = discover_model(&snapshot, &manifest, None, resolve);
+            let hub = root.join("hub");
+            std::fs::rename(&hub, root.join("old-hub")).unwrap();
+            std::fs::create_dir_all(&hub).unwrap();
+            assert!(discover_model(&snapshot, &manifest, Some(&old), resolve).unwrap().model.is_none());
+            assert_eq!(calls.get(), 11);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn negative_discovery_refreshes_headless_after_bounded_age() {
+        let root = std::env::temp_dir().join(format!("concat-negative-status-{}", std::process::id()));
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        std::fs::create_dir_all(&managed).unwrap();
+        let path = managed.join("ggml-tiny.en.bin");
+        let mut transcriber = Transcriber::with_store(store);
+        transcriber.manifests = SYNTHETIC_MODELS;
+        for invalid in [None, Some(b"abd")] {
+            let _ = std::fs::remove_file(&path);
+            if let Some(bytes) = invalid { std::fs::write(&path, bytes).unwrap(); }
+            transcriber.refresh_discovery();
+            let (send, recv) = std::sync::mpsc::channel();
+            assert!(transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap());
+            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            assert!(!transcriber.discover(&dirs, |_| panic!("fresh negative rescanned")).unwrap());
+            std::fs::write(&path, b"abc").unwrap();
+            transcriber.discovery.lock().unwrap().completed_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(6));
+            transcriber.status(&dirs).unwrap();
+            let (send, recv) = std::sync::mpsc::channel();
+            if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
+                recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            }
+            let cache = transcriber.discovery.lock().unwrap();
+            assert!(cache.results[0].1.as_ref().unwrap().model.is_some(), "status must refresh negative results");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn managed_status_requires_completed_verification() {
+        let root = std::env::temp_dir().join(format!("concat-managed-status-{}", std::process::id()));
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        std::fs::create_dir_all(&managed).unwrap();
+        let mut transcriber = Transcriber::with_store(store);
+        transcriber.manifests = SYNTHETIC_MODELS;
+        for bytes in [b"abd".as_slice(), b"a".as_slice()] {
+            std::fs::write(managed.join("ggml-tiny.en.bin"), bytes).unwrap();
+            transcriber.refresh_discovery();
+            transcriber.status(&dirs).unwrap();
+            let (send, recv) = std::sync::mpsc::channel();
+            if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
+                recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            }
+            assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
+            assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().error.is_empty());
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn borrowed_fetch_skips_downloader_and_managed_fetch_uses_only_selected_root() {
+        let root =
+            std::env::temp_dir().join(format!("concat-transcription-fetch-{}", std::process::id()));
+        let managed = root.join("managed");
+        let revision = root.join("hub/models--ggerganov--whisper.cpp/snapshots/test");
+        std::fs::create_dir_all(&managed).unwrap();
+        std::fs::create_dir_all(&revision).unwrap();
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("default"),
+        };
+        ModelLocations {
+            transcription: Some(managed.clone()),
+            tts: None,
+        }
+        .save(&dirs)
+        .unwrap();
+        let store = ModelStore::new(
+            dirs.clone(),
+            EnvironmentRoots {
+                hf_hub_cache: Some(root.join("hub").into_os_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let manifest = ModelManifest {
+            id: "test",
+            file: "test.bin",
+            bytes: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
+        std::fs::write(revision.join(manifest.file), b"abc").unwrap();
+        let lease = store.admit().unwrap();
+        assert!(
+            fetch_managed(lease.snapshot(), &manifest, |_| panic!(
+                "borrowed fetch must not download"
+            ))
+            .unwrap()
+            .is_none()
+        );
+        assert!(!managed.join(manifest.file).exists());
+        assert_eq!(std::fs::read(revision.join(manifest.file)).unwrap(), b"abc");
+        std::fs::remove_file(revision.join(manifest.file)).unwrap();
+        #[cfg(unix)]
+        {
+            let sentinel = root.join("sentinel");
+            std::fs::write(&sentinel, b"unchanged").unwrap();
+            let lock = managed.join("test.bin.part.lock");
+            std::os::unix::fs::symlink(&sentinel, &lock).unwrap();
+            assert!(fetch_managed(lease.snapshot(), &manifest, |_| panic!("lock guard must reject before fetch")).is_err());
+            assert_eq!(std::fs::read(&sentinel).unwrap(), b"unchanged");
+            std::fs::remove_file(lock).unwrap();
+        }
+        fetch_managed(lease.snapshot(), &manifest, |partial| {
+            assert_eq!(
+                partial,
+                managed.canonicalize().unwrap().join("test.bin.part")
+            );
+            std::fs::write(partial, b"abc").unwrap();
+            Ok((3, 3))
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(managed.join(manifest.file)).unwrap(), b"abc");
+        let path = managed.join(manifest.file).canonicalize().unwrap();
+        let key = EngineKey {
+            id: "test".into(),
+            gpu: false,
+            generation: 0,
+            identity: resolver::identity(&path).unwrap(),
+            path: path.clone(),
+        };
+        std::fs::write(&path, b"replacement").unwrap();
+        let mut replaced = key.clone();
+        replaced.identity = resolver::identity(&path).unwrap();
+        assert_ne!(key, replaced, "same id cannot reuse a changed file");
+        std::fs::remove_dir_all(&managed).unwrap();
+        assert!(
+            fetch_managed(lease.snapshot(), &manifest, |_| panic!(
+                "unavailable explicit root must not download"
+            ))
+            .is_err()
+        );
+        assert!(!dirs.data.exists());
+        drop(lease);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn status_rejects_unavailable_explicit_root_and_idle_clear_does_not_cancel_job() {
+        let root = std::env::temp_dir().join(format!("concat-status-errors-{}", std::process::id()));
+        let chosen = root.join("chosen");
+        std::fs::create_dir_all(&chosen).unwrap();
+        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        store.apply(ModelLocations { transcription: Some(chosen.clone()), tts: None }).unwrap();
+        let transcriber = Transcriber::with_store(store.clone());
+        std::fs::remove_dir(&chosen).unwrap();
+        assert!(transcriber.status(&dirs).unwrap_err().contains("unavailable"));
+        assert!(!dirs.data.exists());
+        let job = transcriber.gate.begin("raced job").unwrap();
+        assert!(transcriber.clear_idle().is_err());
+        assert!(!job.cancel_flag().load(Ordering::Relaxed));
+        drop(job);
+        transcriber.clear_idle().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    // spectra-scenario: model-location / Admission races with location change
+    fn injected_store_binds_once_and_status_never_creates_default() {
+        let root = std::env::temp_dir().join(format!(
+            "concat-transcription-policy-{}",
+            std::process::id()
+        ));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
+        let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
+        let transcriber = Transcriber::with_store(store.clone());
+        assert_eq!(
+            transcriber.status(&dirs).unwrap().models_dir,
+            dirs.data.join("whisper-models").to_string_lossy()
+        );
+        assert!(!dirs.data.exists());
+        let lease = transcriber.location_store(&dirs).unwrap().admit().unwrap();
+        assert!(
+            store
+                .apply(Default::default())
+                .unwrap_err()
+                .contains("busy")
+        );
+        drop(lease);
+        let other = AppDirs {
+            config: root.join("other"),
+            data: dirs.data.clone(),
+        };
+        assert!(transcriber.location_store(&other).is_err());
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct EngineKey {
     id: String,
     /// Loaded for the GPU; the measurement in the tests also runs one on
     /// the CPU, which is what most machines that run Concat have.
     gpu: bool,
+    generation: u64,
+    path: PathBuf,
+    identity: FileIdentity,
+}
+
+struct LoadedModel {
+    key: EngineKey,
     context: WhisperContext,
 }
 
@@ -711,6 +1186,77 @@ pub struct Transcriber {
     /// Held for the whole transcription, which is what lets
     /// [`Transcriber::delete_model`] refuse to delete a model mid-use.
     model: Mutex<Option<LoadedModel>>,
+    store: Mutex<Option<ModelStore>>,
+    environment: EnvironmentRoots,
+    discovery: Arc<Mutex<Discovery>>,
+    manifests: &'static [KnownModel],
+}
+
+// Negative/error results are retried at most once every five seconds on polling.
+// Monotonic time avoids wall-clock changes; verification stays on the worker.
+const NEGATIVE_DISCOVERY_TTL: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[derive(Default)]
+struct Discovery {
+    generation: Option<u64>,
+    completed_at: Option<std::time::Instant>,
+    revision: u64,
+    in_flight: Option<u64>,
+    results: Vec<(String, Result<resolver::Resolution, String>)>,
+    waiters: Vec<(u64, Box<dyn FnOnce(u64) + Send>)>,
+}
+
+/// Internal UI provenance, deliberately separate from public RPC status fields.
+#[derive(Clone, Debug, Default)]
+pub struct ModelSourceStatus {
+    /// Managed path or verified Hugging Face path for display.
+    pub source: String,
+    /// True only while the borrowed file identity still matches verification.
+    pub borrowed: bool,
+    /// Resolver errors and rejected candidates, retained for explanation.
+    pub error: String,
+}
+
+// Shared by status, provenance, discovery admission, and worker reuse. Only
+// fixed-count metadata/canonicalization checks; never hashing or directory scans.
+fn selection_current(snapshot: &StoreSnapshot, manifest: &ModelManifest<'_>, model: &resolver::ResolvedModel) -> bool {
+    snapshot.locations().transcription_root(snapshot.dirs()).is_ok_and(|root| {
+        resolver::cached_selection_current(model, manifest, &root, snapshot.locations().transcription.is_some(), snapshot.environment())
+    })
+}
+
+fn known_selection_current(snapshot: &StoreSnapshot, known: &KnownModel, model: &resolver::ResolvedModel) -> bool {
+    let file = model_archive(known.id);
+    let manifest = ModelManifest { id: known.id, file: &file, bytes: known.approx_bytes, sha256: known.sha256 };
+    selection_current(snapshot, &manifest, model)
+}
+
+fn discover_model(
+    snapshot: &StoreSnapshot,
+    manifest: &ModelManifest<'_>,
+    previous: Option<&Result<resolver::Resolution, String>>,
+    resolve: impl FnOnce(&ModelManifest<'_>, &std::path::Path, bool, &EnvironmentRoots) -> Result<resolver::Resolution, String>,
+) -> Result<resolver::Resolution, String> {
+    let root = snapshot.locations().transcription_root(snapshot.dirs())?;
+    if let Some(Ok(resolution)) = previous {
+        if resolution.model.as_ref().is_some_and(|model| selection_current(snapshot, manifest, model)) {
+            return Ok(resolution.clone());
+        }
+    }
+    resolve(manifest, &root, snapshot.locations().transcription.is_some(), snapshot.environment())
+}
+
+impl Discovery {
+    fn publish(&mut self, store: &ModelStore, generation: u64, results: Vec<(String, Result<resolver::Resolution, String>)>) {
+        if self.in_flight == Some(generation) {
+            self.in_flight = None;
+        }
+        if store.is_current(generation) {
+            self.generation = Some(generation);
+            self.completed_at = Some(std::time::Instant::now());
+            self.results = results;
+        }
+    }
 }
 
 impl Default for Transcriber {
@@ -726,15 +1272,58 @@ impl Transcriber {
             gate: Arc::new(SingleFlight::new()),
             downloads: Arc::new(SingleFlight::new()),
             model: Mutex::new(None),
+            store: Mutex::new(None),
+            discovery: Arc::default(),
+            manifests: KNOWN_MODELS,
+            environment: EnvironmentRoots {
+                hf_hub_cache: std::env::var_os("HF_HUB_CACHE"),
+                hf_home: std::env::var_os("HF_HOME"),
+                home: std::env::var_os("HOME"),
+            },
         }
     }
 
+    /// Construct with an injected policy; never consult the process environment.
+    pub fn with_store(store: ModelStore) -> Self {
+        Self {
+            gate: Arc::new(SingleFlight::new()),
+            downloads: Arc::new(SingleFlight::new()),
+            model: Mutex::new(None),
+            environment: store.snapshot().environment().clone(),
+            store: Mutex::new(Some(store)),
+            discovery: Arc::default(),
+            manifests: KNOWN_MODELS,
+        }
+    }
+
+    /// Bind once to application directories, sharing admission with every caller.
+    /// Reads configuration only; never searches or hashes models.
+    pub fn location_store(&self, dirs: &AppDirs) -> Result<ModelStore, String> {
+        let mut slot = self.store.lock().map_err(|_| "model store lock poisoned")?;
+        if let Some(store) = slot.as_ref() {
+            let snapshot = store.snapshot();
+            if snapshot.dirs().config != dirs.config || snapshot.dirs().data != dirs.data {
+                return Err(
+                    "transcriber already bound to different application directories".into(),
+                );
+            }
+            return Ok(store.clone());
+        }
+        let store = ModelStore::new(dirs.clone(), self.environment.clone())?;
+        *slot = Some(store.clone());
+        Ok(store)
+    }
+
     /// Per-model state, for the settings panel.
-    pub fn status(dirs: &AppDirs) -> Result<TranscriberStatus, String> {
-        let dir = models_dir(dirs)?;
+    pub fn status(&self, dirs: &AppDirs) -> Result<TranscriberStatus, String> {
+        let snapshot = self.location_store(dirs)?.snapshot();
+        managed_root(&snapshot)?.boundary()?;
+        let dir = snapshot.locations().transcription_root(dirs)?;
+        self.ensure_discovery(dirs, None)?;
+        let cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
         Ok(TranscriberStatus {
             models_dir: dir.to_string_lossy().into_owned(),
-            models: KNOWN_MODELS
+            models: self.manifests
                 .iter()
                 .map(|model| ModelStatus {
                     id: model.id.to_owned(),
@@ -742,10 +1331,128 @@ impl Transcriber {
                     blurb: model.blurb.to_owned(),
                     english_only: model.english_only,
                     size_bytes: model.approx_bytes,
-                    downloaded: dir.join(format!("ggml-{}.bin", model.id)).is_file(),
+                    downloaded: cache.generation == Some(snapshot.generation()) && cache.results.iter().any(|(id, result)| {
+                        id == model.id && result.as_ref().ok().and_then(|r| r.model.as_ref()).is_some_and(|resolved| known_selection_current(&snapshot, model, resolved))
+                    }),
                 })
                 .collect(),
         })
+    }
+
+    /// Recheck completed discovery when the settings sheet is explicitly opened.
+    /// An existing worker remains shared; this never performs any hashing.
+    pub fn refresh_discovery(&self) {
+        if let Ok(mut cache) = self.discovery.lock() {
+            cache.generation = None;
+            cache.revision = cache.revision.wrapping_add(1);
+        }
+    }
+
+    /// Start one background verification per generation. Completion runs on that
+    /// worker; callers must marshal UI publication and recheck the generation.
+    /// Returns false for a current completed cache (no callback is scheduled).
+    pub fn discover(&self, dirs: &AppDirs, completed: impl FnOnce(u64) + Send + 'static) -> Result<bool, String> {
+        self.ensure_discovery(dirs, Some(Box::new(completed)))
+    }
+
+    fn ensure_discovery(&self, dirs: &AppDirs, completed: Option<Box<dyn FnOnce(u64) + Send>>) -> Result<bool, String> {
+        let store = self.location_store(dirs)?;
+        let snapshot = store.snapshot();
+        managed_root(&snapshot)?.boundary()?;
+        let generation = snapshot.generation();
+        let mut cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
+        let stale = cache.results.iter().any(|(id, result)| {
+            result.as_ref().ok().and_then(|r| r.model.as_ref()).is_some_and(|resolved| {
+                self.manifests.iter().find(|m| m.id == id).is_none_or(|model| !known_selection_current(&snapshot, model, resolved))
+            })
+        });
+        let negative_expired = cache.results.iter().any(|(_, result)| result.as_ref().ok().and_then(|r| r.model.as_ref()).is_none())
+            && cache.completed_at.is_none_or(|at| at.elapsed() >= NEGATIVE_DISCOVERY_TTL);
+        if cache.generation == Some(generation) && !stale && !negative_expired {
+            return Ok(false);
+        }
+        if let Some(completed) = completed {
+            cache.waiters.push((generation, completed));
+        }
+        if cache.in_flight == Some(generation) {
+            return Ok(true);
+        }
+        cache.in_flight = Some(generation);
+        let revision = cache.revision;
+        let previous = if cache.generation == Some(generation) { cache.results.clone() } else { Vec::new() };
+        drop(cache);
+        let cache = self.discovery.clone();
+        let manifests = self.manifests;
+        let spawned = std::thread::Builder::new().name("model-discovery".into()).spawn(move || {
+            let results = manifests.iter().map(|model| {
+                let file = model_archive(model.id);
+                let manifest = ModelManifest { id: model.id, file: &file, bytes: model.approx_bytes, sha256: model.sha256 };
+                let result = std::panic::catch_unwind(|| {
+                    discover_model(&snapshot, &manifest, previous.iter().find(|(id, _)| id == model.id).map(|(_, result)| result), resolver::resolve)
+                }).unwrap_or_else(|_| Err("model source check failed; reopen Settings to retry".into()));
+                (model.id.to_owned(), result)
+            }).collect();
+            let mut state = cache.lock().unwrap_or_else(|e| e.into_inner());
+            if state.revision == revision {
+                state.publish(&store, generation, results);
+            } else if state.in_flight == Some(generation) {
+                state.in_flight = None;
+            }
+            let mut callbacks = Vec::new();
+            let mut pending = Vec::new();
+            for (tag, callback) in state.waiters.drain(..) {
+                if tag == generation { callbacks.push(callback); } else { pending.push((tag, callback)); }
+            }
+            state.waiters = pending;
+            drop(state);
+            // A dropped UI recipient must not prevent other subscribers from
+            // observing completion or leave discovery marked in flight.
+            for callback in callbacks {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(generation)));
+            }
+        });
+        if let Err(error) = spawned {
+            let mut cache = self.discovery.lock().unwrap_or_else(|e| e.into_inner());
+            if cache.in_flight == Some(generation) { cache.in_flight = None; }
+            cache.waiters.retain(|(tag, _)| *tag != generation);
+            return Err(format!("could not start model check; retry: {error}"));
+        }
+        Ok(true)
+    }
+
+    /// Cheap metadata-only source view; never authorizes worker model loading.
+    pub fn model_source(&self, dirs: &AppDirs, id: &str) -> Result<ModelSourceStatus, String> {
+        let known = self.manifests.iter().find(|model| model.id == id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let snapshot = self.location_store(dirs)?.snapshot();
+        managed_root(&snapshot)?.boundary()?;
+        let cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
+        if cache.generation == Some(snapshot.generation()) {
+            if let Some((_, result)) = cache.results.iter().find(|(key, _)| key == id) {
+                return match result {
+                    Ok(resolution) => {
+                        let selected = resolution.model.as_ref().filter(|model| known_selection_current(&snapshot, known, model));
+                        Ok(ModelSourceStatus {
+                            source: selected.map(|m| match m.provenance {
+                                Provenance::HuggingFaceBorrowed => format!("Hugging Face · {}", m.path.display()),
+                                Provenance::Managed => m.path.display().to_string(),
+                            }).unwrap_or_default(),
+                            borrowed: selected.is_some_and(|m| m.provenance == Provenance::HuggingFaceBorrowed),
+                            error: resolution.invalid_candidates.iter().map(|c| format!("{}: {:?}", c.path.display(), c.reason)).collect::<Vec<_>>().join("\n"),
+                        })
+                    },
+                    Err(error) => Ok(ModelSourceStatus { error: error.clone(), ..Default::default() }),
+                };
+            }
+        }
+        Ok(ModelSourceStatus::default())
+    }
+
+    /// Idle-only eviction. A job admitted after Apply wins; never cancel it.
+    pub fn clear_idle(&self) -> Result<(), String> {
+        let _idle = self.gate.begin("model cache reset")?;
+        let mut model = self.model.try_lock().map_err(|_| "transcriber busy")?;
+        *model = None;
+        Ok(())
     }
 
     /// Streams one model from Concat's mirror into the models folder. Blocks
@@ -760,25 +1467,31 @@ impl Transcriber {
         id: &str,
         mut progress: impl FnMut(DownloadProgress),
     ) -> Result<(), String> {
+        let lease = self.location_store(dirs)?.admit()?;
         let job = self.downloads.begin("model download")?;
-        let destination = model_file(dirs, id)?;
-        if destination.is_file() {
-            return Ok(());
-        }
-        let estimate = known(id).map(|model| model.approx_bytes).unwrap_or(0);
-        let partial = destination.with_extension("bin.part");
-        let (received, total) = crate::fetch_model(
-            &model_archive(id),
-            &model_upstream(id),
-            &partial,
+        let model = known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let file = model_archive(id);
+        let manifest = ModelManifest {
             id,
-            estimate,
-            known(id).map(|model| model.sha256).unwrap_or(""),
-            job.cancel_flag(),
-            &mut progress,
-        )?;
-        std::fs::rename(&partial, &destination)
-            .map_err(|error| format!("could not finish {}: {error}", destination.display()))?;
+            file: &file,
+            bytes: model.approx_bytes,
+            sha256: model.sha256,
+        };
+        self.refresh_discovery();
+        let fetched = fetch_managed(lease.snapshot(), &manifest, |partial| {
+            crate::fetch_model(
+                &file,
+                &model_upstream(id),
+                partial,
+                id,
+                model.approx_bytes,
+                model.sha256,
+                job.cancel_flag(),
+                &mut progress,
+            )
+        });
+        self.refresh_discovery();
+        let Some((received, total)) = fetched? else { return Ok(()); };
         progress(DownloadProgress {
             id: id.to_owned(),
             received,
@@ -808,22 +1521,31 @@ impl Transcriber {
 
     /// Removes a downloaded model file, unless a transcription is using it.
     pub fn delete_model(&self, dirs: &AppDirs, id: &str) -> Result<(), String> {
-        let file = model_file(dirs, id)?;
+        known(id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let lease = self.location_store(dirs)?.admit()?;
+        let _transcription = self.gate.begin("model deletion")?;
+        let _download = self.downloads.begin("model deletion")?;
+        let root = managed_root(lease.snapshot())?;
+        let child = PathBuf::from(model_archive(id));
+        if !root.destination(&child)?.is_file() {
+            return Err("no managed model to remove; borrowed models cannot be removed".into());
+        }
         let mut loaded = self.model.try_lock().map_err(|_| {
             "a transcription is running - wait for it or cancel it first".to_owned()
         })?;
-        if loaded.as_ref().is_some_and(|model| model.id == id) {
+        if loaded.as_ref().is_some_and(|model| model.key.id == id) {
             *loaded = None;
         }
-        std::fs::remove_file(&file)
-            .map_err(|error| format!("could not remove {}: {error}", file.display()))
+        let result = root.remove(&child, Provenance::Managed);
+        self.refresh_discovery();
+        result
     }
 
     /// The model still loaded from the last run, which the next run on it
     /// does not load again. None while a run holds it.
     pub fn loaded_model(&self) -> Option<String> {
         let loaded = self.model.try_lock().ok()?;
-        loaded.as_ref().map(|model| model.id.clone())
+        loaded.as_ref().map(|model| model.key.id.clone())
     }
 
     /// Transcribes one clip's audio window into caption segments. Blocks
@@ -876,19 +1598,20 @@ impl Transcriber {
         stop: Option<Arc<AtomicBool>>,
         mut progress: impl FnMut(JobStage) + Send + 'static,
     ) -> Result<Vec<Segment>, String> {
+        let lease = self.location_store(dirs)?.admit()?;
         let job = match stop {
             Some(stop) => self.gate.begin_with("transcription", stop)?,
             None => self.gate.begin("transcription")?,
         };
         let cancel = job.cancel_handle();
 
-        let model_path = model_file(dirs, &request.model_id)?;
-        if !model_path.is_file() {
-            return Err(format!(
+        let resolved = resolve_model(lease.snapshot(), &request.model_id)?.ok_or_else(|| {
+            format!(
                 "model {} is not downloaded - see Settings > Transcriber",
                 request.model_id
-            ));
-        }
+            )
+        })?;
+        let model_path = resolved.path.clone();
         // NaN is refused along with zero and negative windows.
         if request.window.is_nan() || request.window <= 0.0 {
             return Err("nothing to transcribe: the clip covers no time".to_owned());
@@ -930,7 +1653,7 @@ impl Transcriber {
         // and the captions are timed by it. A clip in which Silero hears no
         // speech at all has nothing to caption: whisper given music or
         // silence alone is where "thanks for watching" came from.
-        let speech = speech_spans(dirs, &samples, threads);
+        let speech = speech_spans(lease.snapshot(), &samples, threads);
         let reel = match &speech {
             Some(spans) if recipe.speech_only => SpeechReel::cut(&samples, spans),
             _ => SpeechReel::whole(&samples),
@@ -956,10 +1679,19 @@ impl Transcriber {
             .model
             .lock()
             .map_err(|_| "transcriber state poisoned".to_owned())?;
-        if loaded
-            .as_ref()
-            .is_none_or(|model| model.id != request.model_id || model.gpu != recipe.gpu)
+        if resolver::identity(&model_path).map_err(|e| format!("model identity: {e:?}"))?
+            != resolved.identity
         {
+            return Err("model changed after verification".into());
+        }
+        let key = EngineKey {
+            id: request.model_id.clone(),
+            gpu: recipe.gpu,
+            generation: lease.snapshot().generation(),
+            path: model_path.clone(),
+            identity: resolved.identity.clone(),
+        };
+        if loaded.as_ref().is_none_or(|model| model.key != key) {
             // Load before overwriting: a failed load keeps the old model.
             progress(JobStage::Loading);
             cpu_backend()?;
@@ -969,11 +1701,12 @@ impl Transcriber {
             }
             let context = WhisperContext::new_with_params(&model_path, context_params)
                 .map_err(|error| format!("could not load the model: {error}"))?;
-            *loaded = Some(LoadedModel {
-                id: request.model_id.clone(),
-                gpu: recipe.gpu,
-                context,
-            });
+            if resolver::identity(&model_path).map_err(|e| format!("model identity: {e:?}"))?
+                != resolved.identity
+            {
+                return Err("model changed while loading".into());
+            }
+            *loaded = Some(LoadedModel { key, context });
         }
         let context = &loaded.as_ref().expect("model loaded above").context;
         let mut state = context
@@ -1475,6 +2208,33 @@ mod tests {
     }
 
     #[test]
+    fn large_v3_is_registered_without_changing_turbo_order() {
+        let ids: Vec<_> = KNOWN_MODELS.iter().map(|model| model.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "tiny.en",
+                "tiny",
+                "base.en",
+                "base",
+                "small.en",
+                "small",
+                "large-v3",
+                "large-v3-turbo-q8_0"
+            ]
+        );
+        let large = known("large-v3").expect("Large v3 is registered");
+        assert!(!large.english_only);
+        assert_eq!(large.approx_bytes, 3_095_033_483);
+        assert_eq!(
+            large.sha256,
+            "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"
+        );
+        assert!(known("large-v2").is_none());
+        assert!(Transcriber::model_sources("../large-v3").is_none());
+    }
+
+    #[test]
     fn turbo_ends_the_table() {
         let turbo = KNOWN_MODELS.last().expect("a model table");
         assert_eq!(turbo.id, "large-v3-turbo-q8_0");
@@ -1493,11 +2253,210 @@ mod tests {
     }
 
     #[test]
+    fn wrong_local_large_v3_is_refused_without_installing() {
+        let scratch = diagnostic_temp();
+        let wrong = scratch.join("wrong.bin");
+        std::fs::write(&wrong, b"not a model").unwrap();
+        let dirs = AppDirs::under(&scratch.join("data"));
+        concat_host::models::supply(&model_archive("large-v3"), wrong.clone());
+        let error = Transcriber::new()
+            .download_model(&dirs, "large-v3", |_| {})
+            .unwrap_err();
+        assert!(error.contains("is not ggml-large-v3.bin"), "{error}");
+        assert_eq!(std::fs::read(&wrong).unwrap(), b"not a model");
+        assert!(!model_file(&dirs, "large-v3").unwrap().exists());
+        assert!(
+            !Transcriber::new()
+                .status(&dirs)
+                .unwrap()
+                .models
+                .iter()
+                .find(|m| m.id == "large-v3")
+                .unwrap()
+                .downloaded
+        );
+    }
+
+    fn diagnostic_temp() -> PathBuf {
+        let name = format!(
+            "concat-large-v3-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let path = std::env::temp_dir().join(name);
+        std::fs::create_dir(&path).unwrap();
+        path.canonicalize().unwrap()
+    }
+
+    // Validate physical paths before creating any application directories.
+    fn diagnostic_inputs(
+        root: Option<PathBuf>,
+        audio: Option<PathBuf>,
+        model: Option<PathBuf>,
+    ) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+        let root = root
+            .ok_or("missing CONCAT_LARGE_V3_TEST_ROOT")?
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        let temps: Vec<_> = [std::env::temp_dir(), PathBuf::from("/tmp")]
+            .into_iter()
+            .filter_map(|p| p.canonicalize().ok())
+            .collect();
+        if !root.is_dir() || temps.contains(&root) || !temps.iter().any(|t| root.starts_with(t)) {
+            return Err("root must be a strict child of a system temporary directory".into());
+        }
+        let audio = audio
+            .ok_or("missing CONCAT_LARGE_V3_TEST_AUDIO")?
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        let model = model
+            .ok_or("missing CONCAT_LARGE_V3_TEST_MODEL")?
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        if [&audio, &model]
+            .iter()
+            .any(|p| !p.is_file() || !p.starts_with(&root))
+        {
+            return Err("audio and model must be files physically inside the scratch root".into());
+        }
+        Ok((root, audio, model))
+    }
+
+    #[test]
+    fn large_v3_diagnostic_refuses_missing_and_escaping_inputs() {
+        assert!(diagnostic_inputs(None, None, None).is_err());
+        let root = diagnostic_temp();
+        let audio = root.join("audio");
+        let model = root.join("model");
+        std::fs::write(&audio, b"audio").unwrap();
+        std::fs::write(&model, b"model").unwrap();
+        assert!(
+            diagnostic_inputs(Some(root.clone()), Some(audio.clone()), Some(model.clone())).is_ok()
+        );
+        assert!(diagnostic_inputs(Some(root.clone()), None, Some(model.clone())).is_err());
+        assert!(diagnostic_inputs(Some(root.clone()), Some(audio.clone()), None).is_err());
+        assert!(
+            diagnostic_inputs(
+                Some(std::env::temp_dir()),
+                Some(audio.clone()),
+                Some(model.clone())
+            )
+            .is_err()
+        );
+        let outside = diagnostic_temp().join("outside");
+        std::fs::write(&outside, b"outside").unwrap();
+        assert!(
+            diagnostic_inputs(
+                Some(root.clone()),
+                Some(outside.clone()),
+                Some(model.clone())
+            )
+            .is_err()
+        );
+        #[cfg(unix)]
+        {
+            let link = root.join("escape");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            assert!(diagnostic_inputs(Some(root), Some(link), Some(model)).is_err());
+        }
+    }
+
+    /// Run only in a separate process with runtime networking denied.
+    /// All three inputs must be explicit scratch paths; no app discovery.
+    #[test]
+    #[ignore = "needs scratch Large v3 and speech audio; run with networking denied"]
+    fn large_v3_transcribes_scratch_audio() {
+        let (root, audio, model) = diagnostic_inputs(
+            std::env::var_os("CONCAT_LARGE_V3_TEST_ROOT").map(PathBuf::from),
+            std::env::var_os("CONCAT_LARGE_V3_TEST_AUDIO").map(PathBuf::from),
+            std::env::var_os("CONCAT_LARGE_V3_TEST_MODEL").map(PathBuf::from),
+        )
+        .expect("explicit scratch inputs");
+        let data = root.join(format!(
+            "rust-run-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&data).expect("new isolated data root");
+        let dirs = AppDirs::under(&data);
+        let source_size = std::fs::metadata(&model).unwrap().len();
+        assert_eq!(source_size, known("large-v3").unwrap().approx_bytes);
+        let transcriber = Transcriber::new();
+        concat_host::models::supply(&model_archive("large-v3"), model.clone());
+        transcriber
+            .download_model(&dirs, "large-v3", |_| {})
+            .expect("install supplied model with digest validation");
+        assert_eq!(std::fs::metadata(&model).unwrap().len(), source_size);
+        let path = audio.to_string_lossy().into_owned();
+        let mut decoder = AudioDecoder::open(
+            &path,
+            &AudioOptions {
+                start: Some(0.0),
+                duration: None,
+                filters: Vec::new(),
+                rate: SAMPLE_RATE,
+                channels: 1,
+                format: SampleFormat::F32,
+                stream: None,
+            },
+        )
+        .unwrap();
+        let duration = decoder.collect_f32().unwrap().len() as f64 / SAMPLE_RATE as f64;
+        assert!(
+            duration > 0.0 && duration <= 120.1,
+            "short diagnostic audio only"
+        );
+        drop(decoder);
+        let segments = transcriber
+            .transcribe(
+                &dirs,
+                &TranscribeRequest {
+                    path,
+                    audio_stream: None,
+                    source_start: 0.0,
+                    window: duration,
+                    model_id: "large-v3".into(),
+                    language: Some("en".into()),
+                },
+                |_| {},
+            )
+            .expect("normal Rust transcription");
+        assert!(!segments.is_empty());
+        let mut previous = 0.0;
+        for segment in &segments {
+            assert!(!segment.text.trim().is_empty());
+            assert!(segment.start.is_finite() && segment.end.is_finite());
+            assert!(
+                segment.start >= previous
+                    && segment.start < segment.end
+                    && segment.end <= duration + 0.1,
+                "{segment:?}"
+            );
+            for p in [segment.no_speech_p, segment.min_token_p] {
+                assert!(p.is_finite() && (0.0..=1.0).contains(&p));
+            }
+            previous = segment.start;
+        }
+        let json = serde_json::to_string_pretty(&segments).unwrap();
+        std::fs::write(data.join("segments.json"), &json).unwrap();
+        println!("LARGE_V3_EVIDENCE={}\n{json}", data.display());
+        drop(transcriber);
+    }
+
+    #[test]
     fn status_lists_every_model_undownloaded_in_an_empty_data_dir() {
         let scratch =
             std::env::temp_dir().join(format!("concat-whisper-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&scratch);
-        let status = Transcriber::status(&AppDirs::under(&scratch)).expect("status");
+        let status = Transcriber::new()
+            .status(&AppDirs::under(&scratch))
+            .expect("status");
         assert_eq!(status.models.len(), KNOWN_MODELS.len());
         assert!(status.models.iter().all(|model| !model.downloaded));
         let _ = std::fs::remove_dir_all(&scratch);
@@ -1524,7 +2483,7 @@ mod tests {
         assert!(refused.contains(&format!("is not {file}")), "{refused}");
         let digest = known(turbo).expect("turbo is in the table").sha256;
         assert!(refused.contains(digest), "{refused}");
-        let status = Transcriber::status(&dirs).expect("status");
+        let status = Transcriber::new().status(&dirs).expect("status");
         let listed = status
             .models
             .iter()

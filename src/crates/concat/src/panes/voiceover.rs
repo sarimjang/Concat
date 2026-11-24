@@ -196,7 +196,7 @@ struct Running {
     /// Where the playhead was when it was paused: where the picture
     /// carries on from, wherever the playhead was moved meanwhile, so the
     /// take and the picture stay one continuous run.
-    held: f32,
+    held: f64,
 }
 
 /// The take that landed last, for Retake.
@@ -549,7 +549,7 @@ impl VoiceoverPane {
         // panel says otherwise. At the end of the cut there is nothing to
         // roll, and the take just records.
         studio.host.playback.set_muted(studio.prefs.voiceover.mute);
-        if !studio.playing && studio.playhead < studio.duration() {
+        if !studio.playing && studio.playhead < studio.timeline().duration() {
             studio.play_toggle();
         }
         self.take = Some(Running {
@@ -587,10 +587,10 @@ impl VoiceoverPane {
         if let Some(held) = self.take.as_ref().map(|take| take.held)
             && (studio.playhead - held).abs() > 1e-4
         {
-            studio.seek(held);
+            studio.seek_f64(held);
         }
         mic.resume();
-        if !studio.playing && studio.playhead < studio.duration() {
+        if !studio.playing && studio.playhead < studio.timeline().duration() {
             studio.play_toggle();
         }
         self.phase = Phase::Recording;

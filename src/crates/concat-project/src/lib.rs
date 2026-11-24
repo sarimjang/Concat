@@ -44,6 +44,313 @@ pub use editor::{Editor, RetiredFields};
 pub use model::Project;
 
 #[cfg(test)]
+mod caption_command_tests {
+    use crate::commands::ClipPatch;
+    use crate::model::{CaptionConfidence, TextStyle};
+    use crate::{Command, Editor};
+
+    fn confidence() -> CaptionConfidence {
+        CaptionConfidence {
+            text: "Hello".into(),
+            min_token_p: 0.2,
+            no_speech_p: 0.8,
+        }
+    }
+
+    fn caption() -> Command {
+        Command::AddTranscribedCaption {
+            track_id: None,
+            above: true,
+            start: 1.0,
+            style: Some(TextStyle {
+                content: "Hello".into(),
+                ..Default::default()
+            }),
+            duration: Some(4.0),
+            offset_y: Some(0.3),
+            confidence: confidence(),
+        }
+    }
+
+    #[test]
+    fn caption_creation_matches_title_placement_and_style() {
+        for above in [false, true] {
+            for named in [false, true] {
+                for defaults in [false, true] {
+                    let mut plain = Editor::new();
+                    let occupied = plain
+                        .apply(Command::AddTextClip {
+                            track_id: None,
+                            above: false,
+                            start: 0.0,
+                            style: None,
+                            duration: Some(8.0),
+                            offset_y: None,
+                        })
+                        .unwrap()
+                        .created_id
+                        .unwrap();
+                    let track = plain
+                        .project()
+                        .active()
+                        .clip(&occupied)
+                        .unwrap()
+                        .track_id
+                        .clone();
+                    let mut transcribed = Editor::new();
+                    transcribed
+                        .apply(Command::AddTextClip {
+                            track_id: None,
+                            above: false,
+                            start: 0.0,
+                            style: None,
+                            duration: Some(8.0),
+                            offset_y: None,
+                        })
+                        .unwrap();
+                    let track_id = named.then_some(track);
+                    // Out-of-range but finite style must not acquire extra tidy semantics.
+                    let style = (!defaults).then(|| TextStyle {
+                        content: "Hello".into(),
+                        font_size: -5.0,
+                        ..Default::default()
+                    });
+                    let duration = (!defaults).then_some(-2.0);
+                    let offset_y = (!defaults).then_some(100.0);
+                    let a = plain
+                        .apply(Command::AddTextClip {
+                            track_id: track_id.clone(),
+                            above,
+                            start: 1.0,
+                            style: style.clone(),
+                            duration,
+                            offset_y,
+                        })
+                        .unwrap()
+                        .created_id
+                        .unwrap();
+                    let b = transcribed
+                        .apply(Command::AddTranscribedCaption {
+                            track_id,
+                            above,
+                            start: 1.0,
+                            style,
+                            duration,
+                            offset_y,
+                            confidence: confidence(),
+                        })
+                        .unwrap()
+                        .created_id
+                        .unwrap();
+                    let mut actual = transcribed.project().active().clip(&b).unwrap().clone();
+                    assert_eq!(actual.caption_confidence.take(), Some(confidence()));
+                    assert_eq!(&actual, plain.project().active().clip(&a).unwrap());
+                    assert!(transcribed.undo());
+                    assert!(transcribed.project().active().clip(&b).is_none());
+                    assert!(transcribed.redo());
+                    assert_eq!(
+                        transcribed
+                            .project()
+                            .active()
+                            .clip(&b)
+                            .unwrap()
+                            .caption_confidence,
+                        Some(confidence())
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn caption_invalid_confidence_is_dropped_but_invalid_creation_is_rejected() {
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.1, 1.1] {
+            for token in [false, true] {
+                let mut command = caption();
+                if let Command::AddTranscribedCaption { confidence, .. } = &mut command {
+                    if token {
+                        confidence.min_token_p = invalid;
+                    } else {
+                        confidence.no_speech_p = invalid;
+                    }
+                }
+                assert!(!command.has_non_finite());
+                let mut editor = Editor::new();
+                let id = editor.apply(command).unwrap().created_id.unwrap();
+                let clip = editor.project().active().clip(&id).unwrap();
+                assert!(clip.caption_confidence.is_none());
+                assert_eq!((clip.start, clip.duration, clip.offset_y), (1.0, 4.0, 0.3));
+            }
+        }
+        for field in 0..4 {
+            let mut command = caption();
+            if let Command::AddTranscribedCaption {
+                start,
+                duration,
+                offset_y,
+                style,
+                ..
+            } = &mut command
+            {
+                match field {
+                    0 => *start = f64::NAN,
+                    1 => *duration = Some(f64::INFINITY),
+                    2 => *offset_y = Some(f64::NAN),
+                    _ => style.as_mut().unwrap().font_size = f64::NAN,
+                }
+            }
+            assert!(command.has_non_finite());
+            assert!(Editor::new().apply(command).is_err());
+        }
+    }
+
+    #[test]
+    fn caption_copy_split_style_and_editor_history_retain_source() {
+        let mut editor = Editor::new();
+        let id = editor.apply(caption()).unwrap().created_id.unwrap();
+        let source = editor.project().active().clip(&id).unwrap().clone();
+        let target = editor
+            .apply(Command::AddTextClip {
+                track_id: None,
+                above: true,
+                start: 8.0,
+                style: None,
+                duration: Some(4.0),
+                offset_y: None,
+            })
+            .unwrap()
+            .created_id
+            .unwrap();
+        editor
+            .apply(Command::MatchClip {
+                clip_id: target.clone(),
+                like: Box::new(source.clone()),
+            })
+            .unwrap();
+        assert_eq!(
+            editor
+                .project()
+                .active()
+                .clip(&target)
+                .unwrap()
+                .caption_confidence,
+            Some(confidence())
+        );
+        assert!(
+            editor
+                .project()
+                .active()
+                .clip(&target)
+                .unwrap()
+                .needs_caption_review()
+        );
+        editor
+            .apply(Command::SplitClips {
+                clip_ids: vec![id.clone()],
+                time: 3.0,
+            })
+            .unwrap();
+        let pieces: Vec<_> = editor
+            .project()
+            .active()
+            .clips
+            .iter()
+            .filter(|clip| clip.start < 5.0)
+            .collect();
+        assert_eq!(pieces.len(), 2);
+        assert!(pieces.iter().all(
+            |clip| clip.caption_confidence == Some(confidence()) && clip.needs_caption_review()
+        ));
+        let mut style = source.text.unwrap();
+        style.color = "#ff0000".into();
+        editor
+            .apply(Command::UpdateClip {
+                clip_id: id.clone(),
+                patch: ClipPatch {
+                    text: Some(Some(style.clone())),
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        assert!(
+            editor
+                .project()
+                .active()
+                .clip(&id)
+                .unwrap()
+                .needs_caption_review()
+        );
+        style.content = "Edited".into();
+        editor
+            .apply(Command::UpdateClip {
+                clip_id: id.clone(),
+                patch: ClipPatch {
+                    text: Some(Some(style)),
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        assert!(
+            !editor
+                .project()
+                .active()
+                .clip(&id)
+                .unwrap()
+                .needs_caption_review()
+        );
+        assert!(editor.undo());
+        assert!(
+            editor
+                .project()
+                .active()
+                .clip(&id)
+                .unwrap()
+                .needs_caption_review()
+        );
+        assert!(editor.redo());
+        assert!(
+            !editor
+                .project()
+                .active()
+                .clip(&id)
+                .unwrap()
+                .needs_caption_review()
+        );
+        assert_eq!(
+            editor
+                .project()
+                .active()
+                .clip(&id)
+                .unwrap()
+                .caption_confidence,
+            Some(confidence())
+        );
+    }
+
+    #[test]
+    fn caption_internal_command_is_not_wire_accessible() {
+        for payload in [
+            serde_json::json!({"op":"addTranscribedCaption"}),
+            serde_json::json!({"op":"addTranscribedCaption", "start":0, "confidence":{"text":"Hello","minTokenP":0.2,"noSpeechP":0.0}}),
+        ] {
+            let error = serde_json::from_value::<Command>(payload)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("unknown variant"), "{error}");
+        }
+        let public: Command =
+            serde_json::from_value(serde_json::json!({"op":"addTextClip", "start":0})).unwrap();
+        assert!(matches!(public, Command::AddTextClip { .. }));
+        #[cfg(feature = "schema")]
+        {
+            let schema = serde_json::to_string(&schemars::schema_for!(Command)).unwrap();
+            assert!(!schema.contains("addTranscribedCaption"));
+            assert!(schema.contains("addTextClip"));
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use serde_json::json;
 
@@ -5575,8 +5882,12 @@ mod tests {
         // is what the knob falls back to once the keys come off.
         assert!((link.value_at("exposure", 0.5, 0.0)).abs() < 1e-9);
         assert_eq!(link.params_at(0.25).get("exposure").copied(), Some(-0.5));
-        assert_eq!(link.keys_around("exposure", 0.5), (Some(0.0), Some(1.0)));
-        assert!(link.key_at("exposure", 1.0).is_some());
+        let tolerance = crate::model::KeyTolerance::new(
+            editor.project().active().clip(&clip_id).expect("clip").duration,
+            editor.project().active().video.rate(),
+        );
+        assert_eq!(link.keys_around_with_tolerance("exposure", 0.5, tolerance), (Some(0.0), Some(1.0)));
+        assert!(link.key_at_with_tolerance("exposure", 1.0, tolerance).is_some());
 
         let document = editor.to_document(&settings());
         let restored = Editor::from_document(&document).expect("loads");

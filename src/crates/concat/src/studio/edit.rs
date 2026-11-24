@@ -325,14 +325,14 @@ impl Studio {
     /// none that way. Counted in whole frames, so a playhead parked on a
     /// cut is on it and the next press goes on to the one beyond, however
     /// the seconds round. Up and Down, as Premiere and Resolve put them.
-    pub fn edit_point(&self, forward: bool) -> f32 {
+    pub fn edit_point(&self, forward: bool) -> f64 {
         let spans: Vec<(f64, f64)> = self
             .timeline()
             .clips
             .iter()
             .map(|clip| (clip.start, clip.duration))
             .collect();
-        edit_point(&spans, self.playhead, self.frame_rate(), forward)
+        edit_point(&spans, self.playhead, self.timeline().video.rate(), forward)
     }
 
     /// Clip edges, the playhead and zero all pull, and the nearest inside
@@ -352,12 +352,13 @@ impl Studio {
             if moving.contains(&clip.id.as_str()) {
                 continue;
             }
-            targets.push(clip.start as f32);
-            targets.push((clip.start + clip.duration) as f32);
+            targets.push(clip.start);
+            targets.push(clip.start + clip.duration);
         }
-        let mut best = 0.0;
-        let mut best_distance = threshold;
+        let mut best = 0.0_f64;
+        let mut best_distance = f64::from(threshold);
         for &edge in edges {
+            let edge = f64::from(edge);
             for &target in &targets {
                 let distance = (target - edge).abs();
                 if distance < best_distance {
@@ -366,16 +367,17 @@ impl Studio {
                 }
             }
         }
-        best
+        best as f32
     }
 
     pub fn snapped(&self, time: f32, threshold: f32, exclude: &str) -> f32 {
         if !self.lanes.snap {
             return time;
         }
+        let time = f64::from(time);
         let mut best = time;
-        let mut best_distance = threshold;
-        let mut consider = |target: f32| {
+        let mut best_distance = f64::from(threshold);
+        let mut consider = |target: f64| {
             let distance = (target - time).abs();
             if distance < best_distance {
                 best = target;
@@ -388,10 +390,10 @@ impl Studio {
             if clip.id == exclude {
                 continue;
             }
-            consider(clip.start as f32);
-            consider((clip.start + clip.duration) as f32);
+            consider(clip.start);
+            consider(clip.start + clip.duration);
         }
-        best
+        best as f32
     }
 
     // ── changing the edit ──
@@ -442,7 +444,7 @@ impl Studio {
         self.end_burst();
         log::info!("edit: {}", command_name(&command));
         self.flush_commit();
-        self.echo = None;
+        self.take_preview_echo();
         // Anything but an inspector commit ends the coalescing window; the
         // commit path sets `last_commit` again right after calling here.
         self.last_commit = None;
@@ -472,7 +474,7 @@ impl Studio {
         // A knob's gesture, folded into one step; said at Debug, since a
         // dial turned is many of these.
         log::debug!("edit: {} ({gesture})", command_name(&command));
-        self.echo = None;
+        self.take_preview_echo();
         let session = self.session.as_mut()?;
         let before = session.video().color_space;
         match session.apply_within(Some(gesture), command) {
@@ -514,6 +516,7 @@ impl Studio {
     fn after_change(&mut self) {
         self.dirty = true;
         self.revision += 1;
+        self.reconcile_markers();
         self.assign_media_rows();
         let survivors: HashSet<String> = self
             .timeline()
@@ -532,8 +535,9 @@ impl Studio {
     }
 
     pub fn undo(&mut self) {
+        self.clear_marker_focus();
         self.flush_commit();
-        self.echo = None;
+        self.take_preview_echo();
         self.words = None;
         if let Some(session) = self.session.as_mut()
             && session.can_undo()
@@ -544,8 +548,9 @@ impl Studio {
     }
 
     pub fn redo(&mut self) {
+        self.clear_marker_focus();
         self.flush_commit();
-        self.echo = None;
+        self.take_preview_echo();
         self.words = None;
         if let Some(session) = self.session.as_mut()
             && session.can_redo()
@@ -555,15 +560,30 @@ impl Studio {
         }
     }
 
+    pub(super) fn take_preview_echo(&mut self) -> Option<Project> {
+        let (echo, queue) = self.preview_transient.take_echo(&mut self.echo);
+        if queue {
+            self.queue_preview_refresh();
+        }
+        echo
+    }
+
     /// Starts a gesture's preview: the echo is a clone of the project the
     /// pointer will mutate.
     pub fn begin_echo(&mut self) {
+        // A new gesture must not inherit a marker's uncommitted time.
+        self.cancel_marker_drag();
         if self.echo.is_none() {
             self.echo = Some(self.project().clone());
+            self.invalidate_preview();
         }
     }
 
     pub fn echo_clip_mut(&mut self, id: &str) -> Option<&mut Clip> {
+        // All visual echo mutation goes through this mutable access boundary.
+        if self.echo.as_ref()?.active().clips.iter().any(|clip| clip.id == id) {
+            self.invalidate_preview();
+        }
         self.echo.as_mut()?.active_mut().clip_mut(id)
     }
 

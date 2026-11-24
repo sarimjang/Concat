@@ -62,6 +62,25 @@ fn scratch(project: &Project, media_id: &str) -> Option<Project> {
     Some(scratch)
 }
 
+/// Clock progress is not an explicit seek: clamp the end without changing
+/// the GUI generation. The caller requests the stopped context at natural end.
+fn source_position(position: f64, duration: f64) -> (f64, bool) {
+    let time = position.min(duration);
+    (time, time >= duration)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_clock_progress_and_natural_end() {
+        assert_eq!(source_position(1.2, 10.), (1.2, false));
+        assert_eq!(source_position(10., 10.), (10., true));
+        assert_eq!(source_position(10.2, 10.), (10., true));
+    }
+}
+
 impl Studio {
     /// A card was clicked. A sound plays, or pauses when it is the one
     /// playing; a picture goes on the monitor, paused at its start.
@@ -227,6 +246,7 @@ impl Studio {
             source.playing = false;
             source.timer.stop();
             self.host.playback.pause();
+            self.request_preview();
             return;
         }
         if source.time >= source.duration - 1e-3 {
@@ -244,8 +264,8 @@ impl Studio {
                     let Some(source) = studio.source.as_mut() else {
                         return;
                     };
-                    source.time = position.min(source.duration);
-                    let ended = source.time >= source.duration;
+                    let (time, ended) = source_position(position, source.duration);
+                    source.time = time;
                     if ended {
                         source.playing = false;
                         source.timer.stop();
@@ -259,6 +279,7 @@ impl Studio {
             },
         );
         self.wake_meters();
+        self.request_preview();
     }
 
     /// The monitor's timecode moved through the source.
@@ -268,7 +289,9 @@ impl Studio {
         };
         source.time = seconds.clamp(0.0, source.duration);
         let time = source.time;
-        if source.playing {
+        let playing = source.playing;
+        self.invalidate_preview();
+        if playing {
             self.host.playback.play(time);
         } else {
             self.host.playback.seek(time);
@@ -279,6 +302,7 @@ impl Studio {
     /// What the window shows of the source: the chip, the card's line, the
     /// monitor's readout.
     pub fn publish_source(&self, app: &crate::ui::App) {
+        self.publish_timecode(app);
         let preview = app.global::<SourcePreview>();
         match self.source.as_ref() {
             Some(source) => {

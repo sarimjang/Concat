@@ -91,11 +91,121 @@ def unescape(text: str) -> str:
     return text.replace('\\"', '"').replace("\\\\", "\\")
 
 
+def rust_tokens(text: str, literals: bool = False):
+    """Yield structural tokens and offsets, ignoring Rust lexical contents.
+
+    This is only for finding item boundaries, not parsing Rust expressions.
+    In particular, a lifetime is not a quoted character.
+    """
+    token = re.compile(
+        r'(?P<raw>(?:br|r)(?P<hashes>\#)*)"'
+        r'|(?P<string>b?\")'
+        r"|(?P<char>b?'(?:[^'\\\n]|\\(?:[nrt0\\'\"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}))')"
+        r'|(?P<word>[A-Za-z_][A-Za-z_0-9]*)'
+        r'|(?P<space>\s+)',
+    )
+    i = 0
+    while i < len(text):
+        if text.startswith('//', i):
+            end = text.find('\n', i + 2)
+            i = len(text) if end < 0 else end
+            continue
+        if text.startswith('/*', i):
+            depth = 1
+            i += 2
+            while i < len(text) and depth:
+                if text.startswith('/*', i):
+                    depth += 1
+                    i += 2
+                elif text.startswith('*/', i):
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        match = token.match(text, i)
+        if match:
+            start = i
+            i = match.end()
+            if match.group('raw') is not None:
+                # The repeated capture holds only one hash: use the prefix.
+                hashes = match.group('raw').count('#')
+                end = text.find('"' + '#' * hashes, i)
+                i = len(text) if end < 0 else end + 1 + hashes
+            elif match.group('string') is not None:
+                while i < len(text):
+                    if text[i] == '\\':
+                        i += 2
+                    elif text[i] == '"':
+                        i += 1
+                        break
+                    else:
+                        i += 1
+            elif match.group('word') is not None:
+                yield text[start:i], start, i
+            if literals and (match.group('raw') is not None or match.group('string') is not None):
+                yield text[start:i], start, i
+            continue
+        yield text[i], i, i + 1
+        i += 1
+
+
+def without_rust_tests(text: str) -> str:
+    """Remove direct cfg(test) items, retaining everything after each item.
+
+    Handles block-bodied items and semicolon-ended declarations; does not
+    evaluate cfg expressions, expand macros, or support inner cfg attributes.
+    """
+    tokens = list(rust_tokens(text))
+    gate = ['#', '[', 'cfg', '(', 'test', ')', ']']
+    spans = []
+    i = 0
+    while i < len(tokens):
+        if [t[0] for t in tokens[i:i + len(gate)]] != gate:
+            i += 1
+            continue
+        start = tokens[i][1]
+        i += len(gate)
+        # Other outer attributes belong to the same item, not its body.
+        while i + 1 < len(tokens) and tokens[i][0] == '#' and tokens[i + 1][0] == '[':
+            i += 2
+            depth = 1
+            while i < len(tokens) and depth:
+                depth += (tokens[i][0] == '[') - (tokens[i][0] == ']')
+                i += 1
+        stack = []
+        declaration = False
+        end = len(text)
+        pairs = {')': '(', ']': '[', '}': '{'}
+        while i < len(tokens):
+            value, _, end = tokens[i]
+            i += 1
+            if not stack and value in {'const', 'static', 'type', 'use', 'let'}:
+                declaration = True
+            # `const fn` is block-bodied, unlike a const initializer.
+            if not stack and value == 'fn':
+                declaration = False
+            if value in {'(', '[', '{'}:
+                stack.append(value)
+            elif value in pairs:
+                if stack and stack[-1] == pairs[value]:
+                    stack.pop()
+                    if value == '}' and not stack and not declaration:
+                        break
+            elif value == ';' and not stack:
+                break
+        spans.append((start, end))
+    # Keep newlines and separation so adjacent code cannot form a new call.
+    for start, end in reversed(spans):
+        text = text[:start] + re.sub(r'[^\n]', ' ', text[start:end]) + text[end:]
+    return text
+
+
 def live(text: str, rust: bool):
     """Code only: not the comments that describe a call, and not the tests,
     whose keys are made up."""
     if rust:
-        text = text.split("#[cfg(test)]")[0]
+        text = without_rust_tests(text)
     return "\n".join("" if line.lstrip().startswith("//") else line for line in text.split("\n"))
 
 
@@ -122,14 +232,74 @@ def write(path: pathlib.Path, data: dict) -> None:
     path.write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+# Explicit exceptions to literal t()/tf() discovery, not a general Some()
+# recognizer. Producer: studio.rs::dismissed_notice returns these keys.
+# Consumer: studio/edit.rs::confirm_dismissed passes its result to t(key).
+INDIRECT_KEYS = {
+    "settings.updateWaitsForQuit",
+    "settings.updateWaitsForRestart",
+}
+
+
+def production_function(path: pathlib.Path, name: str) -> list[str]:
+    """Significant tokens in one named production function (comments excluded)."""
+    try:
+        text = without_rust_tests(path.read_text(encoding="utf-8"))
+    except OSError:
+        return []
+    tokens = [value for value, _, _ in rust_tokens(text, literals=True)]
+    for i in range(len(tokens) - 1):
+        if tokens[i:i + 2] != ['fn', name]:
+            continue
+        start = i + 2
+        while start < len(tokens) and tokens[start] not in {'{', ';'}:
+            start += 1
+        if start == len(tokens) or tokens[start] != '{':
+            return []
+        depth = 1
+        end = start + 1
+        while end < len(tokens) and depth:
+            depth += (tokens[end] == '{') - (tokens[end] == '}')
+            end += 1
+        return tokens[start:end] if not depth else []
+    return []
+
+
+def indirect_keys() -> tuple[set[str], list[str]]:
+    producer = production_function(CRATE / 'src/studio.rs', 'dismissed_notice')
+    consumer = production_function(CRATE / 'src/studio/edit.rs', 'confirm_dismissed')
+
+    def contains(tokens, fragment):
+        return any(tokens[i:i + len(fragment)] == fragment for i in range(len(tokens)))
+
+    route = ['self', '.', 'confirm', '.', 'take', '(', ')', '.', 'as_ref',
+             '(', ')', '.', 'and_then', '(', 'dismissed_notice', ')']
+    consumes = (contains(consumer, ['if', 'let', 'Some', '(', 'key', ')', '='] + route)
+                and contains(consumer, ['t', '(', 'key', ')']))
+    found, problems = set(), []
+    for key in sorted(INDIRECT_KEYS):
+        produces = contains(producer, ['Some', '(', '"' + key + '"', ')'])
+        if not produces or not consumes:
+            missing = []
+            if not produces:
+                missing.append('producer studio.rs::dismissed_notice')
+            if not consumes:
+                missing.append('consumer studio/edit.rs::confirm_dismissed')
+            problems.append(f"stale indirect key registration: {key!r} - missing production "
+                            + ' and '.join(missing))
+        else:
+            found.add(key)
+    return found, problems
+
+
 def inventory() -> tuple[dict[str, str], list[str]]:
     """en.json as the source has it, and what cannot be made so: a key used
     in code whose English nobody has written, or a literal in a call that
     is not a key."""
     current = read(LOCALES / "en.json")
-    problems = []
+    indirect, problems = indirect_keys()
     wanted: dict[str, str] = {}
-    for key in sorted(code_keys()):
+    for key in sorted(code_keys() | indirect):
         if not KEY.match(key):
             problems.append(f"not a key: {key!r} - calls take a key such as \"common.export\"")
         elif key in current:
@@ -227,6 +397,10 @@ def main() -> int:
             print(f"languages: the app and the READMEs part on {len(apart)}; "
                   "every locale has a README and every README a locale")
         return 1 if apart else failed
+    # Inventory errors must never turn an incomplete scan into destructive
+    # locale pruning. Check mode above remains read-only and diagnostic.
+    if problems:
+        return 1
     write(LOCALES / "en.json", {"_": {"name": "English"}, **wanted})
     print(f"{len(wanted)} strings in {LOCALES / 'en.json'}")
     # A line for a string the interface no longer has is dropped: the

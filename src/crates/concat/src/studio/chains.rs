@@ -175,14 +175,14 @@ impl Studio {
     /// untouched clip carries nothing. A wheel's puck and master are knobs
     /// of their own here, `<key>.x`, `<key>.y` and `<key>.m`.
     pub fn adjust_set(&mut self, key: &str, value: f32) {
-        let point = self.key_point().map(|(_, at)| at);
+        let point = self.key_point().map(|(clip, at)| (at, self.key_tolerance(clip)));
         self.edit_adjust_link(|link, shown| match point {
             // A knob that rides is edited where the playhead is: the value
             // becomes the key there, put on if there was none. Setting the
             // constant under a ride would change nothing on screen.
-            Some(at) if shown && link.is_keyed(key) => {
+            Some((at, tolerance)) if shown && link.is_keyed(key) => {
                 let ease = ease_before(link.keys_on(key), at);
-                link.set_key(key, at, f64::from(value), ease);
+                link.set_key_with_tolerance(key, at, f64::from(value), ease, tolerance);
             }
             // Another clip of a batch keeps its own ride: the playhead's
             // place is the shown clip's, and means nothing in that one.
@@ -554,16 +554,17 @@ impl Studio {
             self.apply(Command::Batch { commands });
             return;
         };
+        let tolerance = self.key_tolerance(&clip);
         let link = &clip.video_effects[entry];
         // The knob is keyed here when its own key - a wheel's master - is.
         let on = names
             .last()
-            .is_some_and(|(name, _)| link.key_at(name, at).is_some());
+            .is_some_and(|(name, _)| link.key_at_with_tolerance(name, at, tolerance).is_some());
         let mut commands: Vec<Command> = names
             .iter()
             .filter_map(|(name, default)| {
                 if on {
-                    link.key_at(name, at).map(|_| Command::ClearEffectKey {
+                    link.key_at_with_tolerance(name, at, tolerance).map(|_| Command::ClearEffectKey {
                         clip_id: clip_id.clone(),
                         entry,
                         key: name.clone(),
@@ -624,11 +625,12 @@ impl Studio {
         let Some((name, _)) = adjust_key_names(key).pop() else {
             return;
         };
-        let (prev, next) = clip.video_effects[entry].keys_around(&name, at);
+        let tolerance = self.key_tolerance(&clip);
+        let (prev, next) = clip.video_effects[entry].keys_around_with_tolerance(&name, at, tolerance);
         let Some(target) = (if delta < 0 { prev } else { next }) else {
             return;
         };
-        self.seek((clip.start + target * clip.duration) as f32);
+        self.seek_f64(clip.start + target * clip.duration);
     }
 
     // ── the effect libraries ──
@@ -643,8 +645,9 @@ impl Studio {
     /// the strip is put away while one is running - see `shelves`.
     pub fn library_query(&mut self, shelf: i32, text: &str) {
         if let Some(view) = self.library_at(shelf) {
+            if view.query == text { return; }
             view.query = text.to_owned();
-            self.search_after_pause();
+            self.search_after_pause(shelf as usize);
         }
     }
 

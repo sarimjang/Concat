@@ -392,3 +392,163 @@ pub fn to_document(settings: &DocumentSettings, project: &Project) -> Value {
     }
     Value::Object(document)
 }
+
+#[cfg(test)]
+mod key_precision_tests {
+    use super::*;
+    use crate::editor::Editor;
+    use crate::model::{ClipKey, KeyEase, KeyProperty, ParamKey};
+
+    #[test]
+    fn documented_key_past_end_is_dropped_on_read() {
+        let input = json!({
+            "version": DOCUMENT_VERSION, "activeTimelineId": "TL1",
+            "timelines": [{"id": "TL1", "tracks": [{"id": "T1"}], "clips": [{
+                "id": "c1", "trackId": "T1", "kind": "text", "duration": 10.0,
+                "text": {"content": "Out of range"},
+                "keys": [{"property": "opacity", "at": 1.2, "value": 0.5}]
+            }]}]
+        });
+        let project = from_document(&input).unwrap();
+        assert!(project.active().clips[0].keys.is_empty());
+    }
+
+    #[test]
+    fn current_document_dense_keys_survive_editor_save_and_reopen() {
+        let keys: Vec<ClipKey> = [
+            (0.5, 0.2, KeyEase::IN),
+            (0.5005, 0.4, KeyEase::OUT),
+            (0.501, 0.8, KeyEase::IN_OUT),
+        ]
+        .into_iter()
+        .map(|(at, value, ease)| ClipKey {
+            property: KeyProperty::Opacity,
+            at,
+            value,
+            ease,
+        })
+        .collect();
+        let run: Vec<ParamKey> = keys.iter().map(|key| ParamKey {
+            at: key.at,
+            value: key.value,
+            ease: key.ease,
+        }).collect();
+        let input = json!({
+            "version": DOCUMENT_VERSION,
+            "activeTimelineId": "TL1",
+            "timelines": [{"id": "TL1", "tracks": [{"id": "T1"}], "clips": [{
+                "id": "c1", "trackId": "T1", "kind": "text",
+                "text": {"content": "Dense keys"}, "duration": 60.0,
+                "keys": keys,
+                "videoEffects": [{"id": "concat.mono", "keys": {"amount": run}}]
+            }]}]
+        });
+        let check = |project: &Project| {
+            let clip = &project.active().clips[0];
+            assert_eq!(clip.keys, keys, "count, position, value and easing survive");
+            assert_eq!(clip.video_effects[0].keys_on("amount"), run.as_slice());
+        };
+        check(&from_document(&input).expect("current document opens"));
+        let editor = Editor::from_document(&input).expect("editor opens");
+        check(editor.project());
+        let settings = DocumentSettings {
+            name: "Dense keys".into(), width: 1920, height: 1080,
+            rate_num: 30, rate_den: 1, canvas: [0, 0, 0, 255],
+        };
+        let saved = editor.to_document(&settings);
+        assert_eq!(saved["version"], json!(DOCUMENT_VERSION));
+        check(&from_document(&saved).expect("saved document opens"));
+        check(Editor::from_document(&saved).expect("editor reopens").project());
+    }
+}
+
+#[cfg(test)]
+mod caption_confidence_tests {
+    use super::*;
+
+    fn document() -> Value {
+        json!({"version": 1, "tracks": [{"id": "T1"}], "clips": [{
+            "id": "c1", "trackId": "T1", "kind": "text",
+            "text": {"content": "Hello"}
+        }]})
+    }
+
+    fn settings() -> DocumentSettings {
+        DocumentSettings {
+            name: "Captions".into(),
+            width: 1920,
+            height: 1080,
+            rate_num: 30,
+            rate_den: 1,
+            canvas: [0, 0, 0, 255],
+        }
+    }
+
+    #[test]
+    fn caption_confidence_round_trips_and_old_documents_omit_it() {
+        let old = from_document(&document()).unwrap();
+        assert!(old.active().clips[0].caption_confidence.is_none());
+        let saved = to_document(&settings(), &old);
+        assert!(saved["clips"][0].get("captionConfidence").is_none());
+        assert!(
+            saved["timelines"][0]["clips"][0]
+                .get("captionConfidence")
+                .is_none()
+        );
+
+        let mut input = document();
+        input["clips"][0]["captionConfidence"] = json!({
+            "text": "Hello", "minTokenP": 0.25, "noSpeechP": 1.0
+        });
+        let project = from_document(&input).unwrap();
+        assert!(project.active().clips[0].needs_caption_review());
+        assert!(
+            !project.active().clips[0]
+                .extra
+                .contains_key("captionConfidence")
+        );
+        let saved = to_document(&settings(), &project);
+        assert_eq!(
+            saved["clips"][0]["captionConfidence"],
+            input["clips"][0]["captionConfidence"]
+        );
+        assert_eq!(from_document(&saved).unwrap(), project);
+    }
+
+    #[test]
+    fn caption_confidence_bad_metadata_never_drops_a_valid_clip() {
+        for metadata in [
+            json!(null),
+            json!("bad"),
+            json!([]),
+            json!({}),
+            json!({"text":"Hello", "minTokenP":"bad", "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":0.1}),
+            json!({"text":42, "minTokenP":0.1, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":-0.1, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":1.1, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":0.1, "noSpeechP":-0.1}),
+            json!({"text":"Hello", "minTokenP":0.1, "noSpeechP":1.1}),
+            json!({"text":"Hello", "minTokenP":1e100, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":1.00000001, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":-1e-50, "noSpeechP":0}),
+            json!({"text":"Hello", "minTokenP":0.1, "noSpeechP":1.00000001}),
+            json!({"text":"Hello", "minTokenP":0.1, "noSpeechP":-1e-50}),
+        ] {
+            let mut input = document();
+            input["clips"][0]["captionConfidence"] = metadata;
+            let project = from_document(&input).expect("document survives");
+            assert_eq!(project.active().clips.len(), 1);
+            let clip = &project.active().clips[0];
+            assert_eq!(clip.id, "c1");
+            assert_eq!(clip.text.as_ref().unwrap().content, "Hello");
+            assert!(clip.caption_confidence.is_none());
+            assert!(!clip.needs_caption_review());
+            assert!(
+                to_document(&settings(), &project)["clips"][0]
+                    .get("captionConfidence")
+                    .is_none()
+            );
+        }
+    }
+}

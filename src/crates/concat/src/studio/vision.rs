@@ -925,8 +925,8 @@ impl Studio {
             }),
             _ => None,
         };
-        if mode == 2 {
-            self.painting = true;
+        if mode == 2 && !self.painting {
+            self.cutout_painting(true);
         }
         if cutout != clip.cutout {
             self.apply(Command::SetClipCutout {
@@ -993,6 +993,9 @@ impl Studio {
     }
 
     pub fn cutout_painting(&mut self, on: bool) {
+        if self.painting != on {
+            self.invalidate_preview();
+        }
         self.painting = on;
         if !on {
             self.pending_stroke = None;

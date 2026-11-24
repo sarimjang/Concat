@@ -453,6 +453,59 @@ pub enum Request {
         #[serde(default)]
         job: Option<String>,
     },
+
+    /// Starts a background ROI mask-tracking job over a bin video's pictures.
+    #[serde(rename = "maskTrack.start")]
+    MaskTrackStart {
+        /// The open project folder.
+        path: String,
+        /// The bin item, a video.
+        media_id: String,
+        /// Initial rectangle around the target to track.
+        seed_rect: concat_project::mask_rect::MaskRect,
+        /// Coordinate space of `seedRect`: `media-source` or `output-frame`.
+        #[serde(default = "default_media_source_space")]
+        space: concat_project::mask_rect::MaskSpace,
+        /// Coordinate unit of `seedRect`: `px` or `fraction`.
+        #[serde(default = "default_px_unit")]
+        unit: concat_project::mask_rect::MaskUnit,
+        /// First sample time in `sourceTime` seconds (0 when absent).
+        #[serde(default)]
+        start: Option<f64>,
+        /// Exclusive end time in `sourceTime` seconds (media length when absent).
+        #[serde(default)]
+        end: Option<f64>,
+        /// Seconds between samples (defaults to one frame at the media's FPS).
+        #[serde(default)]
+        every: Option<f64>,
+        /// Simplification deviation tolerance in `media-source` pixels.
+        #[serde(default)]
+        tolerance_px: Option<f64>,
+    },
+
+    /// Reports the status and simplified trajectory of a mask-tracking job.
+    #[serde(rename = "maskTrack.status")]
+    MaskTrackStatus {
+        /// The job; the last one started when absent.
+        #[serde(default)]
+        job: Option<String>,
+    },
+
+    /// Cancels a running mask-tracking job.
+    #[serde(rename = "maskTrack.cancel")]
+    MaskTrackCancel {
+        /// The job; the last one started when absent.
+        #[serde(default)]
+        job: Option<String>,
+    },
+}
+
+fn default_media_source_space() -> concat_project::mask_rect::MaskSpace {
+    concat_project::mask_rect::MaskSpace::MediaSource
+}
+
+fn default_px_unit() -> concat_project::mask_rect::MaskUnit {
+    concat_project::mask_rect::MaskUnit::Px
 }
 
 /// One template slot and the file that takes it.
@@ -587,6 +640,10 @@ pub enum Reply {
     OcrStarted(crate::ocr::OcrStarted),
     /// [`Request::OcrStatus`] and [`Request::OcrCancel`].
     Ocr(crate::ocr::OcrStatus),
+    /// [`Request::MaskTrackStart`].
+    MaskTrackStarted(crate::mask_track::MaskTrackStarted),
+    /// [`Request::MaskTrackStatus`] and [`Request::MaskTrackCancel`].
+    MaskTrack(crate::mask_track::MaskTrackStatus),
 }
 
 /// The build and the contract it speaks.

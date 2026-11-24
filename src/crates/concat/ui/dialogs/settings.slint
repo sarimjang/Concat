@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
+import { JevSettings } from "jev-settings.slint";
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
 import { NumberField } from "../primitives/number-field.slint";
@@ -31,6 +32,8 @@ export struct ModelData {
     /// 1..5, drawn as pips
     accuracy: int,
     installed: bool,
+    source: string,
+    borrowed: bool,
     /// the one this engine will use
     active: bool,
     downloading: bool,
@@ -65,6 +68,25 @@ export struct ShortcutData {
 }
 
 export struct SettingsData {
+    jev-enabled: bool,
+    jev-model: string,
+    jev-usage-month: string,
+    jev-usage-tokens: string,
+    jev-usage-cost: string,
+    jev-usage-budget: string,
+    jev-busy: bool,
+    jev-check-enabled: bool,
+    jev-check-draft: bool,
+    jev-check-status: string,
+    jev-restart: bool,
+    jev-reset: int,
+    jev-budget: string,
+    jev-status: string,
+    jev-presence: string,
+    transcriber-model-dir: string,
+    speech-model-dir: string,
+    locations-checking: bool,
+    locations-error: string,
     open: bool,
     /// 0 General, 1 Appearance, 2 Transcriber, 3 Speech, 4 Remote, 5 About,
     /// 6 Version, 7 Shortcuts
@@ -189,6 +211,7 @@ component ModelMeta inherits HorizontalLayout {
 
         if !root.model.downloading && root.model.installed: Button {
             label: I18n.t("common.remove");
+            enabled: !root.model.borrowed;
             glyph: Glyph.trash;
             danger: true;
             clicked => { root.remove(); }
@@ -313,6 +336,13 @@ component ModelRow inherits Rectangle {
                 cancel => { root.cancel(); }
                 remove => { root.remove(); }
             }
+        }
+
+        if root.model.source != "": Text {
+            text: root.model.source;
+            color: Theme.fg-muted;
+            font-size: Theme.fs-sm;
+            overflow: elide;
         }
 
         // Narrow, the quality, the size and the button go under the name, so
@@ -645,6 +675,12 @@ export component SettingsDialog inherits Modal {
     /// cannot come apart.
     in property <string> system-report;
 
+    callback jev-enabled(bool);
+    callback jev-budget(string);
+    callback jev-save-key(string);
+    callback jev-clear();
+    callback jev-check();
+    callback jev-draft-present(bool);
     callback page-changed(index: int);
     /// Opens the folder this run's log is being written into.
     callback show-log();
@@ -690,6 +726,8 @@ export component SettingsDialog inherits Modal {
     callback model-remove(id: string);
     callback model-open-link(id: string);
     callback model-choose-file(id: string);
+    callback model-folder-choose(transcription: bool);
+    callback model-folder-reset(transcription: bool);
     /// The Shortcuts page: a row asked for the next keys it should be
     /// bound to, one row put back as it ships, and all of them put back.
     callback shortcut-capture(id: string);
@@ -736,6 +774,7 @@ export component SettingsDialog inherits Modal {
         {label: I18n.t("settings.automation"), glyph: Glyph.lock, page: 4, desk: true},
         {label: I18n.t("settings.version"), glyph: Glyph.tag, page: 6, desk: true},
         {label: I18n.t("settings.about"), glyph: Glyph.sparkle, page: 5, desk: false},
+        {label: I18n.t("settings.jevTitle"), glyph: Glyph.lock, page: 8, desk: true},
     ];
 
     /// The launch screen is up: no project, so no dispatch. The capture
@@ -897,6 +936,30 @@ export component SettingsDialog inherits Modal {
             height: parent.height - body.strip;
             finger: root.phone;
 
+            if root.data.open && root.data.tab == 8 && !root.phone: JevSettings {
+                opened: root.data.open && root.data.tab == 8 && !root.phone;
+                active: root.data.jev-enabled;
+                model: root.data.jev-model;
+                usage-month: root.data.jev-usage-month;
+                usage-tokens: root.data.jev-usage-tokens;
+                usage-cost: root.data.jev-usage-cost;
+                usage-budget: root.data.jev-usage-budget;
+                busy: root.data.jev-busy;
+                check-enabled: root.data.jev-check-enabled;
+                check-draft: root.data.jev-check-draft;
+                check-status: root.data.jev-check-status;
+                restart: root.data.jev-restart;
+                reset: root.data.jev-reset;
+                budget: root.data.jev-budget;
+                status: root.data.jev-status;
+                presence: root.data.jev-presence;
+                enabled-changed(value) => { root.jev-enabled(value); }
+                budget-save(raw) => { root.jev-budget(raw); }
+                key-save(text) => { root.jev-save-key(text); }
+                key-clear => { root.jev-clear(); }
+                check => { root.jev-check(); }
+                draft-present(present) => { root.jev-draft-present(present); }
+            }
             if root.data.tab == 0: VerticalLayout {
                 padding-top: 10px;
 
@@ -1243,6 +1306,26 @@ export component SettingsDialog inherits Modal {
                     }
                 }
 
+            }
+
+            if root.data.tab == 2 || root.data.tab == 3: VerticalLayout {
+                spacing: 8px;
+                Text { text: I18n.t("settings.modelFolder"); color: Theme.fg; font-size: Theme.fs; }
+                Text {
+                    text: root.data.tab == 2 ? root.data.transcriber-model-dir : root.data.speech-model-dir;
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs-sm;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { label: I18n.t("start.chooseAFolder"); clicked => { root.model-folder-choose(root.data.tab == 2); } }
+                    Button { label: I18n.t("textPanel.resetWords"); clicked => { root.model-folder-reset(root.data.tab == 2); } }
+                }
+                if root.data.locations-checking: Text { text: I18n.t("settings.checkingModels"); color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                if root.data.locations-error != "": Text { text: root.data.locations-error; color: Theme.fg; font-size: Theme.fs-sm; wrap: word-wrap; }
+                Text { text: I18n.t("settings.modelFolderRestart"); color: Theme.fg-muted; font-size: Theme.fs-sm; wrap: word-wrap; }
             }
 
             if root.data.tab == 2: VerticalLayout {

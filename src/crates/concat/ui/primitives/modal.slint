@@ -492,6 +492,7 @@ export component DialogSection inherits VerticalLayout {
     /// a reopened sheet cannot disagree with it. Bind `open` to the same
     /// value to fold the body away while it is off.
     in property <bool> switchable;
+    in property <bool> switch-enabled: true;
     in property <bool> on;
     callback switched(on: bool);
     /// A dropdown at the header's far end, for a group whose one setting is
@@ -605,6 +606,7 @@ export component DialogSection inherits VerticalLayout {
                 Rectangle {
                     width: 30px;
                     height: 17px;
+                    opacity: root.switch-enabled ? 1 : 0.45;
                     border-radius: Theme.r-sm;
                     background: root.on ? Theme.accent : Theme.field-active;
 
@@ -623,6 +625,7 @@ export component DialogSection inherits VerticalLayout {
 
                     TouchArea {
                         mouse-cursor: pointer;
+                        enabled: root.switch-enabled;
                         clicked => { root.switched(!root.on); }
                     }
                 }

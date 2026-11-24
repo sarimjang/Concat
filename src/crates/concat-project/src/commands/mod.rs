@@ -31,6 +31,8 @@ pub use markers::{Chapter, Chapters, ChaptersError, chapters};
 mod media;
 mod redaction;
 pub use redaction::RedactionSpan;
+mod mask_track;
+pub use mask_track::MaskTrackPoint;
 mod properties;
 mod timelines;
 mod tracks;
@@ -391,6 +393,19 @@ pub enum Command {
         /// SetClipTransform. Lower thirds are made of this.
         #[serde(default)]
         offset_y: Option<f64>,
+    },
+    /// Window-only caption creation, with the placement and styling of
+    /// [`Command::AddTextClip`] and recognition evidence in the same undo step.
+    /// Invalid confidence is discarded, not a reason to reject the title.
+    #[serde(skip)]
+    AddTranscribedCaption {
+        track_id: Option<String>,
+        above: bool,
+        start: f64,
+        style: Option<TextStyle>,
+        duration: Option<f64>,
+        offset_y: Option<f64>,
+        confidence: crate::model::CaptionConfidence,
     },
     /// Places a shape: a clip with no media behind it that draws one
     /// figure over the picture, minting a "c" id. Lands the way a title
@@ -1069,6 +1084,30 @@ pub enum Command {
         #[serde(default)]
         name: Option<String>,
     },
+    /// Applies a tracked mask trajectory onto an eligible `Video` or `Layer`
+    /// clip as `Clip.mask` plus `maskX`/`maskY` keyframes in one undo step.
+    /// v1 admission requires constant 1x speed (no speed curve or freeze),
+    /// output frame-grid alignment, no placement keyframes, no stabilization,
+    /// no tracking loss (`lostAt` absent), and full target span coverage.
+    ApplyMaskTrack {
+        /// The clip receiving the tracked mask and keyframes.
+        clip_id: String,
+        /// Strictly ordered trajectory points covering the clip's span.
+        points: Vec<MaskTrackPoint>,
+        /// Coordinate space of every point's rectangle: `media-source` or `output-frame`.
+        space: crate::mask_rect::MaskSpace,
+        /// Unit of every point's rectangle: `px` or `fraction`.
+        unit: crate::mask_rect::MaskUnit,
+        /// Mask shape (`rectangle` when absent).
+        #[serde(default)]
+        shape: Option<crate::model::MaskShape>,
+        /// Keeps the outside of the shape when true (`false` when absent).
+        #[serde(default)]
+        invert: Option<bool>,
+        /// Optional `sourceTime` at which tracking was lost; presence causes atomic refusal.
+        #[serde(default)]
+        lost_at: Option<f64>,
+    },
 }
 
 /// What a command produced, beyond the new state: the ids it minted, so the
@@ -1138,6 +1177,12 @@ pub enum CommandError {
     Redaction {
         /// What is wrong with the spans or a clip they reach, and what to
         /// change.
+        reason: String,
+    },
+    /// [`Command::ApplyMaskTrack`] was refused; the sentence says why.
+    #[error("{reason}")]
+    MaskTrack {
+        /// What failed v1 admission or trajectory validation.
         reason: String,
     },
 }
@@ -1271,7 +1316,14 @@ impl Command {
                 style,
                 ..
             } => bad([*start]) || bad(*duration) || style.iter().any(|style| bad(style.numbers())),
-            Command::AddTextClip {
+            Command::AddTranscribedCaption {
+                start,
+                duration,
+                offset_y,
+                style,
+                ..
+            }
+            | Command::AddTextClip {
                 start,
                 duration,
                 offset_y,
@@ -1416,6 +1468,15 @@ impl Command {
                         || bad([rect.x0, rect.y0, rect.x1, rect.y1])
                 }) || params.iter().any(|params| bad(params.values().copied()))
             }
+            Command::ApplyMaskTrack {
+                points, lost_at, ..
+            } => {
+                bad(*lost_at)
+                    || points.iter().any(|pt| {
+                        let rect = pt.rect;
+                        bad([pt.source_time, rect.x0, rect.y0, rect.x1, rect.y1])
+                    })
+            }
             _ => false,
         }
     }
@@ -1480,6 +1541,7 @@ pub fn apply(
         | Command::AddClipAtFirstFree { .. }
         | Command::AddClipsInSequence { .. }
         | Command::AddTextClip { .. }
+        | Command::AddTranscribedCaption { .. }
         | Command::AddShapeClip { .. }
         | Command::AddLayerClip { .. }
         | Command::AddTransitionClip { .. }
@@ -1531,5 +1593,6 @@ pub fn apply(
         }
         command @ Command::SetClipMaskRect { .. } => mask_rect::apply(project, command),
         command @ Command::AddRedactionLayers { .. } => redaction::apply(project, mint, command),
+        command @ Command::ApplyMaskTrack { .. } => mask_track::apply(project, command),
     }
 }

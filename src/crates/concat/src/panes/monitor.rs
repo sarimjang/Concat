@@ -16,6 +16,13 @@
 //! the monitor - are not here: one [`crate::studio::Gesture`] spans the
 //! stage and the lanes, so they live with the timeline's.
 
+mod policy;
+mod scheduler;
+
+use policy::{PhysicalViewport, QualityPolicy};
+pub use scheduler::RequestToken;
+use scheduler::{ContextKey, Scheduler};
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -23,9 +30,23 @@ use concat_host::preview::FrameSpec;
 use concat_project::model::Project;
 
 use crate::host::{spawn_detached, spawn_frame};
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::panes::Msg;
 use crate::studio::Studio;
+
+fn frame_spec(token: &RequestToken, video: &concat_project::model::VideoSettings, proxies: bool) -> FrameSpec {
+    FrameSpec {
+        time: token.time,
+        width: token.size.width,
+        height: token.size.height,
+        moving: token.moving,
+        // Full reads the files themselves; other policies may use proxies.
+        proxy: token.size.proxy_eligible(proxies, token.moving),
+        color_space: video.color_space,
+        canvas: video.canvas,
+        nearest: token.nearest,
+    }
+}
 
 /// Everything that can happen to the monitor.
 pub enum MonitorMsg {
@@ -33,11 +54,15 @@ pub enum MonitorMsg {
     Request,
     /// The worker is done: a frame, or why not, and whether it was the
     /// exact frame asked for once a scrub rested.
-    Frame(Result<Picture, String>, FrameSpec, Lane),
+    Frame(Result<Picture, String>, FrameSpec, RequestToken),
+    /// The latest visible well, normalized using the effective window scale.
+    GeometryChanged(Option<(f64, f64)>),
+    /// Deferred dispatch after the pane is restored to Studio.
+    Pump,
     /// A scrub has rested on a picture that was only the nearest one at
     /// hand: the exact frame is wanted now.
     Refine,
-    /// The quality picker: 0 full, 1 half, 2 quarter.
+    /// Quality indices: 0 full, 1 half, 2 quarter, 3 auto.
     QualityChanged(i32),
     /// A project opened: the monitor starts clean and may complain again.
     Opened,
@@ -49,6 +74,8 @@ impl std::fmt::Debug for MonitorMsg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Request => write!(f, "Request"),
+            Self::Pump => write!(f, "Pump"),
+            Self::GeometryChanged(size) => write!(f, "GeometryChanged({size:?})"),
             Self::Refine => write!(f, "Refine"),
             Self::Frame(result, spec, lane) => write!(
                 f,
@@ -104,40 +131,164 @@ pub enum Lane {
 /// while it drags, a held arrow key every 30 to 50.
 const SCRUB_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// How long a scrub rests on a nearest picture before the exact frame is
-/// asked for: past a pause between a hand's movements, short enough that
-/// the true frame is there by the time anyone looks.
-const SCRUB_REST: std::time::Duration = std::time::Duration::from_millis(120);
+/// Normalize the unzoomed logical well exactly once. Invalid/hidden wells
+/// defer Auto, rather than rendering a placeholder.
+fn normalize_geometry(width: f64, height: f64, scale: f64) -> Option<PhysicalViewport> {
+    let width = width * scale;
+    let height = height * scale;
+    (scale.is_finite() && scale > 0. && width.is_finite() && height.is_finite()
+        && width > 0. && height > 0.)
+        .then_some(PhysicalViewport { width, height })
+}
+
+fn viewport_for_quality(quality: usize, viewport: Option<PhysicalViewport>) -> Option<PhysicalViewport> {
+    (quality == 3).then_some(viewport).flatten()
+}
+
+#[derive(Default)]
+struct Geometry {
+    active: std::collections::HashSet<i32>,
+    logical: HashMap<i32, PhysicalViewport>,
+    queued: bool,
+}
+impl Geometry {
+    // SeatBox indices are flattened dock slots, not persistent pane objects.
+    // Drop removed/kind-changed slots before Slint updates the seat model.
+    fn retain(&mut self, ids: impl IntoIterator<Item = i32>) -> bool {
+        let active = ids.into_iter().collect();
+        if self.active == active { return false; }
+        self.active = active;
+        self.logical.retain(|id, _| self.active.contains(id));
+        self.queue()
+    }
+    fn offer(&mut self, id: i32, width: f64, height: f64) -> bool {
+        if !self.active.contains(&id) { return false; }
+        let logical = normalize_geometry(width, height, 1.);
+        if self.logical.get(&id).copied() == logical { return false; }
+        match logical {
+            Some(well) => { self.logical.insert(id, well); }
+            None => { self.logical.remove(&id); }
+        }
+        self.queue()
+    }
+    fn queue(&mut self) -> bool {
+        !std::mem::replace(&mut self.queued, true)
+    }
+    fn take(&mut self, scale: f64) -> Option<PhysicalViewport> {
+        self.queued = false;
+        // Shared-image smoothness: fit ALL visible valid wells, independent
+        // of callback order. Hidden/invalid wells do not constrain others.
+        self.logical.values().copied().reduce(|a, b| PhysicalViewport {
+            width: a.width.min(b.width),
+            height: a.height.min(b.height),
+        }).and_then(|v| normalize_geometry(v.width, v.height, scale))
+    }
+}
+thread_local! {
+    static GEOMETRY: std::cell::RefCell<Geometry> = Default::default();
+}
+
+/// None explicitly resamples after a native/user scale event, even if the
+/// logical well did not change. A single deferred notification reads latest
+/// geometry and effective scale, never the native DPI a second time.
+pub(crate) fn queue_geometry(logical: Option<(i32, f64, f64)>) {
+    let queue = GEOMETRY.with(|state| {
+        let mut state = state.borrow_mut();
+        match logical {
+            Some((id, w, h)) => state.offer(id, w, h),
+            None => state.queue(),
+        }
+    });
+    dispatch_geometry(queue);
+}
+
+/// Called before seat model synchronization, so removed slots cannot report
+/// back into the shared preview. Phone uses only its reserved identity -1.
+pub(crate) fn retain_geometry(ids: impl IntoIterator<Item = i32>) {
+    let queue = GEOMETRY.with(|state| state.borrow_mut().retain(ids));
+    dispatch_geometry(queue);
+}
+
+fn dispatch_geometry(queue: bool) {
+    if !queue { return; }
+    let _ = slint::invoke_from_event_loop(|| {
+        use slint::ComponentHandle;
+        crate::host::Shell::with(|shell, app| {
+            let physical = GEOMETRY.with(|state| state.borrow_mut().take(f64::from(app.window().scale_factor())));
+            shell.studio.borrow_mut().handle(Msg::Monitor(MonitorMsg::GeometryChanged(
+                physical.map(|v| (v.width, v.height)),
+            )));
+            shell.studio.borrow().publish_frame(&app);
+        });
+    });
+}
+
+/// Image metadata changes only at the same successful acceptance boundary as
+/// the image itself; request dimensions are never presented as displayed pixels.
+#[derive(Default)]
+struct Displayed {
+    size: Option<(u32, u32)>,
+    policy: Option<QualityPolicy>,
+    full: bool,
+}
+impl Displayed {
+    fn accept(&mut self, size: Option<(u32, u32)>, policy: QualityPolicy, full: bool) {
+        if let Some(size) = size {
+            self.size = Some(size);
+            self.policy = Some(policy);
+            self.full = full;
+        }
+    }
+    fn refining(&self, pending: bool) -> bool {
+        pending && self.size.is_some() && !self.full
+    }
+    fn status(&self, pending: bool) -> String {
+        let Some((w, h)) = self.size else {
+            return t("previewPane.waiting");
+        };
+        let prefix = if self.policy == Some(QualityPolicy::Auto) {
+            format!("{} · ", t("previewPane.auto"))
+        } else { String::new() };
+        let suffix = if self.refining(pending) {
+            format!(" · {}", t("previewPane.refining"))
+        } else { String::new() };
+        format!("{prefix}{w} × {h}{suffix}")
+    }
+}
 
 /// The monitor's state.
 #[derive(Default)]
 pub struct MonitorPane {
     /// The last frame drawn.
     pub image: slint::Image,
-    busy: bool,
-    wanted: bool,
+    displayed: Displayed,
+    scheduler: Scheduler,
+    clock: Option<std::time::Instant>,
+    /// Retain the source allocation so its pointer cannot be recycled while
+    /// the current context still names it. Task 4 adds lifecycle notifications.
+    source_identity: Option<Arc<Vec<concat_export::ExportClip>>>,
     /// Said once per project: a monitor that cannot decode says so, and
     /// then stops repeating itself.
     failed: bool,
-    /// 0 Full, 1 Half, 2 Quarter of the output size, by timeline id. Kept
+    /// 0 Full, 1 Half, 2 Quarter, 3 Auto, by timeline id. Kept
     /// per timeline because the cost it trades against is the timeline's
     /// frame - a 4K cut wants the quarter setting that a 1080p cut beside
     /// it does not - and the trade is the window's, not the document's,
     /// so it is remembered here and not saved.
     quality: HashMap<String, usize>,
+    /// Physical preview well; absent while hidden or before layout reports it.
+    /// Auto defers rather than inventing dimensions while this is unknown.
+    physical_viewport: Option<PhysicalViewport>,
     /// When the request out now was sent.
     asked: Option<std::time::Instant>,
     /// How the frames of the current playback arrived.
     cadence: Cadence,
     /// The instant last asked for, and when the playhead last moved: a
     /// move within [`SCRUB_GAP`] of the one before is a scrub.
-    moved: Option<(f32, std::time::Instant)>,
-    /// The picture on the monitor is only the nearest one at hand.
-    inexact: bool,
-    /// An exact frame is out on the [`Lane::Refine`] lane.
-    refining: bool,
-    /// Asks for the exact frame once a scrub has rested; see [`SCRUB_REST`].
+    moved: Option<(f64, std::time::Instant)>,
+    /// One timer for the next scheduler deadline (never repeats while busy).
     rest: slint::Timer,
+    pump_queued: bool,
 }
 
 /// How smoothly a playback's frames reached the monitor: one line in the
@@ -190,65 +341,151 @@ impl MonitorPane {
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: MonitorMsg, studio: &mut Studio) {
         match msg {
-            MonitorMsg::Request => self.request(studio, Lane::Main),
-            MonitorMsg::Refine => {
-                if self.inexact && !self.busy && !self.refining {
-                    self.request(studio, Lane::Refine);
+            MonitorMsg::GeometryChanged(size) => {
+                let viewport = size.and_then(|(w, h)| normalize_geometry(w, h, 1.));
+                if self.physical_viewport == viewport { return; }
+                self.physical_viewport = viewport;
+                // Manual modes are independent of geometry, including epochs.
+                if self.quality_of(studio.project()) == 3 {
+                    self.observe(studio, false);
+                    self.request(studio);
                 }
             }
-            MonitorMsg::Frame(result, spec, Lane::Refine) => {
-                self.refining = false;
-                // Shown only where the playhead still is: a scrub that went
-                // on meanwhile has a nearer picture up already, of where it
-                // is now.
-                if (spec.time - f64::from(studio.preview_time())).abs() < 1e-6 {
-                    self.show(result, spec, studio);
-                }
-                if self.wanted && !self.busy {
-                    self.request(studio, Lane::Main);
-                }
+            MonitorMsg::Request => {
+                self.observe(studio, true);
+                self.request(studio);
             }
-            MonitorMsg::Frame(result, spec, Lane::Main) => {
-                self.busy = false;
-                let fps = studio.project().active().video.rate();
-                let wait = self.asked.take().map(|at| at.elapsed()).unwrap_or_default();
-                if spec.moving && result.is_ok() {
-                    self.cadence
-                        .count((spec.time * fps + 1e-6).floor() as i64, wait);
-                } else if !spec.moving {
-                    self.cadence.report(fps);
+            MonitorMsg::Refine | MonitorMsg::Pump => {
+                self.pump_queued = false;
+                self.observe(studio, false);
+                self.request(studio);
+            }
+            MonitorMsg::Frame(result, spec, token) => {
+                self.observe(studio, false);
+                let accepted = self.scheduler.complete(
+                    token,
+                    result.as_ref().map_or(true, Picture::exact),
+                    result.is_ok(),
+                );
+                if accepted {
+                    let fps = studio.project().active().video.rate();
+                    if token.lane == Lane::Main {
+                        let wait = self.asked.take().map(|at| at.elapsed()).unwrap_or_default();
+                        if spec.moving && result.is_ok() {
+                            self.cadence
+                                .count((spec.time * fps + 1e-6).floor() as i64, wait);
+                        } else if !spec.moving {
+                            self.cadence.report(fps);
+                        }
+                    }
+                    // Identity is checked before GPU composition or upload.
+                    self.show(result, spec, token, studio);
                 }
-                self.show(result, spec, studio);
-                if self.wanted {
-                    self.request(studio, Lane::Main);
-                } else if self.inexact {
-                    // The scrub may have rested on a picture that is only
-                    // near: the exact one follows unless it moves again.
-                    self.rest
-                        .start(slint::TimerMode::SingleShot, SCRUB_REST, || {
-                            crate::host::Shell::with(|shell, app| {
-                                shell
-                                    .studio
-                                    .borrow_mut()
-                                    .handle(Msg::Monitor(MonitorMsg::Refine));
-                                shell.studio.borrow().publish_frame(&app);
-                            });
-                        });
-                }
+                self.defer_pump();
             }
             MonitorMsg::QualityChanged(index) => {
                 let id = studio.project().active_timeline_id.clone();
-                self.quality.insert(id, (index.max(0) as usize).min(2));
-                self.request(studio, Lane::Main);
+                self.quality.insert(id, QualityPolicy::clamp_index(index));
+                self.observe(studio, true);
+                self.request(studio);
             }
-            MonitorMsg::Opened => self.failed = false,
-            MonitorMsg::Closed => self.image = slint::Image::default(),
+            MonitorMsg::Opened => {
+                self.reset_requests();
+                self.failed = false;
+                self.image = slint::Image::default();
+                self.displayed = Displayed::default();
+            }
+            MonitorMsg::Closed => {
+                retain_geometry([]);
+                self.reset_requests();
+                self.image = slint::Image::default();
+                self.displayed = Displayed::default();
+            }
+        }
+    }
+
+    fn now(&mut self) -> std::time::Duration {
+        self.clock
+            .get_or_insert_with(std::time::Instant::now)
+            .elapsed()
+    }
+
+    fn reset_requests(&mut self) {
+        self.scheduler.reset();
+        self.rest.stop();
+        self.pump_queued = false;
+        self.moved = None;
+        self.asked = None;
+        self.source_identity = None;
+    }
+
+    fn observe(&mut self, studio: &Studio, request: bool) {
+        if studio.on_start || studio.session.is_none() {
+            self.reset_requests();
+            return;
+        }
+        let now = self.now();
+        let time = studio.preview_time_f64();
+        let moving = studio.playing || studio.source.as_ref().is_some_and(|s| s.playing);
+        let nearest = !moving && self.scrubbing(studio);
+        self.source_identity = studio.source.as_ref().map(|s| Arc::clone(&s.clips));
+        let context = ContextKey {
+            project: crate::host::project_epoch(),
+            timeline: studio.project().active_timeline_id.clone(),
+            revision: studio.preview_revision(),
+            transient: studio.preview_transient(),
+            paint_target: studio.preview_paint_target(),
+            source: self
+                .source_identity
+                .as_ref()
+                .map(|clips| Arc::as_ptr(clips) as usize),
+            quality: QualityPolicy::from_index(self.quality_of(studio.project())),
+            viewport: viewport_for_quality(self.quality_of(studio.project()), self.physical_viewport),
+            output: studio.output_size(),
+            moving,
+        };
+        self.scheduler
+            .observe(context, f64::from(time), nearest, now, request);
+        if request && self.moved.is_none_or(|(at, _)| at != time) {
+            self.moved = Some((time, std::time::Instant::now()));
+        }
+    }
+
+    fn defer_pump(&mut self) {
+        if self.pump_queued {
+            return;
+        }
+        self.pump_queued = true;
+        // No Studio re-entry while project_files::handle has taken this pane.
+        let _ = slint::invoke_from_event_loop(|| {
+            crate::host::Shell::with(|shell, app| {
+                shell
+                    .studio
+                    .borrow_mut()
+                    .handle(Msg::Monitor(MonitorMsg::Pump));
+                shell.studio.borrow().publish_frame(&app);
+            });
+        });
+    }
+
+    fn arm_deadline(&mut self) {
+        self.rest.stop();
+        let now = self.now();
+        if let Some(delay) = self.scheduler.deadline(now) {
+            self.rest.start(slint::TimerMode::SingleShot, delay, || {
+                crate::host::Shell::with(|shell, app| {
+                    shell
+                        .studio
+                        .borrow_mut()
+                        .handle(Msg::Monitor(MonitorMsg::Pump));
+                    shell.studio.borrow().publish_frame(&app);
+                });
+            });
         }
     }
 
     /// Puts a worker's frame on the monitor, or says once why it could not.
-    fn show(&mut self, result: Result<Picture, String>, spec: FrameSpec, studio: &mut Studio) {
-        let exact = result.as_ref().map_or(true, Picture::exact);
+    fn show(&mut self, result: Result<Picture, String>, spec: FrameSpec, token: RequestToken, studio: &mut Studio) {
         let picture = match result {
             // Drawn here and not on the worker: this is the event loop,
             // the one thread the window's renderer submits from, and a
@@ -272,8 +509,11 @@ impl MonitorPane {
         };
         match picture {
             Ok(image) => {
+                let size = image.size();
+                self.displayed.accept(Some((size.width, size.height)),
+                    QualityPolicy::from_index(self.quality_of(studio.project())),
+                    token.size.is_full && !token.nearest);
                 self.image = image;
-                self.inexact = !exact;
             }
             Err(error) => {
                 log::warn!("preview: {error}");
@@ -285,18 +525,26 @@ impl MonitorPane {
         }
     }
 
+    /// Status belongs to the accepted image, not the selected/requested size.
+    pub(crate) fn status(&self) -> String {
+        self.displayed.status(self.scheduler.awaiting_full())
+    }
+
     /// The quality tier for the project's active timeline: 0 full, 1
-    /// half, 2 quarter. Half until chosen.
+    /// half, 2 quarter, 3 auto. Auto until explicitly chosen.
     pub fn quality_of(&self, project: &Project) -> usize {
         self.quality
             .get(&project.active_timeline_id)
             .copied()
-            .unwrap_or(1)
+            .unwrap_or(3)
     }
 
     /// The frame's size at a quality tier: the output scaled, rounded to
     /// even dimensions, never smaller than two pixels a side.
-    pub fn frame_size(quality: usize, (width, height): (u32, u32)) -> (u32, u32) {
+    ///
+    /// Manual sizing reference for regression tests only.
+    #[cfg(test)]
+    fn frame_size(quality: usize, (width, height): (u32, u32)) -> (u32, u32) {
         let scale = match quality {
             0 => 1.0,
             1 => 0.5,
@@ -310,7 +558,7 @@ impl MonitorPane {
     /// is somewhere new: a scrub, not a step.
     fn scrubbing(&self, studio: &Studio) -> bool {
         self.moved
-            .is_some_and(|(at, when)| at != studio.preview_time() && when.elapsed() < SCRUB_GAP)
+            .is_some_and(|(at, when)| at != studio.preview_time_f64() && when.elapsed() < SCRUB_GAP)
     }
 
     /// Asks the engine for the frame at the playhead - or under the pointer,
@@ -321,58 +569,29 @@ impl MonitorPane {
     /// picture at hand where the exact one would keep the hand waiting,
     /// and the exact one on [`Lane::Refine`] once it rests. A single move
     /// is asked for exactly, so one step back never flashes another frame.
-    fn request(&mut self, studio: &mut Studio, lane: Lane) {
+    fn request(&mut self, studio: &mut Studio) {
         if studio.on_start || studio.session.is_none() {
             return;
         }
-        let refine = lane == Lane::Refine;
-        // A refine out does not hold up a scrub - the frame it walks to may
-        // be most of a second away - but an exact request waits for it, as
-        // it waits for any other.
-        if self.busy || (self.refining && !refine && !self.scrubbing(studio)) {
-            self.wanted = true;
-            return;
-        }
-        let time = studio.preview_time();
-        let moving = studio.playing || studio.source.as_ref().is_some_and(|source| source.playing);
-        let nearest = !refine && !moving && self.scrubbing(studio);
-        if self.moved.is_none_or(|(at, _)| at != time) {
-            self.moved = Some((time, std::time::Instant::now()));
-        }
-        if !refine {
-            self.rest.stop();
-        }
-        let (width, height) =
-            Self::frame_size(self.quality_of(studio.project()), studio.output_size());
-        let Some((clips, settings)) = studio.preview_clips() else {
+        let now = self.now();
+        let Some(token) = self.scheduler.pump(now) else {
+            self.arm_deadline();
             return;
         };
-        let quality = self.quality_of(studio.project());
-        let spec = FrameSpec {
-            time: f64::from(time),
-            width,
-            height,
-            moving,
-            // Playback reads the proxies at Half and Quarter; Full plays
-            // the files themselves, or Full would be the proxy blurred up.
-            // With proxies off in Settings it plays the files at every
-            // quality, a proxy left from before included.
-            proxy: studio.prefs.proxies
-                && (studio.playing || studio.source.as_ref().is_some_and(|source| source.playing))
-                && quality > 0,
-            color_space: studio.project().active().video.color_space,
-            canvas: studio.project().active().video.canvas,
-            nearest,
+        self.rest.stop();
+        let resolved = token.size;
+        let (width, height) = (resolved.width, resolved.height);
+        let Some((clips, settings)) = studio.preview_clips((width, height)) else {
+            self.scheduler.complete(token, true, false);
+            self.arm_deadline();
+            return;
         };
+        let spec = frame_spec(&token, &studio.project().active().video, studio.prefs.proxies);
         if !studio.playing {
             self.cadence.report(studio.project().active().video.rate());
         }
         let monitor = studio.host.monitor.clone();
-        if refine {
-            self.refining = true;
-        } else {
-            self.busy = true;
-            self.wanted = false;
+        if token.lane == Lane::Main {
             self.asked = Some(std::time::Instant::now());
         }
         spawn_frame(
@@ -411,7 +630,7 @@ impl MonitorPane {
                 frame
             },
             move |studio, _, _, result| {
-                studio.handle(Msg::Monitor(MonitorMsg::Frame(result, spec, lane)));
+                studio.handle(Msg::Monitor(MonitorMsg::Frame(result, spec, token)));
             },
         );
     }
@@ -422,6 +641,189 @@ mod tests {
     use super::*;
 
     #[test]
+    fn precise_key_time_reaches_the_actual_frame_spec_unchanged() {
+        let project = Project::new();
+        let size = policy::resolve_preview(QualityPolicy::Full, (320, 180), None,
+            policy::PreviewPhase::MovingOrInteracting).unwrap();
+        for fps in [30.0, 30000.0 / 1001.0] {
+            let time = (0.5 + 1.0 / (fps * 10000.0)) * 10000.0;
+            for moving in [false, true] {
+                let token = RequestToken {
+                    context_epoch: 1, sequence: 1, lane: Lane::Main,
+                    time, size, moving, nearest: false,
+                };
+                let spec = frame_spec(&token, &project.active().video, false);
+                assert_eq!(spec.time.to_bits(), time.to_bits());
+                assert_ne!(spec.time, f64::from(time as f32));
+            }
+        }
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Auto physical viewport sizing
+    fn multiple_preview_wells_fit_all_regardless_of_callback_order() {
+        for wells in [[(1280., 720.), (640., 360.)], [(640., 360.), (1280., 720.)]] {
+            let mut geometry = Geometry::default();
+            geometry.retain([0, 1]);
+            for (id, (width, height)) in wells.into_iter().enumerate() {
+                geometry.offer(id as i32, width, height);
+            }
+            let size = policy::resolve_preview(QualityPolicy::Auto, (1920, 1080),
+                geometry.take(1.), policy::PreviewPhase::MovingOrInteracting).unwrap();
+            assert_eq!((size.width, size.height), (640, 360));
+        }
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Hidden or invalid viewport
+    fn invalid_wells_do_not_suppress_visible_previews() {
+        for invalid in [0., -1., f64::NAN, f64::INFINITY] {
+            for reverse in [false, true] {
+                let mut geometry = Geometry::default();
+                geometry.retain([0, 1]);
+                let mut reports = [(0, 1280., 720.), (1, invalid, invalid)];
+                if reverse { reports.reverse(); }
+                for (id, w, h) in reports { geometry.offer(id, w, h); }
+                let size = policy::resolve_preview(QualityPolicy::Auto, (1920, 1080),
+                    geometry.take(1.), policy::PreviewPhase::MovingOrInteracting).unwrap();
+                assert_eq!((size.width, size.height), (960, 540));
+            }
+        }
+    }
+
+    #[test]
+    fn pane_removal_readdition_reordering_and_close_discard_stale_slots() {
+        let mut geometry = Geometry::default();
+        geometry.retain([0, 2]);
+        geometry.offer(0, 1280., 720.);
+        geometry.offer(2, 640., 360.);
+        assert_eq!(geometry.take(1.), normalize_geometry(640., 360., 1.));
+        assert!(!geometry.retain([2, 0]), "ordering alone does not invalidate geometry");
+        assert!(geometry.retain([0]));
+        assert!(!geometry.offer(2, 100., 100.), "removed/kind-changed slot is inactive");
+        assert_eq!(geometry.take(1.), normalize_geometry(1280., 720., 1.));
+        geometry.retain([0, 2]);
+        assert_eq!(geometry.take(1.), normalize_geometry(1280., 720., 1.), "readded slot has no stale well");
+        geometry.offer(2, 800., 450.);
+        assert_eq!(geometry.take(1.), normalize_geometry(800., 450., 1.));
+        geometry.retain([]);
+        assert!(!geometry.offer(0, 1280., 720.));
+        assert!(!geometry.offer(2, 640., 360.));
+        assert_eq!(geometry.take(2.), None);
+        geometry.retain([2]);
+        assert_eq!(geometry.take(1.), None, "closed project wells cannot revive");
+        geometry.offer(2, 900., 500.);
+        assert_eq!(geometry.take(1.), normalize_geometry(900., 500., 1.));
+    }
+
+    #[test]
+    fn phone_identity_is_exclusive_and_scale_resamples_latest_shared_well_once() {
+        let mut geometry = Geometry::default();
+        assert!(geometry.retain([0, 1]));
+        assert!(!geometry.offer(0, 1280., 360.));
+        assert!(!geometry.offer(1, 640., 720.));
+        assert!(!geometry.queue(), "resize and scale events share one pending dispatch");
+        assert_eq!(geometry.take(2.), normalize_geometry(640., 360., 2.));
+        assert!(geometry.queue());
+        assert!(!geometry.queue());
+        assert_eq!(geometry.take(2.), normalize_geometry(640., 360., 2.), "resampling does not compound DPR");
+        assert!(geometry.retain([-1]));
+        assert!(!geometry.offer(0, 1., 1.));
+        assert!(!geometry.offer(-1, 400., 300.));
+        assert_eq!(geometry.take(2.), normalize_geometry(400., 300., 2.));
+        geometry.retain([0]);
+        assert!(!geometry.offer(-1, 400., 300.));
+        assert_eq!(geometry.take(1.), None);
+    }
+
+    #[test]
+    fn geometry_is_normalized_once_and_coalesced() {
+        let mut geometry = Geometry::default();
+        geometry.retain([0]);
+        geometry.take(1.);
+        assert!(geometry.offer(0, 640., 360.));
+        assert!(!geometry.offer(0, 800., 450.));
+        assert_eq!(geometry.take(2.), Some(PhysicalViewport { width: 1600., height: 900. }));
+        assert!(!geometry.offer(0, 800., 450.));
+        assert!(geometry.queue(), "scale changes resample unchanged logical geometry");
+        assert_eq!(geometry.take(1.), Some(PhysicalViewport { width: 800., height: 450. }));
+        assert!(geometry.offer(0, 0., 0.));
+        assert_eq!(geometry.take(2.), None, "hidden wells defer Auto");
+        assert!(!geometry.offer(0, -1., f64::NAN), "invalid notifications deduplicate");
+        assert_eq!(normalize_geometry(640., 360., 2.), Some(PhysicalViewport { width: 1280., height: 720. }));
+        for value in [0., -1., f64::NAN, f64::INFINITY] {
+            assert_eq!(normalize_geometry(value, 360., 2.), None);
+            assert_eq!(normalize_geometry(640., value, 2.), None);
+            assert_eq!(normalize_geometry(640., 360., value), None);
+        }
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Manual and headless independence
+    // spectra-scenario: preview-rendering / 1080p timeline at explicit Half
+    fn manual_geometry_is_absent_from_request_identity_and_sizing() {
+        for quality in 0..3 {
+            for geometry in [None, normalize_geometry(640., 360., 2.), normalize_geometry(800., 600., 1.)] {
+                let viewport = viewport_for_quality(quality, geometry);
+                assert_eq!(viewport, None);
+                let size = policy::resolve_preview(QualityPolicy::from_index(quality),
+                    (1920, 1080), viewport, policy::PreviewPhase::MovingOrInteracting).unwrap();
+                assert_eq!((size.width, size.height), MonitorPane::frame_size(quality, (1920, 1080)));
+            }
+        }
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Waiting for Full
+    fn displayed_status_tracks_only_successfully_accepted_images() {
+        let mut shown = Displayed::default();
+        assert_eq!(shown.status(true), t("previewPane.waiting"));
+        shown.accept(Some((960, 540)), QualityPolicy::Auto, false);
+        assert_eq!(shown.size, Some((960, 540)));
+        assert!(shown.refining(true));
+        assert!(shown.status(true).contains("960 × 540"));
+        assert!(!shown.status(true).contains("1920"));
+        // Pending full, failed conversion and rejected tokens never replace pixels.
+        shown.accept(None, QualityPolicy::Auto, true);
+        assert_eq!(shown.size, Some((960, 540)));
+        assert!(shown.refining(true));
+        shown.accept(Some((1920, 1080)), QualityPolicy::Auto, true);
+        assert_eq!(shown.size, Some((1920, 1080)));
+        assert!(!shown.refining(true));
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Waiting for Full
+    fn stale_and_failed_frames_leave_displayed_pixels_unchanged() {
+        use std::time::Duration;
+        let mut scheduler = Scheduler::default();
+        let mut context = ContextKey {
+            project: 1, timeline: "test".into(), revision: 0, transient: 0,
+            paint_target: None, source: None, quality: QualityPolicy::Auto,
+            viewport: normalize_geometry(640., 360., 2.), output: (1920, 1080), moving: false,
+        };
+        let mut displayed = Displayed::default();
+        scheduler.observe(context.clone(), 0., false, Duration::ZERO, true);
+        let low = scheduler.pump(Duration::ZERO).unwrap();
+        assert!(scheduler.complete(low, true, true));
+        displayed.accept(Some((960, 540)), QualityPolicy::Auto, low.size.is_full);
+        let full = scheduler.pump(Duration::from_millis(300)).unwrap();
+        assert!(displayed.refining(scheduler.awaiting_full()));
+        assert_eq!(displayed.size, Some((960, 540)));
+        context.revision += 1;
+        scheduler.observe(context, 0., false, Duration::from_millis(301), true);
+        if scheduler.complete(full, true, true) {
+            displayed.accept(Some((1920, 1080)), QualityPolicy::Auto, true);
+        }
+        assert_eq!(displayed.size, Some((960, 540)), "stale full cannot relabel the picture");
+        let failed = scheduler.pump(Duration::from_millis(302)).unwrap();
+        assert!(scheduler.complete(failed, true, false));
+        displayed.accept(None, QualityPolicy::Auto, true);
+        assert_eq!(displayed.size, Some((960, 540)), "failed conversion leaves the badge intact");
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / 1080p timeline at explicit Half
     fn a_frame_is_even_sided_and_never_vanishes() {
         assert_eq!(MonitorPane::frame_size(0, (1920, 1080)), (1920, 1080));
         assert_eq!(MonitorPane::frame_size(1, (1920, 1080)), (960, 540));
@@ -432,7 +834,7 @@ mod tests {
         // Nothing gets smaller than two pixels a side, whatever the tier.
         assert_eq!(MonitorPane::frame_size(2, (1, 1)), (2, 2));
         assert_eq!(MonitorPane::frame_size(2, (0, 0)), (2, 2));
-        // A tier past the picker's three is the smallest one.
+        // Other legacy out-of-range tiers remain the smallest one.
         assert_eq!(MonitorPane::frame_size(9, (400, 400)), (100, 100));
     }
 
@@ -452,16 +854,37 @@ mod tests {
     }
 
     #[test]
-    fn quality_is_half_until_chosen_and_kept_per_timeline() {
+    // spectra-scenario: preview-rendering / Unchosen timeline previews at Auto
+    // spectra-scenario: preview-rendering / Tier is remembered per timeline and not saved
+    fn quality_is_auto_until_chosen_and_kept_per_timeline() {
         let mut pane = MonitorPane::default();
         let mut project = Project {
             active_timeline_id: "a".to_owned(),
             ..Project::default()
         };
+        assert_eq!(pane.quality_of(&project), 3);
+        pane.quality.insert("a".to_owned(), 1);
         assert_eq!(pane.quality_of(&project), 1);
-        pane.quality.insert("a".to_owned(), 2);
-        assert_eq!(pane.quality_of(&project), 2);
         project.active_timeline_id = "b".to_owned();
-        assert_eq!(pane.quality_of(&project), 1, "another timeline has its own");
+        assert_eq!(pane.quality_of(&project), 3, "another timeline has its own");
+    }
+
+    #[test]
+    // spectra-scenario: preview-rendering / Picking a tier
+    // spectra-scenario: preview-rendering / Frame is stretched to the stage
+    // spectra-scenario: preview-rendering / Clear canvas shows the checker
+    // spectra-scenario: preview-rendering / Default preferences never read proxies
+    fn preview_pane_quality_picker_stage_and_checker_bindings() {
+        let slint = include_str!("../../ui/workspace/preview-pane.slint");
+        assert!(slint.contains(
+            r#"options: [I18n.t("common.full"), I18n.t("previewPane.half"), I18n.t("previewPane.quarter"), I18n.t("previewPane.auto")];"#
+        ));
+        assert!(slint.contains("changed(index) => { root.quality-changed(index); }"));
+        assert!(slint.contains("image-fit: contain;"));
+        assert!(slint.contains("if root.see-through && root.has-picture: Image {"));
+        let lib_rs = include_str!("../lib.rs");
+        assert!(lib_rs.contains("MonitorMsg::QualityChanged(index)"));
+        assert_eq!(QualityPolicy::clamp_index(2), 2);
+        assert!(!crate::prefs::Preferences::default().proxies);
     }
 }

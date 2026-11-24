@@ -339,14 +339,20 @@ impl AppliedFilter {
     }
 
     /// The index into this parameter's keys of the one at `at`, within
-    /// `KEY_EPSILON`, choosing the nearest when two are in reach.
-    pub fn key_at(&self, key: &str, at: f64) -> Option<usize> {
-        self.keys_on(key)
-            .iter()
-            .enumerate()
-            .filter(|(_, held)| (held.at - at).abs() <= KEY_EPSILON)
-            .min_by(|(_, a), (_, b)| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
-            .map(|(index, _)| index)
+    /// the owning clip's half-frame tolerance, choosing the nearest in reach.
+    pub fn key_at_with_tolerance(
+        &self,
+        key: &str,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> Option<usize> {
+        tolerance.nearest(
+            self.keys_on(key)
+                .iter()
+                .enumerate()
+                .map(|(i, key)| (i, key.at)),
+            at,
+        )
     }
 
     /// This parameter's keys as the engine plays them.
@@ -389,14 +395,20 @@ impl AppliedFilter {
     }
 
     /// The nearest key strictly before `at`, and the nearest strictly after;
-    /// see `Clip::keys_around`.
-    pub fn keys_around(&self, key: &str, at: f64) -> (Option<f64>, Option<f64>) {
+    /// see `Clip::keys_around_with_tolerance`.
+    /// Neighbours outside the inclusive tolerance band.
+    pub fn keys_around_with_tolerance(
+        &self,
+        key: &str,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> (Option<f64>, Option<f64>) {
         let mut before: Option<f64> = None;
         let mut after: Option<f64> = None;
         for held in self.keys_on(key) {
-            if held.at < at - KEY_EPSILON {
+            if tolerance.before(held.at, at) {
                 before = Some(before.map_or(held.at, |seen: f64| seen.max(held.at)));
-            } else if held.at > at + KEY_EPSILON {
+            } else if tolerance.after(held.at, at) {
                 after = Some(after.map_or(held.at, |seen: f64| seen.min(held.at)));
             }
         }
@@ -404,13 +416,21 @@ impl AppliedFilter {
     }
 
     /// Sets a key, replacing whichever key on that parameter was already
-    /// within `KEY_EPSILON` of `at`. Keeps the run sorted by `at`.
-    pub fn set_key(&mut self, key: &str, at: f64, value: f64, ease: KeyEase) {
+    /// within the owning clip's half-frame tolerance. Keeps the run sorted by `at`.
+    /// Sets at most one key using the owning clip's tolerance.
+    pub fn set_key_with_tolerance(
+        &mut self,
+        key: &str,
+        at: f64,
+        value: f64,
+        ease: KeyEase,
+        tolerance: KeyTolerance,
+    ) {
         if !at.is_finite() || !value.is_finite() {
             return;
         }
         let at = at.clamp(0.0, 1.0);
-        let slot = self.key_at(key, at);
+        let slot = self.key_at_with_tolerance(key, at, tolerance);
         let run = self.keys.entry(key.to_owned()).or_default();
         match slot {
             Some(index) => run[index] = ParamKey { at, value, ease },
@@ -421,8 +441,14 @@ impl AppliedFilter {
 
     /// Removes this parameter's key at `at`, if there is one. True when a
     /// key actually went; the run goes with its last key.
-    pub fn clear_key(&mut self, key: &str, at: f64) -> bool {
-        let Some(index) = self.key_at(key, at) else {
+    /// Clears at most one key using the owning clip's tolerance.
+    pub fn clear_key_with_tolerance(
+        &mut self,
+        key: &str,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> bool {
+        let Some(index) = self.key_at_with_tolerance(key, at, tolerance) else {
             return false;
         };
         if let Some(run) = self.keys.get_mut(key) {
@@ -1316,13 +1342,245 @@ pub struct ClipKey {
     pub ease: KeyEase,
 }
 
-/// How near two keys on one property have to be to count as the same key.
-///
-/// A fraction and not a duration, because that is what `at` is. Two
-/// thousandths of a clip is under a frame for anything up to about twenty
-/// seconds, which is the length where "the playhead is on that key" stops
-/// being a question a user can answer by looking.
-pub const KEY_EPSILON: f64 = 0.002;
+/// Explicit interaction context; never stored in a document.
+#[derive(Clone, Copy, Debug)]
+pub struct KeyTolerance {
+    fraction: f64,
+}
+
+impl KeyTolerance {
+    /// Half a timeline frame, expressed in fractions of the owning clip.
+    pub fn new(duration_seconds: f64, fps: f64) -> Self {
+        if !duration_seconds.is_finite()
+            || duration_seconds <= 0.0
+            || !fps.is_finite()
+            || fps <= 0.0
+        {
+            return Self::exact();
+        }
+        let fraction = (0.5 / fps) / duration_seconds;
+        if !fraction.is_finite() {
+            return Self::exact();
+        }
+        Self {
+            fraction: fraction.min(1.0),
+        }
+    }
+
+    /// Whether two finite positions share the inclusive half-frame band.
+    pub fn matches(self, at: f64, requested: f64) -> bool {
+        at.is_finite() && requested.is_finite() && (at - requested).abs() <= self.fraction
+    }
+
+    fn before(self, at: f64, requested: f64) -> bool {
+        at.is_finite() && requested.is_finite() && at < requested && !self.matches(at, requested)
+    }
+
+    fn after(self, at: f64, requested: f64) -> bool {
+        self.before(requested, at)
+    }
+
+    fn nearest(
+        self,
+        positions: impl Iterator<Item = (usize, f64)>,
+        requested: f64,
+    ) -> Option<usize> {
+        positions
+            .filter(|(_, at)| self.matches(*at, requested))
+            .min_by(|(ia, a), (ib, b)| {
+                (a - requested)
+                    .abs()
+                    .total_cmp(&(b - requested).abs())
+                    .then_with(|| a.total_cmp(b))
+                    .then_with(|| ia.cmp(ib))
+            })
+            .map(|(index, _)| index)
+    }
+
+    /// Match only identical finite positions (for non-interactive insertion).
+    pub const fn exact() -> Self {
+        Self { fraction: 0.0 }
+    }
+}
+
+#[cfg(test)]
+mod key_precision_tests {
+    use super::*;
+    const P: KeyProperty = KeyProperty::Rotation;
+    const E: KeyEase = KeyEase::LINEAR;
+
+    #[test]
+    fn frame_matrix() {
+        for fps in [24.0, 30.0, 60.0, 30000.0 / 1001.0] {
+            let t = KeyTolerance::new(10000.0, fps);
+            let eps = (0.5 / fps) / 10000.0;
+            let mut c = Clip::default();
+            let mut f = AppliedFilter::new("test");
+            for at in [0.5, 0.5 + 1.0 / (fps * 10000.0)] {
+                c.set_key_with_tolerance(P, at, 2.0, E, t);
+                f.set_key_with_tolerance("x", at, 2.0, E, t);
+            }
+            assert_eq!(c.keys.len(), 2);
+            assert_eq!(f.keys_on("x").len(), 2);
+            for query in [eps * 0.5, eps, eps * 1.01] {
+                c.keys.clear();
+                f.clear_keys("x");
+                c.set_key_with_tolerance(P, 0.0, 1.0, E, t);
+                f.set_key_with_tolerance("x", 0.0, 1.0, E, t);
+                let hit = query <= eps;
+                assert_eq!(c.key_at_with_tolerance(P, query, t).is_some(), hit);
+                assert_eq!(f.key_at_with_tolerance("x", query, t).is_some(), hit);
+                assert_eq!(
+                    c.keys_around_with_tolerance(P, query, t),
+                    (if hit { None } else { Some(0.0) }, None)
+                );
+                assert_eq!(
+                    f.keys_around_with_tolerance("x", query, t),
+                    c.keys_around_with_tolerance(P, query, t)
+                );
+                assert_eq!(c.clone().clear_key_with_tolerance(P, query, t), hit);
+                assert_eq!(f.clone().clear_key_with_tolerance("x", query, t), hit);
+                c.set_key_with_tolerance(P, query, 3.0, E, t);
+                f.set_key_with_tolerance("x", query, 3.0, E, t);
+                assert_eq!(c.keys.len(), if hit { 1 } else { 2 });
+                assert_eq!(f.keys_on("x").len(), c.keys.len());
+                assert!(c.clear_key_with_tolerance(P, query, t));
+                assert!(f.clear_key_with_tolerance("x", query, t));
+                assert_eq!(f.keys_on("x").len(), c.keys.len());
+            }
+        }
+    }
+
+    #[test]
+    fn nearest_ties_and_nonfinite_queries() {
+        let t = KeyTolerance::new(2.0, 1.0);
+        let mut c = Clip::default();
+        let mut f = AppliedFilter::new("test");
+        for at in [0.75, 0.25, 0.25] {
+            c.keys.push(ClipKey {
+                property: P,
+                at,
+                value: 1.0,
+                ease: E,
+            });
+            f.keys.entry("x".into()).or_default().push(ParamKey {
+                at,
+                value: 1.0,
+                ease: E,
+            });
+        }
+        assert_eq!(c.key_at_with_tolerance(P, 0.5, t), Some(1));
+        assert_eq!(f.key_at_with_tolerance("x", 0.5, t), Some(1));
+        assert_eq!(c.key_at_with_tolerance(P, 0.6, t), Some(0));
+        assert_eq!(f.key_at_with_tolerance("x", 0.6, t), Some(0));
+        assert_eq!(c.keys_around_with_tolerance(P, 0.5, t), (None, None));
+        for at in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(c.key_at_with_tolerance(P, at, t), None);
+            assert_eq!(f.key_at_with_tolerance("x", at, t), None);
+            assert_eq!(c.keys_around_with_tolerance(P, at, t), (None, None));
+            assert_eq!(f.keys_around_with_tolerance("x", at, t), (None, None));
+        }
+        c.set_key_with_tolerance(P, 0.5, 9.0, E, t);
+        f.set_key_with_tolerance("x", 0.5, 9.0, E, t);
+        assert_eq!(c.keys.len(), 3);
+        assert_eq!(f.keys_on("x").len(), 3);
+        assert!(c.clear_key_with_tolerance(P, 0.5, t));
+        assert!(f.clear_key_with_tolerance("x", 0.5, t));
+        assert_eq!(c.keys.len(), 2);
+        assert_eq!(f.keys_on("x").len(), 2);
+    }
+
+    #[test]
+    fn invalid_context_is_exact_and_short_context_caps() {
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            for t in [KeyTolerance::new(bad, 30.0), KeyTolerance::new(10.0, bad)] {
+                assert_eq!(t.fraction, 0.0);
+                let mut c = Clip::default();
+                let mut f = AppliedFilter::new("test");
+                for at in [0.5, 0.500001] {
+                    c.set_key_with_tolerance(P, at, 1.0, E, t);
+                    f.set_key_with_tolerance("x", at, 1.0, E, t);
+                }
+                assert_eq!(c.keys.len(), 2);
+                assert_eq!(f.keys_on("x").len(), 2);
+                assert!(!c.clear_key_with_tolerance(P, 0.5000005, t));
+                assert!(!f.clear_key_with_tolerance("x", 0.5000005, t));
+                assert!(c.clear_key_with_tolerance(P, 0.5, t));
+                assert!(f.clear_key_with_tolerance("x", 0.5, t));
+            }
+        }
+        assert_eq!(
+            KeyTolerance::new(f64::MIN_POSITIVE, f64::MIN_POSITIVE).fraction,
+            0.0
+        );
+        let short = KeyTolerance::new(0.001, 30.0);
+        assert_eq!(short.fraction, 1.0);
+        assert!(short.matches(0.0, 1.0));
+        assert!(!short.matches(0.0, 1.01));
+        assert!(!KeyTolerance::exact().matches(f64::INFINITY, f64::INFINITY));
+    }
+
+    #[test]
+    fn contextual_write_rewindow_absorb_and_wire() {
+        let t = KeyTolerance::new(10000.0, 30.0);
+        let mut c = Clip::default();
+        c.duration = 10000.0;
+        c.set_key_with_tolerance(P, 0.5, 1.0, E, t);
+        c.write_at_with_tolerance(P, 2.0, 0.50001, t);
+        assert_eq!(c.keys.len(), 2);
+        let mut f = AppliedFilter::new("test");
+        for at in [0.5, 0.50001] {
+            f.set_key_with_tolerance("x", at, 1.0, E, t);
+        }
+        c.filters.push(f.clone());
+        c.video_effects.push(f);
+        let wire = serde_json::to_value(&c).unwrap();
+        let round: Clip = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(round.clone().tidy().keys, c.keys);
+        assert_eq!(round.clone().tidy().filters, c.filters);
+        assert_eq!(serde_json::to_value(&round).unwrap(), wire);
+        assert!(!wire.to_string().contains("tolerance"));
+        #[cfg(feature = "schema")]
+        {
+            let schema = serde_json::to_string(&schemars::schema_for!(Clip)).unwrap();
+            assert!(!schema.contains("KeyTolerance"));
+            assert!(!schema.contains("keyTolerance"));
+        }
+        c.duration = 5000.0;
+        c.rewindow_keys_with_tolerance(10000.0, 5000.05, 10000.0, t);
+        assert!(c.keys[1].at > 0.0);
+        assert!(c.filters[0].keys_on("x")[1].at > 0.0);
+        assert_eq!(c.filters, c.video_effects);
+        // Preserve synthetic-edge then near-edge ordering, including duplicates.
+        let mut edges = round.clone();
+        edges.keys[0].at = 0.25;
+        edges.keys[1].at = 0.5;
+        for chain in [&mut edges.filters, &mut edges.video_effects] {
+            chain[0].keys.get_mut("x").unwrap()[0].at = 0.25;
+            chain[0].keys.get_mut("x").unwrap()[1].at = 0.5;
+        }
+        edges.rewindow_keys_with_tolerance(10000.0, 5000.005, 10000.0, t);
+        assert_eq!(
+            edges.keys.iter().map(|k| k.at).collect::<Vec<_>>(),
+            vec![0.0, 0.0]
+        );
+        assert_eq!(edges.keys[1].value, 2.0);
+        assert_eq!(
+            edges.filters[0]
+                .keys_on("x")
+                .iter()
+                .map(|k| k.at)
+                .collect::<Vec<_>>(),
+            vec![0.0, 0.0]
+        );
+        assert_eq!(edges.filters, edges.video_effects);
+        let mut target = round.clone();
+        target.absorb_keys_with_tolerance(&round, 0.1, t);
+        assert_eq!(target.keys.len(), 3);
+        assert_eq!(target.filters[0].keys_on("x").len(), 3);
+        assert_eq!(target.filters, target.video_effects);
+    }
+}
 
 /// One point of a speed curve.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2259,6 +2517,43 @@ pub mod ranges {
     }
 }
 
+/// Recognition confidence tied to the exact text originally transcribed.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionConfidence {
+    /// The original caption, before any edits.
+    pub text: String,
+    /// Lowest token probability in the caption, in `0..=1`.
+    #[serde(deserialize_with = "deserialize_caption_probability")]
+    pub min_token_p: f32,
+    /// Probability of no speech, in `0..=1`; retained without a review cutoff.
+    #[serde(deserialize_with = "deserialize_caption_probability")]
+    pub no_speech_p: f32,
+}
+
+fn deserialize_caption_probability<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Validate before narrowing: out-of-range values can round to f32 endpoints.
+    let probability = f64::deserialize(deserializer)?;
+    if !probability.is_finite() || !(0.0..=1.0).contains(&probability) {
+        return Err(serde::de::Error::custom(
+            "caption probability must be in 0..=1",
+        ));
+    }
+    Ok(probability as f32)
+}
+
+impl CaptionConfidence {
+    fn is_valid(&self) -> bool {
+        [self.min_token_p, self.no_speech_p]
+            .into_iter()
+            .all(|p| p.is_finite() && (0.0..=1.0).contains(&p))
+    }
+}
+
 /// One placed piece of a timeline: a stretch of media (or a title) with its
 /// timing, mix, transform, and effects. Everything an edit decision touches
 /// lives here, which is why most commands are clip commands.
@@ -2393,6 +2688,10 @@ pub struct Clip {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "wire::maybe")]
     pub text: Option<TextStyle>,
+    /// Confidence of an automatically generated caption; absent for manual titles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "wire::maybe")]
+    pub caption_confidence: Option<CaptionConfidence>,
     /// The figure, when this is a shape clip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "wire::maybe")]
@@ -2417,25 +2716,26 @@ pub struct Clip {
 
 /// One property's keys, as `(at, value, ease)` over `0..=1` of an old
 /// length, re-anchored to the window `(a, b)` of that length; see
-/// [`Clip::rewindow_keys`]. `value_at` is the ride over the old length.
+/// [`Clip::rewindow_keys_with_tolerance`]. `value_at` is the ride over the old length.
 fn rewindow(
     keys: impl Iterator<Item = (f64, f64, KeyEase)>,
     (a, b): (f64, f64),
     value_at: impl Fn(f64) -> f64,
+    tolerance: KeyTolerance,
 ) -> Vec<(f64, f64, KeyEase)> {
     let keys: Vec<(f64, f64, KeyEase)> = keys.collect();
     let span = b - a;
     let mut out = Vec::with_capacity(keys.len() + 2);
-    let before = keys.iter().any(|(at, ..)| *at < a - KEY_EPSILON);
+    let before = keys.iter().any(|(at, ..)| tolerance.before(*at, a));
     if before {
         out.push((0.0, value_at(a), KeyEase::LINEAR));
     }
     let mut first_after: Option<KeyEase> = None;
     for (at, value, ease) in &keys {
-        if *at < a - KEY_EPSILON {
+        if tolerance.before(*at, a) {
             continue;
         }
-        if *at > b + KEY_EPSILON {
+        if tolerance.after(*at, b) {
             first_after.get_or_insert(*ease);
             continue;
         }
@@ -2506,11 +2806,26 @@ impl Clip {
             transition_in: None,
             enhanced: None,
             text: None,
+            caption_confidence: None,
             shape: None,
             chapter_overlay: None,
             background: None,
             extra: Map::new(),
         }
+    }
+
+    /// Whether the unchanged transcribed text has a token probability below 0.4.
+    /// Text edits hide the warning without discarding evidence, so undo restores it.
+    pub fn needs_caption_review(&self) -> bool {
+        self.kind == ClipKind::Text
+            && self.caption_confidence.as_ref().is_some_and(|confidence| {
+                confidence.is_valid()
+                    && confidence.min_token_p < 0.4
+                    && self
+                        .text
+                        .as_ref()
+                        .is_some_and(|text| text.content == confidence.text)
+            })
     }
 
     /// Pulls every number back into the range a command would have held
@@ -2591,6 +2906,10 @@ impl Clip {
                 entry.sort_keys();
             }
         }
+        self.caption_confidence = self
+            .caption_confidence
+            .take()
+            .filter(|confidence| self.kind == ClipKind::Text && confidence.is_valid());
         self.text = self.text.take().map(TextStyle::tidy);
         self.shape = self.shape.take().map(ShapeStyle::tidy);
         self.background = self.background.take().map(Background::tidy);
@@ -2654,13 +2973,20 @@ impl Clip {
     /// (`0..=1` of the clip), with the ease of the key behind it. A keyed
     /// property no longer reads its constant, so writing that would change
     /// nothing anyone could see.
-    pub fn write_at(&mut self, property: KeyProperty, value: f64, at: f64) {
+    /// Writes a constant or a key with explicit timeline context.
+    pub fn write_at_with_tolerance(
+        &mut self,
+        property: KeyProperty,
+        value: f64,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) {
         if self.is_keyed(property) {
             let ease = self
                 .keys_on(property)
                 .rfind(|key| key.at < at)
                 .map_or(KeyEase::LINEAR, |key| key.ease);
-            self.set_key(property, at, value, ease);
+            self.set_key_with_tolerance(property, at, value, ease, tolerance);
             return;
         }
         match property {
@@ -2695,14 +3021,21 @@ impl Clip {
     }
 
     /// The index into `keys` of this property's key at `at`, within
-    /// `KEY_EPSILON`, choosing the nearest when two are in reach.
-    pub fn key_at(&self, property: KeyProperty, at: f64) -> Option<usize> {
-        self.keys
-            .iter()
-            .enumerate()
-            .filter(|(_, key)| key.property == property && (key.at - at).abs() <= KEY_EPSILON)
-            .min_by(|(_, a), (_, b)| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
-            .map(|(index, _)| index)
+    /// the owning clip's half-frame tolerance, choosing the nearest in reach.
+    pub fn key_at_with_tolerance(
+        &self,
+        property: KeyProperty,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> Option<usize> {
+        tolerance.nearest(
+            self.keys
+                .iter()
+                .enumerate()
+                .filter(|(_, key)| key.property == property)
+                .map(|(i, key)| (i, key.at)),
+            at,
+        )
     }
 
     /// This property's keys as the engine plays them.
@@ -2736,13 +3069,19 @@ impl Clip {
     /// The nearest key strictly before `at`, and the nearest strictly after.
     /// What the panel's two chevrons move the playhead to; `None` on a side
     /// is that chevron greyed out.
-    pub fn keys_around(&self, property: KeyProperty, at: f64) -> (Option<f64>, Option<f64>) {
+    /// Neighbours outside the inclusive tolerance band.
+    pub fn keys_around_with_tolerance(
+        &self,
+        property: KeyProperty,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> (Option<f64>, Option<f64>) {
         let mut before: Option<f64> = None;
         let mut after: Option<f64> = None;
         for key in self.keys_on(property) {
-            if key.at < at - KEY_EPSILON {
+            if tolerance.before(key.at, at) {
                 before = Some(before.map_or(key.at, |seen: f64| seen.max(key.at)));
-            } else if key.at > at + KEY_EPSILON {
+            } else if tolerance.after(key.at, at) {
                 after = Some(after.map_or(key.at, |seen: f64| seen.min(key.at)));
             }
         }
@@ -2750,15 +3089,23 @@ impl Clip {
     }
 
     /// Sets a key, replacing whichever key on that property was already
-    /// within `KEY_EPSILON` of `at`. Keeps `keys` sorted by property and
+    /// within the owning clip's half-frame tolerance. Keeps `keys` sorted by property and
     /// then by `at`, which is what lets everything else read them in order
     /// without sorting first.
-    pub fn set_key(&mut self, property: KeyProperty, at: f64, value: f64, ease: KeyEase) {
+    /// Sets at most one key using explicit timeline context.
+    pub fn set_key_with_tolerance(
+        &mut self,
+        property: KeyProperty,
+        at: f64,
+        value: f64,
+        ease: KeyEase,
+        tolerance: KeyTolerance,
+    ) {
         if !at.is_finite() || !value.is_finite() {
             return;
         }
         let at = at.clamp(0.0, 1.0);
-        match self.key_at(property, at) {
+        match self.key_at_with_tolerance(property, at, tolerance) {
             Some(index) => {
                 self.keys[index] = ClipKey {
                     property,
@@ -2779,8 +3126,14 @@ impl Clip {
 
     /// Removes this property's key at `at`, if there is one. True when a key
     /// actually went.
-    pub fn clear_key(&mut self, property: KeyProperty, at: f64) -> bool {
-        match self.key_at(property, at) {
+    /// Clears at most one key using explicit timeline context.
+    pub fn clear_key_with_tolerance(
+        &mut self,
+        property: KeyProperty,
+        at: f64,
+        tolerance: KeyTolerance,
+    ) -> bool {
+        match self.key_at_with_tolerance(property, at, tolerance) {
             Some(index) => {
                 self.keys.remove(index);
                 true
@@ -2814,7 +3167,14 @@ impl Clip {
     /// carrying the ride's value there, so the piece plays exactly what
     /// the whole played over that stretch, and a merge of the pieces gets
     /// the ride back.
-    pub fn rewindow_keys(&mut self, old: f64, from: f64, to: f64) {
+    /// Caller must derive tolerance from `old`, not the already changed duration.
+    pub fn rewindow_keys_with_tolerance(
+        &mut self,
+        old: f64,
+        from: f64,
+        to: f64,
+        tolerance: KeyTolerance,
+    ) {
         let sane = old.is_finite() && old > 0.0 && to.is_finite() && to > from;
         if !sane {
             return;
@@ -2831,6 +3191,7 @@ impl Clip {
                 keys.iter().map(|key| (key.at, key.value, key.ease)),
                 (a, b),
                 |x| ride.value_at(x, constant),
+                tolerance,
             );
             self.keys.retain(|key| key.property != property);
             self.keys
@@ -2851,6 +3212,7 @@ impl Clip {
                     keys.iter().map(|key| (key.at, key.value, key.ease)),
                     (a, b),
                     |x| ride.value_at(x, constant),
+                    tolerance,
                 );
                 link.keys.insert(
                     name,
@@ -2870,14 +3232,20 @@ impl Clip {
     /// keys lands at the same instant of the picture it marked, now
     /// measured over this clip's `duration`. Effect keys come across where
     /// the effect at the same position of the chain is the same effect.
-    pub fn absorb_keys(&mut self, piece: &Clip, offset: f64) {
+    /// Caller must derive tolerance from the new target clip duration.
+    pub fn absorb_keys_with_tolerance(
+        &mut self,
+        piece: &Clip,
+        offset: f64,
+        tolerance: KeyTolerance,
+    ) {
         let sane = self.duration.is_finite() && self.duration > 0.0;
         if !sane {
             return;
         }
         for key in &piece.keys {
             let at = (offset + key.at * piece.duration) / self.duration;
-            self.set_key(key.property, at, key.value, key.ease);
+            self.set_key_with_tolerance(key.property, at, key.value, key.ease, tolerance);
         }
         for (mine, theirs) in self.filters.iter_mut().zip(piece.filters.iter()).chain(
             self.video_effects
@@ -2890,7 +3258,7 @@ impl Clip {
             for (name, run) in &theirs.keys {
                 for key in run {
                     let at = (offset + key.at * piece.duration) / self.duration;
-                    mine.set_key(name, at, key.value, key.ease);
+                    mine.set_key_with_tolerance(name, at, key.value, key.ease, tolerance);
                 }
             }
         }
@@ -3167,6 +3535,13 @@ impl VideoSettings {
     /// The rate as a number, for anything that draws or counts frames.
     pub fn rate(self) -> f64 {
         self.rate_num as f64 / self.rate_den.max(1) as f64
+    }
+
+    /// The output frame rate as an exact fraction, falling back to 30 fps
+    /// when the stored ratio is invalid (matching `PreviewPlan`).
+    pub fn frame_rate(&self) -> concat_core::time::FrameRate {
+        concat_core::time::FrameRate::checked(self.rate_num, self.rate_den)
+            .unwrap_or(concat_core::time::FrameRate::THIRTY)
     }
 
     /// This frame with every zero, negative or oversize field taken from
@@ -3476,6 +3851,91 @@ impl Timeline {
             .iter()
             .map(|clip| clip.start + clip.duration)
             .fold(0.0, f64::max)
+    }
+}
+
+#[cfg(test)]
+mod caption_confidence_tests {
+    use super::*;
+
+    fn caption(min_token_p: f32, no_speech_p: f32) -> Clip {
+        let mut clip = Clip::blank("c1", "T1", ClipKind::Text, "caption", 0.0, 2.0);
+        clip.text = Some(TextStyle {
+            content: "Hello".into(),
+            ..Default::default()
+        });
+        clip.caption_confidence = Some(CaptionConfidence {
+            text: "Hello".into(),
+            min_token_p,
+            no_speech_p,
+        });
+        clip
+    }
+
+    #[test]
+    fn caption_confidence_threshold_is_strict_and_no_speech_has_no_cutoff() {
+        for (p, review) in [(0.0, true), (0.3999, true), (0.4, false), (1.0, false)] {
+            for no_speech in [0.0, 0.1, 0.4, 1.0] {
+                let clip = caption(p, no_speech);
+                assert_eq!(clip.needs_caption_review(), review);
+                assert_eq!(
+                    clip.clone().tidy().caption_confidence,
+                    clip.caption_confidence
+                );
+            }
+        }
+        let mut clip = caption(0.1, 0.0);
+        clip.caption_confidence = None;
+        assert!(!clip.needs_caption_review());
+        assert!(Clip::default().caption_confidence.is_none());
+    }
+
+    #[test]
+    fn caption_confidence_rejects_invalid_probabilities_and_non_text() {
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.01, 1.01] {
+            for clip in [caption(invalid, 0.0), caption(0.1, invalid)] {
+                assert!(!clip.needs_caption_review());
+                let clean = clip.tidy();
+                assert!(clean.caption_confidence.is_none());
+                assert_eq!(clean.id, "c1");
+                assert_eq!(clean.text.unwrap().content, "Hello");
+            }
+        }
+        for kind in [
+            ClipKind::Video,
+            ClipKind::Audio,
+            ClipKind::Image,
+            ClipKind::Layer,
+            ClipKind::SoundLayer,
+            ClipKind::Shape,
+            ClipKind::Transition,
+            ClipKind::ChapterOverlay,
+        ] {
+            let mut clip = caption(0.1, 0.0);
+            clip.kind = kind;
+            assert!(!clip.needs_caption_review());
+            assert!(clip.tidy().caption_confidence.is_none());
+        }
+    }
+
+    #[test]
+    fn caption_confidence_tracks_exact_source_text_not_style_or_time() {
+        let mut clip = caption(0.1, 0.0);
+        let original = clip.caption_confidence.clone();
+        for text in ["hello", "Hello ", ""] {
+            clip.text.as_mut().unwrap().content = text.into();
+            clip = clip.tidy();
+            assert!(!clip.needs_caption_review());
+            assert_eq!(clip.caption_confidence, original);
+        }
+        clip.text.as_mut().unwrap().content = "Hello".into();
+        clip.text.as_mut().unwrap().color = "#ff0000".into();
+        clip.start = 10.0;
+        clip.duration = 5.0;
+        assert!(clip.tidy().needs_caption_review());
+        let mut clip = caption(0.1, 0.0);
+        clip.text = None;
+        assert!(!clip.needs_caption_review());
     }
 }
 

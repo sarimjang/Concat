@@ -168,7 +168,7 @@ pub fn head_trimmed_source(clip: &Clip, moved: f64) -> f64 {
 
 /// A clip's curve after its span changed, so each stretch of it plays the
 /// speed it played before - the curve's counterpart of
-/// [`Clip::rewindow_keys`], and called with the same arguments: `old` is
+/// [`Clip::rewindow_keys_with_tolerance`], sharing its time-window arguments: `old` is
 /// the length the curve was drawn over, `[from, to]` the window of it the
 /// clip now covers, in seconds from its old start. A window past either end
 /// holds the end's speed. The clip's `speed` becomes the new curve's mean.

@@ -232,7 +232,9 @@ impl TimelinePane {
     /// said how wide they are. Called after every move of the playhead and
     /// every change of the view's scale or size, so the two never come
     /// apart.
-    pub fn recentre(&mut self, playhead: f32) {
+    pub fn recentre(&mut self, playhead: impl Into<f64>) {
+        // Scroll positions are drawing coordinates, not the authoritative cursor.
+        let playhead = playhead.into() as f32;
         if self.centred && self.width > 0.0 {
             self.scroll_left = playhead - self.width * self.seconds_per_pixel / 2.0;
         }

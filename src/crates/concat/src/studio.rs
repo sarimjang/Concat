@@ -56,6 +56,7 @@ mod gestures;
 mod inspector;
 mod keyboard;
 mod keyframes;
+mod markers;
 mod menus;
 mod monitor;
 mod placing;
@@ -72,7 +73,7 @@ use crate::dock::{
     Dock, DockLayout, SEAT_GAP, default_dock, lay_out, nearest_row, row_at, row_top,
 };
 use crate::format::{
-    WAVE_BAR, WAVE_PITCH, colour_of, frames_timecode, hex_of, hex_rgba, hex_with_alpha, rate_label,
+    WAVE_BAR, WAVE_PITCH, colour_of, hex_of, hex_rgba, hex_with_alpha, rate_label,
     running_time, wave_columns, when_phrase,
 };
 use crate::grading;
@@ -729,6 +730,9 @@ pub struct Models {
     pub tabs: Rc<VecModel<TimelineTabData>>,
     pub tracks: Rc<VecModel<TrackData>>,
     pub clips: Rc<VecModel<ClipData>>,
+    pub markers: Rc<VecModel<MarkerData>>,
+    pub marker_groups: Rc<VecModel<MarkerGroupData>>,
+    pub marker_choices: Rc<VecModel<MenuItemData>>,
     pub stage: Rc<VecModel<StageItemData>>,
     pub guides: Rc<VecModel<StageGuideData>>,
     pub media: Rc<VecModel<MediaItemData>>,
@@ -784,7 +788,7 @@ pub struct Models {
     /// The Keyframes panel's rows; see `Studio::key_editor_rows`.
     pub key_editor_rows: Rc<VecModel<KeyRowData>>,
     /// The ruler's diamonds; see `Studio::key_marks`.
-    pub key_marks: Rc<VecModel<f32>>,
+    pub key_marks: Rc<VecModel<crate::RulerKeyData>>,
     pub library_views: Rc<VecModel<LibraryViewData>>,
     pub menu: Rc<VecModel<MenuItemData>>,
     pub bar: Rc<VecModel<MenuItemData>>,
@@ -835,6 +839,9 @@ impl Models {
             tabs: Rc::new(VecModel::default()),
             tracks: Rc::new(VecModel::default()),
             clips: Rc::new(VecModel::default()),
+            markers: Rc::new(VecModel::default()),
+            marker_groups: Rc::new(VecModel::default()),
+            marker_choices: Rc::new(VecModel::default()),
             stage: Rc::new(VecModel::default()),
             guides: Rc::new(VecModel::default()),
             media: Rc::new(VecModel::default()),
@@ -941,6 +948,9 @@ pub struct Studio {
     /// A clone of the project a gesture is mutating. `project()` reads it
     /// while it exists; a command replaces it.
     pub echo: Option<Project>,
+    /// Transient marker selection and drag state; wired by later gesture work.
+    markers: markers::MarkerInteraction,
+    marker_echo: bool,
     /// Stands in for a project when none is open, so every reader has
     /// something to read.
     empty: Project,
@@ -981,7 +991,7 @@ pub struct Studio {
     /// about a track that the document does not.
     pub lanes: crate::panes::timeline::TimelinePane,
     pub selection: Vec<String>,
-    pub playhead: f32,
+    pub playhead: f64,
     pub playing: bool,
     transport: slint::Timer,
     /// The phone's lanes carrying on after a finger throws them, and the
@@ -1068,6 +1078,10 @@ pub struct Studio {
     /// Counts every change to the document. What the flattened clip list
     /// below is keyed on, so a frame of an unchanged document reuses it.
     revision: u64,
+    /// Last explicitly selected key; never a rounded playhead coordinate.
+    selected_key_handle: Option<String>,
+    /// GUI-only content/explicit-seek generation; never advanced by playback ticks.
+    preview_transient: monitor::PreviewTransient,
     /// The last flattening of the document for the monitor - titles
     /// included - and the revision and output size it was made at. Shared
     /// with the monitor by pointer, so it can keep its plan for as long as
@@ -1592,7 +1606,7 @@ struct ShelfStamp {
     views: Vec<(String, i32, bool, String)>,
     favourites: Vec<String>,
     /// Moves on when Jev's answer to a tab's search arrives.
-    searches: u64,
+    searches: shelf_search::Version,
 }
 
 /// The built-in colour package's id; see `adjust_rows` and `Studio::adjust_set`.
@@ -1651,7 +1665,7 @@ fn ease_before(keys: &[model::ParamKey], at: f64) -> model::KeyEase {
 /// property is shown and written from. `Studio::key_point` is the same
 /// without the clamp, for the diamonds, which must not land a key on an end
 /// nobody aimed at.
-fn place_in(clip: &Clip, playhead: f32) -> f64 {
+fn place_in(clip: &Clip, playhead: f64) -> f64 {
     if clip.duration <= 0.0 {
         return 0.0;
     }
@@ -1745,13 +1759,14 @@ fn batch_value(field: ClipField, value: f64, reference: f64, current: f64) -> f6
 /// put on if there was none, with the ease of the key behind it. The engine
 /// stops reading the constant the moment a property is keyed, so a knob or
 /// a stage drag that wrote it would change nothing on screen.
-fn write_keyable(clip: &mut Clip, property: model::KeyProperty, value: f64, at: f64) {
+fn write_keyable(clip: &mut Clip, property: model::KeyProperty, value: f64, at: f64, fps: f64) {
     if clip.is_keyed(property) {
         let ease = clip
             .keys_on(property)
             .rfind(|key| key.at < at)
             .map_or(model::KeyEase::LINEAR, |key| key.ease);
-        clip.set_key(property, at, value, ease);
+        let tolerance = model::KeyTolerance::new(clip.duration, fps);
+        clip.set_key_with_tolerance(property, at, value, ease, tolerance);
         return;
     }
     match property {
@@ -1789,7 +1804,7 @@ fn command_name(command: &Command) -> String {
 /// stabilization, a speed, the
 /// keys, and one patch for everything else that differs. Empty when
 /// nothing does.
-fn clip_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> Vec<Command> {
+fn clip_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool, fps: f64) -> Vec<Command> {
     let mut commands = Vec::new();
     if after.scale != before.scale
         || after.offset_x != before.offset_x
@@ -1889,7 +1904,7 @@ fn clip_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> Vec<C
     {
         patch.shape = Some(shape);
     }
-    commands.extend(key_commands(id, before, after));
+    commands.extend(key_commands(id, before, after, fps));
     if after.text != before.text {
         patch.text = Some(after.text.clone());
     }
@@ -1908,38 +1923,134 @@ fn clip_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> Vec<C
     commands
 }
 
-/// The commands that turn `before`'s keys into `after`'s: a `SetClipKey`
-/// for every key added or changed, a `ClearClipKey` for every key gone.
-/// Two keys within a hair of each other are the same key.
-fn key_commands(clip_id: &str, before: &Clip, after: &Clip) -> Vec<Command> {
-    let near = |a: f64, b: f64| (a - b).abs() <= model::KEY_EPSILON;
+/// Candidate edits, not a guarantee of representability: dense legacy keys
+/// can make interactive set/clear select another key. Every commit must replay
+/// the complete batch through `validate_key_replay` before touching history.
+fn key_commands(clip_id: &str, before: &Clip, after: &Clip, fps: f64) -> Vec<Command> {
+    let tolerance = model::KeyTolerance::new(after.duration, fps);
     let mut commands = Vec::new();
     for property in model::KeyProperty::ALL {
-        for key in after.keys_on(property) {
-            let unchanged = before
-                .keys_on(property)
-                .any(|old| near(old.at, key.at) && old.value == key.value && old.ease == key.ease);
-            if !unchanged {
-                commands.push(Command::SetClipKey {
-                    clip_id: clip_id.to_owned(),
-                    property,
-                    at: key.at,
-                    value: key.value,
-                    ease: key.ease,
-                });
+        let old: Vec<_> = before.keys_on(property).collect();
+        let new: Vec<_> = after.keys_on(property).collect();
+        let mut used = vec![false; old.len()];
+        let mut pairs = vec![None; new.len()];
+        // Reserve every exact identity first, before a nearby moved key can
+        // claim it. Each old key can be paired only once.
+        for (index, key) in new.iter().enumerate() {
+            if let Some(found) = old
+                .iter()
+                .enumerate()
+                .position(|(i, old)| !used[i] && old.at == key.at)
+            {
+                used[found] = true;
+                pairs[index] = Some(found);
             }
         }
-        for old in before.keys_on(property) {
-            if !after.keys_on(property).any(|key| near(old.at, key.at)) {
+        for (index, key) in new.iter().enumerate() {
+            if pairs[index].is_some() {
+                continue;
+            }
+            let found = old
+                .iter()
+                .enumerate()
+                .filter(|(i, old)| !used[*i] && tolerance.matches(old.at, key.at))
+                .min_by(|(ia, a), (ib, b)| {
+                    (a.at - key.at)
+                        .abs()
+                        .total_cmp(&(b.at - key.at).abs())
+                        .then_with(|| a.at.total_cmp(&b.at))
+                        .then_with(|| ia.cmp(ib))
+                })
+                .map(|(i, _)| i);
+            if let Some(found) = found {
+                used[found] = true;
+                pairs[index] = Some(found);
+            }
+        }
+        // Clear removed and moved identities before insertion. Setting a new
+        // key before clearing its former neighbour can erase the new key.
+        for (index, key) in old.iter().enumerate() {
+            let stays = pairs
+                .iter()
+                .enumerate()
+                .any(|(i, pair)| *pair == Some(index) && new[i].at == key.at);
+            if !stays {
                 commands.push(Command::ClearClipKey {
                     clip_id: clip_id.to_owned(),
                     property,
-                    at: old.at,
+                    at: key.at,
                 });
             }
         }
+        for (index, key) in new.iter().enumerate() {
+            if pairs[index].is_some_and(|i| old[i] == *key) {
+                continue;
+            }
+            commands.push(Command::SetClipKey {
+                clip_id: clip_id.to_owned(),
+                property,
+                at: key.at,
+                value: key.value,
+                ease: key.ease,
+            });
+        }
     }
     commands
+}
+
+/// Replay the entire gesture, including preceding duration edits, through the
+/// real Editor (and its post-command tidy). Never borrow the live editor mutably.
+fn validate_key_replay(
+    project: &model::Project,
+    commands: &[Command],
+    targets: &[Clip],
+) -> Result<(), String> {
+    let mut staged = concat_project::Editor::staged(project);
+    staged
+        .apply(Command::Batch { commands: commands.to_vec() })
+        .map_err(|error| format!("Keyframe edit was not applied: {error}"))?;
+    for intended in targets {
+        let actual = staged
+            .project()
+            .active()
+            .clip(&intended.id)
+            .ok_or_else(|| format!("Keyframe edit was not applied: clip {} disappeared", intended.id))?;
+        let same_runs = |a: &[AppliedFilter], b: &[AppliedFilter]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.id == b.id && a.keys == b.keys)
+        };
+        if actual.keys != intended.keys
+            || !same_runs(&actual.video_effects, &intended.video_effects)
+            || !same_runs(&actual.filters, &intended.filters)
+        {
+            return Err(format!(
+                "Keyframe edit was not applied to {}: replay would change key positions, values or easing. Dense legacy keys may be too close for this edit.",
+                intended.name,
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Studio {
+    /// Shared gate for inspector, stage and rotate commits. Dropping the echo
+    /// and requesting a preview restores the unchanged document on rejection;
+    /// the normal full publish delivers this notification to the window.
+    fn validate_key_commit(&mut self, commands: &[Command], targets: &[Clip]) -> Result<(), String> {
+        if targets.is_empty() {
+            return Ok(());
+        }
+        let result = self
+            .session
+            .as_ref()
+            .ok_or_else(|| "Keyframe edit was not applied: no open project".to_owned())
+            .and_then(|session| validate_key_replay(session.project(), commands, targets));
+        if let Err(error) = &result {
+            self.take_preview_echo();
+            self.request_preview();
+            self.notify(error, true);
+        }
+        result
+    }
 }
 
 /// The colour panel's rows: the adjust package's parameters, at the values
@@ -1947,7 +2058,7 @@ fn key_commands(clip_id: &str, before: &Clip, after: &Clip) -> Vec<Command> {
 /// Every one can be keyed; `at` is the playhead's place in the clip, `0..=1`,
 /// or None when it is outside - a keyed knob then shows its ride's value
 /// there, and its cluster says whether a key sits under the playhead.
-fn adjust_rows(chain: &[AppliedFilter], at: Option<f64>) -> Vec<AppliedParamData> {
+fn adjust_rows(chain: &[AppliedFilter], at: Option<f64>, tolerance: model::KeyTolerance) -> Vec<AppliedParamData> {
     let Some(package) = Catalogue::builtin().get(ADJUST_ID) else {
         return Vec::new();
     };
@@ -1962,9 +2073,9 @@ fn adjust_rows(chain: &[AppliedFilter], at: Option<f64>) -> Vec<AppliedParamData
             let keyed = held.is_some_and(|entry| entry.is_keyed(&param.key));
             let (here, prev, next) = match (held, at) {
                 (Some(entry), Some(at)) if keyed => {
-                    let (prev, next) = entry.keys_around(&param.key, at);
+                    let (prev, next) = entry.keys_around_with_tolerance(&param.key, at, tolerance);
                     (
-                        entry.key_at(&param.key, at).is_some(),
+                        entry.key_at_with_tolerance(&param.key, at, tolerance).is_some(),
                         prev.is_some(),
                         next.is_some(),
                     )
@@ -2228,6 +2339,7 @@ fn grading_rows(
     link: Option<&AppliedFilter>,
     entry: i32,
     keys: Option<Option<f64>>,
+    tolerance: model::KeyTolerance,
 ) -> (Vec<WheelData>, Vec<(CurveData, Vec<CurvePointData>)>) {
     let empty = std::collections::BTreeMap::new();
     let params = link.map_or(&empty, |link| &link.params);
@@ -2245,9 +2357,9 @@ fn grading_rows(
                 let keyed = link.is_some_and(|link| link.is_keyed(&m));
                 let (here, prev, next) = match (link, at) {
                     (Some(link), Some(at)) if keyed => {
-                        let (prev, next) = link.keys_around(&m, at);
+                        let (prev, next) = link.keys_around_with_tolerance(&m, at, tolerance);
                         (
-                            link.key_at(&m, at).is_some(),
+                            link.key_at_with_tolerance(&m, at, tolerance).is_some(),
                             prev.is_some(),
                             next.is_some(),
                         )
@@ -2302,6 +2414,7 @@ fn grading_rows(
 /// Every link's wheels and curves in a chain, for the stack.
 fn chain_grading(
     chain: &[AppliedFilter],
+    tolerance: model::KeyTolerance,
 ) -> (Vec<WheelData>, Vec<(CurveData, Vec<CurvePointData>)>) {
     let catalogue = Catalogue::builtin();
     let mut wheels = Vec::new();
@@ -2316,7 +2429,7 @@ fn chain_grading(
         if package.id() == ADJUST_ID {
             continue;
         }
-        let (more_wheels, more_curves) = grading_rows(package, Some(link), index as i32, None);
+        let (more_wheels, more_curves) = grading_rows(package, Some(link), index as i32, None, tolerance);
         wheels.extend(more_wheels);
         curves.extend(more_curves);
     }
@@ -2349,42 +2462,6 @@ fn wheel_partners(param: &str) -> Vec<String> {
     } else {
         Vec::new()
     }
-}
-
-/// The commands that take a wheel's puck keys at `from` to `to` with its
-/// master's key - their values and eases kept - when `param` is a wheel's
-/// master; nothing for any other knob.
-fn partners_moved(
-    link: &AppliedFilter,
-    clip_id: &str,
-    entry: usize,
-    param: &str,
-    from: f64,
-    to: f64,
-) -> Vec<Command> {
-    wheel_partners(param)
-        .into_iter()
-        .filter_map(|name| {
-            let key = link.keys_on(&name)[link.key_at(&name, from)?];
-            Some([
-                Command::ClearEffectKey {
-                    clip_id: clip_id.to_owned(),
-                    entry,
-                    key: name.clone(),
-                    at: from,
-                },
-                Command::SetEffectKey {
-                    clip_id: clip_id.to_owned(),
-                    entry,
-                    key: name,
-                    at: to,
-                    value: key.value,
-                    ease: key.ease,
-                },
-            ])
-        })
-        .flatten()
-        .collect()
 }
 
 /// The effects a project's clips name that no package answers to - retired
@@ -2749,6 +2826,10 @@ impl Studio {
             captions_jump: 0,
             audition: None,
             revision: 0,
+            selected_key_handle: None,
+            preview_transient: monitor::PreviewTransient::default(),
+            markers: markers::MarkerInteraction::default(),
+            marker_echo: false,
             flat: None,
             commit_pending: false,
             commit_targets: Vec::new(),
@@ -2756,7 +2837,7 @@ impl Studio {
             commit_timer: slint::Timer::default(),
             layout_timer: slint::Timer::default(),
             shelf_stamp: std::cell::RefCell::new(None),
-            search: shelf_search::ShelfSearch::default(),
+            search: shelf_search::ShelfSearch::new(Arc::clone(&host.jev_desktop)),
             look_art: std::cell::RefCell::new(HashMap::new()),
             card_paths: HashMap::new(),
             cards_drawn: 0,
@@ -2862,10 +2943,8 @@ pub(crate) fn audio_specs(clips: &[concat_export::ExportClip]) -> Vec<ClipSpec> 
 }
 
 /// The source instant `clip` shows at timeline time `at`, held to the
-/// clip: its in-point before the clip starts, the end of its source span
-/// at or after the clip ends, and between the two the engine's own map -
-/// a speed curve included - on the clip's timing to the microsecond, which
-/// the export puts on the frame grid first.
+/// clip in the microsecond project/audio domain (used by timeline
+/// waveforms, while video-frame consumers use `video_source_at`).
 fn source_held_to(clip: &concat_core::Clip, at: f64) -> f64 {
     let source = match concat_core::Rational::approximate(at) {
         Some(at) if at >= clip.start => clip
@@ -2877,11 +2956,12 @@ fn source_held_to(clip: &concat_core::Clip, at: f64) -> f64 {
     source.as_f64()
 }
 
-/// The still Freeze frame holds for `clip` with the playhead at `at`: the
-/// source instant under it, as [`source_held_to`] reads it, and the name it
-/// is cached under in the project, `freeze-<clip>-<milliseconds>.jpg`.
-fn freeze_still(clip: &Clip, at: f64) -> (f64, String) {
-    let source = source_held_to(&concat_project::source_map::engine_clip(clip), at);
+/// The still Freeze frame holds for `clip` with the playhead at `at` on
+/// `rate`'s video output frame grid: the source instant as [`video_source_at`]
+/// reads it (matching preview and export), and its cache key
+/// `freeze-<clip>-<milliseconds>.jpg`.
+fn freeze_still(clip: &Clip, at: f64, rate: concat_core::FrameRate) -> (f64, String) {
+    let source = concat_project::source_map::video_source_at(clip, at, rate);
     let key = format!(
         "freeze-{}-{}.jpg",
         clip.id,
@@ -2896,8 +2976,8 @@ fn freeze_still(clip: &Clip, at: f64) -> (f64, String) {
 /// none that way. Counted in whole frames at `rate`, so a playhead parked
 /// on a cut is on it and the next press goes on to the one beyond,
 /// however the seconds round.
-fn edit_point(spans: &[(f64, f64)], playhead: f32, rate: f32, forward: bool) -> f32 {
-    let fps = f64::from(rate.round().max(1.0));
+fn edit_point(spans: &[(f64, f64)], playhead: f64, rate: f64, forward: bool) -> f64 {
+    let fps = rate.max(1.0);
     let frame = |seconds: f64| (seconds * fps).round() as i64;
     let here = frame(f64::from(playhead));
     let points = spans
@@ -2910,11 +2990,255 @@ fn edit_point(spans: &[(f64, f64)], playhead: f32, rate: f32, forward: bool) -> 
     } else {
         points.filter(|&point| point < here).max()
     };
-    next.map_or(playhead, |point| (point as f64 / fps) as f32)
+    next.map_or(playhead, |point| point as f64 / fps)
 }
 
 #[cfg(test)]
 mod tests {
+    use concat_project::model::{self, Clip};
+    #[test]
+    fn keyprecision_gui_context_long_clip_write_matches_api() {
+        for fps in [24.0, 30.0, 60.0, 30000.0 / 1001.0] {
+            let mut clip = Clip::blank("context", "t1", model::ClipKind::Video, "context", 0.0, 10000.0);
+            clip.keys.push(model::ClipKey { property: model::KeyProperty::Rotation, at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR });
+            let mut api = clip.clone();
+            let at = 0.5 + 1.0 / (fps * clip.duration);
+            write_keyable(&mut clip, model::KeyProperty::Rotation, 2.0, at, fps);
+            api.set_key_with_tolerance(model::KeyProperty::Rotation, at, 2.0, model::KeyEase::LINEAR, model::KeyTolerance::new(api.duration, fps));
+            assert_eq!(clip.keys, api.keys, "fps {fps}");
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_context_adjust_neighbour_is_one_frame_away() {
+        for fps in [30.0, 30000.0 / 1001.0] {
+            let tolerance = model::KeyTolerance::new(10000.0, fps);
+            let rows = super::adjust_rows(&[], None, tolerance);
+            let name = rows[0].key.to_string();
+            let mut link = model::AppliedFilter::new(super::ADJUST_ID);
+            let at = 0.5 + 1.0 / (fps * 10000.0);
+            link.keys.insert(name.clone(), vec![model::ParamKey { at, value: 1.0, ease: model::KeyEase::LINEAR }]);
+            let rows = super::adjust_rows(&[link], Some(0.5), tolerance);
+            let row = rows.iter().find(|row| row.key == name).unwrap();
+            assert!(!row.here, "adjacent frame is not the current key");
+            assert!(row.next);
+        }
+    }
+
+    #[test]
+    fn keyprecision_playhead_next_frame_reaches_exact_key_value() {
+        for fps in [30.0, 30000.0 / 1001.0] {
+            let duration = 10_000.0;
+            let next = 0.5 + 1.0 / (fps * duration);
+            let target = next * duration;
+            let mut clip = Clip::blank("precise", "T1", model::ClipKind::Text, "Precise", 0.0, duration);
+            clip.keys = vec![
+                model::ClipKey { property: model::KeyProperty::Scale, at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR },
+                model::ClipKey { property: model::KeyProperty::Scale, at: next, value: 2.0, ease: model::KeyEase::LINEAR },
+            ];
+            // The argument type is the production playhead-to-key boundary.
+            let at = super::place_in(&clip, target as _);
+            assert!((at - next).abs() <= f64::EPSILON, "navigation lost precision: {at} vs {next}");
+            assert!((clip.value_at(model::KeyProperty::Scale, at) - 2.0).abs() < 1e-9);
+        }
+    }
+
+    // Directly stored legacy keys must not pass through interactive insertion.
+    fn replay_fixture() -> (concat_project::Editor, Clip) {
+        let mut project = model::Project::new();
+        let track = project.active().tracks[0].id.clone();
+        let mut clip = Clip::blank("replay", &track, model::ClipKind::Video, "replay", 0.0, 10.0);
+        clip.keys = vec![
+            model::ClipKey { property: model::KeyProperty::Rotation, at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR },
+            model::ClipKey { property: model::KeyProperty::Rotation, at: 0.500001, value: 2.0, ease: model::KeyEase::LINEAR },
+        ];
+        project.active_mut().clips.push(std::sync::Arc::new(clip.clone()));
+        (concat_project::Editor::staged(&project), clip)
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_exact_dense_value_change() {
+        let (mut editor, before) = replay_fixture();
+        let mut after = before.clone();
+        after.keys[1].value = after.keys[0].value;
+        let commands = key_commands(&before.id, &before, &after, editor.project().active().video.rate());
+        assert_eq!(commands.len(), 1, "the exact second key changed, even if its neighbour already has that value");
+        super::validate_key_replay(editor.project(), &commands, &[after.clone()]).unwrap();
+        editor.apply(Command::Batch { commands }).unwrap();
+        assert_eq!(editor.project().active().clip(&before.id).unwrap().keys, after.keys);
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_one_to_one_candidates() {
+        let (editor, mut before) = replay_fixture();
+        before.keys.truncate(1);
+        let mut after = before.clone();
+        after.keys[0].at += 0.0000005;
+        let mut extra = after.keys[0];
+        extra.at += 0.0000005;
+        after.keys.push(extra);
+        let commands = key_commands(&before.id, &before, &after, editor.project().active().video.rate());
+        assert_eq!(commands.iter().filter(|c| matches!(c, Command::SetClipKey { .. })).count(), 2);
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_exact_ease_and_removal() {
+        let (mut editor, before) = replay_fixture();
+        let fps = editor.project().active().video.rate();
+        let mut eased = before.clone();
+        eased.keys[1].ease = model::KeyEase([0.2, 0.3, 0.8, 0.9]);
+        let commands = key_commands(&before.id, &before, &eased, fps);
+        super::validate_key_replay(editor.project(), &commands, &[eased.clone()]).unwrap();
+        editor.apply(Command::Batch { commands }).unwrap();
+        assert_eq!(editor.project().active().clip(&before.id).unwrap().keys, eased.keys);
+        let mut removed = eased.clone();
+        removed.keys.remove(1);
+        let commands = key_commands(&before.id, &eased, &removed, fps);
+        super::validate_key_replay(editor.project(), &commands, &[removed.clone()]).unwrap();
+        editor.apply(Command::Batch { commands }).unwrap();
+        assert_eq!(editor.project().active().clip(&before.id).unwrap().keys, removed.keys);
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_normal_move_keeps_coalesced_undo() {
+        let (mut editor, mut before) = replay_fixture();
+        before.keys.truncate(1);
+        let mut project = editor.project().clone();
+        *project.active_mut().clip_mut(&before.id).unwrap() = before.clone();
+        editor = concat_project::Editor::staged(&project);
+        let fps = project.active().video.rate();
+        for at in [0.6, 0.7] {
+            let mut after = before.clone();
+            after.keys[0].at = at;
+            let commands = key_commands(&before.id, &before, &after, fps);
+            super::validate_key_replay(editor.project(), &commands, &[after.clone()]).unwrap();
+            editor.apply_within(Some("drag"), Command::Batch { commands }).unwrap();
+            assert_eq!(editor.project().active().clip(&before.id).unwrap().keys, after.keys);
+            before = after;
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.project(), &project);
+        assert!(!editor.can_undo());
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_reserves_exact_keys_before_nearby_moves() {
+        let (editor, before) = replay_fixture();
+        let mut after = before.clone();
+        after.keys[1].at = 0.4999995;
+        after.sort_keys();
+        let commands = key_commands(&before.id, &before, &after, editor.project().active().video.rate());
+        assert_eq!(commands.len(), 2);
+        assert!(matches!(&commands[0], Command::ClearClipKey { at, .. } if *at == before.keys[1].at));
+        assert!(matches!(&commands[1], Command::SetClipKey { at, .. } if *at == after.keys[0].at));
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_dense_move_rejects_without_history_changes() {
+        let (mut editor, before) = replay_fixture();
+        editor.apply(Command::AddTrack { bottom: true }).unwrap();
+        assert!(editor.undo());
+        let original = editor.project().clone();
+        let history = (editor.can_undo(), editor.can_redo());
+        let mut after = before.clone();
+        after.keys[1].at += 0.000001;
+        let commands = key_commands(&before.id, &before, &after, original.active().video.rate());
+        let error = super::validate_key_replay(&original, &commands, &[after]).unwrap_err();
+        assert!(error.contains("Dense legacy keys"));
+        assert_eq!(editor.project(), &original);
+        assert_eq!((editor.can_undo(), editor.can_redo()), history);
+        assert!(editor.redo(), "the existing redo entry survives rejection");
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_multiclip_rejects_the_complete_batch() {
+        let (editor, bad) = replay_fixture();
+        let mut project = editor.project().clone();
+        let mut good = bad.clone();
+        good.id = "good".into();
+        good.start = 20.0;
+        project.active_mut().clips.push(std::sync::Arc::new(good.clone()));
+        let mut live = concat_project::Editor::staged(&project);
+        live.apply(Command::AddTrack { bottom: true }).unwrap();
+        let original = live.project().clone();
+        let mut intended_good = good.clone();
+        intended_good.keys[0].value = 8.0;
+        let mut intended_bad = bad.clone();
+        intended_bad.keys[1].at += 0.000001;
+        let fps = original.active().video.rate();
+        let mut commands = key_commands(&good.id, &good, &intended_good, fps);
+        commands.extend(key_commands(&bad.id, &bad, &intended_bad, fps));
+        let targets = [intended_good, intended_bad];
+        let result = super::validate_key_replay(live.project(), &commands, &targets);
+        assert!(result.is_err());
+        assert_eq!(live.project(), &original, "not even the first clip was applied");
+        assert!(live.can_undo());
+        assert!(!live.can_redo());
+        assert!(live.undo());
+        assert_eq!(live.project(), &project, "only the pre-existing history entry exists");
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_editor_tidy_is_part_of_validation() {
+        let (editor, mut before) = replay_fixture();
+        before.keys[0].property = model::KeyProperty::Scale;
+        before.keys[0].value = 1_000_000.0;
+        before.sort_keys();
+        let mut original = editor.project().clone();
+        *original.active_mut().clip_mut(&before.id).unwrap() = before.clone();
+        let mut after = before.clone();
+        after.scale = 2.0;
+        let commands = super::clip_commands(&before.id, &before, &after, false, original.active().video.rate());
+        let mut raw = original.clone();
+        concat_project::commands::apply(&mut raw, &mut Default::default(), Command::Batch { commands: commands.clone() }).unwrap();
+        assert_eq!(raw.active().clip(&before.id).unwrap().keys, after.keys, "raw command replay misses tidy's clamp");
+        assert!(super::validate_key_replay(&original, &commands, &[after]).is_err());
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_effect_runs_are_checked() {
+        let (editor, before) = replay_fixture();
+        for audio in [false, true] {
+            let mut after = before.clone();
+            let mut effect = model::AppliedFilter::new("test");
+            effect.keys.insert("x".into(), vec![model::ParamKey { at: 0.5, value: 1.0, ease: model::KeyEase::LINEAR }]);
+            if audio { after.filters.push(effect); } else { after.video_effects.push(effect); }
+            let commands = super::clip_commands(&before.id, &before, &after, false, editor.project().active().video.rate());
+            assert!(super::validate_key_replay(editor.project(), &commands, &[after.clone()]).is_ok());
+            let chain = if audio { &mut after.filters } else { &mut after.video_effects };
+            chain[0].keys.get_mut("x").unwrap()[0].value = 2.0;
+            assert!(super::validate_key_replay(editor.project(), &commands, &[after]).is_err());
+        }
+    }
+
+    #[test]
+    fn keyprecision_gui_replay_duration_precedes_keys_and_uses_timeline_fps() {
+        for fps in [(30, 1), (30000, 1001)] {
+            let (editor, mut before) = replay_fixture();
+            before.duration = 5000.0;
+            before.keys.clear();
+            let mut project = editor.project().clone();
+            project.active_mut().video.rate_num = fps.0;
+            project.active_mut().video.rate_den = fps.1;
+            *project.active_mut().clip_mut(&before.id).unwrap() = before.clone();
+            let rate = project.active().video.rate();
+            let mut after = before.clone();
+            after.speed = 0.5;
+            after.duration = 10000.0;
+            for at in [0.5, 0.5 + 1.0 / (rate * after.duration)] {
+                after.keys.push(model::ClipKey { property: model::KeyProperty::Rotation, at, value: 1.0, ease: model::KeyEase::LINEAR });
+            }
+            let commands = super::clip_commands(&before.id, &before, &after, false, rate);
+            assert!(matches!(commands[0], Command::SetClipSpeed { .. }));
+            assert!(super::validate_key_replay(&project, &commands, &[after.clone()]).is_ok());
+            let mut replay = concat_project::Editor::staged(&project);
+            replay.apply(Command::Batch { commands }).unwrap();
+            assert_eq!(replay.project().active().clip(&before.id).unwrap().keys, after.keys);
+            assert!(replay.undo());
+            assert_eq!(replay.project(), &project);
+        }
+    }
+
     use super::{
         Command, Footprint, Studio, adjust_key_names, chain_choices, chain_colours, chain_rows,
         colour_about, custom_frame, custom_rate, fps_of, grading_rows, has_hue, home_folder,
@@ -2928,7 +3252,7 @@ mod tests {
     fn the_edit_points_are_walked_in_order_across_lanes() {
         // One lane: 0-2, 2-5. Another: 1-3.
         let spans = [(0.0, 2.0), (2.0, 3.0), (1.0, 2.0)];
-        let walk = |from: f32, forward: bool| super::edit_point(&spans, from, 30.0, forward);
+        let walk = |from: f64, forward: bool| super::edit_point(&spans, from, 30.0, forward);
         assert_eq!(walk(0.0, true), 1.0);
         assert_eq!(walk(1.0, true), 2.0);
         assert_eq!(walk(2.0, true), 3.0);
@@ -3264,7 +3588,7 @@ mod tests {
         let package = concat_effects::Catalogue::builtin()
             .get("concat.adjust")
             .expect("a built-in");
-        let (wheels, curves) = grading_rows(package, None, -1, Some(None));
+        let (wheels, curves) = grading_rows(package, None, -1, Some(None), model::KeyTolerance::exact());
         assert_eq!(
             wheels.iter().map(|w| w.key.as_str()).collect::<Vec<_>>(),
             ["lift", "gamma", "gain"]
@@ -3286,7 +3610,7 @@ mod tests {
         link.params.insert("gain.x".to_owned(), 0.25);
         link.params.insert("gain.m".to_owned(), -0.5);
         crate::grading::set_curve_point(&mut link.params, "red", -1, 0.5, 0.6);
-        let (wheels, curves) = grading_rows(package, Some(&link), -1, None);
+        let (wheels, curves) = grading_rows(package, Some(&link), -1, None, model::KeyTolerance::exact());
         assert_eq!((wheels[2].x, wheels[2].master), (0.25, -0.5));
         assert!(!wheels[2].keyable, "a stack's wheels take no keys");
         assert_eq!(curves[1].1.len(), 3, "the ends and the point put down");
@@ -3507,16 +3831,18 @@ mod tests {
         use concat_project::model::{Clip, ClipKind, KeyEase, KeyProperty};
         let before = Clip::blank("c1", "t1", ClipKind::Video, "clip", 0.0, 10.0);
         let mut after = before.clone();
-        write_keyable(&mut after, KeyProperty::Scale, 2.0, 0.5);
+        write_keyable(&mut after, KeyProperty::Scale, 2.0, 0.5, 30.0);
         assert_eq!(after.scale, 2.0, "no keys: the constant");
-        assert!(key_commands("c1", &before, &after).is_empty());
+        assert!(key_commands("c1", &before, &after, 30.0).is_empty());
 
-        after.set_key(KeyProperty::Scale, 0.25, 1.0, KeyEase::LINEAR);
-        write_keyable(&mut after, KeyProperty::Scale, 3.0, 0.75);
+        // This interaction fixture uses the same 30 fps context as write_keyable.
+        let tolerance = concat_project::model::KeyTolerance::new(after.duration, 30.0);
+        after.set_key_with_tolerance(KeyProperty::Scale, 0.25, 1.0, KeyEase::LINEAR, tolerance);
+        write_keyable(&mut after, KeyProperty::Scale, 3.0, 0.75, 30.0);
         assert_eq!(after.scale, 2.0, "keyed: the constant is left alone");
         assert_eq!(after.value_at(KeyProperty::Scale, 0.75), 3.0);
         assert_eq!(shown(&after, KeyProperty::Scale, 0.75), 3.0);
-        let commands = key_commands("c1", &before, &after);
+        let commands = key_commands("c1", &before, &after, 30.0);
         assert_eq!(commands.len(), 2, "one per key: {commands:?}");
         assert!(commands.iter().all(|command| matches!(
             command,
@@ -3527,8 +3853,8 @@ mod tests {
         )));
 
         let mut gone = after.clone();
-        gone.clear_key(KeyProperty::Scale, 0.25);
-        let commands = key_commands("c1", &after, &gone);
+        gone.clear_key_with_tolerance(KeyProperty::Scale, 0.25, tolerance);
+        let commands = key_commands("c1", &after, &gone, 30.0);
         assert!(
             matches!(commands.as_slice(), [Command::ClearClipKey { at, .. }] if (*at - 0.25).abs() < 1e-9),
             "{commands:?}"
@@ -3602,7 +3928,7 @@ mod tests {
             let before = document.active().clip(id).expect("clip");
             let mut after = before.clone();
             crate::batch_volume::set_level(&mut after, before, 0.5, 0.0);
-            commands.extend(super::clip_commands(id, before, &after, false));
+            commands.extend(super::clip_commands(id, before, &after, false, document.active().video.rate()));
         }
         editor.apply(Command::Batch { commands }).expect("applies");
         let clip = |editor: &concat_project::Editor, id: &str| {
@@ -3664,16 +3990,18 @@ mod tests {
         assert_eq!(super::source_held_to(&steady, 16.0), 13.0);
     }
 
-    /// Freeze frame holds the frame the engine maps the playhead to, and
-    /// caches it under that source time: 1 s into the ramp is source 1.5 s,
-    /// where the constant-rate arithmetic took 2.0 s. Frame 22 at 30 fps,
-    /// with the playhead an `f32` as the window keeps it, is source
-    /// t + t²/2 = 1.002 s: the still the window was seen to write there.
+    /// Freeze frame holds the frame the video output timeline renders at the
+    /// playhead, and caches it under that source time: 1 s into a ramp is
+    /// source 1.5 s; frame 22 at 30 fps is source t + t²/2 = 1.002222 s; and
+    /// off-grid clips match export frames rather than the microsecond audio map.
     #[test]
+    // spectra-scenario: time-mapping / Freezing an off-grid clip matches the video output frame
     fn freezing_holds_the_frame_the_engine_maps_the_playhead_to() {
         use concat_project::model::{ClipKind, SpeedPoint};
-        let ramp = |id: &str, start: f64| {
-            let mut clip = super::Clip::blank(id, "t", ClipKind::Video, id, start, 2.0);
+        use concat_project::source_map::engine_clip;
+
+        let ramp = |id: &str, start: f64, duration: f64| {
+            let mut clip = super::Clip::blank(id, "t", ClipKind::Video, id, start, duration);
             clip.speed = 2.0;
             clip.speed_curve = Some(vec![
                 SpeedPoint {
@@ -3689,13 +4017,82 @@ mod tests {
             ]);
             clip
         };
+        let rate = concat_core::FrameRate::THIRTY;
         assert_eq!(
-            super::freeze_still(&ramp("r", 10.0), 11.0),
+            super::freeze_still(&ramp("r", 10.0, 2.0), 11.0, rate),
             (1.5, "freeze-r-1500.jpg".to_owned())
         );
-        let (source, key) = super::freeze_still(&ramp("c2", 0.0), f64::from(22.0_f32 / 30.0));
+        let (source, key) = super::freeze_still(
+            &ramp("c2", 0.0, 2.0),
+            f64::from(22.0_f32 / 30.0),
+            rate,
+        );
         assert!((source - 1.002_222).abs() < 1e-5, "{source}");
         assert_eq!(key, "freeze-c2-1002.jpg");
+
+        // Off-grid constant 2x (start=2.01, duration=1.01) at t=2.5 -> video output 1.0s (frame 300).
+        let mut off_steady = super::Clip::blank("off", "t", ClipKind::Video, "off", 2.01, 1.01);
+        off_steady.speed = 2.0;
+        let (off_src, off_key) = super::freeze_still(&off_steady, 2.5, rate);
+        assert_eq!(off_src, 1.0);
+        assert_eq!(off_key, "freeze-off-1000.jpg");
+        // Microsecond path for waveforms retains unquantised timing (0.98s -> frame 294).
+        assert!((super::source_held_to(&engine_clip(&off_steady), 2.5) - 0.98).abs() < 1e-9);
+
+        // Off-grid 16->0.1 curve (duration=1.01) at frame 29 -> 300fps frame ID 2411.
+        let mut off_down = super::Clip::blank("down", "t", ClipKind::Video, "down", 0.0, 1.01);
+        off_down.speed = 8.05;
+        off_down.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 16.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 0.1,
+                slope: None,
+            },
+        ]);
+        let (down_src, down_key) = super::freeze_still(&off_down, 29.0 / 30.0, rate);
+        assert_eq!((down_src * 300.0).floor() as i64, 2411);
+        assert_eq!(down_key, "freeze-down-8038.jpg");
+    }
+
+    #[test]
+    // spectra-scenario: time-mapping / Curved clip under the playhead
+    // spectra-scenario: time-mapping / Playhead past the clip's end
+    fn video_playhead_reads_curved_and_clamped_clips_on_output_grid() {
+        use concat_project::model::{ClipKind, SpeedPoint};
+        use concat_project::source_map::video_source_at;
+
+        let rate = concat_core::FrameRate::THIRTY;
+        let mut ramp = super::Clip::blank("r", "t", ClipKind::Video, "r", 0.0, 2.0);
+        ramp.speed = 2.0;
+        ramp.speed_curve = Some(vec![
+            SpeedPoint {
+                at: 0.0,
+                speed: 1.0,
+                slope: None,
+            },
+            SpeedPoint {
+                at: 1.0,
+                speed: 3.0,
+                slope: None,
+            },
+        ]);
+        assert_eq!(video_source_at(&ramp, 1.0, rate), 1.5);
+        assert_eq!(video_source_at(&ramp, -1.0, rate), 0.0);
+        assert_eq!(video_source_at(&ramp, 2.0, rate), 4.0);
+        assert_eq!(video_source_at(&ramp, 10.0, rate), 4.0);
+
+        let off_in = {
+            let mut c = super::Clip::blank("in", "t", ClipKind::Video, "in", 0.0, 1.0);
+            c.source_start = 0.01;
+            c
+        };
+        assert_eq!(video_source_at(&off_in, -0.5, rate), 0.0);
+        assert_eq!(video_source_at(&off_in, 5.0, rate), 1.0);
     }
 
     /// The tabs' search reads Jev's answer and never asks for it: without
@@ -3766,6 +4163,7 @@ mod tests {
             favourites: Vec::new(),
             searches,
         };
-        assert!(stamp(1) != stamp(0), "an arrival rebuilds the shelves");
+        let version = |rankings| super::shelf_search::Version { generation: 0, enabled: true, rankings };
+        assert!(stamp(version(1)) != stamp(version(0)), "an arrival rebuilds the shelves");
     }
 }

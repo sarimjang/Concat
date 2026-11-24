@@ -30,6 +30,8 @@ use crate::ui::App;
 pub struct Host {
     /// Where recents, preferences and models live on this machine.
     pub dirs: AppDirs,
+    /// Desktop Jev consent and budget, shared by all window APIs.
+    pub jev_desktop: Arc<concat_host::jev::DesktopControl>,
     /// The audio engine and the clock.
     pub playback: Arc<Playback>,
     /// The monitor's reader pool.
@@ -68,6 +70,16 @@ impl Host {
     /// draws.
     pub fn start(gpu: Option<Gpu>) -> Result<Host, String> {
         let dirs = AppDirs::locate()?;
+        // A policy load failure latches Jev off without aborting the window.
+        let jev_desktop = Arc::new(concat_host::jev::DesktopControl::load(&dirs));
+        let store = concat_speech::locations::store::ModelStore::new(
+            dirs.clone(),
+            concat_speech::locations::resolver::EnvironmentRoots {
+                hf_hub_cache: std::env::var_os("HF_HUB_CACHE"),
+                hf_home: std::env::var_os("HF_HOME"),
+                home: std::env::var_os("HOME"),
+            },
+        ).map_err(|error| format!("Could not load model locations from {}: {error}. Correct or remove this configuration file and restart.", dirs.config.join("model-locations.json").display()))?;
         let _ = std::fs::create_dir_all(&dirs.config);
         Ok(Host {
             titles: concat_host::Titles::new(&dirs),
@@ -77,14 +89,15 @@ impl Host {
             enhancers: Arc::new(concat_host::Enhancers::new(&dirs.data)),
             reversers: Arc::new(concat_host::Reversers::new()),
             dirs,
+            jev_desktop,
             playback: Playback::start(Arc::new(Events))?,
             monitor: match gpu {
                 Some(gpu) => Monitor::with_gpu(gpu.device, gpu.queue),
                 None => Monitor::new(),
             },
             exporter: Exporter::new(),
-            transcriber: Arc::new(Transcriber::new()),
-            speech: Arc::new(Speech::new()),
+            transcriber: Arc::new(Transcriber::with_store(store.clone())),
+            speech: Arc::new(Speech::with_store(store)),
             server: None,
             open_projects: concat_api::OpenProjects::default(),
         })
@@ -432,6 +445,24 @@ fn on_ui_gated(epoch: Option<u64>, body: impl FnOnce(&mut Studio, &App, &Models)
             }
             shell.studio.borrow().publish(&app, &shell.models);
         });
+    });
+}
+
+/// Like `on_ui`, but retain worker ownership through the subsequent publish.
+/// Failed scheduling or a vanished shell also drops the retained value.
+pub(crate) fn on_ui_retained<T: Send + 'static>(
+    retained: T,
+    body: impl FnOnce(&T, &mut Studio, &App, &Models) + Send + 'static,
+) {
+    let _ = slint::invoke_from_event_loop(move || {
+        Shell::with(|shell, app| {
+            {
+                let mut studio = shell.studio.borrow_mut();
+                body(&retained, &mut studio, &app, &shell.models);
+            }
+            shell.studio.borrow().publish(&app, &shell.models);
+        });
+        drop(retained);
     });
 }
 
