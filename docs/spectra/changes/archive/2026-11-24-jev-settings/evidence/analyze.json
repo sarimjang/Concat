@@ -1,0 +1,520 @@
+{
+  "change_id": "jev-settings",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "24 issue(s) found",
+      "finding_count": 24
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Distinct saves and restart warning' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Distinct saves and restart warning"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Distinct saves and restart warning"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Replace without revealing' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Replace without revealing"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Replace without revealing"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Damaged storage' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Damaged storage"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Damaged storage"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Clear and close' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Clear and close"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Clear and close"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Explicit check while off' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Explicit check while off"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Explicit check while off"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'No automatic transmission' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "No automatic transmission"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "No automatic transmission"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Late check result' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Late check result"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Late check result"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Unknown usage' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unknown usage"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unknown usage"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-settings/spec.md",
+      "summary": "Scenario 'Disclosure in both supported test locales' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Disclosure in both supported test locales"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Disclosure in both supported test locales"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-client/spec.md",
+      "summary": "Scenario 'Mutation failure' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Mutation failure"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Mutation failure"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-client/spec.md",
+      "summary": "Scenario 'Update wins the admission race' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Update wins the admission race"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Update wins the admission race"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-client/spec.md",
+      "summary": "Scenario 'Admission wins the update race' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Admission wins the update race"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Admission wins the update race"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-client/spec.md",
+      "summary": "Scenario 'Rotation cannot multiply work slots' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Rotation cannot multiply work slots"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Rotation cannot multiply work slots"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-client/spec.md",
+      "summary": "Scenario 'Queue and explicit check' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Queue and explicit check"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Queue and explicit check"
+        }
+      }
+    },
+    {
+      "id": "AMB-15",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-mcp-tools/spec.md",
+      "summary": "Scenario 'Desktop disabled reason precedes key reasons' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Desktop disabled reason precedes key reasons"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Desktop disabled reason precedes key reasons"
+        }
+      }
+    },
+    {
+      "id": "AMB-16",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-mcp-tools/spec.md",
+      "summary": "Scenario 'Explicit check does not enable desktop use' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Explicit check does not enable desktop use"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Explicit check does not enable desktop use"
+        }
+      }
+    },
+    {
+      "id": "AMB-17",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/jev-mcp-tools/spec.md",
+      "summary": "Scenario 'Headless ignores desktop switch' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Headless ignores desktop switch"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Headless ignores desktop switch"
+        }
+      }
+    },
+    {
+      "id": "AMB-18",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'A ranking arrives' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "A ranking arrives"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "A ranking arrives"
+        }
+      }
+    },
+    {
+      "id": "AMB-19",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Without a ranking' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Without a ranking"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Without a ranking"
+        }
+      }
+    },
+    {
+      "id": "AMB-20",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Existing non-ASCII query waits for fresh intent' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Existing non-ASCII query waits for fresh intent"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Existing non-ASCII query waits for fresh intent"
+        }
+      }
+    },
+    {
+      "id": "AMB-21",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Disabling removes a held ranking' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Disabling removes a held ranking"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Disabling removes a held ranking"
+        }
+      }
+    },
+    {
+      "id": "AMB-22",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Window API cannot bypass desktop opt-in' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Window API cannot bypass desktop opt-in"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Window API cannot bypass desktop opt-in"
+        }
+      }
+    },
+    {
+      "id": "AMB-23",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Replacement with the same query in flight' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Replacement with the same query in flight"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Replacement with the same query in flight"
+        }
+      }
+    },
+    {
+      "id": "AMB-24",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/asset-search/spec.md",
+      "summary": "Scenario 'Budget and clear invalidate both consumers' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Budget and clear invalidate both consumers"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Budget and clear invalidate both consumers"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

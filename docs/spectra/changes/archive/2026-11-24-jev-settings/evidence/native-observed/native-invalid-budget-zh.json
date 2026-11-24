@@ -1,0 +1,57 @@
+{
+  "id": "5ba89bdd-81f9-4fe5-aca8-74a9b8b87bdb",
+  "ok": true,
+  "result": {
+    "screenshot": {
+      "scale": 2,
+      "width": 3444,
+      "height": 1252,
+      "format": "png",
+      "path": "/var/folders/l3/nw_08grx6kdb9m3_fgy8x6dm0000gn/T/orca-computer-use/5ba89bdd-81f9-4fe5-aca8-74a9b8b87bdb-screenshot.png",
+      "dataOmitted": true,
+      "expiresAt": "2026-11-23T21:27:36.178Z"
+    },
+    "snapshot": {
+      "coordinateSpace": "window",
+      "app": {
+        "bundleId": null,
+        "pid": 63408,
+        "name": "concat"
+      },
+      "treeText": "App=concat (pid 63408)\nWindow: \"Concat\", App: concat.\n\n0 standard window Concat\n\t1 text 歡迎使用 Concat\n\t2 text 一款完全在這台電腦上執行的免費影片編輯器。\n\t3 button 新增專案\n\t4 button 打開專案\n\t5 text 拖放以開始\n\t6 text 專案資料夾會被打開；媒體會新增專案\n\t7 text 最近的專案\n\t8 text 還沒有專案\n\t9 text 你建立或打開的所有內容都會顯示在這裡。第一次剪輯？「你的第一次剪輯」指南用五個步驟帶你從空白時間軸到匯出影片。\n\t10 text 你的第一次剪輯\n\t11 text 學習與社群\n\t12 button 說明文件\n\t13 button 你的第一次剪輯\n\t14 button 鍵盤快速鍵\n\t15 button GitHub\n\t16 button Discord\n\t17 button 回報問題\n\t18 text Concat 0.2.9\n\t19 button 0.2.9 的新功能\n\t20 text 設定\n\t21 text 一般\n\t22 text 外觀\n\t23 text 快速鍵\n\t24 text 轉錄器\n\t25 text 語音\n\t26 text 自動化\n\t27 text 版本\n\t28 text 關於\n\t29 text AI 搜尋\n\t30 text AI 搜尋權限：關閉\n\t31 text 每月預算（美元）\n\t32 text field (settable), Value: -1\n\t33 text 儲存預算\n\t34 text API 金鑰\n\t35 text 未儲存金鑰\n\t36 secure text field (settable), Value: [redacted]\n\t37 text 顯示替換金鑰草稿\n\t38 text 儲存替換金鑰\n\t39 text 清除已存金鑰\n\t40 text 測試連線\n\t41 close button\n\t42 full screen button, Secondary Actions: zoom the window\n\t43 minimize button\n\nNo UI element is currently focused.",
+      "elementCount": 44,
+      "focusedElementId": null,
+      "window": {
+        "isOffscreen": false,
+        "platform": {
+          "layer": 0
+        },
+        "id": 74869,
+        "y": 39,
+        "x": 5,
+        "height": 626,
+        "screenIndex": 0,
+        "title": "Concat",
+        "width": 1722,
+        "isMinimized": false
+      },
+      "id": "A2508AFB-6DE6-455B-8021-702809604FF4",
+      "truncation": {
+        "maxDepth": 64,
+        "maxNodes": 1200,
+        "maxDepthReached": false,
+        "truncated": false
+      }
+    },
+    "screenshotStatus": {
+      "metadata": {
+        "engine": "screenCaptureKit",
+        "windowId": 74869
+      },
+      "state": "captured"
+    }
+  },
+  "_meta": {
+    "runtimeId": "3da7c385-87b4-4ef0-9a7d-20d2150a55a8"
+  }
+}

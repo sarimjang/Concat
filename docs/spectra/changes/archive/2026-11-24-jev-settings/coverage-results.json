@@ -1,0 +1,647 @@
+{
+  "change": "jev-settings",
+  "summary": {
+    "annotated": 41,
+    "excluded": 0,
+    "missing": 0
+  },
+  "items": [
+    {
+      "capability": "asset-search",
+      "requirement": "Desktop search invalidation separates old and new waiters",
+      "scenario": "Replacement with the same query in flight",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/search.rs",
+          "line": 838
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "Desktop search invalidation separates old and new waiters",
+      "scenario": "Budget and clear invalidate both consumers",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 336
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "The library tab never waits for Jev",
+      "scenario": "A ranking arrives",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 276
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "The library tab never waits for Jev",
+      "scenario": "Without a ranking",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 256
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "The library tab never waits for Jev",
+      "scenario": "Existing non-ASCII query waits for fresh intent",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/jev_routing_tests.rs",
+          "line": 110
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "The library tab never waits for Jev",
+      "scenario": "Disabling removes a held ranking",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 277
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "catalogue.list takes a query",
+      "scenario": "No key",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-mcp/tests/e2e.rs",
+          "line": 789
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "catalogue.list takes a query",
+      "scenario": "A Chinese query with Jev",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/search.rs",
+          "line": 1024
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "asset-search",
+      "requirement": "catalogue.list takes a query",
+      "scenario": "Window API cannot bypass desktop opt-in",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/search.rs",
+          "line": 756
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop consumers share an effective policy generation",
+      "scenario": "One policy for both consumers",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 745
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop consumers share an effective policy generation",
+      "scenario": "Mutation failure",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 422
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop generations define admission for every HTTP attempt",
+      "scenario": "Update wins the admission race",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/search.rs",
+          "line": 723
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop generations define admission for every HTTP attempt",
+      "scenario": "Admission wins the update race",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/search.rs",
+          "line": 839
+        },
+        {
+          "path": "src/crates/concat-host/src/jev/desktop_generation_tests.rs",
+          "line": 96
+        },
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 700
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop generations define admission for every HTTP attempt",
+      "scenario": "Retry loses admission",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/desktop_generation_tests.rs",
+          "line": 145
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop generations define admission for every HTTP attempt",
+      "scenario": "Rotation cannot multiply work slots",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs",
+          "line": 626
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-client",
+      "requirement": "Desktop generations define admission for every HTTP attempt",
+      "scenario": "Queue and explicit check",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/desktop_generation_tests.rs",
+          "line": 168
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "jev.status reports whether Jev is in use",
+      "scenario": "Nothing set up",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/jev.rs",
+          "line": 135
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "jev.status reports whether Jev is in use",
+      "scenario": "A key and spend below the budget",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/status.rs",
+          "line": 303
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "jev.status reports whether Jev is in use",
+      "scenario": "The capability is listed",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/jev.rs",
+          "line": 206
+        },
+        {
+          "path": "src/crates/concat-mcp/tests/e2e.rs",
+          "line": 787
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "jev.status reports whether Jev is in use",
+      "scenario": "Desktop effective budget",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/status.rs",
+          "line": 205
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The reason a status is disabled",
+      "scenario": "Each reason",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/status.rs",
+          "line": 318
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The reason a status is disabled",
+      "scenario": "Each reason",
+      "example": "states and reasons",
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/status.rs",
+          "line": 319
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The reason a status is disabled",
+      "scenario": "A refused key",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/tests/jev_logs.rs",
+          "line": 397
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The reason a status is disabled",
+      "scenario": "Desktop disabled reason precedes key reasons",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/desktop_generation_tests.rs",
+          "line": 198
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The reason a status is disabled",
+      "scenario": "Explicit check does not enable desktop use",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev/check_tests.rs",
+          "line": 27
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The key source depends on the program that embeds the API",
+      "scenario": "A headless API ignores a saved key",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/jev.rs",
+          "line": 136
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The key source depends on the program that embeds the API",
+      "scenario": "The window's API reads the saved key",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/jev.rs",
+          "line": 97
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The key source depends on the program that embeds the API",
+      "scenario": "The standalone server takes the agent's key from the environment",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-mcp/tests/e2e.rs",
+          "line": 788
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-mcp-tools",
+      "requirement": "The key source depends on the program that embeds the API",
+      "scenario": "Headless ignores desktop switch",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-api/src/jev.rs",
+          "line": 137
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Desktop settings start disabled and keep non-secret preferences",
+      "scenario": "Upgrade with a saved key",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/jev_routing_tests.rs",
+          "line": 111
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Desktop settings start disabled and keep non-secret preferences",
+      "scenario": "Budget validation and restart",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/desktop.rs",
+          "line": 666
+        },
+        {
+          "path": "src/crates/concat-host/src/jev/desktop.rs",
+          "line": 687
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Desktop settings start disabled and keep non-secret preferences",
+      "scenario": "Corrupt policy is not a default allowance",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat-host/src/jev/desktop.rs",
+          "line": 618
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Desktop settings start disabled and keep non-secret preferences",
+      "scenario": "Distinct saves and restart warning",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev/tests.rs",
+          "line": 303
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Saved credentials are write-only from the settings UI",
+      "scenario": "Replace without revealing",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 267
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Saved credentials are write-only from the settings UI",
+      "scenario": "Damaged storage",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 269
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Saved credentials are write-only from the settings UI",
+      "scenario": "Clear and close",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 268
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Connection checking is an explicit background action",
+      "scenario": "Explicit check while off",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 270
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Connection checking is an explicit background action",
+      "scenario": "No automatic transmission",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/jev_routing_tests.rs",
+          "line": 118
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Connection checking is an explicit background action",
+      "scenario": "Late check result",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev/check_tests.rs",
+          "line": 222
+        },
+        {
+          "path": "src/crates/concat/src/panes/settings/jev/check_tests.rs",
+          "line": 228
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Usage and disclosure are honest and localized",
+      "scenario": "Unknown usage",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 271
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    },
+    {
+      "capability": "jev-settings",
+      "requirement": "Usage and disclosure are honest and localized",
+      "scenario": "Disclosure in both supported test locales",
+      "example": null,
+      "status": "annotated",
+      "annotations": [
+        {
+          "path": "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs",
+          "line": 272
+        }
+      ],
+      "ground": null,
+      "conflict": null
+    }
+  ],
+  "unmatched": [],
+  "skipped_files": 0
+}

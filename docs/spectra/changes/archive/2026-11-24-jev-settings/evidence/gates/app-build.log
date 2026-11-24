@@ -1,0 +1,160 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib) generated 7 warnings
+warning: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-media/src/hardware.rs:300:14
+    |
+300 |             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |              ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+300 -             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+300 +             .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |
+
+warning: `concat-media` (lib) generated 1 warning (run `cargo fix --lib -p concat-media` to apply 1 suggestion)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-host/src/jev/desktop.rs:519:41
+    |
+519 |         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+519 -         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+519 +         let sequence = STAGING_SEQUENCE.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |
+
+warning: missing documentation for a struct
+ --> crates/concat-host/src/jev/usage.rs:7:1
+  |
+7 | pub struct UsageSnapshot {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:8:5
+  |
+8 |     pub month: String,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:9:5
+  |
+9 |     pub spend: Option<Spend>,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-host` (lib) generated 4 warnings (run `cargo fix --lib -p concat-host` to apply 1 suggestion)
+warning: function `models_dir` is never used
+   --> crates/concat-speech/src/transcribe.rs:339:4
+    |
+339 | fn models_dir(dirs: &AppDirs) -> Result<PathBuf, String> {
+    |    ^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `model_file` is never used
+   --> crates/concat-speech/src/transcribe.rs:438:4
+    |
+438 | fn model_file(dirs: &AppDirs, id: &str) -> Result<PathBuf, String> {
+    |    ^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> crates/concat-speech/src/tts.rs:509:5
+    |
+509 |     pub fn location_store(&self, dirs: &AppDirs) -> Result<ModelStore, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: concat@0.2.9: warning: The property 'viewport-height' has been deprecated. Please use 'content-height' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1359:21
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1359 |                     viewport-height: root.marker-choices.length * 28px;
+warning: concat@0.2.9:      |                     ^^^^^^^^^^^^^^^
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: warning: The property 'viewport-y' has been deprecated. Please use 'content-y' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1360:21
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1360 |                     viewport-y: -Math.max(0px, Math.min(root.marker-hot * 28px, self.viewport-height - self.height));
+warning: concat@0.2.9:      |                     ^^^^^^^^^^
+warning: concat@0.2.9: warning: The property 'viewport-height' has been deprecated. Please use 'content-height' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1360:86
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1360 |                     viewport-y: -Math.max(0px, Math.min(root.marker-hot * 28px, self.viewport-height - self.height));
+warning: concat@0.2.9:      |                                                                                      ^^^^^^^^^^^^^^^
+warning: `concat-speech` (lib) generated 3 warnings
+warning: variant `Refine` is never constructed
+  --> crates/concat/src/panes/monitor.rs:64:5
+   |
+52 | pub enum MonitorMsg {
+   |          ---------- variant in this enum
+...
+64 |     Refine,
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `translation_key` is never used
+  --> crates/concat/src/panes/settings/jev.rs:47:12
+   |
+34 | impl CheckOutcome {
+   | ----------------- method in this implementation
+...
+47 |     pub fn translation_key(self) -> &'static str {
+   |            ^^^^^^^^^^^^^^^
+
+warning: `concat` (lib) generated 2 warnings
+   Compiling concat v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `concat` (bin "concat") generated 1 warning
+    Finished `dev` profile [unoptimized] target(s) in 6.12s

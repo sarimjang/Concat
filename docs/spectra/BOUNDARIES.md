@@ -56,7 +56,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 | --- | --- | --- | --- |
 | `timelineTime` | 時間軸上的秒數。`Clip.start` / `duration`、captions、preview、export 都用它 | f64 秒；export 內部量化到輸出 frame grid（Rational） | spec clip-timing:9-14；spec preview-rendering（shared：FrameSpec.time）；concat-project/src/model.rs:2283-2286；concat-export/src/resolve.rs:237-239、:334-365 |
 | `sourceTime` | 素材內的秒數；`Clip.source_start` 是 in-point | f64 秒（core 端用 Rational） | spec clip-timing:9-14；model.rs:2288；concat-core/src/timeline.rs:63-74 |
-| `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:20-25；concat-project/src/model.rs:1308-1309、:1330；concat-core/src/timeline.rs:240-248；effect：concat-export/src/lib.rs:2009-2053 |
+| `clipFraction`（線上欄位名 `at`） | clip **timeline 長度**的比例 0..=1，`fraction = clamp((t − start)/duration, 0, 1)`。ClipKey、effect ParamKey、SpeedPoint **三者共用** | 無單位 | spec keyframes:21-26；concat-project/src/model.rs:1308-1309、:1330；concat-core/src/timeline.rs:240-248；effect：concat-export/src/lib.rs:2009-2053 |
 | `maskCacheTime` | cutout 遮罩快取的時間 = `sourceTime` 的毫秒值，落在 100 ms 格（MASK_RATE = 10）上，檔名 `<millis:09>.png` | ms | spec vision-analysis:20-25、:36-41；concat-vision/src/lib.rs:77-80；store.rs:64-67、:153-171 |
 | `layerSpan` | Treatment 的生效區間：`timelineTime` 量化到 frame grid 後的半開區間 `[start, end)` | Rational 秒 | spec effect-layers:71-76；resolve.rs:334-365 |
 
@@ -64,7 +64,7 @@ bd 3.4 原稿的 `space:'frame'|'source'` 改稱 `output-frame` / `media-source`
 
 - `timelineTime → sourceTime` 只能經由 `Clip::source_time_at`。它是半開區間；hold 時回 `source_start`；有曲線時用 `consumed(x)*duration`。見 spec time-mapping 的「Timeline-to-source map is defined once in the engine」；concat-core/src/timeline.rs:313-332。現況中 engine 與 renderer 經由它；GUI 的 playhead 換算也已由 `source-time-mapping` 改為經由它，包括 `Studio::source_at_playhead`（cutout 筆刷記錄的時間、cutout 空白提示、筆刷點的穩定化校正、Enhance 的「預覽這一格」）與 `Studio::freeze_at_playhead`（凍結畫格），見 concat/src/studio.rs 的 `source_held_to` 與 spec time-mapping 的「GUI reads the source time under the playhead through the engine map」。仍未經由它的瞬間換算各有 bd 追蹤：GUI 拖曳 head trim 的即時回饋（concat-egy.3.12）、GUI 時間軸 clip 的波形與濾鏡條（concat-egy.3.13）、輸出轉場的 `last_frame_held` 忽略平滑曲線的 slope（concat-egy.3.14）。clip-timing 的編輯規則（head trim、split、FreezeFrame 指令、MergeClips）與輸出的聲音分段依曲線計算，由各自的 spec 定義；`source_start + duration × speed` 是素材長度（a2.2），不算繞道。新程式碼 MUST NOT 新增繞道。
 - `sourceTime → timelineTime` 只能經由 `Clip::timeline_time_of`：`source_time_at` 的反函式，同樣是半開區間；hold 的 clip 沒有答案；曲線用二分搜尋反解，取整到微秒。見 spec time-mapping 的「Source-to-timeline map is defined once in the engine」；concat-core/src/timeline.rs:349-368。由 `source-time-mapping` 定義：專案層是 `concat_project::source_map::map_source_times`（組出引擎 Clip 再呼叫）；對外是 RPC `timeline.mapSourceTime(mediaId, sourceTimes[], timelineId?)`，每個時間回傳全部命中 `{clipId, trackId, timelineTime, clipStart, clipEnd, hidden}`，可能 0 個或多個（spec time-mapping 的「Mapping a media item's source time onto a timeline」）；MCP 是 `timeline_map_source`。GUI 轉錄放字幕（concat/src/panes/captions.rs 的 `caption_span`）與 MCP `captions_add` 的素材時間模式都經由它。其他 change 一律呼叫它，**MUST NOT** 自寫 `start + (src − sourceStart)/speed`。
-- GUI 與 API 經由 `concat_project::source_map::engine_clip` 的換算，用的是 clip 的微秒時間；輸出則把 clip 的 `start`、`duration`、`source_start` 各自對齊幀格。clip 不在幀格上時，這些換算給的時間可能和輸出畫面差一點（concat-egy.3.15，見 spec time-mapping 的 Known Gaps）。
+- 依 **D-12（`c-1`，2026-11-23 user 核可）**，時間映射明確採雙域分工：`concat_project::source_map::engine_clip` 保留 clip 的微秒時間，專供專案編輯連動（`linked_retime`）、音訊輸出（`audio_pieces`）、轉錄字幕（`captions_add` 與 GUI 轉錄）、波形讀取與 `timeline.mapSourceTime`（含跨剪點 `run` 判定）使用；影片輸出／預覽（`concat_export::resolve::build_timeline`）與面向影片畫格的 GUI 讀取路徑（`source_at_playhead`、`freeze_still`）則透過共用量化邏輯（`quantise_video_time`、`video_engine_clip`、`video_source_at`）依活動時間軸的輸出 `FrameRate` 對齊幀格後再進入引擎映射（見 concat-egy.3.15 與 `time-mapping` spec）。
 
 **a2.2** 變速語意（source covered 不變，duration 改變）屬 `clip-timing` 定義，見 spec clip-timing:21-43；properties.rs:166、:173、:370-376。
 
@@ -113,19 +113,19 @@ Marker 是否跟隨 ripple，不在 clip-timing 定義，由 `timeline-markers` 
 
 | 項目 | 現況 | 證據 |
 | --- | --- | --- |
-| key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:20-25；model.rs:1308-1309 |
-| 同一 key 的判定 | `KEY_EPSILON = 0.002`，單位是 **clip 長度比例**。ClipKey 與 effect ParamKey 共用。2.8 h 的 clip 上，兩個 key 至少要相距約 20 s | spec keyframes:42-52；model.rs:1317-1323、:340-350、:2695-2704 |
-| 重新錨定 | trim/split/freeze/merge 會呼叫 `rewindow_keys`；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:102-112；model.rs:2797-2864；properties.rs:105-180 |
-| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:31-36；flatten.rs:263-284 |
-| 插值 | cubic-bezier，沒有 hold/step | spec keyframes:53-58 |
+| key 位置 | `at` = `clipFraction`，不是秒，也不是 sourceTime | spec keyframes:21-26；model.rs:1308-1309 |
+| 同一 key 的判定 | `KeyTolerance` 依所屬 timeline 的 f64 FPS 與片段時長計算半幀 band：min(1, (0.5/FPS)/duration)；ClipKey／ParamKey 共用。無效 context 僅精確匹配，固定 0.002 已移除 | spec keyframes:45-71；concat-project/src/model.rs 的 `KeyTolerance` |
+| 重新錨定 | trim/split/freeze/merge 會呼叫帶 context 的 rewindow；改速**不會**（key 隨 clip 一起拉伸） | spec keyframes:140-162；concat-project/src/model.rs 的 `rewindow_keys_with_tolerance` |
+| 值 | 屬性自身單位的絕對值；mask key 直接取代 mask 的對應欄位 | spec keyframes:33-38；flatten.rs:263-284 |
+| 插值 | cubic-bezier，沒有 hold/step | spec keyframes:76-81 |
 
 **標準名稱**：位置一律稱 `clipFraction`（線上欄位仍是 `at`）；相同 key 的判定距離稱 `keyEpsilon`，並 MUST 標明單位（`fraction` / `seconds` / `frames`）。
 
-**要改的話怎麼改** — ⚠ **DECISION NEEDED（D-4）**。`at` 有三個 capability 共用，所以 `keyframe-time-precision` MUST NOT 單方面改 `at` 的儲存單位，選項見 f1。改 `at` 的儲存單位等於修改 clip-timing（SpeedPoint）與 effect-layers（ParamKey）的語意。
+**要改的話怎麼改** — **D-4 已決：保持 clipFraction，改用半幀容差**。`at` 有三個 capability 共用，所以 `keyframe-time-precision` MUST NOT 單方面改 `at` 的儲存單位，選項見 f1。改 `at` 的儲存單位等於修改 clip-timing（SpeedPoint）與 effect-layers（ParamKey）的語意。
 
 ### a6. Jev 判斷（G7，concat-egy.9）
 
-Jev 是 TypeSafe 的 System One 分類模型：輸入結構化 state 與問題，回傳**機率**（Noul = 是的機率；Choice = 各選項機率），不生成文字。現況程式碼中不存在；由 `jev-client` 定義連線，由各「嵌入 Jev 的既有功能」定義自己的問題。
+Jev 是 TypeSafe 的 System One 分類模型：輸入結構化 state 與問題，回傳**機率**（Noul = 是的機率；Choice = 各選項機率），不生成文字。現況已有 `jev-client`、狀態工具及效果搜尋；設定頁尚待 `jev-settings`。連線由 `jev-client` 定義，各「嵌入 Jev 的既有功能」定義自己的問題。
 
 | 標準名稱 | 定義 | 禁止事項 |
 | --- | --- | --- |
@@ -138,6 +138,25 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ---
 
+### a7. 模組化創作 family（2026-11-20，使用者核可規劃登記）
+
+本family僅取得規劃登記，不等於授權實作、資料外送、provider費用或executor上線。共同詞彙與跨change契約基準為 `docs/spectra/families/modular-creation/contract-v3.md`（實測後short-main/wide-time修訂規劃基準；v1/v2保留為歷史，新政策仍待review）；任何語意修訂須先更新該基準、列出受影響前後change並重新審查，不得各自改名。
+
+| 標準名稱 | 規劃定義 | 禁止混同 |
+|---|---|---|
+| `module definition` / `definitionDigest` | immutable published typed graph與固定內容身分；draft不是published definition | 固定效果選單、單純展開clip清單 |
+| `module instance` / `instanceId` | 帶pin、slot/parameter bindings與overrides的可編輯實例 | 烘焙影片、衍生render object |
+| `composition-surface` | 有surface identity的intrinsic logical-pixel extent，左上原點、y向下 | 不重新定義output-frame/clip-picture/media-source |
+| `document handle` / `sessionEpoch` / `documentRevision` | 受權live Session身分與公開提交版本 | private dirty/saved counter、UI playhead/selection |
+| `operationId` / `operation receipt` | 一個操作的同epoch去重身分與最小結果 | taskId、跨crash exactly-once |
+| `draftHandle` | caller/workspaceEpoch綁定的immutable graph snapshot | 共寫的可變working draft |
+| `task grant` / `executor` / `presence` | 可撤銷權限、實際worker執行器、暫態語意活動 | actor顯示名稱、裝飾游標、多人共同編輯 |
+| M5 `runId` / `logicalTaskId` / `attemptId` / `authorityTaskId` | immutable DAG run、run-local邏輯任務、一次獨立執行、映射到既有authority的task-authorization身份；各自不可混用 | operationId仍是底層操作身份；actor label不是principal；runtime task不是M0 grant record |
+| M5 `agent-execution` authority namespace | M5自己的runtime start/outcome journal與service epoch，不是document/workspace store | 不提供跨authority原子提交或撤銷、不取代M0/M1 ledger |
+| M4 `grapheme` / `shaping cluster` / `glyph` / `text atom` | 分別為Unicode延伸字素、shaper來源群、固定face內glyph、經不可分邊界閉包形成的安全動畫單位；logical/visual order分開 | 不把codepoint當glyph，不逐字重塑形，不把derived unit ID當canonical可寫物件 |
+| M4 `TypeStyleV1` / `PaintStyleV1` / `TextLayout` / `TextModifier` | 新trusted registry值型別／derived layout／通用unit transform值；資源仍FontRef，時間仍modulePhase | 不新增浮動stylesheet authority、不改M1 node-v1或Project requiredFeatures字串集合 |
+| `moduleTime` / `moduleContentSpan` / `modulePhase` / `moduleTimeMap` | 模組內容秒數／有限內容區間／其正規化比例／呼叫端時間到內容時間的顯式正向映射；M2新版定義求值、M3接既有linkage | 不重定義timelineTime/sourceTime/clipFraction；不把播放時長直接當內容span；不默示reverse/freeze/音訊/補幀 |
+
 ## b. Capability 負責表
 
 **規則（MUST）**：
@@ -148,30 +167,43 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 | Capability | 狀態 | Owner 序列（依序） | 只能 reference 的 change（由 §c References 推導） |
 | --- | --- | --- | --- |
-| export-pipeline | baseline | ① quick-fix 車道 W0（1.2/1.3 只改「Encoder threading」「Hardware decode」）→ ② **export-timeline-and-queue** | timeline-markers-chapters、preview-auto-quality、project-ownership-handoff、chapter-overlay-clip |
+| export-pipeline | baseline | ① quick-fix 車道 W0（1.2/1.3 只改「Encoder threading」「Hardware decode」）→ ② **export-timeline-and-queue** → ③ **module-instance-lifecycle**（planning限定：module/retained-timing entries的sample extent、共用origin及video/audio local endpoint；不改ordinary-only或encoder政策） | timeline-markers-chapters、preview-auto-quality、project-ownership-handoff、chapter-overlay-clip |
 | export-queue | 新（已 archive，2026-10-25） | ① **export-timeline-and-queue**（已 archive）→ ② **mac-quit-asks**（只限 MODIFIED「Window asks before quitting while exports run」） | — |
 | project-ownership | baseline | ① W0（2.5 只改 `OpenProjects::claim` 的鎖競態相關 requirement；2.3 只改 Known Gaps 的 spike 結果）→ ② **export-timeline-and-queue**（只限 ADDED「`export.run` 的 release 經 `OpenProjects::release` 釋放 claim」，與改寫 Known Gap「export keeps the API's claim」）→ ③ **project-ownership-handoff** | — |
-| clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **linked-retime**（已 archive，2026-11-02；只限 linkage 下改速的部分：「Lane follows a retimed clip」「Linked lanes follow the main lane」、MCP `clip_speed` 說明、Known Gaps 3.2／3.16） → ③ **linkage-gap-sync**（只限 Known Gaps 中 concat-egy.3.16 那一條：`timeline_read` 已回報 linkage）→ ④ **transitions-follow-cut**（只限「Linked lanes follow the main lane」中轉場 clip 的規則，與 Known Gaps 中 concat-egy.18 那一條） | source-time-mapping、keyframe-time-precision、timeline-markers-chapters、chapter-overlay-clip |
-| time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」，已改名為「MCP timeline summary exposes clip timing and speed curve」）→ ② **source-time-mapping**（含 3.6；已 archive）→ ③ **transcription-api**（只限 MODIFY「GUI transcription places captions through the source-to-timeline map」裡「Transcription SHALL be available only in the GUI」那一句）→ ④ **timeline-summary-linkage**（只限 MODIFY「MCP timeline summary exposes clip timing and speed curve」：摘要加 `linkage`）→ ⑤ **captions-across-cuts**（只限 MODIFY「Mapping a media item's source time onto a timeline」「timeline.mapSourceTime request and reply」「MCP captions_add places captions in timeline or source seconds」：接續的 clip 與字幕延伸） | export-timeline-and-queue、linked-retime、media-frames-api、timeline-markers-chapters、ocr-redaction |
+| clip-timing | baseline | ① W0（3.1 只改「MCP clip_speed forwards」）→ ② **linked-retime**（已 archive，2026-11-02；只限 linkage 下改速的部分：「Lane follows a retimed clip」「Linked lanes follow the main lane」、MCP `clip_speed` 說明、Known Gaps 3.2／3.16） → ③ **linkage-gap-sync**（只限 Known Gaps 中 concat-egy.3.16 那一條：`timeline_read` 已回報 linkage）→ ④ **transitions-follow-cut**（只限「Linked lanes follow the main lane」中轉場 clip 的規則，與 Known Gaps 中 concat-egy.18 那一條）→ ⑤ **module-instance-lifecycle**（planning限定：新module-main carry envelope及retained ordinary timing的保存/間接mutation/duplication；不全域改最低長度） | source-time-mapping、keyframe-time-precision、timeline-markers-chapters、chapter-overlay-clip |
+| time-mapping | baseline | ① W0（3.3 只改「MCP timeline summary exposes constant timing only」，已改名為「MCP timeline summary exposes clip timing and speed curve」）→ ② **source-time-mapping**（含 3.6；已 archive）→ ③ **transcription-api**（只限 MODIFY「GUI transcription places captions through the source-to-timeline map」裡「Transcription SHALL be available only in the GUI」那一句）→ ④ **timeline-summary-linkage**（只限 MODIFY「MCP timeline summary exposes clip timing and speed curve」：摘要加 `linkage`）→ ⑤ **captions-across-cuts**（只限 MODIFY「Mapping a media item's source time onto a timeline」「timeline.mapSourceTime request and reply」「MCP captions_add places captions in timeline or source seconds」：接續的 clip 與字幕延伸）→ ⑥ **video-grid-time-mapping**（只限 concat-egy.3.15 雙域時間契約：專案／音訊微秒映射與影片輸出幀格對齊區分、共用量化邏輯、GUI 影片讀幀改走輸出幀格，並結案 concat-egy.3.15 Known Gap） | export-timeline-and-queue、linked-retime、media-frames-api、timeline-markers-chapters、ocr-redaction、mask-tracking |
 | clip-mask | baseline | ① W0（3.3 只改 Known Gaps 的摘要條目；3.10 只改「Mask reaches export only for Video and Image clips」，已改名為「Mask reaches export for every picture clip」）→ ② **mask-pixel-rect**（已 archive，2026-11-06）→ ③ **effect-layer-mask**（只限 setClipMaskRect 接受 Layer）→ ④ **mask-min-widen**（只限「Pixel rectangle refusals」的尺寸下限，與 Known Gaps 中 concat-egy.6.9 那一條） | media-frames-api、effect-layer-mask、region-matte、ocr-redaction、mask-tracking |
-| keyframes | baseline | ① W0（3.3 只改 Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目，刪除 mask 子句；key 位置/值部分保留）→ ② **keyframe-time-precision** | linked-retime、mask-pixel-rect、effect-layer-mask、ocr-redaction、mask-tracking |
+| keyframes | baseline | ① W0（3.3 只改 Known Gaps「MCP summary hides key positions/values (and the mask itself)」條目，刪除 mask 子句；key 位置/值部分保留）→ ② **keyframe-time-precision**（已 archive，2026-11-18） | linked-retime、mask-pixel-rect、effect-layer-mask、ocr-redaction、mask-tracking |
 | sound-layers | baseline（docs/spectra/specs/sound-layers，concat-egy.11） | 凍結（無規劃 change）；例外 **linkage-gap-sync**（只限 Known Gaps 中 linkage 下聲音圖層偏移的那一條，2026-11-12 user 決定） | linked-retime |
 | effect-layers | baseline | **effect-layer-mask**（已 archive，2026-11-06） | linked-retime、keyframe-time-precision、region-matte、ocr-redaction、mask-tracking |
 | vision-analysis | baseline | **region-matte**（條件式，D-5 = B）；否則凍結 | export-timeline-and-queue（cutout/stabilize stage）、mask-pixel-rect（沿用 `Mapping`）、effect-layer-mask（cutout 不上 Layer）、project-ownership-handoff（快取併發）、ocr-redaction（沿用 ort runtime）、mask-tracking（沿用 LK tracker） |
-| preview-rendering | baseline | ① W0（4.1 若選 a）→ ② **preview-auto-quality** | mask-pixel-rect（`output-frame` 定義）、chapter-overlay-clip |
-| templates | baseline | **timeline-markers-chapters**（已 archive，2026-11-05；REMOVED「Timeline data model carries no markers」與其 Known Gap） | — |
-| timeline-markers | 新（已建立，2026-11-05） | ① **timeline-markers-chapters**（已 archive）→ ② marker 旗標 UI（concat-egy.5.3，另開 change） | chapter-overlay-clip |
-| chapter-overlays | 新（已建立，2026-11-06） | **chapter-overlay-clip**（已 archive） | — |
-| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | ① **transcription-api**（已 archive）→ ② **shared-transcriber**（只限 ADDED「In a window the API and the captions panel share one transcriber」） | model-location（模型的下載與載入） |
+| preview-rendering | baseline | ① W0（4.1 若選 a）→ ② **preview-auto-quality** | mask-pixel-rect（`output-frame` 定義）、chapter-overlay-clip、keyframe-time-precision（既有 GUI FrameSpec 的 timelineTime） |
+| templates | baseline | ① **timeline-markers-chapters**（已 archive，2026-11-05；REMOVED「Timeline data model carries no markers」與其 Known Gap）→ ② **module-instance-lifecycle**（只限含module或retained-timing required feature文件的bundle closure/asset preservation與實例化；未採feature舊專案行為不變） | creation-module-kernel、creation-typography-style |
+| timeline-markers | 新（已建立，2026-11-05） | ① **timeline-markers-chapters**（已 archive）→ ② **timeline-marker-ui**（concat-egy.5.3；僅新增視窗旗標與編輯互動，沿用既有 marker 指令） | chapter-overlay-clip |
+| chapter-overlays | 新（已建立，2026-11-06） | ① **chapter-overlay-clip**（已 archive）→ ② **chapter-overlay-follow-end**（只限主軌連動刪除後 overlay 尾端裁短／移除與同一步 undo） | module-instance-lifecycle（僅consume既有Video/Image cap的typed timing adapter；不把Module加入觸發/剩餘picture集合，改規則另核可） |
+| transcription | 新（現況：whisper 轉錄只在 GUI，concat-speech 只被 `concat` crate 依賴） | ① **transcription-api**（已 archive）→ ② **shared-transcriber**（已 archive；只限 ADDED「In a window the API and the captions panel share one transcriber」）→ ③ **whisper-large-v3**（已 archive；只限模型清單與 Large v3 註冊，Turbo 保持預設）→ ④ **caption-confidence-warning**（只限 GUI 轉錄字幕的信心資料保存與時間軸／inspector 人工檢查提示；不擴充公開 TranscriptSegment） | model-location（模型的下載與載入） |
 | model-location | 新（現況：轉錄與語音生成的模型固定在 Concat 資料夾的 `whisper-models/`、`tts-models/`，不能改位置，也不讀 Hugging Face 快取） | **model-location** | — |
 | media-frames | 新 | **media-frames-api**（已 archive，2026-11-06） | ocr-redaction、mask-tracking |
 | ocr-redaction | 新 | **ocr-redaction**（已 archive，2026-11-10） | — |
 | mask-tracking | 新 | **mask-tracking** | — |
-| jev-client | 新 | **jev-client** | jev-settings、jev-mcp-tools、asset-search、ocr-redaction（條件式） |
+| jev-client | 已建立 | ① **jev-client**（已 archive）→ ② **jev-settings**（只限桌面有效開關／預算政策、設定世代、金鑰更換／清除失效；不改傳輸信任或 headless 授權來源） | jev-mcp-tools、asset-search、jev-band-rules、ocr-redaction（條件式） |
 | jev-settings | 新 | **jev-settings** | — |
-| jev-mcp-tools | 新 | ① **jev-mcp-tools**（已 archive，2026-11-02；只限 `jev_status` 與共用的 `jevBand` 回傳型別）→ ② **jev-key-rejected**（只限 MODIFY「The reason a status is disabled」：加 `key_rejected`） | asset-search |
-| asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | ① **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數）→ ② **search-name-first**（只限 MODIFY「Jev is asked only when the substring search cannot answer」：子字串結果的順序） | — |
+| jev-mcp-tools | 已建立 | ① **jev-mcp-tools**（已 archive，2026-11-02；只限 `jev_status` 與共用的 `jevBand` 回傳型別）→ ② **jev-key-rejected**（已 archive；只限加 `key_rejected`）→ ③ **jev-settings**（只限視窗 status 反映有效桌面政策與使用者停用原因；不改共用 `jevBand`） | asset-search、jev-band-rules |
+| asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | ① **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數）→ ② **search-name-first**（已 archive；只限子字串結果的順序）→ ③ **jev-settings**（只限桌面搜尋開關／預算接線、金鑰與設定更動的快取／進行中結果失效）→ ④ **jev-band-rules**（只限搜尋的詞彙證據與第二訊號；不自行改共用分流公式／門檻） | — |
 | mcp-tool-surface | 新（現況：`tools/list` 每個工具的 schema 由 API 的 schema 切出並展開；`edit_apply` 帶整套編輯詞彙，2026-11-06 實測全清單 187,808 bytes） | **mcp-tool-budget**（已 archive，2026-11-06） | — |
+
+### b1. 新模組化創作能力（planning-only 登記）
+
+| Capability | Owner序列（apply/交接仍需前者archive） |
+|---|---|
+| document-authority | shared-document-authority |
+| creation-modules | creation-module-kernel → module-instance-lifecycle → creation-typography-style（只限新typed文字/style能力） |
+| composition-evaluation | composition-visual-runtime → module-instance-lifecycle（只限timeline instance接線）→ creation-typography-style（只限文字/style evaluation） |
+| module-authoring | creation-module-kernel（definition/draft/schema）→ composition-visual-runtime（preview/diagnostics）→ module-instance-lifecycle（instance lifecycle/GUI）→ creation-typography-style（typed文字/style authoring） |
+| creation-typography | creation-typography-style |
+| agent-execution | optional-agent-execution |
+
+此表的後繼change可依e9規劃例外提前propose並park；不得因此同時apply同一capability。前序尚未archive時只引用其已審查planning contract，不宣稱它是已發布spec。
 
 **嵌入規則**：在某個既有工具或 UI 流程加 Jev 參數或欄位，由**擁有該功能的 change** 擁有（例：`effects_list.query` 屬 asset-search），jev-mcp-tools 不擁有其他工具的參數。
 
@@ -198,16 +230,16 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 4 | **mask-pixel-rect**（已 archive 2026-11-06） | 1 | clip-mask | preview-rendering（`output-frame`）、vision-analysis（`Mapping`）、keyframes（mask key） | concat-egy.3.4 | W0：3.3 | Layer 遮罩（→#6）；改檔案格式；raster 遮罩；追蹤；改 MCP `clip_mask` 現有預設值（只記錄） |
 | 5 | **media-frames-api**（已 archive 2026-11-06） | 1 | media-frames（新） | time-mapping（`sourceTime`）、clip-mask 詞彙（輸出 `media-source` px） | concat-egy.6.1 | 無 | 寫回遮罩（呼叫者自行接 #4）；併入 Book job registry（v1 用同步呼叫、單次上限、分頁；等 #1 archive 後另議）；合成畫面批次（屬 preview） |
 | 6 | **effect-layer-mask**（已 archive 2026-11-06） | 2 | effect-layers（含 Layer 遮罩空間 DD-5 與 `layer-mask` 行為，以 effect-layers 的 ADDED/MODIFIED requirement 寫入）；clip-mask（只限 setClipMaskRect 接受 Layer，DD-5） | clip-mask（`ClipMask` 型別、`mask-units`、#4 的像素矩形 API）、keyframes（mask key 在 Layer 上的評估）、vision-analysis（cutout 不上 Layer） | concat-egy.6.2 | #4 archive | raster region-matte；OCR；CPU compositor（只在 cfg(test) 中使用，spec effect-layers:166）；驗證未知 effect id |
-| 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
+| 7 | **keyframe-time-precision** | 2 | keyframes | clip-timing（SpeedPoint.at）、effect-layers（ParamKey）、preview-rendering（GUI 導航時間傳遞，FrameSpec 不改格式） | concat-egy.6.3 | **D-4**；W1 全部 archive（`at` 被多個 W1 change 引用） | hold/step 插值（除非 D-4 選擇納入）；改 SpeedPoint 的 epsilon |
 | 8 | **timeline-markers-chapters**（已 archive 2026-11-05） | 2 | timeline-markers（新）；templates（只限「no markers」那條 requirement） | clip-timing（ripple 觸發）、time-mapping（由 sourceTime 建 marker）、export-pipeline（timelineId 命名） | concat-egy.5.2（5.3 的 ruler UI 移到後續 change：只能在視窗驗證） | **D-2** | 讓 export.run 產生章節檔（章節文字改走唯讀 RPC/MCP，由呼叫者寫檔）；章節 overlay（→#14） |
 | 9 | **preview-auto-quality** | 2 | preview-rendering | export-pipeline（preview.frame 與 export 共用 flatten） | concat-egy.4.2 | **D-1**（4.1） | 改 headless `preview.frame` / MCP `preview_frame` 的尺寸規則 |
 | 10 | **project-ownership-handoff** | 2 | project-ownership | export-pipeline、vision-analysis（快取併發） | concat-egy.2.4 | 2.5（W0）；#1 archive | 改 export.run 語意（API 端送出後釋放已由 #1 的 2.7 提供） |
 | 11 | **region-matte**（條件式） | 3 | vision-analysis | effect-layers、clip-mask | concat-egy.6.4 | **D-5 = B**；#6 archive | OCR；改 cutout 語意 |
 | 12 | **ocr-redaction**（已 archive，2026-11-10） | 3（D-5 = B 時順延為 4） | ocr-redaction（新） | media-frames、effect-layers、clip-mask、time-mapping、keyframes、vision-analysis（ort；Windows 只用 CPU）、jev-client（條件式：concat-egy.9.7 證實 Jev 第二意見有效時） | concat-egy.6.5 | #3、#4、#5、#6 archive；**D-5**（若選 B 則加 #11 archive，並順延至 W4） | 追蹤（→#13）；臉/物件偵測；雲端推論 |
-| 13 | **mask-tracking** | 3 | mask-tracking（新） | vision-analysis（LK、`stabilize-space`）、keyframes、clip-mask、effect-layers、media-frames | concat-egy.6.6 | #4、#6、#7 archive | OCR；自動偵測初始框（任何呼叫者都能提供 seed） |
+| 13 | **mask-tracking** | 3 | mask-tracking（新） | vision-analysis（LK、`stabilize-space`）、keyframes、clip-mask、effect-layers、media-frames、time-mapping（沿用唯一引擎映射，不解決 3.15） | concat-egy.6.6 | #4、#6、#7 archive（均已完成） | OCR；自動偵測初始框（任何呼叫者都能提供 seed）；更改時間對齊政策 |
 | 14 | **chapter-overlay-clip**（已 archive 2026-11-06） | 3 | chapter-overlays（新：原生的章節 overlay clip，D-10 = (c)） | timeline-markers（章節來源）、clip-timing（新 clip kind 的剪接與 ripple 規則）、export-pipeline 與 preview-rendering（新 clip kind 在預覽與輸出都要畫，兩邊一致） | concat-egy.5.4 | #8 archive；**D-10**（已決） | 擴充範本引擎做參數化；新增 KeyProperty；生成一般 text／shape 片段（D-10 排除的 (a)、(b)）；左側章節面板等其他版型（v1 只做底部進度條與右上徽章） |
 | 15 | **jev-client** | 1 | jev-client（新） | — | concat-egy.9.2 | D-7、D-9 | 任何功能的 Jev 問題設計（→各嵌入功能）；鑰匙圈（D-7）；行動版 |
-| 16 | **jev-settings** | 2 | jev-settings（新） | jev-client | concat-egy.9.3 | #15 archive | MCP 行為（→#17） |
+| 16 | **jev-settings** | 2 | jev-settings（新）；jev-client、jev-mcp-tools、asset-search（各限 b 表新增範圍） | — | concat-egy.9.3 | #15、#17、jev-key-rejected、search-name-first archive；D-11 | 公開金鑰管理 RPC；讀回已存明文；headless 規則；模型切換；共用分流／門檻；proxy |
 | 17 | **jev-mcp-tools**（已 archive 2026-11-02） | 2 | jev-mcp-tools（新） | jev-client | concat-egy.9.4 | #15 archive | `jev_ask` 通用工具（D-7 已排除）；其他工具的 Jev 參數（→各擁有者） |
 | 18 | **asset-search**（已 archive 2026-11-02） | 2 | asset-search（新） | jev-client、jev-mcp-tools（`jevBand` 型別） | concat-egy.9.5 | 9.5 spike 達標（中文查詢 top-5 ≥ 80%）；#15、#17 archive | 改效果目錄內容；生成效果說明文字；範本與字型搜尋（templates 屬 #8）；音效素材清單的搜尋（屬新 UI 功能，不是嵌入，D-7）；修改 `catalogue.list` 既有欄位（只新增 `query`，遵守 e5） |
 | 19 | **transcription-api** | 2 | transcription（新）；time-mapping（只限 b 表 ③ 的那一句） | time-mapping（呼叫者用 `timeline_map_source` 把 source 秒的段落對到時間軸） | concat-egy.5.5 | 無（source-time-mapping 已 archive） | SRT 經 API 輸出；GUI 的其他改動（例外：轉錄模型表新增的 turbo 會出現在設定頁；MCP 觸發的模型下載走設定頁原有的下載流程，顯示在轉錄模型列與「模型已就緒」提示）；模型位置與 Hugging Face 快取（→#20）；繁簡轉換；停頓表；場景／投影片偵測；內嵌章節；縮圖表；OCR；用 Jev 判斷章節；說話者分離；翻譯 |
@@ -222,6 +254,35 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 28 | **mac-quit-asks** | 2 | export-queue（只限 b 表 ② 的那條 requirement） | — | concat-egy.2.16 | 無（export-timeline-and-queue 已 archive） | Mac 以外的平台；作業系統強制結束；改 winit/Slint 上游；新的確認文字 |
 | 29 | **transitions-follow-cut** | 2 | clip-timing（只限 b 表 ④） | — | concat-egy.18 | 無 | linkage 關閉或非主軌 ripple 時的轉場；匯出的 `cut_under`；把轉場在文件中綁到剪點 |
 | 30 | **mask-min-widen** | 2 | clip-mask（只限 b 表 ④） | ocr-redaction（addRedactionLayers 經同一個換算，也會放大並說明） | concat-egy.6.9 | 無 | 改 `ClipMask::MIN_SIZE`；放大到上限以外的情況；GUI 顯示 notes |
+| 31 | **whisper-large-v3** | 2 | transcription（只限 b 表 ③） | — | concat-39j | shared-transcriber 已 archive；user 同意本次略過 g1 上游同步 | 改 Turbo 預設；通用模型匯入或搜尋；字幕警示與校準；API 信心值欄位；操作 Memo 或真實 Concat 資料 |
+
+| 32 | **caption-confidence-warning** | 2 | transcription（只限 b 表 ④） | time-mapping（沿用 GUI caption_span） | concat-ps4 | whisper-large-v3 已 archive；user 同意本次略過 g1 上游同步 | 公開 TranscriptSegment 信心欄位；門檻校準；重新下載樣本；自動改字或刪字幕；舊字幕回填 |
+
+| 33 | **chapter-overlay-follow-end** | 2 | chapter-overlays（只限 b 表 ②） | clip-timing（沿用主軌、linkage 與 ripple delete） | concat-egy.5.7 | chapter-overlay-clip 已 archive；本輪 g1 豁免 | 改速／trim／非 ripple 刪除；linkage 關閉；重新定義 timeline duration；改 marker 或輸出渲染規則 |
+
+| 34 | **timeline-marker-ui** | 2 | timeline-markers（只限 b 表 ②） | — | concat-egy.5.3 | timeline-markers-chapters 已 archive；本輪 g1 豁免 | 改 marker/linkage 後端語意；改公開 API；搶占 M 靜音或既有自訂快捷鍵；章節 overlay 渲染 |
+
+### 後續搜尋規則變更
+
+| # | Change | Wave | Owns | References | bd | 前置（必須已 archive／已決策） | Non-goals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 35 | **jev-band-rules** | 2 | asset-search（只限 b 表 ④） | jev-client、jev-mcp-tools（沿用既有分流型別／公式） | concat-e0w | #16 archive；對外校準另需資料範圍／次數授權 | 改共用分流公式或未校準門檻；改模型；把 exists 當作勝出候選正確性的獨立證據；未授權 API 呼叫 |
+| 36 | **video-grid-time-mapping** | 2 | time-mapping（只限 b 表 ⑥） | export-pipeline、preview-rendering | concat-egy.3.15 | **D-12（已決 c-1）**；2026-11-15 g1 同步豁免 | 不改 `engine_clip` 微秒行為與 `audio_pieces`、不改 `linked_retime`／`captions_add`／GUI 轉錄與波形、不新增 `timeline.mapSourceTime` RPC 或 MCP 參數、不放寬 `mask-tracking` v1 準入規則 |
+
+### 新模組化創作 change family（2026-11-20 planning-only）
+
+| Change | Owns | References | Apply前置／Non-goals |
+|---|---|---|---|
+| shared-document-authority（M0） | document-authority | project-ownership、clip-timing、keyframes、mcp-tool-surface | 不移除ProjectLock、不改legacy project.open、不啟動worker/model、不做module引擎 |
+| creation-module-kernel（M1） | creation-modules；module-authoring的definition/draft/schema子集 | document-authority、mcp-tool-surface、templates | M0 archive；不提前宣稱preview/instances/文字動畫 |
+| composition-visual-runtime（M2） | composition-evaluation；module-authoring的preview/diagnostics子集 | creation-modules、document-authority、preview-rendering、export-pipeline、clip-timing、time-mapping、keyframes、clip-mask、effect-layers、mcp-tool-surface | M1 archive；含核可的完整視覺模組固定/曲線/父子時間映射，不改非模組既有時間政策、不做光流/快門blur/音訊保音高/reverse/freeze/任意code執行 |
+| module-instance-lifecycle（M3） | creation-modules；composition-evaluation限timeline接線；module-authoring限instance/GUI；templates限module/retained-feature bundle；clip-timing限versioned module-main/retained clips；export-pipeline限feature sample extent/shared endpoint | document-authority、project-ownership、preview-rendering、export-pipeline、clip-timing、time-mapping、keyframes、clip-mask、effect-layers、chapter-overlays（僅consume既有Video/Image cap之typed timing adapter）、mcp-tool-surface | M1/M2 archive；版本/compatibility gate先通過；模組須沿既有linkage/retime保證跟隨，不增加因module而拒絕/略過的例外；不破壞舊template/FillSlot語意 |
+| creation-typography-style（M4） | creation-typography；creation-modules/composition-evaluation/module-authoring限文字/style擴充 | document-authority、templates、preview-rendering、export-pipeline、keyframes、clip-mask、mcp-tool-surface | M3 archive；不以codepoint切圖冒充shaping、不自動生成/下載素材 |
+| optional-agent-execution（M5） | agent-execution | document-authority、creation-modules、composition-evaluation、module-authoring、project-ownership、export-queue、mcp-tool-surface | M0/M3 archive；executor信任/egress另核可；非多人共同編輯；不讓游標取代真執行 |
+
+實測後修訂範圍見families/modular-creation/amendments/A-short-main-wide-time.md；本登記只允許形成/審查提案，不等於新numeric/carry政策已接受或實作授權。所有既有owner交接仍需完成。M2新增module-only wide trace不得重寫普通引擎政策。
+
+本輪規劃依M0→M1→M2→M3→M4→M5逐次完成並park。M5 apply可不等待M4，但共享熱點修改仍須序列化。新增既有capability的MODIFIED範圍若超出上表，仍需先核可本檔。
 
 **Quick-fix 車道（W0，不開 change）**：1.1、1.2、1.3、1.4、2.3（spike；① 已通過並同步 spec，② 待測）、2.5（鎖競態 bug，修完跑 formal-verify-project-lock）、3.1、3.3、3.10（2026-10-25 user 選 (a) 納入：title/shape 的 still 帶 mask）、4.1（決策；若選 a 則一併修改）、以及 bd-plan 新增的 docs-drift 與 magnetic 確認。
 
@@ -278,6 +339,13 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ---
 
+### e9. M0–M5 的規劃專用例外（user 2026-11-20 核可）
+
+- 僅本family允許前序尚未實作/archive時，依序建立、審查、validate並park後繼proposal。這是propose階段對b1/e7 archive先後要求的例外，不是apply/owner交接豁免。
+- 每個change必須三份獨立Plan候選、主審整合、一個fresh adversarial critic；需修訂則再審。保持共同contract，任何偏移列明修正影響。
+- g1上游同步對本輪規劃豁免；不fetch/rebase/merge/commit/push。不得把此豁免延伸為未來實作同步的默示授權。
+- 只授權規劃文件與本檔登記；不實作、不改Jev10/12、不呼叫provider或操作真實專案。executor/版本/sampling等上線門仍由各change明列。
+
 ## f. 待決策事項
 
 ### f1. 需要 user 拍板（產品／架構）
@@ -287,13 +355,16 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | **D-1**（concat-egy.4.1） | 預覽預設品質 | (a) 預設改 Full（約 1 行，加改測試 concat/src/panes/monitor.rs:455-465）；(b) 維持 Half，由 4.2 提供 Auto（播放降級、暫停後升到全解析）並在畫面標示；(c) 依機器效能決定 | **(b)**，並讓 Auto 成為 4.2 完成後的新預設。「看起來模糊」的根因是暫停時沒有 refine，也沒有標示；直接改 Full 會讓 4K 播放變慢。若想先止血，可以 (a) 當暫時方案，等 4.2 完成時再切到 Auto | preview-auto-quality |
 | **D-2**（concat-egy.5.1，**已決 (a)**，user 2026-10-24；2026-10-27 依 linkage 改寫） | Marker 錨定方式 | (a) 用 `timelineTime` 絕對時間，跟著主軌的 linkage 移動；(b) 錨定 clip + offset；(c) 兩者都支援（`anchor` 欄位） | **(a)**。YouTube 章節本身就是時間軸位置。(b) 在多 lane 時不確定該跟哪個 clip，被錨定的 clip 刪掉時也無法定義；(c) 留到需要時再加。marker 和其他 lane 的 clip 用同一套 linkage 規則：插入點之後的順移，被移除範圍之後的回移，落在被移除範圍內的落到剪點（不刪除）。其他 lane 的 ripple、或 linkage 關閉時，marker 不動 | timeline-markers-chapters |
 | **D-3**（**已決 (A)**，user 2026-10-27） | linkage 之下，主軌改速時範圍內的其他 lane clip | 原選項見 a3 的 1–6。上游 linkage 已定：跨越變更點的不動（1）、之後的平移、加速等同移除舊範圍尾端 | **6**：完全落在被改速 clip 舊範圍內的其他 lane clip，依該 clip 舊→新的時間對應重映射（等速為比例縮放，曲線用引擎的對應），fade 秒數同步縮放並以新 duration 夾限，不刪除。跨越與之後的 clip 沿用上游規則。原建議的 3（伸縮）與 5（拒絕整批）不採用：會和上游 linkage 的跨越規則衝突 | linked-retime |
-| **D-4**（新） | keyframe 時間精度與遷移 | (a) `at` 維持 `clipFraction` 儲存，`keyEpsilon` 改以秒或幀表示，每個 clip 換算成比例（不需遷移）；(b) `at` 改存秒（要遷移專案檔、改 SpeedPoint/ParamKey）；(c) 同 (a)，並另加 hold/step 插值 | **(a)，epsilon 取半幀**（依 timeline fps）。hold/step 拆成另一個 bd，不放進本 change | keyframe-time-precision |
+| **D-4**（已決 (a)，user 2026-10-24；concat-egy.6.7 已關閉） | keyframe 時間精度與遷移 | (a) `at` 維持 `clipFraction` 儲存，`keyEpsilon` 改以秒或幀表示，每個 clip 換算成比例（不需遷移）；(b) `at` 改存秒（要遷移專案檔、改 SpeedPoint/ParamKey）；(c) 同 (a)，並另加 hold/step 插值 | **(a)，epsilon 取半幀**（依 timeline fps）。hold/step 拆成另一個 bd，不放進本 change | keyframe-time-precision |
 | **D-5**（已定案 2026-11-06：**A**，user 選擇） | OCR 打碼的表示方式，以及 6.4 是否保留 | (A) 用 `shape-mask` 矩形：每個時段一個 Layer clip，加上 `layer-mask`（必要時用 key）；(B) 用 raster `region-matte`（依 media-source 快取），需要 6.4，且 compositor 要支援用 raster 限制 Treatment 的範圍 | **(A)**。重用 #4、#6，不需要新的 raster 管線，可審計、可經 MCP／`updateClip` 手改（GUI 目前沒有 Layer 遮罩編輯，不在本 change 範圍）。上游已讓桌面 GUI 只能以 Layer 加畫面效果，D-5 (A) 與實際操作方式一致。6.4 延後（defer），在 mask-tracking 之後重新評估 | region-matte、ocr-redaction |
 | **D-6**（concat-egy.2.6，**已決 (a)**） | 專案占用的處理方式 | (a) App 顯示占用者與開始時間，並提供「接手」；(b) export 送出後釋放占用；(c) 唯讀開啟 | **已決 (a)**，前提 2.5（鎖競態）先修。spike 2.3 ① 證實輸出不依賴 session，因此 (b) 的 API 端部分改由 #1 的 2.7 提供（不再是 D-6 的選項），接手 UI 的急迫性降低 | project-ownership-handoff |
 | **D-7**（concat-egy.9.1，**已決**） | Jev v1 範圍 | — | 不另建 Jev 工具，嵌入既有流程（`jevEmbedded`）；v1 = jev-client + jev-settings + jev-mcp-tools（只限 `jev_status` 與 `jevBand` 型別）+ asset-search；MCP 只新增 `jev_status`，不做 `jev_ask`；key 存 0600 私有檔（不用鑰匙圈：自行 build 的 App 簽章常變）；headless 只讀 `CONCAT_JEV_API_KEY`；只做桌面版；預算預設每月 US$1、可調 | jev-client、jev-mcp-tools、asset-search |
 | **D-8**（concat-egy.10） | 何時與上游斷開 | 見 g3 的條件 | 目前**繼續跟隨**：上游的方向（UI、Android、素材正確性）與我們（AI 操作、Jev）幾乎不重疊，跟隨的成本低，又能拿到素材修正。符合 g3 任一條件時，再提出討論 | — |
 | **D-9**（concat-egy.9.2，**已決 (a)**，user 2026-10-24） | Jev 連線信任哪些根憑證 | (a) `net::strict_agent()`：只信任 Concat 隨附的根憑證（上游 41ca63a4 用於音效清單與更新 manifest）；(b) `net::agent()`：隨附加上系統根憑證。兩者是 2026-10-24 的程式碼，上游 c2847c16 已移除，改為 `net::get` 加 `Trust::System`／`Trust::Shipped`（concat-host/src/net.rs:28-42） | **(a)**。2026-10-26 同步後，Jev 改用我們加回的 `strict_agent_without_redirects`：只信任隨附根憑證（與 `Trust::Shipped` 共用同一份 TLS 設定）、不走 proxy、不轉址（concat-host/src/net.rs:275-305），(a) 的效果不變。下載改成先走系統 proxy，Jev 不走，因此只能經 proxy 出網的環境 Jev 視同離線（concat-egy.9.12）。api.typesafe.ai 的憑證鏈到 GTS Root R4，在隨附清單內，兩者都連得上。差別在會攔截 TLS 的網路（公司閘道、防毒）：(b) 照樣連線，Bearer key 和送出的查詢會被中間設備看到；(a) 會失敗，Jev 視同離線並退回原行為，key 不外流。代價是這類網路下無法使用 Jev | jev-client |
 | **D-10**（concat-egy.5.4，**已決 (c)**，user 2026-10-26） | 章節進度條（含右上徽章，例「法則 01 / 10」）的做法 | (a) 生成器把 markers 轉成一般 text／shape 片段，填色用 `offsetX` 或 `mask*` key（原 #14 方案）；(b) 生成器每章先畫好一張「整條進度條＋徽章」的 still，另加一條填色片段；(c) 新的原生 clip 種類：渲染時依 markers 與 `timelineTime` 畫出分格、標籤、目前章節反白、章內填色與徽章 | **已決 (c)**。剪接或 markers 改動後自動正確，不必重新生成；時間軸只多 1 個片段（(a) 約為章節數的 4 倍），MCP 每次回傳的摘要不會膨脹；同時可見的 still 數固定。(a) 的每個 Text／Shape 都以整張輸出畫面大小的 still 合成（concat-export/src/flatten.rs:52-59），但修正 B（concat-egy.1.6）讓 still 的貼圖可以重用之後，23 個 still 的真實切片從 17 fps 升到 52 fps（docs/research/2026-10-24-ai-ops/bench/BASELINE.md:174-179），三者的輸出速度差距已不大。代價：改動最大（見 d 節 W3）；舊版 Concat 會把不認得的 clip kind 讀成 Video（concat-project/src/model.rs 的 `wire::clip_kind`），相容方式由 design 決定 | chapter-overlay-clip |
+| **D-11**（已決，user 2026-11-18） | 桌面 Jev 控制 | 單一桌面開關，預設關閉 | 同時控制 App 搜尋與視窗提供的 AI 存取；headless 維持環境變數規則。模型只顯示既有固定版本，不提供切換；已存金鑰不得讀回 UI，僅寫入替換／清除。設定與金鑰更動須同步更新有效狀態並失效舊 client／cache／進行中結果；測試連線須由使用者明確操作，不自動送出專案資料 | jev-settings |
+| **D-12**（concat-egy.3.15，**已決 (c-1)**，user 2026-11-23） | 素材↔時間軸微秒映射 vs. 影片輸出幀格取整 | (a) 全域改依 `FrameRate` 取整；(b) 維持現況僅文件說明；(c-1) 區分「專案／音訊微秒」與「影片輸出幀格」雙域，共用量化邏輯並修正 GUI 影片讀幀（暫不擴張 `timeline.mapSourceTime` 參數）；(c-2) 同 (c-1) 並於 API/MCP 新增可選對齊模式 | **已決 (c-1)**。實測證實 330 格影片輸出全數符合輸出取整模型，但 `audio_pieces` 保留原始秒數且 `with_runs`/`linked_retime` 依賴微秒連續性。(c-1) 消除 Freeze／cutout 筆刷／stabilize 筆刷／Enhance 預覽的畫格落差而不傷及音訊、轉錄與 `run` 語意，並零消耗 MCP `tools/list` 預算 | video-grid-time-mapping |
+| **D-13**（concat-e0w，**已決 (1 + 2A + 3)**，user 2026-11-24） | `asset-search` 的 Jev band 詞彙規則與非 ASCII 第二訊號邊界 | (1) 分離 candidate 與 no_match 規則、0 命中判 Unsure；(2A) 不把同次請求的 exists 當獨立規則，非 ASCII 0 命中維持 Unsure→review；(2B) 單頁 no_match 用 exists 自洽檢查；(2C) 本機多語詞表；(3) 維持共用公式與 0.2/0.5 門檻不變、不發真實 API | **已決 (1 + 2A + 3)**。9.13 實測 14 筆 ASCII 中 8 筆為 0 命中卻被誤判 No，僅 1 筆（reverb→stadium vs hall）有他項詞彙反證；spike 9.5 亦證實全目錄 127 套件下 exists 不可靠（9/60 正例 < 0.5，最低 0.13）且屬同次呼叫自評，不得作為勝出候選或獨立規則證據。故採分離規則（`candidate_rule` / `no_match_rule`）、非 ASCII 0 命中誠實維持 Unsure→review、純離線落地且不動共用 `BandThresholds` 與 0.2/0.5 門檻 | jev-band-rules |
 
 ### f2. 交給 owner change 的 design.md 決定（不需 user；其他 change 不得再爭論）
 
@@ -358,6 +429,33 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | 2026-11-05 | 9e20c562（main c88e845a） | 483c9d6a | 95 | 9（concat/src/studio.rs，上游 c4854685 拆成 studio/ 十六個模組，我們的改動移到 keyframes.rs、chains.rs、edit.rs、menus.rs；concat-export/src/lib.rs；concat-speech/src/transcribe.rs；concat/src/panes/settings.rs；concat/src/lib.rs；concat-mcp/src/schema.rs；concat-api/src/lib.rs；concat/src/panes/captions.rs；.gitignore）；合併後編譯不過 1 處：上游 80ed9457 的 JSON Schema 契約缺我們的 reply 型別（00223fb3） | docs 54、bd 18，都已重讀修正（換算 docs 469、bd 107；歸檔文件不換算）。多數指向 studio.rs 拆分後的新模組；其中十餘處同步前就已指錯（concat-1e8），這次改到需求所說的程式。bare `monitor.rs` 因 studio/monitor.rs 出現而有歧義，改寫完整路徑。concat-egy.18 依合併後的程式寫成，不換算 | 備份分支 `backup/pre-upstream-sync-2026-11-05`；之前三個備份分支（`backup/pre-upstream-sync`、`-2026-10-26`、`-2026-10-26-2`）已在 2026-11-05 刪除，對應的同步都已完成。上游改為雙授權，AGPL 或商用（09f1a5de、00da96cb），屬於 g3「授權改變」的觸發項；指揮官預設繼續跟隨上游，待 user 拍板（D-8）。MCP 工具清單總長上限從 180,000 改為 190,000（9992bbda；55 個工具共 182,311 bytes，上游這段沒有新增工具，與我們的 10 個不重複；每工具 72,000 不動；結構縮減見 concat-egy.16）。測試（scratch HOME）：workspace 1496 passed、0 failed、14 ignored（含新增的 markers version 2 round-trip 測試）；concat-api `--features schema` 95 passed；`concat --schema` 涵蓋我們的 9 個方法，journey 的實際回覆對 schema 驗證無誤；doctor 與 14 個 journey（transcription-tiny 跑 fetching 與 running 兩種）通過。baseline spec 依上游改寫：transcription（e2b20c27）、time-mapping（e2b20c27、f2a26081、9ce13fff）、effect-layers 新增 transition clip requirement、clip-mask、clip-timing Known Gap（concat-egy.18）、export-pipeline（32945bca、5284cbb3、9e69bbcf、75919f5e）、preview-rendering（75919f5e #472）、export-queue Known Gap（b5e19da2，concat-egy.19）、timeline-markers 新增 version 2 文件 requirement（0ddc8214）。golden（prores-4444，對 base-c88e845a）：S1、S3–S6 畫面逐格相同；S2、S7 畫面不同（S2 180 格 min PSNR 66.29、max diff 803；S7 t=2.0–2.97 的 30 格 min PSNR 63.86、max diff 1161），以上游建置二分：2b29732e 逐格相同、0b1f125d 與 HEAD 數字一致，歸因 0b1f125d（shape 改為可編輯的圖形）；7 個場景的音訊 md5 都不同，3c5ffe8d 與基準相同、536a416d（AAC 改用 AudioToolbox 編碼）起不同、c415037f（AAC 改用 Apple 解碼）後與 HEAD 七個場景逐一相同。已用 84a4eb8b 重拍基準 `golden/sync-20261105`，同一 binary 自比 7 個場景 PASS。concat-3l1 與 scratch HOME 的結論沿用前一個 agent |
 
 ## 變更紀錄
+
+- 2026-11-24：user 拍板 concat-e0w 採 **D-13 (`1 + 2A + 3`)** 進行 `#35 jev-band-rules`（Owns `asset-search` ④）：在 `concat-host/src/jev/search.rs` 分離 `candidate_rule(winner_matches, other_matches)` 與 `no_match_rule(any_matches, ascii)`，0 筆子字串命中不再視為反證而改判 `Unsure`（他項候選有子字串命中始為 `No`）；明定非 ASCII 0 命中誠實維持 `Unsure→review`，不把同次呼叫的 Noul `exists` 當獨立規則訊號，亦不改共用 `BandThresholds` 與 `0.2 / 0.5` 門檻、不發真實 API 請求。
+
+- 2026-11-23：user 拍板 concat-egy.3.15 採 **D-12 `(c-1)`** 雙域方案：保留 `engine_clip` 與 `audio_pieces` 的微秒／原始時間給音訊、轉錄、波形、`linked_retime` 與 `timeline.mapSourceTime`，並將影片幀格量化抽出至 `concat_project::source_map` 與 `concat-export` 共用，讓 GUI 影片讀幀（`source_at_playhead`、`freeze_still`）依活動時間軸 `FrameRate` 對齊輸出畫格；暫不擴張 `timeline.mapSourceTime` RPC/MCP 參數。新增 `#36 video-grid-time-mapping`（Owns `time-mapping` ⑥）；沿用 2026-11-15 g1 同步豁免與無 commit/push/auto-archive 限制。
+
+- 2026-11-21：user選擇完整視覺模組改速而非M3拒絕例外。核可planning amendment A-20261121-module-retime及contract-v2：固定正倍速、正速度曲線、父子module clock同步驅動影片/字卡/遮罩/動畫。M2需重開3Plan/主審/freshcritic，M3依新版修訂再審；M0/M1既有身份/定義契約不變。未擴充音訊保音高、倒放、凍結、光流、shutter blur或非module時間政策；仍只規劃，不授權實作或外部服務。
+
+- 2026-11-20：user核可M0–M5規劃專用例外：glossary/owner/references登記、本輪免上游同步、可提前逐次propose並park，apply仍等待前置archive/owner交接。每change三Plan候選→主審整合→fresh critic→修訂複查→validate→park。無實作、fetch/rebase/merge/commit/push或外部服務授權；Jev維持10/12。
+
+- 2026-11-18：user 同意歸檔 keyframe-time-precision，core archive 完成於 `2026-11-18-keyframe-time-precision`，keyframes delta 套用一次；半幀與 f64 導航成為正式規格。自動 trace 誤含整個 dirty tree，移除不可信的生成清單，實作歸屬改依歸檔中的 `implementation-scope.json`；不重跑 archive、不把其他功能算進此 change。CLI 未套用 requirement 標題更名，保留既有標題及已更新的半幀內容。
+- 2026-11-18：user 核可必要規格範圍與 D-11。jev-settings 的有限 Owns 擴及桌面有效政策、status、搜尋失效，jev-band-rules 接續其後；mask-tracking 補 time-mapping reference。只允許所述整合，不授權新外部 API 呼叫、共用分流重訂或 3.15 時間政策。同步豁免與不 commit／push 限制維持。
+
+- 2026-11-17：keyframe-time-precision 實機發現5000秒附近的一幀跳轉在GUI播放頭轉f32後顯示上一幀、Scale199而非200；user同意擴充修正GUI跳轉／播放頭／時間碼／預覽時間精度。keyframes仍為唯一Owns，新增preview-rendering reference，不改儲存/API/FrameSpec格式；已完成任務保留，另加補償任務。
+
+- 2026-11-17：開始 keyframe-time-precision 規劃時核對 concat-egy.6.7，D-4 已由使用者選 (a)：保留 clipFraction、以 timeline FPS 的半幀計 keyEpsilon，不做儲存遷移。更新舊「新決策」標籤；實作與驗證仍依 change 任務，不將決策已定視為功能完成。
+
+- 2026-11-16：preview-auto-quality（concat-egy.4.2）user 選流暢優先：Auto 播放/互動尺寸不超過 Half，再依可用預覽區實體像素降低；靜止300ms後觸發Full exact請求。手動0/1/2保持，Auto追加3並成為未選時預設；300ms不是渲染完成時限，實際cadence/latency仍須量測。
+
+- 2026-11-15：新增 #34 timeline-marker-ui；user 同意保留 M 靜音，新增標記改用未占用快捷鍵。本機 keymap/UI 查核 Shift+M 未設預設綁定；新動作不得搶占既有自訂快捷鍵。不重開已歸檔 timeline-markers-chapters。
+
+- 2026-11-15：user 授權 concat-egy.5.7：主軌連動刪除後章節進度條縮到剩餘影片結尾；主軌影片刪光則移除進度條，與刪片同一步 Undo 還原。新增 #33 chapter-overlay-follow-end，僅 chapter-overlays timing 例外；沿用本輪上游同步豁免。
+
+- 2026-11-15：user 授權下一輪九項工作略過 g1 上游同步：concat-egy.15、concat-egy.5.7、concat-egy.5.3、concat-egy.4.2、concat-egy.6.3、concat-egy.6.6、concat-egy.9.3、concat-egy.3.15、concat-e0w。僅同步豁免，不豁免本機 drift、owner 與產品決策；不授權 fetch、merge、commit、push 或新的對外 API 操作。concat-egy.9.12（proxy）已由 user 取消。
+
+- 2026-11-15：user 同意 whisper-large-v3 依免重測結案歸檔（closure.md 保留驗證限制）；新增 #32 caption-confidence-warning（concat-ps4），以暫定 min_token_p < 0.4 提醒人工檢查，不宣稱校準或正確率。user 同意此變更略過 g1 上游同步；仍無 fetch、merge、commit、push 授權。
+
+- 2026-11-12：新增 #31 whisper-large-v3（concat-39j），user 同意以現有版本加入 Large v3 並測試，本次豁免 g1 的 propose 前上游同步；不授權 fetch、merge 上游、commit 或 push。模型來源只用既有檔案的暫存副本，字幕警示仍由 concat-ps4 另案處理。
 
 - 2026-10-24：併入 G7 Jev 整合（a6、b 表 jev-*／asset-search、c 表 #15–18、D-7）與 export-timeline-and-queue 範圍擴充（2.7、2.8；project-ownership owner 序列、DD-7–DD-9）。依第一輪 fresh review 修正後，取代原本的兩段「追加」。
 - 2026-10-25：export-timeline-and-queue 實作完成（17/17），golden 7/7 逐位元相同，GUI 退出確認經隔離環境實測。⌘Q／Dock 結束不在範圍內（→ concat-egy.2.14）。

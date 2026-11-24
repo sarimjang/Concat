@@ -1,0 +1,57 @@
+{
+  "id": "0f848ca6-522f-441e-8085-afa2b06c3341",
+  "ok": true,
+  "result": {
+    "screenshotStatus": {
+      "state": "captured",
+      "metadata": {
+        "engine": "screenCaptureKit",
+        "windowId": 74869
+      }
+    },
+    "snapshot": {
+      "id": "5C17AD49-3129-4356-BEF8-E7677A8FBA87",
+      "coordinateSpace": "window",
+      "window": {
+        "height": 626,
+        "id": 74869,
+        "width": 1722,
+        "platform": {
+          "layer": 0
+        },
+        "y": 39,
+        "isMinimized": false,
+        "title": "Concat",
+        "x": 5,
+        "screenIndex": 0,
+        "isOffscreen": false
+      },
+      "focusedElementId": null,
+      "truncation": {
+        "maxDepth": 64,
+        "maxNodes": 1200,
+        "maxDepthReached": false,
+        "truncated": false
+      },
+      "app": {
+        "name": "concat",
+        "bundleId": null,
+        "pid": 63408
+      },
+      "elementCount": 45,
+      "treeText": "App=concat (pid 63408)\nWindow: \"Concat\", App: concat.\n\n0 standard window Concat\n\t1 text Welcome to Concat\n\t2 text A free video editor that runs entirely on this machine.\n\t3 button New project\n\t4 button Open project\n\t5 text Drop to start\n\t6 text A project folder opens; media starts a new project\n\t7 text Recent projects\n\t8 text No projects yet\n\t9 text Everything you make or open shows up here. New to editing? The first-edit guide goes from an empty timeline to an exported video in five steps.\n\t10 text Your first edit\n\t11 text Learn and community\n\t12 button Documentation\n\t13 button Your first edit\n\t14 button Keyboard shortcuts\n\t15 button GitHub\n\t16 button Discord\n\t17 button Report a problem\n\t18 text Concat 0.2.9\n\t19 button What's new in 0.2.9\n\t20 text Settings\n\t21 text General\n\t22 text Appearance\n\t23 text Shortcuts\n\t24 text Transcriber\n\t25 text Speech\n\t26 text Automation\n\t27 text Version\n\t28 text About\n\t29 text AI search\n\t30 text Test connection\n\t31 text Uses the saved key only. Checks authentication and model listing, not inference; no project content is sent.\n\t32 text No connection check has been run.\n\t33 text Changes apply to this desktop session.\n\t34 text Usage and privacy\n\t35 text Model (fixed): jev-1.14.0\n\t36 text Ledger month (UTC): 2026-11\n\t37 text Input tokens: 0\n\t38 text Estimated local spend (USD): 0\n\t39 text Effective monthly budget (USD): 1\n\t40 text These are local estimates using Concat's stored rates, not provider billing. The budget is not a hard cap: in-flight requests can exceed it. Usage refreshes when this page opens or settings change.\n\t41 text Search sends your query, library tab and public catalogue descriptions, not project media. Test connection sends authentication to list models; it sends no project content or inference questions.\n\t42 close button\n\t43 full screen button, Secondary Actions: zoom the window\n\t44 minimize button\n\nNo UI element is currently focused."
+    },
+    "screenshot": {
+      "scale": 2,
+      "width": 3444,
+      "height": 1252,
+      "format": "png",
+      "path": "/var/folders/l3/nw_08grx6kdb9m3_fgy8x6dm0000gn/T/orca-computer-use/0f848ca6-522f-441e-8085-afa2b06c3341-screenshot.png",
+      "dataOmitted": true,
+      "expiresAt": "2026-11-23T21:19:06.054Z"
+    }
+  },
+  "_meta": {
+    "runtimeId": "3da7c385-87b4-4ef0-9a7d-20d2150a55a8"
+  }
+}

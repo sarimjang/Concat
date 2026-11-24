@@ -1,0 +1,287 @@
+{
+  "scopeSnapshot": "see /private/tmp/concat-jev-final.UZ7EMB/scope-terminal.json",
+  "scopeSource": "touched_tracking",
+  "scopeLimitations": [
+    {
+      "path": "src/crates/concat/locales/ar.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/az.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/bn.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/de.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/en.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/es.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/fa.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/fr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/he.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/hi.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/hr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/id.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/it.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ja.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ko.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/nl.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/pl.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/pt-BR.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ru.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/th.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/tr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/uk.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ur.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/vi.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/zh-Hans.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/zh-TW.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/host.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/lib.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/panes/settings.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/studio.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/studio/chains.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/ui/app.slint",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/ui/dialogs/settings.slint",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    }
+  ],
+  "sourceSha256": {
+    ".claude/skills/verify-concat/features/journeys/jev-desktop-disabled.json": "05c7f9f973a749a11d3e6b797232e1077d3023ed5937b445d771990e647e2294",
+    ".claude/skills/verify-concat/features/journeys/jev-status.json": "1ecc00dd0e0feb1d7a5f22b2eb5b913bc1eb043cb541464168ddb94d03cb11a8",
+    "TRANSLATING.md": "aeabb4059bfdaf6ddb743e1862043e847226dd1643b027671fca3cfd6e5a4871",
+    "scripts/locales.py": "cb37a51663bdfef142ffe1f361f2087855cf4ece2763aa8ceed05f674787dc3d",
+    "scripts/tests/test_locales.py": "b600e7b730ce2ae8ac67d0c8f45cb1d993f0df06e8ac9422a2f25786413bfc64",
+    "src/crates/concat-api/src/jev.rs": "ab091ffb1b07ca850ac22d04cbadcd7053a79a811036cb853f8c7f5941b60a57",
+    "src/crates/concat-api/src/lib.rs": "58dfdffc26ec2c5d92af883b2f2debc09387ad862a7be71a004f941412e0bf27",
+    "src/crates/concat-api/src/search.rs": "57cc5a78ef9e8be2f725d7300dfa4924851f02fba997952b48b66ca7100dd14e",
+    "src/crates/concat-host/src/jev/desktop.rs": "77437f036a9b443e0900fbfad331dbd466c9064a52ad7b618b7bc81fba151f88",
+    "src/crates/concat-host/src/jev/desktop_generation_tests.rs": "06b126cd7527628d23fa4816e1b2c31ce9103acb14fed7cef1edd53aa7913182",
+    "src/crates/concat-host/src/jev/desktop_owned_mutation_tests.rs": "bc553f1b3ca3e039c4c49247ffefa24cd8c9ecf255867db19e77255edfa46eb5",
+    "src/crates/concat-host/src/jev/mod.rs": "f4522ad487e34dab90d8f3c651a9b16331f6bde33dc7a48c94d4efb37ba47160",
+    "src/crates/concat-host/src/jev/search.rs": "2c74557c29116a81b8b442fb6c61e60fdec99017bd31532daeac5288dc21f34d",
+    "src/crates/concat-host/src/jev/status.rs": "aa481713d04601f44f1ba7261ff192aacf4ddfaf8e58985993b02635643eb0d0",
+    "src/crates/concat-host/src/jev/usage.rs": "b505bbab456e4a49261976d69fa4a5bfbbe8f0a463c4a905a50647b8950b49e6",
+    "src/crates/concat-host/tests/jev_logs.rs": "2ffe4d23c395deed762c4e7abef035888c71414aa120a0c0bab1a24d9c112d69",
+    "src/crates/concat-mcp/tests/e2e.rs": "ce53954d39276fab637bdb5db9a3b8687f59a822692abcc81a266965f59b2cf4",
+    "src/crates/concat/locales/ar.json": "4f9061a2ff909c9e9988188945b29ab00dff5a15ba6dbf34571bd571e2051cab",
+    "src/crates/concat/locales/az.json": "fd502da82b3877451d7d30a261e93a045ef2d9876cf2e54c5b735721ccfde3c1",
+    "src/crates/concat/locales/bn.json": "9e4d93ed7e49514501bfa84de5450ced76561e87d23d7d61aac98aaed5f43f0e",
+    "src/crates/concat/locales/de.json": "5eea2df4970df1b9d499996119eef0f3988ebffe3eaffd4886be3d08563a9e77",
+    "src/crates/concat/locales/en.json": "e54925c53ecf313b595042161db425e00ebddb5139d534661ab98f78ac7698a6",
+    "src/crates/concat/locales/es.json": "d382ef280bc95ec9281e20bb4c22eaa6b2cdc311c0d9a084d262e13f6392c003",
+    "src/crates/concat/locales/fa.json": "61cfa41eae08f9e0ad2f669e21362c159eb259c34cd5fe8faf6707cd395a5856",
+    "src/crates/concat/locales/fr.json": "e3b49b1c70a8e519fb156b293f85c67420958296ebd063dcd3f4052c89326c2a",
+    "src/crates/concat/locales/he.json": "a047fdeeb2cb025bf0f8a8b47ce662b86312dd30760de09b0c61782079ad5531",
+    "src/crates/concat/locales/hi.json": "e62c576ed742ad8f0df7af82fab4d765fe6d8909d768b742ac640ac15a0149a5",
+    "src/crates/concat/locales/hr.json": "2201cbd13de681fa08c9a696dd94f525bae17312eb024ea95c1b2f0492b957f5",
+    "src/crates/concat/locales/id.json": "ac46632a07cf9ea859c53c295e5869310d5331af0e61c926b95b51cf27c0df66",
+    "src/crates/concat/locales/it.json": "6249a448a55a57a3e606d6cc87edfa983d930e8014d0e992459f19bee9e5ebee",
+    "src/crates/concat/locales/ja.json": "66fbeeda0feb0c0587000b41a74d8adc77b9f1c721ee6209cb2eaac1aa7f0100",
+    "src/crates/concat/locales/ko.json": "08ac305664352aa2b2d75a0ce1bd464156de5fba1508e85d108ef385f7bfedac",
+    "src/crates/concat/locales/nl.json": "3e1405cc2ea2f41a8d192af9ccd31c0c8cc6b8a8b65ee54714a2c278edba190c",
+    "src/crates/concat/locales/pl.json": "b029df6ff8e2c1e05f0b401c42995c636c6e2066f3b17f6c2b3830adc46a823e",
+    "src/crates/concat/locales/pt-BR.json": "3b9806df494538b49e04eb819a32ad2afca46ee363872d9459ac8f3499c5394f",
+    "src/crates/concat/locales/ru.json": "3da6a02d60b8d4624dfe70b256f50d39ef6204651dd203e43079c4555f168d85",
+    "src/crates/concat/locales/th.json": "437019508591fa96eaa4eb587b7392dd49b75be93cdaa78a164872b7af3b91b2",
+    "src/crates/concat/locales/tr.json": "dc1b4855f0c5d08f527965213c77ff43177a540e79f5978257536fb61445e12d",
+    "src/crates/concat/locales/uk.json": "5e625ac8568414ba8bbdb70f9be54186774ed3007317d8f66ad10be3020e2413",
+    "src/crates/concat/locales/ur.json": "038dd2db7164e197d02c40b456370df39331f8ddf801ab1724765e8c20d85771",
+    "src/crates/concat/locales/vi.json": "5846fd2a7e4e59085f11532075cc20db23605c3f0c110de0a0f3e70a0e8e0615",
+    "src/crates/concat/locales/zh-Hans.json": "7503fac2866f7caaa323c6421efa8700cad23bf57df9f9718650b29ed314b066",
+    "src/crates/concat/locales/zh-TW.json": "c4c303014b037e24c2d8ed6c2dcfe13827f569afb8e68440da354c4d1584a19c",
+    "src/crates/concat/src/host.rs": "baf91f2b0028b2625ade412ec122387977c41ede323d898dca2aaefad064cf9a",
+    "src/crates/concat/src/lib.rs": "b9cce95a1d6d08d04224c4611abfd36e1fda985ebb68a02208382fe83ffe291a",
+    "src/crates/concat/src/panes/settings.rs": "68f639720de90ed214ea6b7de895ba41098ca576f64873d49c3214f02215e8e3",
+    "src/crates/concat/src/panes/settings/jev.rs": "c630c4eae8293d230b66bd657a560a30765055bf2dfd8ab341de8d8b09e04123",
+    "src/crates/concat/src/panes/settings/jev/check.rs": "887516ea48e6ecc352089c9527148ed311181da4d20b3bce80c39a4d1fc515d6",
+    "src/crates/concat/src/panes/settings/jev/check_tests.rs": "8fe52f3b8e86e781d487f247c0955c06540d2dac9089440cb044b9ad7b2643cf",
+    "src/crates/concat/src/panes/settings/jev/tests.rs": "6b1befa934c7908be52db81f470066b73a03c115467cb04fe39a8bf4f0cb5c6a",
+    "src/crates/concat/src/panes/settings/jev_ui.rs": "055ccc3ee7bfb65e3eb7e6d06e42ef72b5a9104a10b008df0e00c40b6a804512",
+    "src/crates/concat/src/panes/settings/jev_ui/usage_tests.rs": "22f469bc3b39e314d9458294be69fa8fe53739bd91a96507493ad9c5fcf3c807",
+    "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs": "e266d1018077bc9bc58a51be7c3669acc6ed9cc624e76ad87e9f92f97d184a19",
+    "src/crates/concat/src/studio.rs": "f930be7cea61d369d07fff6c24592c0b364133e4bed78594c7829b730dcff00a",
+    "src/crates/concat/src/studio/chains.rs": "78b21683c81668cf4eec29f6b10fd74a59a3b93b3ef56745ea3635dab5f2e71f",
+    "src/crates/concat/src/studio/shelf_search.rs": "4639cd805111eb661f40c3c257c264c8ef362ff28019110e55545ccb26420b85",
+    "src/crates/concat/src/studio/shelf_search/state.rs": "98ca019fa0010f88debc51a758d31df6e7f088c03b392c65f7fbfb07430a49df",
+    "src/crates/concat/src/studio/shelf_search/state/tests.rs": "3377f6bce9ce72777af2a73ec9e7f316957bfb1f3fe942860fd600a49fdde6c8",
+    "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs": "c5fc216a1e81c7e813f7d8c4703a66deb67506ddc59a032b24b060e432f72efd",
+    "src/crates/concat/ui/app.slint": "e057057005894a0ea5a661052362222a6c69a318333e1251529aa1406d3ca96e",
+    "src/crates/concat/ui/dialogs/jev-settings.slint": "64dd9ef5e8791a9c09c9c76c79fcc060031c951dac72641b2d9ed3e4fcd50e54",
+    "src/crates/concat/ui/dialogs/settings.slint": "6de0b03f932c5fc29dc882947c8fd88529e624c33c7dcfe8a836d9e2aa81b14e",
+    "src/crates/concat/ui/primitives/modal.slint": "7ac5f67d37c1eddcd8739a546338a0d56689b57d0c8deb92032d0c38c34f41c7"
+  },
+  "binarySha256": "64b17621335275b5207af7eb4ed566e7c7315530f68429fd8f97a7f33ec2545a",
+  "rustToolchain": "rustc1.100.0/cargo1.100.0",
+  "testCounts": {
+    "related-tests": {
+      "passed": 867,
+      "failed": 0,
+      "ignored": 7
+    },
+    "mcp-unit": {
+      "passed": 76,
+      "failed": 0,
+      "ignored": 0
+    },
+    "mcp-jev": {
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "additionalEightWorkerRepetitions": 3,
+  "pythonLocaleTests": 15,
+  "localeCheck": "exit0; missing0/stale0; existing English fallbacks retained",
+  "headlessJourney": "passed-current",
+  "desktopWindowMcpJourney": "passed-current",
+  "nativeSettingsUI": "CANNOT-VERIFY current window focus; software Slint widget passed-current",
+  "providerCalls": "none; loopback-only sandbox",
+  "runtimeWindowsStopped": [
+    15563,
+    34887,
+    26768
+  ],
+  "formalCoverage": {
+    "annotated": 14,
+    "excluded": 0,
+    "missing": 27
+  },
+  "archiveAuthorized": false,
+  "manualScenarioMap": "40 scenarios mapped; not full THEN coverage",
+  "nativeFollowup": "concat-egy.9.14",
+  "headlessJourneyEvidence": "/private/tmp/concat-jev-final.UZ7EMB/verify/headless-annotated/evidence/summary.json",
+  "desktopJourneyEvidence": "/private/tmp/concat-jev-final.UZ7EMB/verify/desktop-annotated/evidence/summary.json",
+  "commentOnlyProof": "/private/tmp/jev-annotation-baseline",
+  "reviewedContentSnapshot": "29c8fc5b950391b2fa310161518c49aa2e135508",
+  "reviewContentUnchangedAfterTaskAttribution": true,
+  "taskPlan": {
+    "done": 12,
+    "total": 12
+  },
+  "acceptance": "pending:27 full-THEN coverage gaps and native focus limitation",
+  "implementationIssue": "concat-egy.9.3 remains in_progress",
+  "finalSnapshotCheck": "/private/tmp/concat-jev-final.UZ7EMB/scope-terminal-check.json"
+}

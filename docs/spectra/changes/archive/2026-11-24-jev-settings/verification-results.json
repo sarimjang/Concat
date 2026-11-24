@@ -1,0 +1,324 @@
+{
+  "date": "2026-11-22",
+  "taskPlan": {
+    "done": 12,
+    "total": 12
+  },
+  "testCounts": {
+    "related-tests": {
+      "passed": 882,
+      "failed": 0,
+      "ignored": 7
+    },
+    "mcp-unit": {
+      "passed": 76,
+      "failed": 0,
+      "ignored": 0
+    },
+    "mcp-jev": {
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "uniquePassed": 959,
+  "nestedChildResultsExcluded": 2,
+  "countBasis": "top-level package/target cases; the two jev_routing_tests child summaries with 376 filtered cases are already counted in concat lib 377; see docs/research/2026-11-22-jev-followup/README.md",
+  "gateScript": "evidence/gates/run-gates-as-executed.sh",
+  "formalCoverage": {
+    "annotated": 41,
+    "excluded": 0,
+    "missing": 0
+  },
+  "sourceSha256": {
+    ".claude/skills/verify-concat/features/journeys/jev-desktop-disabled.json": "05c7f9f973a749a11d3e6b797232e1077d3023ed5937b445d771990e647e2294",
+    ".claude/skills/verify-concat/features/journeys/jev-status.json": "1ecc00dd0e0feb1d7a5f22b2eb5b913bc1eb043cb541464168ddb94d03cb11a8",
+    "TRANSLATING.md": "aeabb4059bfdaf6ddb743e1862043e847226dd1643b027671fca3cfd6e5a4871",
+    "scripts/locales.py": "cb37a51663bdfef142ffe1f361f2087855cf4ece2763aa8ceed05f674787dc3d",
+    "scripts/tests/test_locales.py": "b600e7b730ce2ae8ac67d0c8f45cb1d993f0df06e8ac9422a2f25786413bfc64",
+    "src/crates/concat-api/src/jev.rs": "50d78fdec0ce7a767828d3bdd088adedd393fa31c6b98f54d3ce72bb189e051f",
+    "src/crates/concat-api/src/lib.rs": "58dfdffc26ec2c5d92af883b2f2debc09387ad862a7be71a004f941412e0bf27",
+    "src/crates/concat-api/src/search.rs": "4742104e5a019c17c0bccf20783a34410b579142acd6768724bb8e4ba3c2b7fa",
+    "src/crates/concat-host/src/jev/desktop.rs": "d383c60e3e1bac5b8a1fb32ef2df409f62e355dc1f02ec62cb96948e125c8d29",
+    "src/crates/concat-host/src/jev/desktop_generation_tests.rs": "b3a6e1d68ed595f846e4be1ddbf42f3201eaf7bc70300c540c3434c1f0226ac3",
+    "src/crates/concat-host/src/jev/desktop_owned_mutation_tests.rs": "f76045554b49dfd63e9fc7d99e9532f94a4f45c3b3e49d5f2030ea6b09e807ba",
+    "src/crates/concat-host/src/jev/mod.rs": "0cce079e402ac53bca8ec7d70499db1a4d3f8e85104e654f575ddeee7d2bb493",
+    "src/crates/concat-host/src/jev/search.rs": "2c74557c29116a81b8b442fb6c61e60fdec99017bd31532daeac5288dc21f34d",
+    "src/crates/concat-host/src/jev/status.rs": "aa481713d04601f44f1ba7261ff192aacf4ddfaf8e58985993b02635643eb0d0",
+    "src/crates/concat-host/src/jev/usage.rs": "c877afd3af10874ca5c02c92ff60cb34903931f58de230632033e6cada701e3d",
+    "src/crates/concat-host/tests/jev_logs.rs": "2ffe4d23c395deed762c4e7abef035888c71414aa120a0c0bab1a24d9c112d69",
+    "src/crates/concat-mcp/tests/e2e.rs": "4f18e2f2e13c555855a0b34f2a4ff8e2917af9574b2943007988224b644acd71",
+    "src/crates/concat/locales/ar.json": "4f9061a2ff909c9e9988188945b29ab00dff5a15ba6dbf34571bd571e2051cab",
+    "src/crates/concat/locales/az.json": "fd502da82b3877451d7d30a261e93a045ef2d9876cf2e54c5b735721ccfde3c1",
+    "src/crates/concat/locales/bn.json": "9e4d93ed7e49514501bfa84de5450ced76561e87d23d7d61aac98aaed5f43f0e",
+    "src/crates/concat/locales/de.json": "5eea2df4970df1b9d499996119eef0f3988ebffe3eaffd4886be3d08563a9e77",
+    "src/crates/concat/locales/en.json": "e54925c53ecf313b595042161db425e00ebddb5139d534661ab98f78ac7698a6",
+    "src/crates/concat/locales/es.json": "d382ef280bc95ec9281e20bb4c22eaa6b2cdc311c0d9a084d262e13f6392c003",
+    "src/crates/concat/locales/fa.json": "61cfa41eae08f9e0ad2f669e21362c159eb259c34cd5fe8faf6707cd395a5856",
+    "src/crates/concat/locales/fr.json": "e3b49b1c70a8e519fb156b293f85c67420958296ebd063dcd3f4052c89326c2a",
+    "src/crates/concat/locales/he.json": "a047fdeeb2cb025bf0f8a8b47ce662b86312dd30760de09b0c61782079ad5531",
+    "src/crates/concat/locales/hi.json": "e62c576ed742ad8f0df7af82fab4d765fe6d8909d768b742ac640ac15a0149a5",
+    "src/crates/concat/locales/hr.json": "2201cbd13de681fa08c9a696dd94f525bae17312eb024ea95c1b2f0492b957f5",
+    "src/crates/concat/locales/id.json": "ac46632a07cf9ea859c53c295e5869310d5331af0e61c926b95b51cf27c0df66",
+    "src/crates/concat/locales/it.json": "6249a448a55a57a3e606d6cc87edfa983d930e8014d0e992459f19bee9e5ebee",
+    "src/crates/concat/locales/ja.json": "66fbeeda0feb0c0587000b41a74d8adc77b9f1c721ee6209cb2eaac1aa7f0100",
+    "src/crates/concat/locales/ko.json": "08ac305664352aa2b2d75a0ce1bd464156de5fba1508e85d108ef385f7bfedac",
+    "src/crates/concat/locales/nl.json": "3e1405cc2ea2f41a8d192af9ccd31c0c8cc6b8a8b65ee54714a2c278edba190c",
+    "src/crates/concat/locales/pl.json": "b029df6ff8e2c1e05f0b401c42995c636c6e2066f3b17f6c2b3830adc46a823e",
+    "src/crates/concat/locales/pt-BR.json": "3b9806df494538b49e04eb819a32ad2afca46ee363872d9459ac8f3499c5394f",
+    "src/crates/concat/locales/ru.json": "3da6a02d60b8d4624dfe70b256f50d39ef6204651dd203e43079c4555f168d85",
+    "src/crates/concat/locales/th.json": "437019508591fa96eaa4eb587b7392dd49b75be93cdaa78a164872b7af3b91b2",
+    "src/crates/concat/locales/tr.json": "dc1b4855f0c5d08f527965213c77ff43177a540e79f5978257536fb61445e12d",
+    "src/crates/concat/locales/uk.json": "5e625ac8568414ba8bbdb70f9be54186774ed3007317d8f66ad10be3020e2413",
+    "src/crates/concat/locales/ur.json": "038dd2db7164e197d02c40b456370df39331f8ddf801ab1724765e8c20d85771",
+    "src/crates/concat/locales/vi.json": "5846fd2a7e4e59085f11532075cc20db23605c3f0c110de0a0f3e70a0e8e0615",
+    "src/crates/concat/locales/zh-Hans.json": "7503fac2866f7caaa323c6421efa8700cad23bf57df9f9718650b29ed314b066",
+    "src/crates/concat/locales/zh-TW.json": "c4c303014b037e24c2d8ed6c2dcfe13827f569afb8e68440da354c4d1584a19c",
+    "src/crates/concat/src/host.rs": "baf91f2b0028b2625ade412ec122387977c41ede323d898dca2aaefad064cf9a",
+    "src/crates/concat/src/jev_routing_tests.rs": "6540e919f07ccda127db95ce889a901e3d69bef85715e5c76f0f4f8285dd817c",
+    "src/crates/concat/src/lib.rs": "ea4c0639873466748b320809dfeab8df3fa9a60418937d90d24f27042ffcc960",
+    "src/crates/concat/src/panes/settings.rs": "68f639720de90ed214ea6b7de895ba41098ca576f64873d49c3214f02215e8e3",
+    "src/crates/concat/src/panes/settings/jev.rs": "c630c4eae8293d230b66bd657a560a30765055bf2dfd8ab341de8d8b09e04123",
+    "src/crates/concat/src/panes/settings/jev/check.rs": "887516ea48e6ecc352089c9527148ed311181da4d20b3bce80c39a4d1fc515d6",
+    "src/crates/concat/src/panes/settings/jev/check_tests.rs": "275742e669ff738f0577f8f87534f032b9b3d470f268ae528e8bbf57d0ac96d8",
+    "src/crates/concat/src/panes/settings/jev/tests.rs": "45bdaf59a860812adce1da4031187e80b15fbbf1361c036b7951a110db527700",
+    "src/crates/concat/src/panes/settings/jev_ui.rs": "d287fe7ecd94c1622e4ab5f74a15a8baeda405002939e198a9df9f0e80e53fd1",
+    "src/crates/concat/src/panes/settings/jev_ui/usage_tests.rs": "22f469bc3b39e314d9458294be69fa8fe53739bd91a96507493ad9c5fcf3c807",
+    "src/crates/concat/src/panes/settings/jev_ui/widget_tests.rs": "34fc6876cfefe941b9d8bdf91d90dbed188c613d27f48a1fff687feaa0a7645c",
+    "src/crates/concat/src/platform.rs": "5717ec9a1650cdc8246e22f58e8b2e089ac02f539686add2ddd82fb1de1aba2d",
+    "src/crates/concat/src/studio.rs": "f930be7cea61d369d07fff6c24592c0b364133e4bed78594c7829b730dcff00a",
+    "src/crates/concat/src/studio/chains.rs": "78b21683c81668cf4eec29f6b10fd74a59a3b93b3ef56745ea3635dab5f2e71f",
+    "src/crates/concat/src/studio/shelf_search.rs": "34715bc9b64b0f3af4c989b7157fc9ca2819264b37ef862b1733fbd41ef4a6a4",
+    "src/crates/concat/src/studio/shelf_search/state.rs": "98ca019fa0010f88debc51a758d31df6e7f088c03b392c65f7fbfb07430a49df",
+    "src/crates/concat/src/studio/shelf_search/state/tests.rs": "3377f6bce9ce72777af2a73ec9e7f316957bfb1f3fe942860fd600a49fdde6c8",
+    "src/crates/concat/src/studio/shelf_search/state/worker_tests.rs": "776a30d90d17654c5f538c5b1d2a68aeb899274ad4a6bfcd6e7625554ddbd73c",
+    "src/crates/concat/ui/app.slint": "e057057005894a0ea5a661052362222a6c69a318333e1251529aa1406d3ca96e",
+    "src/crates/concat/ui/dialogs/jev-settings.slint": "64dd9ef5e8791a9c09c9c76c79fcc060031c951dac72641b2d9ed3e4fcd50e54",
+    "src/crates/concat/ui/dialogs/settings.slint": "6de0b03f932c5fc29dc882947c8fd88529e624c33c7dcfe8a836d9e2aa81b14e",
+    "src/crates/concat/ui/primitives/modal.slint": "7ac5f67d37c1eddcd8739a546338a0d56689b57d0c8deb92032d0c38c34f41c7"
+  },
+  "binarySha256": "09524b409a8c2c454f270e5734c8832c9f65067a11a05624193381c58c1fe84e",
+  "gateSha256": {
+    "docs/spectra/changes/jev-settings/evidence/gates/app-build.log": "0878394502c7ac4c2394ed385a63a424ff812e26b2e366f8fc217b77ea3ce1ff",
+    "docs/spectra/changes/jev-settings/evidence/gates/related-tests.log": "b832f63ec79bec5d469be1837f5cd9c16de8957e07519824aa2cc626b14332a5",
+    "docs/spectra/changes/jev-settings/evidence/gates/app-check.log": "801e38782017caa5cd9fe5cad01536e8e65b261256068118292a59bcd226ab5f",
+    "docs/spectra/changes/jev-settings/evidence/gates/locales-check-followup.log": "16b3e14cfd63a18a57c1f2152d259caeec94be6e130e18700d075bc341489ed3",
+    "docs/spectra/changes/jev-settings/evidence/gates/mcp-jev.log": "6b5e8f55e58d0b7d48041d80c699aa6c10fdf1cddbc440a2f38f5c5d119bc0a0",
+    "docs/spectra/changes/jev-settings/evidence/gates/mcp-unit.log": "1715751f1784abe28763cc061e8751f9db1bdc7ae244ccaeb84c512af8a4534b",
+    "docs/spectra/changes/jev-settings/evidence/gates/locales-followup.log": "474dae795f951822d9efb3cb10d4f6cb5ba05f2e84b3534f42c92c4745add0d8"
+  },
+  "renderSha256": {
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/clear-error-restart.png": "213510f5f60920d216d038b6aa649efe5cab0609fdc593fbecff5eb5b37d2f6f",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/check-success-still-off.png": "10760e4539e959eeb9f84f6988c0873f2aeb983c9fa37d5865bd906a6ee404da",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/save-error-restart.png": "213510f5f60920d216d038b6aa649efe5cab0609fdc593fbecff5eb5b37d2f6f",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/unreadable-usage.png": "6ed1723e723257decd2b78ce8f05087f9ea1bde6ed08c890dd179e3f77905917",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/budget-validation-error.png": "1ae6aea26bba730d52ac96f5a5006612309251943a88b2fafd2ce397798f7b38",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/check-failure.png": "c996b45cb34d64f8fd5faca4db3fb1fe11cad0e28f17ca55c280cd726dec2a49",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/zh-TW/checking-held-responsive.png": "419adee4e457670a0560e692563ffe0ccd800362497f4c954fc9d5e9c1e99837",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/clear-error-restart.png": "b9302c7247db789c8b24c5e1cc7614b8e45e9da5e4dac87b9e21a9062c45c4b4",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/check-success-still-off.png": "98d939b485b3d8478140f4af5ce56523aaccbc6d1d641db36c92c1b65e078dd7",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/save-error-restart.png": "b9302c7247db789c8b24c5e1cc7614b8e45e9da5e4dac87b9e21a9062c45c4b4",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/unreadable-usage.png": "33ec3e0ecb819497be2f89c106e333a8aeac8746ef51568855c99ebbec5c2d76",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/budget-validation-error.png": "75d03eea6bfb10053aa6d6929f6debc91be679cb2b665bc85fc6ecb2b9c84e42",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/check-failure.png": "fcb297c8f269facf352afd3a32afd4330c6396892243a774f16ff57eeb12e5fb",
+    "docs/spectra/changes/jev-settings/evidence/rendered-settings/en/checking-held-responsive.png": "722cd2203e2050246cb1853c59bb64f479d4f10b85aa20c181d22c07574d4453"
+  },
+  "renderSource": "/private/tmp/concat-jev-final.UZ7EMB/tmp/jev-render-evidence/71577",
+  "renderInspection": "14 captures inspected; original ten match prior inspected bytes; final run cropped pixels equal stored PNGs",
+  "commands": [
+    "bash /private/tmp/concat-jev-final.UZ7EMB/run-gates.sh",
+    "python3 -m unittest discover -s scripts/tests -p test_locales.py",
+    "python3 scripts/locales.py check",
+    "spectra coverage jev-settings --json",
+    "spectra analyze jev-settings --json",
+    "spectra validate jev-settings --json"
+  ],
+  "environment": "isolated HOME/TMPDIR; offline locked nice19 j4 single test thread; loopback-only sandbox; fake keys",
+  "scopeSource": "touched_tracking",
+  "scopeLimitations": [
+    {
+      "path": "src/crates/concat/locales/ar.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/az.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/bn.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/de.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/en.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/es.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/fa.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/fr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/he.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/hi.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/hr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/id.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/it.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ja.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ko.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/nl.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/pl.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/pt-BR.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ru.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/th.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/tr.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/uk.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/ur.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/vi.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/zh-Hans.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/locales/zh-TW.json",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/host.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/lib.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/panes/settings.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/platform.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/studio.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/src/studio/chains.rs",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/ui/app.slint",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    },
+    {
+      "path": "src/crates/concat/ui/dialogs/settings.slint",
+      "code": "preexisting_dirty",
+      "reason": "This path was dirty before task start; its hunks have only approximate attribution."
+    }
+  ],
+  "scopeFileCount": 65,
+  "scopeSnapshot": ".spectra/evidence/jev-settings/scope-final.json; checked by scope-check.json after all report edits; local ignored metadata persists outside temporary storage",
+  "nativeSettingsUI": "CANNOT-VERIFY native focus/modal/OS input; software component and bound App callbacks passed-current",
+  "headlessAndWindowJourneys": "Historical prior-binary records retained; not rerun on this final binary. Current MCP status e2e is in gate counts.",
+  "pythonLocaleTests": 15,
+  "localeCheck": "exit0; missing0/stale0; existing English fallbacks retained",
+  "analyze": "0 Critical/Warning;24 concrete-example suggestions",
+  "validate": "valid; no errors/warnings",
+  "review": "c5bc90d4-6a05-459 focused follow-up; no blocking false-positive/isolation finding; native limitations retained",
+  "acceptance": "software/integration scenarios traced; native acceptance remains blocked",
+  "implementationIssue": "concat-egy.9.3 in_progress",
+  "nativeFollowup": "concat-egy.9.14 in_progress",
+  "archiveAuthorized": false,
+  "priorRecord": "evidence/prior-verification-results.json"
+}

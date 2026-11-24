@@ -1,0 +1,57 @@
+{
+  "id": "41c59ba0-215e-41aa-8cc5-b473932a931c",
+  "ok": true,
+  "result": {
+    "screenshotStatus": {
+      "metadata": {
+        "engine": "screenCaptureKit",
+        "windowId": 74869
+      },
+      "state": "captured"
+    },
+    "snapshot": {
+      "id": "9D1938D2-6C27-457B-9C5F-85B05EDA67AD",
+      "coordinateSpace": "window",
+      "window": {
+        "height": 626,
+        "id": 74869,
+        "width": 1722,
+        "platform": {
+          "layer": 0
+        },
+        "y": 39,
+        "isMinimized": false,
+        "title": "Concat",
+        "x": 5,
+        "screenIndex": 0,
+        "isOffscreen": false
+      },
+      "focusedElementId": null,
+      "truncation": {
+        "maxDepth": 64,
+        "maxNodes": 1200,
+        "maxDepthReached": false,
+        "truncated": false
+      },
+      "app": {
+        "pid": 63408,
+        "name": "concat",
+        "bundleId": null
+      },
+      "elementCount": 46,
+      "treeText": "App=concat (pid 63408)\nWindow: \"Concat\", App: concat.\n\n0 standard window Concat\n\t1 text 歡迎使用 Concat\n\t2 text 一款完全在這台電腦上執行的免費影片編輯器。\n\t3 button 新增專案\n\t4 button 打開專案\n\t5 text 拖放以開始\n\t6 text 專案資料夾會被打開；媒體會新增專案\n\t7 text 最近的專案\n\t8 text 還沒有專案\n\t9 text 你建立或打開的所有內容都會顯示在這裡。第一次剪輯？「你的第一次剪輯」指南用五個步驟帶你從空白時間軸到匯出影片。\n\t10 text 你的第一次剪輯\n\t11 text 學習與社群\n\t12 button 說明文件\n\t13 button 你的第一次剪輯\n\t14 button 鍵盤快速鍵\n\t15 button GitHub\n\t16 button Discord\n\t17 button 回報問題\n\t18 text Concat 0.2.9\n\t19 button 0.2.9 的新功能\n\t20 text 設定\n\t21 text 一般\n\t22 text 外觀\n\t23 text 快速鍵\n\t24 text 轉錄器\n\t25 text 語音\n\t26 text 自動化\n\t27 text 版本\n\t28 text 關於\n\t29 text AI 搜尋\n\t30 text 清除已存金鑰\n\t31 text 測試連線\n\t32 text 僅使用已保存的金鑰，檢查認證與模型清單，不測試推論，也不傳送專案內容。\n\t33 text 尚未執行連線檢查。\n\t34 text 請輸入有限且非負數的預算。\n\t35 text 用量與隱私\n\t36 text 模型（固定）：jev-1.14.0\n\t37 text 帳本月份（UTC）：2026-11\n\t38 text 輸入 token 數：0\n\t39 text 本機估算費用（USD）：0\n\t40 text 目前生效的月預算（USD）：1\n\t41 text 這是依 Concat 內建費率計算的本機估算值，不是供應商帳單。預算不是嚴格上限，進行中的請求可能超支。開啟此頁或變更設定時會重新讀取用量。\n\t42 text 搜尋會傳送查詢文字、效果庫分頁與公開目錄描述，不傳送專案素材。測試連線只送出認證以取得模型清單，不傳送專案內容或推論問題。\n\t43 close button\n\t44 full screen button, Secondary Actions: zoom the window\n\t45 minimize button\n\nNo UI element is currently focused."
+    },
+    "screenshot": {
+      "scale": 2,
+      "width": 3444,
+      "height": 1252,
+      "format": "png",
+      "path": "/var/folders/l3/nw_08grx6kdb9m3_fgy8x6dm0000gn/T/orca-computer-use/41c59ba0-215e-41aa-8cc5-b473932a931c-screenshot.png",
+      "dataOmitted": true,
+      "expiresAt": "2026-11-23T21:34:32.473Z"
+    }
+  },
+  "_meta": {
+    "runtimeId": "3da7c385-87b4-4ef0-9a7d-20d2150a55a8"
+  }
+}

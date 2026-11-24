@@ -162,3 +162,29 @@ bd prime                # Refresh Beads context
 
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
 <!-- END BEADS CODEX SETUP -->
+
+## Engineering Guardrails (Review & Verification Harness)
+
+Rules distilled from `$spectra-verify` / `$spectra-review` post-mortems to prevent recurring cross-layer, geometry, and verification regressions across future changes:
+
+1. **Never paper over cross-layer contract mismatches in E2E tests**
+   - E2E tests must pass upstream job/API outputs (e.g., `maskTrack.status.keyframes`, `ocr.status.spans`) directly into downstream `Command`s without manual endpoint patching or test-only workarounds.
+   - When a producer uses half-open frame sampling `[start, end)` whose final sample is `end - 1/fps`, or emits trajectories wider than a target subclip, align the consumer boundary contract (end-frame tolerance and span-boundary linear interpolation) directly in production code.
+
+2. **Never hand-roll coordinate or time conversion math**
+   - All conversions between `output-frame`, `clip-picture`, and `media-source` MUST delegate to `concat_core::mask::fitted_picture` and `concat_project::mask_rect` (covering pillarbox/letterbox offsets, crop, and flips), and MUST be tested with mismatched aspect ratios (e.g., 4:3 media in a 16:9 frame).
+   - All `timelineTime <-> sourceTime` mappings MUST go through `concat_project::source_map::engine_clip` / `Clip::timeline_time_of` / `Clip::source_time_at`. Never alter `concat-egy.3.15` frame-grid policy without an approved decision.
+
+3. **Validate all interacting keyed properties atomically & preserve `Outcome::applied` accuracy**
+   - Any edit `Command` writing or pinning a subset of clip properties (e.g., translation-only mask tracking setting `Clip.mask` + `MaskX`/`MaskY`) MUST pre-validate and reject conflicting keyframes on interacting properties (such as `PLACEMENT` and `MaskWidth`/`MaskHeight`/`MaskRotation`) before any state mutation.
+   - Determine `Outcome::applied` by comparing substantive state before and after mutation so idempotent re-application never records a phantom undo step.
+
+4. **Bound ROI vision kernels & sample spatially uniformly**
+   - ROI-scoped vision routines MUST compute image derivatives, tensors, and corner selection strictly within the padded ROI pixel subwindow rather than scanning full high-resolution frames, apply hysteresis before refilling active points, and select points uniformly across grid cells (round-robin or score-balanced) instead of row-major `.truncate()`.
+
+5. **Enforce Spectra scenario traceability and spec-exact tests before marking tasks done**
+   - Before marking a Spectra implementation task complete, annotate covering tests with `// spectra-scenario: <capability> / <Scenario>` (and `... / <Example>` for `##### Example:` blocks) and verify `spectra coverage <change> --json` reports `0 missing`.
+   - Every `##### Example:` block MUST have a test using the exact dimensions/coordinates/values from the spec, and every error/refusal list and older-window fallback branch (`unknown variant ...`) MUST be exercised explicitly.
+
+6. **Preserve enum/tool append-only discipline and MCP schema size budget**
+   - Only append variants, tools, or fields in `concat-project/src/commands/mod.rs`, `concat-api/src/message.rs`, and `concat-mcp/src/tools.rs` (BOUNDARIES §e5); keep `tools.rs` sample arguments and `version_names_what_the_build_serves` synchronized, and verify serialized MCP `tools/list` stays strictly under 150,000 bytes.

@@ -1,0 +1,104 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib) generated 7 warnings
+warning: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-media/src/hardware.rs:300:14
+    |
+300 |             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |              ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+300 -             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+300 +             .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |
+
+warning: `concat-media` (lib) generated 1 warning (run `cargo fix --lib -p concat-media` to apply 1 suggestion)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-host/src/jev/desktop.rs:519:41
+    |
+519 |         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+519 -         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+519 +         let sequence = STAGING_SEQUENCE.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |
+
+warning: missing documentation for a struct
+ --> crates/concat-host/src/jev/usage.rs:7:1
+  |
+7 | pub struct UsageSnapshot {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:8:5
+  |
+8 |     pub month: String,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:9:5
+  |
+9 |     pub spend: Option<Spend>,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-host` (lib) generated 4 warnings (run `cargo fix --lib -p concat-host` to apply 1 suggestion)
+   Compiling concat-api v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-api)
+   Compiling concat-server v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-server)
+   Compiling concat-mcp v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-mcp)
+    Finished `test` profile [unoptimized] target(s) in 3.40s
+     Running tests/e2e.rs (target/debug/build/concat-mcp/600880464462b392/out/e2e-600880464462b392)
+
+running 1 test
+test jev_status_reads_the_agents_key_and_leaves_no_trace ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 1.53s
+

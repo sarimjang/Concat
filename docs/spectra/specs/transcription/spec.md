@@ -27,12 +27,22 @@ Evidence: concat-api/src/transcription.rs:180-183, concat-api/src/transcription.
 
 `transcription.models` SHALL return every model of the transcription model table in table order, each with `id`, `label`, `bytes`, `englishOnly` and `installed`, together with `default`, the id a start uses when it names no model (`large-v3-turbo-q8_0`). A model SHALL count as installed when its model file is on disk; a download writes that file only once the whole file has arrived and passed its digest check, so a partial download SHALL NOT count. Listing SHALL change no model; it creates the models folder when that is missing. MCP `transcription_models` SHALL forward it.
 
-Evidence: concat-api/src/transcription.rs:46, concat-api/src/transcription.rs:113-126, concat-api/src/transcription.rs:186-192, concat-api/src/message.rs:1129-1137, concat/src/transcription.rs:411-423, concat-speech/src/transcribe.rs:259-264, concat-speech/src/transcribe.rs:726-742, concat-speech/src/transcribe.rs:750-783, concat-host/src/models.rs:306-310, concat-mcp/src/tools.rs:600-610
-
 #### Scenario: Nothing installed
 
 - **WHEN** `transcription.models` is called on a fresh data folder
-- **THEN** seven models are listed from `tiny.en` to `large-v3-turbo-q8_0`, none of them installed, and `default` is `large-v3-turbo-q8_0`
+- **THEN** eight models are listed in order: `tiny.en`, `tiny`, `base.en`, `base`, `small.en`, `small`, `large-v3`, `large-v3-turbo-q8_0`; none is installed and `default` is `large-v3-turbo-q8_0`
+
+
+<!-- @trace
+source: whisper-large-v3
+updated: 2026-11-15
+code:
+  - handoff.md
+  - src/crates/concat-speech/src/transcribe.rs
+  - src/crates/concat-api/src/transcription.rs
+  - src/crates/concat/src/panes/settings.rs
+  - src/crates/concat/src/transcription.rs
+-->
 
 ---
 ### Requirement: Turbo in the transcription model table
@@ -295,3 +305,195 @@ Evidence: concat/src/transcription.rs:88-103, concat/src/transcription.rs:128-20
 
 - **WHEN** a panel's run ends with "transcription cancelled", or with "a transcription is already running - wait for it or cancel it first"
 - **THEN** the first is taken as a cancellation and the second is not
+
+---
+### Requirement: Large v3 in the transcription model table
+
+The transcription model table SHALL offer multilingual `large-v3` between `small` and `large-v3-turbo-q8_0`, with label `Large v3 (Multilingual)`, file `ggml-large-v3.bin`, size 3,095,033,483 bytes, and SHA-256 `64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2`. It SHALL use the existing model supply, digest validation and loading paths. The settings sheet SHALL rate it five stars and describe its greater memory use and slower inference than Turbo without claiming measured comparative accuracy. The captions panel SHALL offer it when installed. Registering it SHALL NOT change the API default or silently select it over an existing chosen model. Unknown model ids SHALL remain refused.
+
+#### Scenario: A local Large v3 is installed
+
+- **WHEN** the existing supply flow receives a complete `ggml-large-v3.bin` with the specified digest
+- **THEN** installation succeeds under the configured model directory, the model is listed as installed, and the original supplied file is unchanged
+
+#### Scenario: A wrong supplied file
+
+- **WHEN** `large-v3` is not installed and the supply flow receives a file for it with a different digest
+- **THEN** installation fails with the existing digest mismatch error and the model remains uninstalled
+
+#### Scenario: Transcribing with installed Large v3
+
+- **WHEN** a transcription explicitly requests installed `large-v3` with language `en` and a supported audio file containing speech
+- **THEN** the normal Transcriber path loads that model and returns nonempty sourceTime segments with nonempty text; the internal segment confidence values are finite and within 0 through 1, and the public segment shape stays unchanged
+
+#### Scenario: The existing default remains Turbo
+
+- **WHEN** a caller starts transcription without specifying a model after Large v3 is registered
+- **THEN** the selected model remains `large-v3-turbo-q8_0`
+
+<!-- @trace
+source: whisper-large-v3
+updated: 2026-11-15
+code:
+  - handoff.md
+  - src/crates/concat-speech/src/transcribe.rs
+  - src/crates/concat-api/src/transcription.rs
+  - src/crates/concat/src/panes/settings.rs
+  - src/crates/concat/src/transcription.rs
+-->
+
+---
+### Requirement: GUI captions retain recognition confidence for review
+
+A text clip created by GUI speech transcription SHALL retain optional captionConfidence metadata containing the trimmed original text, minTokenP and noSpeechP. Both probabilities SHALL be finite and within 0 through 1. Invalid confidence metadata SHALL be discarded without discarding an otherwise valid clip. Metadata SHALL survive document round trips and undo. Existing captions without metadata, SRT imports, scripts and ordinary titles SHALL remain without metadata. Public TranscriptSegment and AddTextClip JSON contracts SHALL remain unchanged; the new window-only creation command SHALL NOT be deserializable from JSON or exposed in the public command schema.
+
+#### Scenario: Creating and reopening a speech caption
+
+- **WHEN** the GUI places a speech segment with text " Hello ", minTokenP 0.2 and noSpeechP 0.1 and saves and reopens the project
+- **THEN** the caption retains text "Hello" and both confidence values with its existing placement and style
+
+#### Scenario: Existing and invalid data
+
+- **WHEN** a valid clip has no metadata or metadata with an out-of-range or nonfinite probability
+- **THEN** it remains a valid clip without a recognition review warning; invalid metadata is removed
+
+#### Scenario: Internal creation is not a public API
+
+- **WHEN** an API caller submits the window-only caption creation command as JSON
+- **THEN** it is rejected as an unknown command and public command schema excludes it
+
+
+<!-- @trace
+source: caption-confidence-warning
+updated: 2026-11-15
+code:
+  - src/crates/concat/src/panes/settings.rs
+  - src/crates/concat/locales/fr.json
+  - src/crates/concat/locales/vi.json
+  - src/crates/concat/locales/he.json
+  - src/crates/concat-project/src/commands/mod.rs
+  - src/crates/concat/locales/fa.json
+  - src/crates/concat/locales/en.json
+  - src/crates/concat/locales/id.json
+  - src/crates/concat/locales/ko.json
+  - src/crates/concat/locales/hi.json
+  - src/crates/concat/locales/zh-Hans.json
+  - src/crates/concat-speech/src/transcribe.rs
+  - src/crates/concat/locales/it.json
+  - src/crates/concat/locales/nl.json
+  - src/crates/concat/locales/bn.json
+  - src/crates/concat/src/studio/keyframes.rs
+  - src/crates/concat/locales/ur.json
+  - src/crates/concat/locales/ar.json
+  - src/crates/concat/locales/pl.json
+  - src/crates/concat/locales/tr.json
+  - src/crates/concat/src/panes/captions.rs
+  - src/crates/concat/ui/timeline/model.slint
+  - PRODUCT.md
+  - src/crates/concat/locales/zh-TW.json
+  - src/crates/concat-project/src/model.rs
+  - src/crates/concat/ui/timeline/lanes.slint
+  - src/crates/concat/locales/az.json
+  - src/crates/concat-project/src/doc.rs
+  - src/crates/concat-project/src/lib.rs
+  - src/crates/concat/locales/es.json
+  - src/crates/concat/locales/hr.json
+  - src/crates/concat-project/src/commands/clips.rs
+  - src/crates/concat/locales/de.json
+  - src/crates/concat/ui/inspector/text-panel.slint
+  - src/crates/concat/locales/pt-BR.json
+  - handoff.md
+  - src/crates/concat/locales/ja.json
+  - src/crates/concat/locales/th.json
+  - src/crates/concat-api/src/transcription.rs
+  - src/crates/concat/src/transcription.rs
+  - src/crates/concat/locales/uk.json
+  - src/crates/concat/src/studio/publish.rs
+  - src/crates/concat/locales/ru.json
+-->
+
+---
+### Requirement: Caption review hints are consistent and nonblocking
+
+The timeline and text inspector SHALL derive the same review state from one predicate: the clip is Text, its metadata is valid, its current text exactly matches the stored original text, and minTokenP is strictly below 0.4. The threshold SHALL be described as provisional, not calibrated accuracy. noSpeechP SHALL NOT alter this predicate. Eligible captions SHALL show a subdued warning icon with a manual-review explanation in the timeline and inspector; the inspector SHALL also provide readable explanatory text. The hint SHALL NOT change exported pictures, subtitles, selection, dragging or trimming. A narrow timeline clip SHALL keep its editing handles usable even when its icon cannot fit. Missing metadata SHALL NOT be described as confirmed accuracy.
+
+#### Scenario: Threshold boundary
+
+- **WHEN** unchanged speech captions have valid confidence metadata
+- **THEN** both surfaces use the same strict threshold
+
+##### Example: Provisional cutoff
+
+| minTokenP | noSpeechP | Review |
+| --- | --- | --- |
+| 0 | 0.1 | true |
+| 0.3999 | 0.1 | true |
+| 0.4 | 0.1 | false |
+| 1 | 0.1 | false |
+
+#### Scenario: Text edit and undo
+
+- **WHEN** a low-confidence caption's text is edited and then undone back to its original text
+- **THEN** its warning disappears after the edit and returns after undo; style-only or placement edits do not change the predicate
+
+#### Scenario: Copying clips versus pasting appearance
+
+- **WHEN** a speech caption is duplicated through MatchClip or split
+- **THEN** its original recognition metadata is retained and each resulting clip evaluates its current text independently
+
+- **WHEN** only appearance is applied without copying the whole clip
+- **THEN** the target retains its own recognition metadata rather than adopting the source clip's metadata
+
+#### Scenario: Narrow clips and export
+
+- **WHEN** a warned caption is selected, dragged, trimmed to a narrow display width or exported
+- **THEN** editing handles remain usable, its inspector explanation remains available, and the warning is absent from rendered output
+
+<!-- @trace
+source: caption-confidence-warning
+updated: 2026-11-15
+code:
+  - src/crates/concat/src/panes/settings.rs
+  - src/crates/concat/locales/fr.json
+  - src/crates/concat/locales/vi.json
+  - src/crates/concat/locales/he.json
+  - src/crates/concat-project/src/commands/mod.rs
+  - src/crates/concat/locales/fa.json
+  - src/crates/concat/locales/en.json
+  - src/crates/concat/locales/id.json
+  - src/crates/concat/locales/ko.json
+  - src/crates/concat/locales/hi.json
+  - src/crates/concat/locales/zh-Hans.json
+  - src/crates/concat-speech/src/transcribe.rs
+  - src/crates/concat/locales/it.json
+  - src/crates/concat/locales/nl.json
+  - src/crates/concat/locales/bn.json
+  - src/crates/concat/src/studio/keyframes.rs
+  - src/crates/concat/locales/ur.json
+  - src/crates/concat/locales/ar.json
+  - src/crates/concat/locales/pl.json
+  - src/crates/concat/locales/tr.json
+  - src/crates/concat/src/panes/captions.rs
+  - src/crates/concat/ui/timeline/model.slint
+  - PRODUCT.md
+  - src/crates/concat/locales/zh-TW.json
+  - src/crates/concat-project/src/model.rs
+  - src/crates/concat/ui/timeline/lanes.slint
+  - src/crates/concat/locales/az.json
+  - src/crates/concat-project/src/doc.rs
+  - src/crates/concat-project/src/lib.rs
+  - src/crates/concat/locales/es.json
+  - src/crates/concat/locales/hr.json
+  - src/crates/concat-project/src/commands/clips.rs
+  - src/crates/concat/locales/de.json
+  - src/crates/concat/ui/inspector/text-panel.slint
+  - src/crates/concat/locales/pt-BR.json
+  - handoff.md
+  - src/crates/concat/locales/ja.json
+  - src/crates/concat/locales/th.json
+  - src/crates/concat-api/src/transcription.rs
+  - src/crates/concat/src/transcription.rs
+  - src/crates/concat/locales/uk.json
+  - src/crates/concat/src/studio/publish.rs
+  - src/crates/concat/locales/ru.json
+-->

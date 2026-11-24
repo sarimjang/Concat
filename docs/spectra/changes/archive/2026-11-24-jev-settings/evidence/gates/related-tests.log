@@ -1,0 +1,1140 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib) generated 7 warnings
+warning: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-media/src/hardware.rs:300:14
+    |
+300 |             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |              ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+300 -             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+300 +             .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |
+
+warning: `concat-media` (lib) generated 1 warning (run `cargo fix --lib -p concat-media` to apply 1 suggestion)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-host/src/jev/desktop.rs:519:41
+    |
+519 |         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+519 -         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+519 +         let sequence = STAGING_SEQUENCE.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |
+
+warning: missing documentation for a struct
+ --> crates/concat-host/src/jev/usage.rs:7:1
+  |
+7 | pub struct UsageSnapshot {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:8:5
+  |
+8 |     pub month: String,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:9:5
+  |
+9 |     pub spend: Option<Spend>,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-host` (lib) generated 4 warnings (run `cargo fix --lib -p concat-host` to apply 1 suggestion)
+   Compiling concat-api v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-api)
+warning: function `models_dir` is never used
+   --> crates/concat-speech/src/transcribe.rs:339:4
+    |
+339 | fn models_dir(dirs: &AppDirs) -> Result<PathBuf, String> {
+    |    ^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `model_file` is never used
+   --> crates/concat-speech/src/transcribe.rs:438:4
+    |
+438 | fn model_file(dirs: &AppDirs, id: &str) -> Result<PathBuf, String> {
+    |    ^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> crates/concat-speech/src/tts.rs:509:5
+    |
+509 |     pub fn location_store(&self, dirs: &AppDirs) -> Result<ModelStore, String> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: concat@0.2.9: warning: The property 'viewport-height' has been deprecated. Please use 'content-height' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1359:21
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1359 |                     viewport-height: root.marker-choices.length * 28px;
+warning: concat@0.2.9:      |                     ^^^^^^^^^^^^^^^
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: warning: The property 'viewport-y' has been deprecated. Please use 'content-y' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1360:21
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1360 |                     viewport-y: -Math.max(0px, Math.min(root.marker-hot * 28px, self.viewport-height - self.height));
+warning: concat@0.2.9:      |                     ^^^^^^^^^^
+warning: concat@0.2.9: warning: The property 'viewport-height' has been deprecated. Please use 'content-height' instead
+warning: concat@0.2.9:     --> /Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat/ui/timeline/lanes.slint:1360:86
+warning: concat@0.2.9:      |
+warning: concat@0.2.9: 1360 |                     viewport-y: -Math.max(0px, Math.min(root.marker-hot * 28px, self.viewport-height - self.height));
+warning: concat@0.2.9:      |                                                                                      ^^^^^^^^^^^^^^^
+warning: `concat-speech` (lib) generated 3 warnings
+   Compiling concat-host v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-host)
+   Compiling concat-server v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-server)
+   Compiling concat-mcp v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-mcp)
+   Compiling concat v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat)
+warning: `concat-host` (lib test) generated 4 warnings (4 duplicates)
+warning: variant `Refine` is never constructed
+  --> crates/concat/src/panes/monitor.rs:64:5
+   |
+52 | pub enum MonitorMsg {
+   |          ---------- variant in this enum
+...
+64 |     Refine,
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `translation_key` is never used
+  --> crates/concat/src/panes/settings/jev.rs:47:12
+   |
+34 | impl CheckOutcome {
+   | ----------------- method in this implementation
+...
+47 |     pub fn translation_key(self) -> &'static str {
+   |            ^^^^^^^^^^^^^^^
+
+warning: `concat` (lib) generated 2 warnings
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `concat` (lib test) generated 2 warnings (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 3m 31s
+     Running unittests src/lib.rs (target/debug/build/concat/79adfcc01895cab0/out/concat-79adfcc01895cab0)
+
+running 377 tests
+test batch_volume::tests::a_keyed_clip_moves_its_whole_ride_and_keeps_a_fade_to_silence ... ok
+test batch_volume::tests::an_unkeyed_clip_takes_the_level_and_gains_no_key ... ok
+test batch_volume::tests::audio_clips_keep_selection_order ... ok
+test batch_volume::tests::locked_lanes_are_not_targets_even_when_only_one_unlocked_clip_remains ... ok
+test batch_volume::tests::mixed_or_missing_clips_do_not_enable_batch_volume ... ok
+test batch_volume::tests::single_selection_stays_with_the_existing_inspector ... ok
+test batch_volume::tests::video_requires_an_audio_stream_and_can_mix_with_audio_clips ... ok
+test dock::saved_tests::a_dock_comes_back_as_it_was_saved ... ok
+test dock::saved_tests::a_saved_dock_that_does_not_read_is_none ... ok
+test dock::saved_tests::a_squeezed_ratio_is_pulled_back ... ok
+test fonts::tests::each_face_is_the_fallback_for_its_scripts ... ok
+test fonts::tests::every_fallback_key_is_listed_once ... ok
+test fonts::tests::every_locale_has_a_glyph_for_every_character ... ok
+test fonts::tests::inter_is_the_fallback_for_cyrillic ... ok
+test format::precise_timecode_tests::long_key_time_and_typed_frame_do_not_round_trip_through_f32 ... ok
+test format::precise_timecode_tests::precise_ndf_uses_actual_rate_and_rejects_invalid_text ... ok
+test format::tests::a_running_time_reads_as_a_player_says_it ... ok
+test format::tests::a_typed_colour_is_read_in_every_length_and_refused_otherwise ... ok
+test format::tests::a_waveform_follows_the_pace_its_sound_plays_at ... ok
+test format::tests::a_waveform_has_one_floored_bar_per_column ... ok
+test format::tests::an_estimate_is_said_in_the_unit_that_fits_it ... ok
+test format::tests::bars_follow_the_zoom_in_steps_of_sixteen ... ok
+test format::tests::colours_round_trip ... ok
+test format::tests::phrases_are_coarse ... ok
+test format::tests::zooming_in_reveals_the_fine_buckets_and_never_loses_a_peak ... ok
+test grading::tests::a_curve_is_drawn_as_the_shader_draws_it ... ok
+test grading::tests::a_curve_is_edited_point_by_point ... ok
+test host::epoch_tests::a_result_from_an_earlier_project_is_stale ... ok
+test i18n::tests::a_file_keyed_by_the_english_still_reads ... ok
+test i18n::tests::a_missing_translation_reads_as_the_key ... ok
+test i18n::tests::both_chinese_standards_ship_under_their_own_names ... ok
+test i18n::tests::every_key_is_dotted_lower_camel_case ... ok
+test i18n::tests::every_locale_file_ships_and_each_once ... ok
+test i18n::tests::every_shipped_locale_parses_names_itself_and_keys_off_the_inventory ... ok
+test i18n::tests::placeholders_fill_in_order ... ok
+test jev_routing_tests::existing_non_ascii_query_waits_for_fresh_intent ... 
+running 1 test
+test jev_routing_tests::existing_non_ascii_query_waits_for_fresh_intent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 376 filtered out; finished in 1.52s
+
+ok
+test jev_routing_tests::no_automatic_transmission_from_mutations_or_publish ... 
+running 1 test
+test jev_routing_tests::no_automatic_transmission_from_mutations_or_publish ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 376 filtered out; finished in 1.98s
+
+ok
+test keymap::tests::a_chord_is_built_from_the_text_and_the_modifiers ... ok
+test keymap::tests::a_rebind_moves_the_chord_and_leaves_the_loser_none ... ok
+test keymap::tests::a_rebind_survives_the_prefs_file ... ok
+test keymap::tests::binding_an_action_back_to_its_default_clears_the_override ... ok
+test keymap::tests::ctrl_y_redoes_where_the_platform_redoes_that_way ... ok
+test keymap::tests::every_action_has_a_name ... ok
+test keymap::tests::every_default_displays_the_way_the_platform_writes_it ... ok
+test keymap::tests::marker_shortcut_binding_and_reset_use_existing_conflict_policy ... ok
+test keymap::tests::marker_shortcut_defaults_and_legacy_override_are_read_only ... ok
+test keymap::tests::no_two_actions_ship_on_the_same_chord ... ok
+test keymap::tests::reset_takes_the_shipped_chord_back ... ok
+test keymap::tests::shift_steps_ten_frames_with_whatever_key_steps ... ok
+test keymap::tests::the_defaults_resolve_to_their_actions ... ok
+test keymap::tests::the_keys_that_are_not_chords_build_nothing ... ok
+test keymap::tests::the_plus_key_zooms_whether_shift_was_held_or_not ... ok
+test keymap::tests::the_special_keys_name_themselves ... ok
+test keymap::tests::the_windows_own_chords_are_reserved ... ok
+test meters::tests::a_bar_rises_at_once_and_falls_steadily_while_its_peak_holds ... ok
+test meters::tests::full_scale_is_the_top_and_the_floor_is_the_foot ... ok
+test panes::captions::tests::a_language_row_reads_back_as_its_code ... ok
+test panes::captions::tests::a_script_is_cut_into_readable_lines ... ok
+test panes::captions::tests::a_segment_is_held_to_its_clip ... ok
+test panes::captions::tests::a_segment_on_a_curved_clip_lands_where_it_plays ... ok
+test panes::captions::tests::a_segment_on_a_speed_two_clip_lands_where_it_plays ... ok
+test panes::captions::tests::a_voice_is_named_by_its_file_and_where_it_starts ... ok
+test panes::captions::tests::imported_srt_ignores_empty_captions ... ok
+test panes::captions::tests::imported_srt_preserves_short_cues_and_multiline_text ... ok
+test panes::captions::tests::ordinary_caption_has_no_confidence_metadata ... ok
+test panes::captions::tests::the_captioned_clip_follows_a_new_selection_of_a_clip_with_sound ... ok
+test panes::captions::tests::transcribed_caption_keeps_trimmed_source_confidence_and_caption_style ... ok
+test panes::captions::tests::transcribed_caption_omits_empty_and_outside_segments ... ok
+test panes::export::tests::cancel_stops_only_the_sheets_own_export ... ok
+test panes::export::tests::the_file_name_is_a_file_name ... ok
+test panes::export::tests::the_timeline_rate_comes_first ... ok
+test panes::glide::tests::a_finger_held_still_before_it_lifts_throws_nothing ... ok
+test panes::glide::tests::a_jittery_sample_does_not_swing_the_speed ... ok
+test panes::glide::tests::a_late_timer_moves_as_far_as_a_punctual_one ... ok
+test panes::glide::tests::a_slow_release_is_no_throw_and_a_wild_one_is_capped ... ok
+test panes::glide::tests::a_steady_drag_measures_its_speed ... ok
+test panes::glide::tests::a_throw_runs_down_and_stops ... ok
+test panes::glide::tests::only_the_last_tenth_of_a_second_counts ... ok
+test panes::glide::tests::too_little_to_tell_by_is_no_speed ... ok
+test panes::media_bin::tests::a_band_walks_the_filtered_grid_and_survives_zero_columns ... ok
+test panes::media_bin::tests::a_click_toggles_only_when_additive ... ok
+test panes::media_bin::tests::a_filter_and_a_sort_shape_the_visible_list ... ok
+test panes::media_bin::tests::a_generated_voice_is_on_its_own_shelf_and_no_other ... ok
+test panes::media_bin::tests::picks_are_numbered_in_the_order_they_were_made ... ok
+test panes::media_bin::tests::rows_are_assigned_once_and_never_reused ... ok
+test panes::monitor::policy::tests::auto_minimum_even_and_full_output_cap ... ok
+test panes::monitor::policy::tests::auto_spec_matrix ... ok
+test panes::monitor::policy::tests::indices_are_stable_and_clamped ... ok
+test panes::monitor::policy::tests::invalid_auto_geometry_defers_even_when_stable ... ok
+test panes::monitor::policy::tests::manual_rounding_is_unchanged_and_ignores_geometry ... ok
+test panes::monitor::policy::tests::proxies_require_motion_preference_and_reduced_pixels ... ok
+test panes::monitor::policy::tests::tiny_half_is_physically_full ... ok
+test panes::monitor::scheduler::tests::deadlines_are_absolute_and_full_does_not_regress ... ok
+test panes::monitor::scheduler::tests::exact_120_then_full_300_not_299 ... ok
+test panes::monitor::scheduler::tests::explicit_seek_while_playing_rejects_preseek_but_progress_does_not ... ok
+test panes::monitor::scheduler::tests::full_deadline_and_busy_retention ... ok
+test panes::monitor::scheduler::tests::full_satisfies_both_and_redundant_request_does_not_reset ... ok
+test panes::monitor::scheduler::tests::late_low_refine_cannot_replace_full_and_reset_discards_both_slots ... ok
+test panes::monitor::scheduler::tests::paint_target_identity_invalidates_but_ordinary_progress_does_not ... ok
+test panes::monitor::scheduler::tests::play_cancels_full_project_resets_and_hidden_defers ... ok
+test panes::monitor::scheduler::tests::playback_clock_is_not_context_and_latest_main_is_retained ... ok
+test panes::monitor::scheduler::tests::same_media_reopened_has_a_distinct_retained_allocation ... ok
+test panes::monitor::scheduler::tests::structural_changes_reject_and_preserve_physical_slots ... ok
+test panes::monitor::scheduler::tests::superseded_refine_cannot_replace_newer_main ... ok
+test panes::monitor::scheduler::tests::timeline_and_source_stop_schedule_full_at_300 ... ok
+test panes::monitor::tests::a_cadence_counts_repeats_and_gaps ... ok
+test panes::monitor::tests::a_frame_is_even_sided_and_never_vanishes ... ok
+test panes::monitor::tests::displayed_status_tracks_only_successfully_accepted_images ... ok
+test panes::monitor::tests::geometry_is_normalized_once_and_coalesced ... ok
+test panes::monitor::tests::invalid_wells_do_not_suppress_visible_previews ... ok
+test panes::monitor::tests::manual_geometry_is_absent_from_request_identity_and_sizing ... ok
+test panes::monitor::tests::multiple_preview_wells_fit_all_regardless_of_callback_order ... ok
+test panes::monitor::tests::pane_removal_readdition_reordering_and_close_discard_stale_slots ... ok
+test panes::monitor::tests::phone_identity_is_exclusive_and_scale_resamples_latest_shared_well_once ... ok
+test panes::monitor::tests::precise_key_time_reaches_the_actual_frame_spec_unchanged ... ok
+test panes::monitor::tests::quality_is_auto_until_chosen_and_kept_per_timeline ... ok
+test panes::monitor::tests::stale_and_failed_frames_leave_displayed_pixels_unchanged ... ok
+test panes::pace::tests::a_skipped_stage_is_passed_over_and_the_bar_never_goes_back ... ok
+test panes::pace::tests::a_stage_of_no_time_is_not_the_one_shown_first ... ok
+test panes::pace::tests::reports_out_of_range_are_held_in ... ok
+test panes::pace::tests::stages_take_room_by_their_expected_time ... ok
+test panes::pace::tests::timings_keep_the_last_measure_of_each ... ok
+test panes::relink::tests::a_dismissed_file_stays_quiet_while_it_is_missing ... ok
+test panes::relink::tests::a_file_that_comes_back_and_goes_missing_again_is_news ... ok
+test panes::relink::tests::a_new_missing_file_opens_the_dialog_beside_a_dismissed_one ... ok
+test panes::relink::tests::a_recheck_opens_the_dialog_on_what_is_missing ... ok
+test panes::relink::tests::a_recheck_that_finds_nothing_closes_the_dialog ... ok
+test panes::relink::tests::opening_a_project_forgets_an_earlier_projects_dismissals ... ok
+test panes::settings::jev::tests::accepted_operation_survives_close_reopen_busy_clears_by_id_not_epoch ... ok
+test panes::settings::jev::tests::busy_key_refusal_preserves_existing_operation_but_discards_secret_draft ... ok
+test panes::settings::jev::tests::check_failure_never_latches_or_changes_policy ... ok
+test panes::settings::jev::tests::check_pending_survives_close_reopen_and_ends_only_on_matching_completion ... ok
+test panes::settings::jev::tests::clear_only_jev_entry_close_and_success_emit_fresh_reset_markers ... ok
+test panes::settings::jev::tests::damaged_secrets_refused_without_overwrite_or_general_preferences_change ... ok
+test panes::settings::jev::tests::descriptors_distinguish_unknown_absent_present_and_read_failure ... ok
+test panes::settings::jev::tests::dispatch_failure_drops_owned_ticket_fail_closed_and_budget_recovery_stays_off ... ok
+test panes::settings::jev::tests::explicit_check_while_disabled_ignores_zero_budget_but_not_draft_or_mutation ... ok
+test panes::settings::jev::tests::input_error_reports_validation_without_committing_budget ... ok
+test panes::settings::jev::tests::invalid_budget_leaves_entire_state_unchanged ... ok
+test panes::settings::jev::tests::invalid_key_submission_fails_closed_without_io_and_resets_draft ... ok
+test panes::settings::jev::tests::key_callback_errors_sanitized_reset_draft_and_do_not_commit_budget ... ok
+test panes::settings::jev::tests::key_rotation_invalidates_check_without_treating_check_as_mutation_busy ... ok
+test panes::settings::jev::tests::key_save_then_failed_policy_save_preserves_distinct_disk_results ... ok
+test panes::settings::jev::tests::non_object_secrets_clear_fails_closed_preserves_disk_and_recovers_via_policy_save ... ok
+test panes::settings::jev::tests::presence_refresh_does_not_erase_new_input_error ... ok
+test panes::settings::jev::tests::saved_key_never_returned_to_ui_and_does_not_commit_budget ... ok
+test panes::settings::jev::tests::stale_read_error_cannot_replace_new_save_or_reopened_sheet ... ok
+test panes::settings::jev::tests::toggle_uses_saved_budget_not_draft_and_preserves_unrelated_files ... ok
+test panes::settings::jev_ui::check::tests::admitted_check_close_discards_actual_late_response_without_rotation ... ok
+test panes::settings::jev_ui::check::tests::admitted_check_rotation_discards_actual_late_response_without_close ... ok
+test panes::settings::jev_ui::check::tests::captured_generation_changed_before_saved_key_load_never_connects ... ok
+test panes::settings::jev_ui::check::tests::dispatch_nonblocking_and_check_slot_retained_through_publication ... ok
+test panes::settings::jev_ui::check::tests::every_stable_failure_has_a_payload_free_localized_category ... ok
+test panes::settings::jev_ui::check::tests::explicit_check_while_disabled_get_models_has_no_body_or_ledger ... ok
+test panes::settings::jev_ui::check::tests::no_key_and_readonly_credential_error_make_zero_connections_and_no_policy_change ... ok
+test panes::settings::jev_ui::check::tests::rotation_during_saved_key_load_cannot_rebind_old_capture_or_connect ... ok
+test panes::settings::jev_ui::check::tests::spawn_failure_and_panic_release_check_without_policy_latch ... ok
+test panes::settings::jev_ui::tests::draft_hint_is_not_duplicated_in_check_status ... ok
+test panes::settings::jev_ui::tests::failed_dispatch_drops_owned_key_ticket_and_clears_busy ... ok
+test panes::settings::jev_ui::tests::ignored_completion_does_not_request_another_presence_read ... ok
+test panes::settings::jev_ui::tests::invalid_raw_budget_never_submits_previous_valid_draft ... ok
+test panes::settings::jev_ui::tests::logged_events_and_projection_have_no_key_payload ... ok
+test panes::settings::jev_ui::tests::readonly_presence_error_is_unknown_and_does_not_change_policy ... ok
+test panes::settings::jev_ui::tests::restart_notice_shipped_copy_matches_the_visible_settings_binding ... ok
+test panes::settings::jev_ui::usage_tests::usage_bad_key_does_not_hide_known_usage_or_overwrite_input_error ... ok
+test panes::settings::jev_ui::usage_tests::usage_completion_rejected_while_host_or_local_mutation_pending ... ok
+test panes::settings::jev_ui::usage_tests::usage_failed_spawn_publishes_unknown_without_io_or_error_overwrite ... ok
+test panes::settings::jev_ui::usage_tests::usage_loading_and_pinned_model_are_pure_projections ... ok
+test panes::settings::jev_ui::usage_tests::usage_stale_completion_after_close_reopen_and_rotation_is_ignored ... ok
+test panes::settings::jev_ui::usage_tests::usage_unknown_keeps_month_budget_and_existing_error ... ok
+test panes::settings::jev_ui::usage_tests::usage_worker_panic_delivers_typed_unknown_completion ... ok
+test panes::settings::jev_ui::widget_tests::real_widget_secret_lifecycle ... ok
+test panes::settings::listen_tests::a_listen_address_splits_into_host_and_port_and_joins_back ... ok
+test panes::settings::listen_tests::a_missing_or_bad_half_gets_the_default ... ok
+test panes::settings::listen_tests::only_a_loopback_host_is_this_computer_alone ... ok
+test panes::settings::tests::a_failed_download_says_why_and_offers_the_way_round ... ok
+test panes::settings::tests::a_row_shows_the_download_as_a_fraction_of_the_whole ... ok
+test panes::settings::tests::a_token_is_thirty_two_hex_digits_and_never_the_same_twice ... ok
+test panes::settings::tests::a_transcription_model_s_stars_grow_with_its_size ... ok
+test panes::settings::tests::borrowed_row_is_selectable_but_marks_removal_forbidden ... ok
+test panes::settings::tests::folder_selection_cancel_busy_failure_and_independent_reset ... ok
+test panes::settings::tests::installed_keeps_the_settings_order ... ok
+test panes::settings::tests::installing_large_v3_preserves_the_chosen_transcriber ... ok
+test panes::settings::tests::no_model_installed_takes_zero_megabytes_not_minus_zero ... ok
+test panes::speech::tests::a_tag_lands_as_its_own_word ... ok
+test panes::speech::tests::a_voice_avatar_is_its_initial_in_its_own_colour ... ok
+test panes::speech::tests::a_voice_name_reads_as_a_person_would_say_it ... ok
+test panes::start::tests::a_second_untitled_project_gets_a_name_of_its_own ... ok
+test panes::start::tests::compose_offers_a_name_that_is_free_in_the_location ... ok
+test panes::start::tests::each_platform_has_a_place_for_new_projects ... ok
+test panes::start::tests::every_link_has_an_address ... ok
+test panes::start::tests::only_a_made_up_name_moves_on ... ok
+test panes::start::tests::the_projects_search_and_sort ... ok
+test panes::tests::a_transcription_job_s_request_for_a_model_is_one_line_naming_it ... ok
+test panes::timeline::tests::a_centred_view_keeps_the_playhead_in_the_middle ... ok
+test panes::timeline::tests::a_clip_is_shown_when_any_of_it_is_in_the_span ... ok
+test panes::timeline::tests::a_pinch_zooms_by_its_whole_scale_about_the_fingers ... ok
+test panes::timeline::tests::the_span_is_a_screen_either_side_of_the_view ... ok
+test panes::timeline::tests::zoom_keeps_the_anchor_under_the_pointer_and_stays_in_range ... ok
+test panes::voiceover::tests::a_pause_from_elsewhere_pauses_the_take_too_until_the_cut_ends ... ok
+test panes::voiceover::tests::a_refused_seek_is_explained_once_a_take ... ok
+test panes::voiceover::tests::play_moves_the_take_and_the_picture_together ... ok
+test panes::voiceover::tests::the_playhead_stays_put_while_a_take_holds_it ... ok
+test platform::tests::a_folder_dialog_starts_at_a_folder_that_exists ... ok
+test platform::tests::a_phone_picker_is_asked_for_the_dialogs_kinds ... ok
+test platform::tests::a_press_near_the_frame_finds_its_edge ... ok
+test platform::tests::shortcuts_read_the_way_the_platform_writes_them ... ok
+test prefs::tests::a_chosen_magnetic_timeline_outranks_the_default ... ok
+test prefs::tests::a_crash_draws_in_software_until_another_build ... ok
+test prefs::tests::a_hash_means_a_picked_colour ... ok
+test prefs::tests::a_missing_or_non_directory_project_location_uses_the_default ... ok
+test prefs::tests::a_picked_playhead_round_trips_and_an_older_file_has_none ... ok
+test prefs::tests::a_remembered_scale_finds_its_row ... ok
+test prefs::tests::a_row_finds_its_scale ... ok
+test prefs::tests::a_scale_reads_as_a_multiplier ... ok
+test prefs::tests::a_scale_round_trips_and_an_older_file_follows_the_display ... ok
+test prefs::tests::a_settings_file_that_does_not_read_whole_keeps_what_does ... ok
+test prefs::tests::accent_id_round_trips_through_the_file ... ok
+test prefs::tests::accent_matches_by_name_not_by_case ... ok
+test prefs::tests::no_accent_is_the_first ... ok
+test prefs::tests::older_file_without_an_accent_is_the_default ... ok
+test prefs::tests::older_settings_have_no_remembered_project_location ... ok
+test prefs::tests::rebound_shortcuts_round_trip_and_an_older_file_has_none ... ok
+test prefs::tests::the_last_project_location_survives_loading_and_saving ... ok
+test prefs::tests::the_old_software_key_is_let_go ... ok
+test prefs::tests::unknown_or_empty_accent_falls_back ... ok
+test presets::tests::a_partial_style_lays_over_the_default ... ok
+test presets::tests::a_preset_carries_its_styled_words ... ok
+test presets::tests::built_in_ids_are_unique_and_the_plain_title_is_first ... ok
+test presets::tests::every_shipped_preset_file_parses ... ok
+test quit_mac::tests::install_without_the_delegate_class_does_nothing ... ok
+test quit_mac::tests::the_reply_cancels_only_when_it_asked ... ok
+test source::tests::source_clock_progress_and_natural_end ... ok
+test speed_ramp::tests::a_new_point_lands_in_time_order ... ok
+test speed_ramp::tests::a_preset_is_named_until_it_is_shaped ... ok
+test speed_ramp::tests::a_slider_brings_the_extreme_and_its_side_along ... ok
+test speed_ramp::tests::smooth_or_straight_is_every_point_or_none ... ok
+test speed_ramp::tests::the_ends_stay_put_and_the_middle_stays_between ... ok
+test speed_ramp::tests::the_scale_is_doublings_with_one_in_the_middle ... ok
+test studio::bin::wave_tests::a_clip_on_a_curve_is_read_along_it ... ok
+test studio::bin::wave_tests::a_clips_sound_is_read_at_its_speed ... ok
+test studio::bin::wave_tests::a_strip_plays_straight_at_one_pace_and_along_a_curve ... ok
+test studio::consolidate::tests::unadopted_render_is_removed_but_adopted_media_survives ... ok
+test studio::keyframes::caption_review_tests::absent_ui_clip_data_does_not_suggest_caption_review ... ok
+test studio::keyframes::context_tests::keyprecision_gui_context_ease_index_does_not_use_f32_marks ... ok
+test studio::keyframes::context_tests::keyprecision_gui_context_ruler_groups_and_steps_one_frame ... ok
+test studio::keyframes::context_tests::keyprecision_gui_context_toggle_and_effect_rows_match_editor ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_colliding_row_selects_second_original ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_dense_moves_and_duplicate_positions_reject_atomically ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_preset_uses_selected_token_not_playhead ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_ruler_groups_do_not_borrow_neighbours ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_ruler_uses_original_absolute_position_and_delta ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_selected_value_ease_move_delete_replay ... ok
+test studio::keyframes::context_tests::keyprecision_gui_handles_stale_scope_index_and_malformed_fail_closed ... ok
+test studio::keyframes::context_tests::keyprecision_navigation_preview_and_timecode_share_f64_time ... ok
+test studio::markers::tests::authoritative_context_changes_fail_closed_even_when_echo_survives ... ok
+test studio::markers::tests::chapter_command_requires_project_and_finite_playhead ... ok
+test studio::markers::tests::chapter_command_uses_playhead_and_one_undo ... ok
+test studio::markers::tests::chooser_groups_pixel_collisions_and_keeps_every_id ... ok
+test studio::markers::tests::chooser_preview_translates_anchor_without_drift_or_reordering ... ok
+test studio::markers::tests::chooser_selected_nearby_marker_keeps_its_own_time ... ok
+test studio::markers::tests::click_zero_return_to_origin_and_escape_do_not_add_history ... ok
+test studio::markers::tests::delete_owned_stale_attempts_never_fall_through ... ok
+test studio::markers::tests::handoff_cancels_marker_but_late_cancel_preserves_foreign_echo ... ok
+test studio::markers::tests::invalid_numbers_cancel_instead_of_committing_last_preview ... ok
+test studio::markers::tests::missing_marker_invalid_selection_and_explicit_clear ... ok
+test studio::markers::tests::publication_active_stable_kinds_selection_and_empty ... ok
+test studio::markers::tests::release_is_exactly_one_editor_edit_with_undo_redo ... ok
+test studio::markers::tests::rename_consumes_draft_before_blur_and_rejects_stale_context ... ok
+test studio::markers::tests::trimmed_intro_one_command_and_lifecycle_preserves_foreign_echo ... ok
+test studio::masking::tests::a_drag_on_each_grip_does_what_it_says ... ok
+test studio::masking::tests::a_turned_picture_turns_its_mask_and_its_drags ... ok
+test studio::masking::tests::the_grips_sit_on_the_box_in_the_shorter_side ... ok
+test studio::masking::tests::the_outline_traces_the_edge_the_compositor_keeps ... ok
+test studio::monitor::tests::dropping_echo_without_document_change_queues_authoritative_refresh ... ok
+test studio::monitor::tests::fine_timecode_nudges_accumulate_in_both_directions ... ok
+test studio::monitor::tests::live_titles_use_exact_request_dimensions_including_full_snapshot ... ok
+test studio::monitor::tests::preview_clocks_stay_precise_and_pointer_hover_remains_a_drawing_input ... ok
+test studio::project_files::target_claim_tests::an_uncommitted_target_claim_is_released_and_a_kept_one_is_not ... ok
+test studio::shelf_search::state::tests::desktop_cache_invalidation_held_ranking_hidden_without_query_or_publish ... ok
+test studio::shelf_search::state::tests::desktop_current_ranking_changes_stamp_and_is_only_requested_once ... ok
+test studio::shelf_search::state::tests::desktop_default_off_has_no_gui_intent_or_ranking ... ok
+test studio::shelf_search::state::tests::desktop_disabled_then_enabled_does_not_replay_old_text ... ok
+test studio::shelf_search::state::tests::desktop_edit_during_mutation_does_not_grant_intent_after_completion ... ok
+test studio::shelf_search::state::tests::desktop_failed_attempt_is_not_retried_by_another_tabs_edit ... ok
+test studio::shelf_search::state::tests::desktop_favourites_empty_and_substring_search_remain_local ... ok
+test studio::shelf_search::state::tests::desktop_four_gui_slots_survive_generations_and_publication ... ok
+test studio::shelf_search::state::tests::desktop_held_ranking_is_hidden_while_mutation_io_is_pending ... ok
+test studio::shelf_search::state::tests::desktop_old_completion_cannot_publish_or_remove_new_same_query ... ok
+test studio::shelf_search::state::tests::desktop_publish_tab_enter_without_edit_never_grants_intent_in_any_tab ... ok
+test studio::shelf_search::state::tests::desktop_shared_control_invalidates_gui_and_api_capture_without_resetting_pools ... ok
+test studio::shelf_search::state::tests::desktop_stale_debounce_cannot_send_fresh_intent_early ... ok
+test studio::shelf_search::state::tests::desktop_stale_debounce_without_mutation_is_also_rejected ... ok
+test studio::shelf_search::state::tests::desktop_stamp_distinguishes_pending_and_completed_same_generation ... ok
+test studio::shelf_search::state::tests::desktop_view_cleared_or_favourited_before_debounce_cancels_without_intent ... ok
+test studio::shelf_search::state::worker_tests::actual_ranked_shelf_rebuild_and_disable_use_real_worker_answer ... ok
+test studio::shelf_search::state::worker_tests::actual_shelves_put_real_picks_before_nonempty_substring_tail ... ok
+test studio::shelf_search::state::worker_tests::actual_unranked_shelves_equal_substring_rows_without_http ... ok
+test studio::shelf_search::state::worker_tests::completed_real_worker_cannot_publish_after_rotation_or_release_its_slot_early ... ok
+test studio::shelf_search::state::worker_tests::desktop_actual_consumers_nonzero_budget_denies_recorded_million_tokens ... ok
+test studio::shelf_search::state::worker_tests::desktop_actual_consumers_policy_reenable_replace_budget_and_clear ... ok
+test studio::shelf_search::state::worker_tests::desktop_actual_consumers_retry_429_then_valid_reply ... ok
+test studio::shelf_search::state::worker_tests::desktop_actual_eight_held_workers_keep_per_consumer_slots_across_generations ... ok
+test studio::shelf_search::state::worker_tests::desktop_actual_worker_and_window_api_share_policy_and_saved_key_generation ... ok
+test studio::shelf_search::state::worker_tests::desktop_fast_loopback_responses_survive_repeated_generations ... ok
+test studio::shelf_search::state::worker_tests::failed_private_write_invalidates_both_actual_consumers_and_shelves ... ok
+test studio::shelf_search::state::worker_tests::missing_policy_reload_keeps_key_and_defaults_both_actual_consumers_off ... ok
+test studio::tests::a_batch_keeps_its_shape_about_the_first_clip ... ok
+test studio::tests::a_batch_level_is_one_undo_step_for_every_clip ... ok
+test studio::tests::a_caret_byte_is_the_character_it_falls_at ... ok
+test studio::tests::a_click_moves_nothing ... ok
+test studio::tests::a_colour_knob_is_a_swatch ... ok
+test studio::tests::a_confirmed_quit_starts_again_only_for_a_build_in_place ... ok
+test studio::tests::a_copy_of_a_split_tail_shows_the_tails_frames ... ok
+test studio::tests::a_detach_says_why_it_cannot_happen ... ok
+test studio::tests::a_keyed_property_is_written_as_a_key_and_committed_as_commands ... ok
+test studio::tests::a_paste_keeps_the_groups_shape_and_lands_on_rows_that_exist ... ok
+test studio::tests::a_picked_colour_is_the_mean_about_the_point ... ok
+test studio::tests::a_restart_asks_while_exports_run_and_reopens_the_project ... ok
+test studio::tests::a_switch_put_off_says_how_the_update_finishes ... ok
+test studio::tests::a_tab_search_puts_jevs_picks_first_and_reads_only_what_is_kept ... ok
+test studio::tests::a_typed_frame_is_even_and_bounded ... ok
+test studio::tests::a_typed_rate_is_an_exact_fraction ... ok
+test studio::tests::a_wheel_keys_as_one_knob ... ok
+test studio::tests::every_built_in_picture_package_ships_a_card ... ok
+test studio::tests::footprint_contains_an_unturned_box ... ok
+test studio::tests::footprint_turns_clockwise ... ok
+test studio::tests::footprint_turns_in_pixels ... ok
+test studio::tests::freezing_holds_the_frame_the_engine_maps_the_playhead_to ... ok
+test studio::tests::half_bounds_follow_the_turn ... ok
+test studio::tests::home_folder_is_under_home_with_native_separators ... ok
+test studio::tests::keyprecision_gui_context_adjust_neighbour_is_one_frame_away ... ok
+test studio::tests::keyprecision_gui_context_long_clip_write_matches_api ... ok
+test studio::tests::keyprecision_gui_replay_dense_move_rejects_without_history_changes ... ok
+test studio::tests::keyprecision_gui_replay_duration_precedes_keys_and_uses_timeline_fps ... ok
+test studio::tests::keyprecision_gui_replay_editor_tidy_is_part_of_validation ... ok
+test studio::tests::keyprecision_gui_replay_effect_runs_are_checked ... ok
+test studio::tests::keyprecision_gui_replay_exact_dense_value_change ... ok
+test studio::tests::keyprecision_gui_replay_exact_ease_and_removal ... ok
+test studio::tests::keyprecision_gui_replay_multiclip_rejects_the_complete_batch ... ok
+test studio::tests::keyprecision_gui_replay_normal_move_keeps_coalesced_undo ... ok
+test studio::tests::keyprecision_gui_replay_one_to_one_candidates ... ok
+test studio::tests::keyprecision_gui_replay_reserves_exact_keys_before_nearby_moves ... ok
+test studio::tests::keyprecision_playhead_next_frame_reaches_exact_key_value ... ok
+test studio::tests::leaving_asks_only_while_exports_run_or_wait ... ok
+test studio::tests::snap_picks_the_nearest_target_inside_the_pull ... ok
+test studio::tests::the_adjust_panel_draws_its_wheels_and_curves ... ok
+test studio::tests::the_edit_points_are_walked_in_order_across_lanes ... ok
+test studio::tests::the_quit_question_counts_one_or_many ... ok
+test studio::tests::the_source_under_the_playhead_is_the_engines ... ok
+test tests::a_delayed_autosave_cannot_replace_the_close_snapshot ... ok
+test tests::a_failed_save_does_not_schedule_the_relaunch ... ok
+test tests::a_failed_save_keeps_the_real_session_and_its_edit ... ok
+test transcription::tests::a_cancel_ends_an_unanswered_fetch_and_tells_the_sheet ... ok
+test transcription::tests::a_cancel_from_inside_the_progress_ends_the_fetch ... ok
+test transcription::tests::a_cancel_stops_nothing_while_another_model_shows_a_download ... ok
+test transcription::tests::a_cancel_stops_only_a_download_the_job_started ... ok
+test transcription::tests::a_download_goes_on_while_another_job_waits_on_it ... ok
+test transcription::tests::a_download_under_way_is_joined_not_started_again ... ok
+test transcription::tests::a_fresh_folder_lists_the_table_with_nothing_installed ... ok
+test transcription::tests::a_held_request_given_up_starts_nothing ... ok
+test transcription::tests::a_lent_api_says_it_transcribes ... ok
+test transcription::tests::a_progress_stops_nothing_while_another_model_shows_a_download ... ok
+test transcription::tests::a_request_for_another_model_waits_for_the_stopped_download_too ... ok
+test transcription::tests::a_request_while_a_stopped_download_ends_waits_for_its_end ... ok
+test transcription::tests::a_stopped_download_is_stopped_again_by_its_progress ... ok
+test transcription::tests::a_waiter_keeps_the_first_answer ... ok
+test transcription::tests::a_window_s_fetch_waits_for_the_sheet_and_hears_its_progress ... ok
+test transcription::tests::an_installed_model_is_ready_at_once_and_nothing_downloads ... ok
+test transcription::tests::an_order_whose_model_is_missing_is_refused_before_any_sound_is_read ... ok
+test transcription::tests::megabytes_are_millions_of_bytes ... ok
+test transcription::tests::the_end_of_a_download_reaches_every_job_waiting_on_it ... ok
+test transcription::tests::the_list_is_refreshed_before_the_model_is_looked_for ... ok
+test transcription::tests::the_window_lends_the_panels_transcriber ... ok
+test transcription::tests::whisper_s_own_codes_are_languages ... whisper_lang_id: unknown language 'auto'
+whisper_lang_id: unknown language 'Chinese'
+ok
+test transcription::tests::whisper_s_stages_are_the_api_s ... ok
+test transcription::tests::window_and_headless_use_the_same_configured_policy ... ok
+
+test result: ok. 377 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.07s
+
+     Running unittests src/main.rs (target/debug/build/concat/06da78f5f2c54b3a/out/concat-06da78f5f2c54b3a)
+
+running 6 tests
+test launch::tests::accepts_a_directory_with_spaces_and_unicode ... ok
+test launch::tests::mcp_takes_an_optional_mode_and_nothing_else ... ok
+test launch::tests::no_arguments_keeps_the_launch_screen ... ok
+test launch::tests::preserves_non_unicode_paths_for_the_open_error_handler ... ok
+test launch::tests::rejects_missing_empty_duplicate_and_unknown_arguments ... ok
+test launch::tests::version_and_smoke_take_no_arguments ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/concat-api/34154e62202289eb/out/concat_api-34154e62202289eb)
+
+running 133 tests
+test contract::tests::a_reply_names_no_method_the_api_lacks ... ok
+test contract::tests::every_method_has_a_reply_and_every_reference_resolves ... ok
+test frames::tests::media_frames_decode_again_when_the_range_changes ... ok
+test frames::tests::media_frames_every_second_lists_files_of_the_medias_own_size ... ok
+test frames::tests::media_frames_keep_the_frames_of_media_that_is_offline ... ok
+test frames::tests::media_frames_never_follow_a_linked_cache_into_the_roots ... ok
+test frames::tests::media_frames_never_follow_a_linked_cache_out_of_the_roots ... ok
+test frames::tests::media_frames_never_follow_a_linked_cache_with_no_roots ... ok
+test frames::tests::media_frames_of_a_file_gone_name_the_media ... ok
+test frames::tests::media_frames_of_media_gone_from_the_bin_are_swept ... ok
+test frames::tests::media_frames_pages_of_one_cover_the_series_once ... ok
+test frames::tests::media_frames_refusals ... ok
+test frames::tests::media_frames_sent_again_decode_nothing ... ok
+test frames::tests::media_frames_smaller_say_their_scale ... ok
+test jev::tests::an_api_reads_the_saved_key_only_when_its_embedder_says_so ... ok
+test jev::tests::desktop_status_policy_two_apis_observe_shared_updates_without_recreation ... ok
+test jev::tests::headless_policy_unchanged_hermetic_environment ... ok
+test jev::tests::version_lists_jev ... ok
+test job::tests::a_job_is_followed_from_progress_to_its_end ... ok
+test job::tests::a_job_that_vanished_is_failed_and_old_ones_are_forgotten ... ok
+test job::tests::a_queued_job_stays_live_until_its_last_event ... ok
+test job::tests::analysis_is_asked_of_live_jobs_on_the_same_folder ... ok
+test job::tests::cancel_all_raises_only_the_running_flags_and_a_cancel_is_its_own_state ... ok
+test job::tests::jobs_list_by_number_then_finished_newest_first ... ok
+test ocr::tests::a_download_that_fails_its_digest_is_deleted ... ok
+test ocr::tests::a_job_runs_to_the_end_and_changes_no_project ... ok
+test ocr::tests::an_installed_model_that_fails_its_digest_is_deleted ... ok
+test ocr::tests::ocr_refusals ... ok
+test ocr::tests::only_one_job_runs_and_a_cancel_stops_it ... ok
+test ocr::tests::spans_come_in_pages ... ok
+test refusal_text_tests::a_hold_reads_as_a_duration_not_a_timestamp ... ok
+test refusal_text_tests::a_refusal_that_names_nobody_says_the_project_is_busy ... ok
+test refusal_text_tests::another_process_refusal_names_its_role_process_and_hold ... ok
+test rpc::tests::a_bad_line_says_why_and_keeps_the_id ... ok
+test rpc::tests::a_bare_request_is_a_call_without_an_id ... ok
+test rpc::tests::a_catalogue_search_has_its_shape_on_the_wire ... ok
+test rpc::tests::a_hit_names_its_run_only_when_in_one ... ok
+test rpc::tests::a_reply_carries_the_id_and_an_error_its_code_twice ... ok
+test rpc::tests::an_envelope_parses_to_the_request_it_wraps ... ok
+test rpc::tests::an_event_is_a_notification_named_after_its_tag ... ok
+test rpc::tests::jev_status_has_its_shape_on_the_wire ... ok
+test rpc::tests::mapping_source_times_has_its_shape_on_the_wire ... ok
+test rpc::tests::timeline_chapters_has_its_shape_on_the_wire ... ok
+test rpc::tests::transcription_has_its_shape_on_the_wire ... ok
+test search::tests::a_chinese_search_finds_pixelate_through_jev ... ok
+test search::tests::a_search_whose_ask_panics_falls_back_and_is_asked_again ... ok
+test search::tests::desktop_cache_invalidation_binding_overrides_legacy_environment_source ... ok
+test search::tests::desktop_cache_invalidation_budget_and_clear_drop_held_rankings ... ok
+test search::tests::desktop_cache_invalidation_hot_binding_compares_control_identity ... ok
+test search::tests::desktop_cache_invalidation_no_query_and_invalid_kind_keep_original_shape ... ok
+test search::tests::desktop_cache_invalidation_obsolete_completion_without_another_query ... ok
+test search::tests::desktop_cache_invalidation_old_completion_cannot_remove_new_same_query_waiters ... ok
+test search::tests::desktop_cache_invalidation_old_workers_keep_all_four_places_across_mutations ... ok
+test search::tests::desktop_cache_invalidation_pending_and_failure_latch_precede_held_rankings ... ok
+test search::tests::desktop_cache_invalidation_policy_precedes_cache_and_shortcuts ... ok
+test search::tests::desktop_cache_invalidation_replacement_rebuilds_client_for_same_query ... ok
+test search::tests::desktop_update_before_admission_delivers_one_substring_fallback_per_waiter ... ok
+test search::tests::jev_that_never_answers_falls_back_in_seconds ... ok
+test search::tests::name_matches_come_before_description_matches ... ok
+test search::tests::no_match_adds_nothing ... ok
+test search::tests::past_four_searches_asking_at_once_the_rest_fall_back_as_busy ... ok
+test search::tests::past_the_budget_a_chinese_search_falls_back_and_sends_nothing ... ok
+test search::tests::without_a_key_a_search_is_the_substring_search ... ok
+test tests::a_batch_that_cannot_start_a_job_stops_the_ones_it_started ... ok
+test tests::a_done_export_says_how_big_its_file_is ... ok
+test tests::a_failed_export_does_not_stop_the_ones_after_it ... ok
+test tests::a_frame_comes_back_inline_when_no_output_is_named ... ok
+test tests::a_frame_over_8k_a_side_is_invalid ... ok
+test tests::a_mask_is_set_and_keyed_through_the_api ... ok
+test tests::a_method_on_a_closed_project_says_so ... ok
+test tests::a_project_another_process_holds_is_refused_with_the_way_in ... ok
+test tests::a_project_the_window_holds_is_refused_and_the_other_way_round ... ok
+test tests::a_queued_export_on_a_free_slot_holds_it_before_the_call_returns ... ok
+test tests::a_queued_export_renders_the_project_as_it_was_when_it_was_sent ... ok
+test tests::a_read_only_folder_is_claimed_without_a_lock ... ok
+test tests::a_refusal_is_the_command_layers_sentence_with_its_code ... ok
+test tests::a_request_parses_by_method_and_carries_a_command_verbatim ... ok
+test tests::a_response_is_a_result_or_an_error_object ... ok
+test tests::a_saved_project_is_released_and_another_holder_can_open_it ... ok
+test tests::a_series_is_queued_in_one_call_and_the_project_released_once ... ok
+test tests::an_earlier_jobs_analysis_keeps_the_project ... ok
+test tests::an_empty_timeline_has_nothing_to_export_and_no_job_to_cancel ... ok
+test tests::an_export_is_a_job_that_reports_how_it_ended ... ok
+test tests::an_export_renders_the_named_timeline_and_leaves_the_active_one ... ok
+test tests::an_export_renders_the_project_as_it_was_when_it_was_accepted ... ok
+test tests::an_export_that_does_not_wait_is_busy_while_one_is_queued ... ok
+test tests::an_unknown_timeline_is_not_found_and_starts_nothing ... ok
+test tests::analysis_keeps_the_project_before_unsaved_edits_do ... ok
+test tests::cancelling_a_queued_export_ends_it_at_once_and_leaves_the_rest ... ok
+test tests::cancelling_the_running_export_by_id_stops_it_and_the_next_runs ... ok
+test tests::chapters_are_refused_without_a_chapter_at_zero_or_a_timeline ... ok
+test tests::chapters_are_the_text_youtube_reads_and_change_nothing ... ok
+test tests::create_edit_save_and_reopen_round_trip ... ok
+test tests::creating_over_a_project_is_refused ... ok
+test tests::mapping_source_times_reads_and_changes_nothing ... ok
+test tests::mapping_source_times_refuses_what_it_cannot_find_or_read ... ok
+test tests::one_bad_spec_refuses_the_whole_batch ... ok
+test tests::queued_exports_run_one_after_another_in_the_order_sent ... ok
+test tests::source_times_map_on_the_timeline_named ... ok
+test tests::source_times_map_to_every_clip_that_plays_them ... ok
+test tests::stopping_the_api_ends_its_queue_without_waiting_for_the_holder ... ok
+test tests::the_catalogue_lists_packages_with_their_knobs ... ok
+test tests::the_document_is_what_a_save_writes ... ok
+test tests::the_list_shows_live_jobs_in_order_then_finished_ones ... ok
+test tests::undo_and_redo_step_the_history ... ok
+test tests::unsaved_edits_keep_the_project ... ok
+test tests::version_names_what_the_build_serves ... ok
+test tests::without_release_nothing_is_released_and_no_reason_given ... ok
+test tests::writes_stay_under_the_roots ... ok
+test transcription::tests::a_cancel_before_the_transcriber_takes_its_slot_still_stops_it ... ok
+test transcription::tests::a_download_that_fails_fails_the_job_and_transcribes_nothing ... ok
+test transcription::tests::a_job_that_heard_nothing_ends_with_one_empty_page ... ok
+test transcription::tests::a_lent_transcriber_is_named_in_the_version ... ok
+test transcription::tests::a_long_transcript_comes_back_in_pages ... ok
+test transcription::tests::a_missing_model_is_fetched_then_transcribed ... ok
+test transcription::tests::a_page_holds_at_most_a_hundred_segments_and_four_thousand_bytes_of_text ... ok
+test transcription::tests::a_running_job_says_how_far_it_has_got ... ok
+test transcription::tests::a_start_answers_at_once_and_a_second_one_is_busy ... ok
+test transcription::tests::a_start_is_refused_for_what_cannot_be_transcribed ... ok
+test transcription::tests::a_start_while_one_fetches_is_busy ... ok
+test transcription::tests::a_transcription_that_fails_says_why ... ok
+test transcription::tests::admission_guard_covers_queue_and_worker_failure_paths ... ok
+test transcription::tests::callbacks_a_transcriber_keeps_do_not_keep_it ... ok
+test transcription::tests::cancelling_a_download_stops_it_and_transcribes_nothing ... ok
+test transcription::tests::cancelling_a_running_job_stops_it_and_frees_the_slot ... ok
+test transcription::tests::defaults_fill_in_the_model_the_language_and_the_window ... ok
+test transcription::tests::large_v3_is_explicitly_selectable_without_changing_the_default ... ok
+test transcription::tests::segments_are_timed_in_the_media_s_own_seconds ... ok
+test transcription::tests::status_without_a_job_is_the_one_started_last ... ok
+test transcription::tests::stopping_the_api_cancels_the_transcription_and_waits_for_it ... ok
+test transcription::tests::the_four_jobs_that_ended_last_are_remembered ... ok
+test transcription::tests::the_models_are_listed_in_table_order_with_the_default ... ok
+test transcription::tests::without_a_transcriber_it_cannot_transcribe ... ok
+
+test result: ok. 133 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.92s
+
+     Running tests/ocr_replay.rs (target/debug/build/concat-api/d55bf3f4399396e0/out/ocr_replay-d55bf3f4399396e0)
+
+running 2 tests
+test record ... ignored, needs CONCAT_OCR_MODELS and footage
+test replay ... ignored, needs a recording
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/concat-host/25269ca780697a98/out/concat_host-25269ca780697a98)
+
+running 342 tests
+test analysis_lock::tests::acquiring_cleans_stale_partials_but_not_formal_files_or_links ... ok
+test analysis_lock::tests::another_process_publishes_before_the_waiter_reopens_the_store ... ok
+test analysis_lock::tests::another_process_publishes_motion_before_the_waiter_rereads_it ... ok
+test analysis_lock::tests::another_process_waits_and_a_crash_releases_the_os_lock ... ok
+test analysis_lock::tests::api_and_window_writers_reopen_complete_mask_and_motion_caches ... ok
+test analysis_lock::tests::one_local_writer_per_key_and_different_keys_run_together ... ok
+test analysis_lock::tests::waiting_can_be_cancelled ... ok
+test capcut::tests::a_folder_without_a_draft_is_said_to_be_one ... ok
+test capcut::tests::the_drafts_on_this_machine_import ... ignored, needs CapCut's drafts on this machine
+test cards::tests::a_card_is_named_after_what_it_draws ... ok
+test cards::tests::draw_every_card ... ignored, needs a GPU and writes the cards to a folder of your choosing
+test cards::tests::every_card_draws_and_shows_its_package_at_work ... ok
+test cards::tests::every_picture_package_has_a_card_of_its_own ... ok
+test cards::tests::prune_sweeps_only_stale_cards ... ok
+test chapter_overlay::tests::a_chapter_cut_by_the_clip_starts_its_fill_part_way ... ok
+test chapter_overlay::tests::a_marker_moved_or_a_ripple_redraws_the_same_time ... ok
+test chapter_overlay::tests::each_chapter_is_a_still_and_its_fill_over_the_chapters_span ... ok
+test chapter_overlay::tests::the_badge_can_be_left_off_and_takes_its_prefix ... ok
+test chapter_overlay::tests::titles_rejoin_the_overlay_as_stacked_stills_on_its_lane ... ok
+test chapter_overlay::tests::without_chapter_markers_nothing_is_drawn ... ok
+test consolidate::tests::rejects_stale_clips_and_relinked_sources ... ok
+test consolidate::tests::render_keeps_source_cuts_audio_settings_and_timeline_gaps ... ok
+test crash::tests::a_crash_says_what_it_was_and_where ... ok
+test crash::tests::a_line_that_does_not_fit_is_cut_off ... ok
+test crash::tests::a_module_is_named_without_its_folder ... ok
+test cutout::tests::a_waiter_reopens_the_mask_store_after_the_lease ... ok
+test cutout::tests::an_analysis_whose_export_was_cancelled_does_not_begin ... ok
+test cutout::tests::instants_group_into_runs_a_step_apart ... ok
+test dirs::tests::a_mac_keeps_one_folder_and_an_iphone_caches_the_rest ... ok
+test dirs::tests::an_iphone_follows_apples_convention ... ok
+test dirs::tests::the_directory_paths_are_named_without_adopting_a_real_home ... ok
+test dirs::tests::the_former_identifiers_folder_is_adopted ... ok
+test dirs::tests::the_models_move_and_the_settings_stay ... ok
+test enhance::tests::a_crop_takes_the_top_left_and_leaves_a_fitting_frame_alone ... ok
+test enhance::tests::a_span_is_enhanced_on_its_own ... ok
+test enhance::tests::enhance_stage_timing ... ignored, a probe
+test enhance::tests::the_copy_is_named_after_the_file_and_the_factor ... ok
+test enhance::tests::the_estimate_is_the_warm_tile_time_over_every_tile_of_every_frame ... ok
+test enhance::tests::the_gpu_enhances_as_onnx_runtime_does ... ok
+test frames::series_tests::a_grid_lands_on_whole_microseconds ... ok
+test frames::series_tests::a_list_keeps_its_order_and_repeats ... ok
+test frames::series_tests::a_page_past_the_end_is_empty_and_last ... ok
+test frames::series_tests::a_whole_episode_every_two_seconds ... ok
+test frames::series_tests::one_frame_pages_walk_the_whole_series_once ... ok
+test frames::series_tests::the_end_is_not_a_frame ... ok
+test frames::series_tests::times_outside_the_media_are_refused ... ok
+test frames::take_tests::a_png_frame_is_the_picture_a_seek_lands_on ... ok
+test frames::take_tests::a_range_over_the_tag_has_its_own_folder ... ok
+test frames::take_tests::a_replaced_file_has_another_key ... ok
+test frames::take_tests::a_smaller_size_and_a_jpeg ... ok
+test frames::take_tests::a_sweep_keeps_only_the_bins_media ... ok
+test frames::take_tests::a_sweep_leaves_a_link_inside_frames_and_what_it_points_at ... ok
+test frames::take_tests::a_sweep_never_follows_a_linked_cache_folder ... ok
+test frames::take_tests::a_sweep_never_follows_a_linked_frames_folder ... ok
+test frames::take_tests::a_write_left_half_way_is_not_a_frame ... ok
+test frames::take_tests::each_hands_over_the_pictures_take_writes ... ok
+test frames::take_tests::sizes ... ok
+test frames::take_tests::the_frame_time_is_the_picture_on_screen ... ok
+test frames::take_tests::the_same_request_again_decodes_nothing ... ok
+test frames::take_tests::walking_forward_finds_the_pictures_a_seek_finds ... ok
+test jev::band::tests::a_judgement_reads_as_decision_confidence_and_band ... ok
+test jev::band::tests::bands_at_and_around_the_thresholds ... ok
+test jev::band::tests::thresholds_are_checked_when_made ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_begin_invalidates_synchronously_without_io ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_begin_rejects_while_old_helper_is_active ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_blocking_helper_waits_for_owned_completion ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_budget_after_failure_saves_effective_off ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_budget_preserves_enabled_and_owns_control_after_caller_closes ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_concurrent_begin_is_busy_not_failure ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_distinct_private_save_policy_failure_and_restart_boundary ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_drop_notifies_old_blocking_helper ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_dropped_policy_and_key_tickets_fail_closed ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_failed_spawn_drops_captured_ticket ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_invalid_budget_changes_nothing ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_key_panic_clears_pending_and_allows_recovery ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_key_write_only_runs_on_worker_and_preserves_latch ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_policy_ticket_moves_to_worker_and_keeps_budget ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_real_private_write_failure_sanitizes_and_invalidates ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_snapshot_and_busy_are_responsive_during_worker_io ... ok
+test jev::desktop::owned_mutation_tests::owned_mutation_stale_finish_and_drop_cannot_clear_new_operation ... ok
+test jev::desktop::tests::desktop_default_off_corrupt_policy_is_zero_and_nonsecret ... ok
+test jev::desktop::tests::desktop_default_off_read_error_latches_until_policy_save ... ok
+test jev::desktop::tests::desktop_default_off_upgrade_keeps_saved_key_and_settings ... ok
+test jev::desktop::tests::desktop_default_off_valid_objects_default_only_missing_fields ... ok
+test jev::desktop::tests::desktop_duplicate_policy_fields_are_rejected ... ok
+test jev::desktop::tests::desktop_generation_exhaustion_never_wraps_or_runs_callback ... ok
+test jev::desktop::tests::desktop_invalid_budget_edit_preserves_saved_zero ... ok
+test jev::desktop::tests::desktop_invalid_edit_leaves_effective_state_unchanged ... ok
+test jev::desktop::tests::desktop_key_failure_latches_key_success_cannot_unlock_restart_can ... ok
+test jev::desktop::tests::desktop_key_panic_latches_and_allows_explicit_recovery ... ok
+test jev::desktop::tests::desktop_key_save_only_writes_secrets_not_unsaved_policy ... ok
+test jev::desktop::tests::desktop_pending_io_keeps_snapshot_responsive_and_serializes_mutations ... ok
+test jev::desktop::tests::desktop_policy_file_is_owner_only ... ok
+test jev::desktop::tests::desktop_policy_roundtrip_preserves_generic_staging_and_other_files ... ok
+test jev::desktop::tests::desktop_policy_write_failure_reports_and_requires_explicit_recovery ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_api_pool_is_four ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_binding_uses_captured_budget_not_later_policy ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_borrowed_authority_is_atomic ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_capture_exposes_effective_failure_disable ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_capture_unavailable_during_key_io ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_check_pool_is_one ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_explicit_check_only_and_headless_unchanged ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_headless_unbound_ignores_policy ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_held_response_rotation_is_busy ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_old_capture_never_rebinds_old_key_to_new_generation ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_other_control_permit_is_refused ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_queued_check_invalidated_while_off ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_rebinding_cannot_refresh_old_client ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_retry_rechecks_after_controlled_backoff ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_search_permit_is_not_check_authority ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_unbound_client_rejects_work ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_update_before_send_is_zero_http ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_winner_bills_but_discards_old_reply ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_work_and_client_generations_must_match ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_work_authority_is_single_use ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_work_caps_survive_rotation_and_release_only_owned_place ... ok
+test jev::desktop_generation_tests::desktop_generation_admission_worker_retains_check_until_publication_finishes ... ok
+test jev::desktop_generation_tests::readonly_status_and_unknown_usage_emit_no_http_with_positive_observer_control ... ok
+test jev::ledger::tests::a_line_that_is_not_a_record_is_skipped ... ok
+test jev::ledger::tests::a_model_cannot_break_a_line ... ok
+test jev::ledger::tests::a_month_is_the_utc_month ... ok
+test jev::ledger::tests::a_new_month_starts_from_zero ... ok
+test jev::ledger::tests::a_spend_and_a_budget_are_whole_billionths ... ok
+test jev::ledger::tests::each_record_is_one_line_of_three_fields ... ok
+test jev::search::tests::a_cache_asks_once_per_search_and_counts_what_it_keeps ... ok
+test jev::search::tests::a_search_asks_one_tab_with_the_fixed_model ... ok
+test jev::search::tests::at_most_four_searches_ask_at_once ... ok
+test jev::search::tests::jev_is_asked_where_the_substring_search_cannot_answer ... ok
+test jev::search::tests::jevs_picks_are_those_above_no_match ... ok
+test jev::search::tests::the_candidates_are_what_each_tab_shows ... ok
+test jev::search::tests::the_judgement_is_banded_against_the_substring_rule ... ok
+test jev::status::tests::a_key_below_the_budget_is_enabled ... ok
+test jev::status::tests::a_status_writes_nothing ... ok
+test jev::status::tests::an_environment_source_ignores_a_saved_key ... ok
+test jev::status::tests::desktop_status_policy_budget_and_default_allowance ... ok
+test jev::status::tests::desktop_status_policy_fresh_status_creates_no_files ... ok
+test jev::status::tests::desktop_status_policy_off_pending_and_failure_precede_key_errors ... ok
+test jev::status::tests::desktop_status_policy_refused_key_precedes_unknown_budget ... ok
+test jev::status::tests::each_reason_a_status_is_disabled ... ok
+test jev::status::tests::nothing_set_up_is_disabled_for_want_of_a_key ... ok
+test jev::tests::a_billed_reply_counts_even_when_it_cannot_be_read ... ok
+test jev::tests::a_certificate_concat_does_not_ship_is_refused_once ... ok
+test jev::tests::a_check_is_not_held_to_the_budget ... ok
+test jev::tests::a_check_lists_the_models_and_records_nothing ... ok
+test jev::tests::a_check_waits_for_a_place_like_a_question ... ok
+test jev::tests::a_check_with_a_refused_key_is_unauthorized ... ok
+test jev::tests::a_failed_call_gives_its_place_back ... ok
+test jev::tests::a_failure_is_read_from_what_caused_it ... ok
+test jev::tests::a_full_client_answers_busy ... ok
+test jev::tests::a_key_echoed_by_the_server_is_hidden ... ok
+test jev::tests::a_key_spelled_another_way_is_not_rebuilt ... ok
+test jev::tests::a_key_the_mask_would_rebuild_is_withheld_whole ... ok
+test jev::tests::a_keyless_client_stays_off_the_network ... ok
+test jev::tests::a_limit_of_none_is_one ... ok
+test jev::tests::a_long_name_from_the_server_is_cut ... ok
+test jev::tests::a_new_client_leaves_no_trace ... ok
+test jev::tests::a_new_month_starts_from_zero ... ok
+test jev::tests::a_question_goes_to_systemone_with_the_key ... ok
+test jev::tests::a_rate_limit_and_then_an_answer_is_answered ... ok
+test jev::tests::a_redirect_is_not_followed ... ok
+test jev::tests::a_refused_key_is_reported_until_it_works_again ... ok
+test jev::tests::a_reply_appends_one_content_free_line ... ok
+test jev::tests::a_retry_after_is_whole_seconds_and_at_most_ten ... ok
+test jev::tests::a_silent_server_times_out ... ok
+test jev::tests::a_usage_file_that_cannot_be_appended_to_refuses_the_call ... ok
+test jev::tests::a_usage_file_that_cannot_be_read_refuses_the_call ... ok
+test jev::tests::a_usage_folder_that_cannot_be_written_refuses_the_call ... ok
+test jev::tests::an_echoed_key_is_hidden_and_a_long_body_cut ... ok
+test jev::tests::every_reason_is_one_of_fourteen_codes ... ok
+test jev::tests::nothing_listening_is_offline ... ok
+test jev::tests::only_loopback_endpoints_replace_the_default ... ok
+test jev::tests::rate_limits_are_tried_again_within_the_deadline ... ok
+test jev::tests::the_answering_model_is_reported ... ok
+test jev::tests::the_budget_is_checked_before_sending ... ok
+test jev::tests::the_defaults_pin_a_version_and_a_dollar_a_month ... ok
+test jev::tests::the_spend_is_read_without_a_connection ... ok
+test jev::tests::without_seconds_to_wait_the_first_wait_is_half_a_second ... ok
+test jev::usage::tests::usage_known_spend_is_readonly_and_independent_of_damaged_key ... ok
+test jev::usage::tests::usage_missing_ledger_is_known_zero_without_creating_files ... ok
+test jev::usage::tests::usage_preserves_existing_nano_usd_pricing ... ok
+test jev::usage::tests::usage_unknown_has_current_utc_month_without_a_ledger ... ok
+test jev::usage::tests::usage_unknown_preserves_saved_budget_key_and_policy_generation ... ok
+test jev::usage::tests::usage_unreadable_ledger_keeps_utc_month_and_does_not_repair_it ... ok
+test jev::wire::tests::a_choice_and_a_noul_are_read_with_their_jev_confidence ... ok
+test jev::wire::tests::a_nested_object_keeps_serde_jsons_order ... ok
+test jev::wire::tests::a_noul_without_criteria_sends_none ... ok
+test jev::wire::tests::a_reply_that_does_not_answer_what_was_asked_is_malformed ... ok
+test jev::wire::tests::the_answering_model_is_reported ... ok
+test jev::wire::tests::the_callers_order_reaches_the_wire ... ok
+test jev::wire::tests::the_models_listed_are_read_by_name ... ok
+test jev::wire::tests::what_was_not_asked_is_left_unread ... ok
+test jobs::tests::a_cancelled_ticket_wakes_at_once_and_gives_up_its_turn ... ok
+test jobs::tests::a_dropped_ticket_leaves_the_line_and_the_next_one_goes ... ok
+test jobs::tests::a_free_slot_is_held_before_enqueue_returns ... ok
+test jobs::tests::a_job_begun_with_its_own_flag_answers_only_to_it ... ok
+test jobs::tests::a_mark_left_by_a_running_process_is_not_a_death ... ok
+test jobs::tests::a_tripwire_is_left_only_by_a_job_that_never_ended ... ok
+test jobs::tests::begin_does_not_go_ahead_of_a_waiting_ticket ... ok
+test jobs::tests::cancel_reaches_only_the_running_job ... ok
+test jobs::tests::cancel_when_idle_is_a_no_op ... ok
+test jobs::tests::holds_names_only_the_holder ... ok
+test jobs::tests::refuses_a_second_concurrent_job ... ok
+test jobs::tests::tickets_take_the_slot_in_the_order_they_were_handed_out ... ok
+test lock::tests::a_file_left_by_a_process_that_died_is_taken_over ... ok
+test lock::tests::a_lock_is_taken_named_and_given_back ... ok
+test lock::tests::a_lock_whose_owner_cannot_be_written_is_refused_as_unsafe ... ok
+test lock::tests::a_look_at_the_holder_never_outlives_itself ... ignored, spawns thousands of processes; run by hand
+test lock::tests::a_second_process_is_refused_and_told_who_holds_it ... ok
+test lock::tests::malformed_owner_numbers_are_absent ... ok
+test logs::tests::a_folder_hangs_off_the_data_directory ... ok
+test logs::tests::a_line_written_through_the_facade_lands_in_the_file ... ok
+test logs::tests::a_stamp_reads_as_a_date_in_both_shapes ... ok
+test logs::tests::level_names_round_trip ... ok
+test logs::tests::pruning_keeps_the_newest_and_leaves_everything_else_alone ... ok
+test logs::tests::the_epoch_and_a_leap_day_come_out_right ... ok
+test machine::tests::the_lines_say_something ... ok
+test media::tests::a_card_picture_is_never_later_than_its_instant_nor_black_before_a_picture ... ok
+test media::tests::a_dead_frame_is_one_with_no_light_in_it ... ok
+test media::tests::a_filmstrip_of_a_synthetic_video_has_the_asked_for_shape ... ok
+test media::tests::a_filmstrip_tile_is_a_picture_from_its_own_slice ... ok
+test media::tests::a_keyframe_is_in_a_slice_from_its_start_to_the_next_ones ... ok
+test media::tests::a_keyframe_serves_as_a_card_when_lit_and_not_from_later ... ok
+test media::tests::a_picture_that_lasts_one_frame_is_a_still ... ok
+test media::tests::a_poster_is_never_a_black_frame ... ok
+test media::tests::artwork_keys_cannot_leave_the_cache ... ok
+test media::tests::cache_keys_are_stable ... ok
+test media::window_tests::a_cut_fits_in_its_cell ... ok
+test media::window_tests::the_grid_stops_at_a_second_and_at_the_finest_level ... ok
+test media::window_tests::wide_cuts_and_short_files_keep_the_files_own_strip ... ok
+test memory::tests::the_machine_says_how_much_memory_it_has ... ok
+test models::tests::a_custom_base_leads_when_asked_and_trails_otherwise ... ok
+test models::tests::a_digest_is_checked_and_an_empty_one_is_refused ... ok
+test models::tests::a_file_the_person_chose_is_installed_only_if_it_is_the_model ... ok
+test models::tests::a_hugging_face_upstream_is_also_offered_through_hf_mirror ... ok
+test models::tests::a_partial_being_filled_elsewhere_is_refused_until_it_is_let_go ... ok
+test models::tests::a_partial_download_is_finished_from_a_range ... ok
+test models::tests::preferences_have_stable_names ... ok
+test models::tests::the_mirror_comes_before_upstream ... ok
+test net::tests::a_failure_is_classed_by_what_the_system_said ... ok
+test net::tests::a_real_refused_connection_is_classed_as_refused ... ok
+test net::tests::the_cause_that_explains_most_is_the_one_told ... ok
+test net::tests::the_shipped_roots_are_always_trusted ... ok
+test playback::tests::a_placeholder_data_size_means_the_rest_of_the_file ... ok
+test playback::tests::a_split_clip_plays_at_once_from_the_span_it_was_cut_from ... ok
+test playback::tests::a_stated_size_is_clamped_to_the_file ... ok
+test playback::tests::a_stretch_under_a_sound_layer_decodes_to_the_treated_mix ... ok
+test playback::tests::finds_the_data_chunk_past_the_headers ... ok
+test playback::tests::only_the_same_sound_stands_in_and_only_a_plain_one_is_copied ... ok
+test playback::tests::refuses_files_that_are_not_wav ... ok
+test playback::tests::sound_layers_are_mixed_in_stretches_of_the_clips_beneath_them ... ok
+test playback::tests::split_timing ... ignored, a probe
+test playback::tests::the_clock_runs_on_between_buffers_but_not_past_a_stall ... ok
+test playback::tests::the_engine_plays_both_halves_of_a_split_the_moment_it_is_made ... ok
+test playback::tests::the_sweep_removes_the_oldest_dead_files_first_and_never_live_ones ... ok
+test projects::tests::a_failed_save_keeps_the_document_it_had ... ok
+test projects::tests::a_fresh_manifest_is_settings_only_and_a_saved_edit_is_not ... ok
+test projects::tests::a_late_snapshot_never_lands_after_a_newer_one ... ok
+test projects::tests::a_legacy_manifest_keeps_its_name ... ok
+test projects::tests::a_manifest_under_any_of_its_names_opens ... ok
+test projects::tests::a_project_named_nul_is_created_and_reads_back ... ok
+test projects::tests::an_older_ticket_is_skipped_and_a_real_failure_is_not ... ok
+test projects::tests::concurrent_saves_keep_the_document_readable ... ok
+test projects::tests::device_names_get_a_folder_windows_will_open ... ok
+test projects::tests::paths_compare_case_insensitively ... ok
+test projects::tests::recents_with_a_three_channel_canvas_still_read ... ok
+test projects::tests::sanitises_names_windows_would_reject ... ok
+test proxy::tests::a_proxy_is_a_quarter_of_the_long_side_but_never_tiny_or_larger ... ok
+test proxy::tests::a_sweep_keeps_what_is_named_and_what_is_being_written ... ok
+test proxy::tests::a_sweep_leaves_a_link_inside_proxy_and_what_it_points_at ... ok
+test proxy::tests::a_sweep_never_follows_a_linked_cache_folder ... ok
+test proxy::tests::a_sweep_never_follows_a_linked_proxy_folder ... ok
+test proxy::tests::a_written_proxy_is_read_for_a_moving_picture_only ... ok
+test proxy::tests::an_hdr_file_gets_an_hdr_proxy ... ok
+test proxy::tests::only_files_larger_than_hd_get_a_proxy ... ok
+test proxy::tests::the_proxy_path_follows_the_file_and_changes_when_the_file_does ... ok
+test record::tests::a_paused_take_is_one_file_with_the_pause_cut_out ... ok
+test record::tests::a_take_lands_where_its_first_sample_was_heard ... ok
+test record::tests::a_take_that_heard_nothing_says_so ... ok
+test record::tests::a_wav_says_its_own_size_once_finished ... ok
+test record::tests::a_wav_still_being_written_is_whole_on_disk_every_second ... ok
+test record::tests::stereo_mixes_down_to_the_mean_at_the_gain ... ok
+test record::tests::the_meter_reads_peak_power_and_clipping_then_starts_again ... ok
+test record::tests::the_meter_spreads_decibels_along_the_bar ... ok
+test reverse::tests::a_run_is_sized_to_the_frame ... ok
+test reverse::tests::the_copy_is_named_after_the_file_and_the_span ... ok
+test route::tests::a_bypass_list_exempts_what_it_names ... ok
+test route::tests::a_macs_proxy_settings_are_read_from_scutil ... ok
+test route::tests::a_proxy_is_named_without_its_password ... ok
+test route::tests::a_url_is_read_down_to_its_host ... ok
+test route::tests::a_windows_proxy_list_is_read_as_browsers_read_it ... ok
+test route::tests::the_environment_names_a_proxy_and_no_proxy_exempts_hosts ... ok
+test secrets::tests::a_damaged_file_is_left_alone ... ok
+test secrets::tests::a_key_is_trimmed_visible_ascii_of_at_most_512_characters ... ok
+test secrets::tests::a_key_prints_as_stars ... ok
+test secrets::tests::a_saved_key_reads_back_from_a_private_file ... ok
+test secrets::tests::a_variable_that_is_not_text_reads_as_no_key ... ok
+test secrets::tests::an_empty_or_broken_variable_reads_as_no_key ... ok
+test secrets::tests::an_unreadable_file_is_an_error_without_its_contents ... ok
+test secrets::tests::forgetting_the_only_entry_removes_the_file ... ok
+test secrets::tests::no_file_reads_as_no_key ... ok
+test secrets::tests::other_entries_survive_saving_and_forgetting ... ok
+test secrets::tests::the_environment_source_reads_only_its_variable ... ok
+test secrets::tests::wider_permissions_are_narrowed ... ok
+test session::tests::a_corrupt_document_is_refused ... ok
+test session::tests::a_fresh_project_opens_empty_and_round_trips_a_save ... ok
+test session::tests::a_truncated_document_is_refused_rather_than_replaced ... ok
+test session::tests::unsaved_follows_what_a_save_would_write ... ok
+test sounds::tests::a_manifest_offers_only_what_it_can_check ... ok
+test sounds::tests::a_name_is_numbered_rather_than_overwritten ... ok
+test sounds::tests::an_index_cannot_point_out_of_the_folder ... ok
+test sounds::tests::only_sound_files_are_taken ... ok
+test sounds::tests::the_index_round_trips_and_a_removal_deletes_the_copy ... ok
+test stabilize::tests::a_faster_clip_reads_a_wider_margin ... ok
+test stabilize::tests::a_measurement_whose_export_was_cancelled_does_not_begin ... ok
+test stabilize::tests::a_rewrite_the_cache_cannot_tell_apart_is_read_from_disk_under_the_lease ... ok
+test stabilize::tests::a_waiter_reopens_motion_after_the_lease ... ok
+test stabilize::tests::the_analysis_size_keeps_the_aspect_and_stays_even ... ok
+test templates::tests::instantiating_fills_through_the_engine ... ok
+test templates::tests::saving_packs_a_bundle_and_it_round_trips ... ok
+test templates::tests::slots_come_back_in_timeline_order ... ok
+test titles::tests::a_keyed_title_plays_its_keys_from_a_neutral_base ... ok
+test titles::tests::a_mask_on_a_title_or_a_shape_reaches_its_still ... ok
+test titles::tests::a_shape_rejoins_as_a_still_and_keeps_its_stretch ... ok
+test titles::tests::a_timeline_of_titles_past_the_budget_is_painted_once ... ok
+test titles::tests::a_title_is_never_stretched_whatever_its_clip_says ... ok
+test titles::tests::a_title_rejoins_as_a_still ... ok
+test titles::tests::a_title_wider_than_the_frame_rejoins_on_its_grown_canvas ... ok
+test titles::tests::live_paintings_go_least_recently_used_first ... ok
+test titles::tests::styled_words_are_a_new_picture_and_follow_the_case ... ok
+test updates::tests::a_linux_install_is_told_by_what_is_on_the_machine ... ok
+test updates::tests::a_refusal_from_github_is_read_out_in_its_own_words ... ok
+test updates::tests::a_version_reads_a_tag_and_orders_by_its_numbers ... ok
+test updates::tests::standing_says_where_this_build_sits ... ok
+test updates::tests::the_list_keeps_stable_releases_from_the_first_switchable_newest_first ... ok
+test updates::tests::the_manifest_names_a_mac_arm64_and_everything_else_aarch64 ... ok
+test updates::tests::the_package_is_found_by_platform_architecture_and_kind ... ok
+test updates::tests::the_updates_folder_hangs_off_the_data_directory ... ok
+test voices::tests::a_recording_is_listened_to_for_its_voice ... ok
+test voices::tests::a_voice_description_is_one_capped_line ... ok
+test voices::tests::a_voice_is_kept_listed_and_removed ... ok
+test voices::tests::a_wav_header_says_what_follows ... ok
+test voices::tests::the_densest_window_is_where_the_speaking_is ... ok
+
+test result: ok. 337 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 14.90s
+
+     Running tests/analysis_handoff.rs (target/debug/build/concat-host/a8c9dbe26b6a430a/out/analysis_handoff-a8c9dbe26b6a430a)
+
+running 2 tests
+test the_window_waits_for_the_apis_cutout_analysis_and_fills_only_the_rest ... ok
+test the_window_waits_for_the_apis_stabilization_and_fills_only_the_rest ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.32s
+
+     Running tests/export.rs (target/debug/build/concat-host/c64ccd87d8dd85e2/out/export-c64ccd87d8dd85e2)
+
+running 18 tests
+test a_background_fills_the_bars_in_the_export_and_the_monitor ... ok
+test a_colour_range_named_on_the_media_reaches_the_export ... ok
+test a_layer_mask_limits_the_layer_in_the_export_and_the_monitor ... ok
+test a_reversed_span_plays_its_seconds_backwards ... ok
+test a_sound_layer_treats_the_mix_for_its_span_alone ... ok
+test an_export_decodes_on_the_hardware_when_preferred ... ok
+test an_export_draws_on_a_lent_compositor ... ok
+test an_hlg_clip_exports_through_the_gpu_conversion ... ok
+test an_hlg_timeline_exports_as_hdr_or_sdr ... ok
+test consolidation_after_pause_removal_preserves_picture_sound_and_undo ... ok
+test consolidation_keeps_the_global_frame_grid_at_fractional_starts ... ok
+test consolidation_of_silent_fractional_frames_covers_the_original_span ... ok
+test consolidation_preserves_the_timeline_clock_of_animated_effects ... ok
+test crop_and_flips_reach_the_picture ... ok
+test every_edit_still_exports ... ok
+test fades_and_wipes_reach_the_picture ... ok
+test one_clip_exports_whole_at_every_rate ... ok
+test the_edges_export_too ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.64s
+
+     Running tests/jev_logs.rs (target/debug/build/concat-host/79665b85ab741124/out/jev_logs-79665b85ab741124)
+
+running 6 tests
+test a_call_retried_and_answered_logs_neither_the_key_nor_the_state ... ok
+test a_key_spelled_another_way_is_neither_logged_nor_written ... ok
+test a_key_the_server_echoes_as_a_model_is_logged_hidden ... ok
+test a_key_with_backslashes_is_not_rebuilt_by_escaping ... ok
+test a_refused_key_logs_one_sanitized_warning_across_status_replacement_and_recovery ... ok
+test the_key_is_in_no_file_but_secrets_json ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/stabilize.rs (target/debug/build/concat-host/da7d9a7d621cae10/out/stabilize-da7d9a7d621cae10)
+
+running 1 test
+test a_shaky_shot_is_measured_and_held_still ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.37s
+
+   Doc-tests concat
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests concat_api
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests concat_host
+
+running 2 tests
+test crates/concat-host/src/secrets.rs - secrets::Secret (line 39) - compile fail ... ok
+test crates/concat-host/src/secrets.rs - secrets::Secret (line 44) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+

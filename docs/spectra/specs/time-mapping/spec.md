@@ -331,24 +331,35 @@ Evidence: concat/src/panes/captions.rs:250-261, concat/src/panes/captions.rs:558
 ---
 ### Requirement: GUI reads the source time under the playhead through the engine map
 
-The GUI SHALL take the source instant of a clip at the playhead from the engine's `Clip::source_time_at`, with the project clip converted as in "Mapping a media item's source time onto a timeline": for the instant a `cutout-matte` brush correction is recorded at, the `cutout-matte` frame the empty-matte hint checks, the stabilization correction that maps a brushed point, the frame the Enhance preview shows (read from the original, so the copy's `enhanced.offset` is added while the clip shows a copy) and the frame Freeze frame holds. The playhead is held to the clip: before the clip's start it reads `source_start`, and at or after its end it reads `source_start + source_duration`.
-
-Evidence: concat/src/studio/keyframes.rs:1365-1370, concat/src/studio.rs:2856-2865, concat/src/studio.rs:2870-2878, concat/src/studio/stage.rs:249, concat/src/studio/vision.rs:540, concat/src/studio/vision.rs:1062, concat/src/studio/menus.rs:400, concat/src/studio/keyframes.rs:1395
+The GUI SHALL read the source instant of a picture clip under the playhead for video-frame consumers — recording a `cutout-matte` brush correction, checking the `cutout-matte` empty-matte hint, inverse-warping a stabilized brush stroke, reading the original frame for Enhance preview, picking stage colours, and holding a Freeze frame (`freeze_still`) — through `concat_project::source_map::video_source_at(clip, playhead, timeline_frame_rate)` using the active timeline's `VideoSettings::frame_rate()`, so the sampled frame matches preview and video export frame-for-frame even when the clip's timing is off the output frame grid. The queried playhead instant is held to the clip: before the quantised clip start it reads the quantised `source_start`, and at or after its quantised end it reads `source_start + source_duration`. Meanwhile, GUI audio consumers (timeline waveform `wave_source_of` and GUI transcription window placement) SHALL continue using microsecond `engine_clip`.
 
 #### Scenario: Curved clip under the playhead
 
-- **WHEN** the playhead is 1 s into a clip with `source_start` 0, duration 2 and a straight curve from speed 1 to speed 3
-- **THEN** the source instant read is 1.5 s, what the engine's map gives for that instant (the constant-rate helper read 2.0 s)
+- **WHEN** the playhead is at 1 s into a frame-aligned clip (`start=0`, `source_start=0`, `duration=2`, straight curve from speed 1 to 3) on a 30 fps timeline
+- **THEN** the source instant read via `video_source_at` is 1.5 s (matching export and differing from constant-rate 2.0 s)
 
-#### Scenario: Freezing a curved clip
+#### Scenario: Freezing an off-grid clip matches the video output frame
 
-- **WHEN** Freeze frame is used with the playhead 1 s into the same clip
-- **THEN** the still is taken from source 1.5 s (the constant-rate arithmetic used before took 2.0 s)
+- **WHEN** Freeze frame (`freeze_still`) is triggered on off-grid 30 fps clips (`constant 2×` at `start=2.01, duration=1.01, t=2.5` and `curve 16→0.1` at `start=0, duration=1.01, t=29/30`)
+- **THEN** Freeze frame selects the exact exported video source instant (`1.0 s` → cache key suffix `-1000.jpg` for constant 2×, and source frame 2411 for `16→0.1`) while `wave_source_of` on off-grid clips continues using microsecond `engine_clip`
 
 #### Scenario: Playhead past the clip's end
 
-- **WHEN** the playhead is after a clip's end
-- **THEN** the source instant read is `source_start + source_duration` (held to the clip)
+- **WHEN** the playhead is before the clip's start or at or past a clip's end
+- **THEN** the source instant read clamps to quantised `source_start` before start and `source_start + source_duration` at or after end
+
+
+<!-- @trace
+source: video-grid-time-mapping
+updated: 2026-11-24
+code:
+  - src/crates/concat-export/src/resolve.rs
+  - src/crates/concat-project/src/model.rs
+  - src/crates/concat-project/src/source_map.rs
+  - src/crates/concat/src/studio.rs
+  - src/crates/concat/src/studio/keyframes.rs
+  - src/crates/concat/src/studio/menus.rs
+-->
 
 ---
 ### Requirement: Version advertises source time mapping
@@ -367,10 +378,51 @@ Evidence: concat-api/src/lib.rs:90-97, concat-mcp/src/backend.rs:62-64, concat-m
 - **WHEN** the MCP server goes through a window without `source-time` and an agent sends `captions_add` with a `sourceStart` entry
 - **THEN** the call fails with `Invalid` naming `source-time` and saying the window is older, and no caption is added
 
+---
+### Requirement: Dual-domain timing contract: microsecond project and audio map versus video output frame grid
+
+The system SHALL maintain a dual-domain timing contract between microsecond project/audio mapping and output frame-grid video evaluation. `concat_project::source_map::engine_clip`, `map_source_times`, `map_source_span`, `linked_retime`, audio piece generation (`audio_pieces`), GUI waveform rendering, and transcription placement SHALL continue evaluating clip `start`, `duration`, and `source_start` with microsecond/raw timing precision. In parallel, `concat_project::source_map` SHALL expose single-source video frame-grid helpers (`quantise_video_time`, `quantise_video_time_at`, `video_engine_clip`, and `video_source_at`) backed by `VideoSettings::frame_rate()`, which round `start`, `duration`, and `source_start` individually onto the active timeline's output `FrameRate` grid (and quantise the queried timeline instant to the nearest output frame boundary), matching `concat_export::resolve::build_timeline` and `preview_frame`. Export's `resolve::quantise` and `resolve::quantise_at` SHALL delegate directly to `concat_project::source_map` without duplicate arithmetic, and non-finite, negative, or out-of-range inputs SHALL clamp cleanly without panicking.
+
+#### Scenario: Shared video frame-grid quantisation matches export and resists non-finite inputs
+
+- **WHEN** `quantise_video_time` and `quantise_video_time_at` are queried for valid positive times alongside `NaN`, `-1.0`, `+inf`, and `1e300` at 30 fps and 30000/1001 NTSC rates
+- **THEN** `concat_export::resolve::quantise` and `quantise_at` delegate identically to `concat_project::source_map`, and non-finite or out-of-range inputs return clamped non-panicking `Rational` values without overflow
+
+#### Scenario: Off-grid clips match video export frames through video_engine_clip and video_source_at
+
+- **WHEN** off-grid or speed-ramped video clips are queried through `video_source_at` at a 30 fps timeline frame instant and flattened/planned through `build_timeline` + `plan_frame` at `quantise(at, rate)`
+- **THEN** `video_source_at` produces the exact same `sourceTime` as export/preview planning (including 0-frame tiny durations clamping cleanly to `source_start` and `ClipKind::Image` clips staying unsped)
+
+##### Example: Empirical off-grid 30 fps cases from concat-egy.3.15
+
+| Case | Clip parameters | Queried `timelineTime` | `video_source_at` (30 fps) | 300 fps source frame ID (`floor(src * 300)`) | Microsecond `engine_clip` ID |
+| --- | --- | --- | --- | --- | --- |
+| Constant 2× off-grid | `start=2.01`, `duration=1.01`, `source_start=0`, `speed=2` | `2.5` s | `1.0` s | `300` | `294` |
+| Linear curve `1→3` off-grid | `start=0`, `duration=1.01`, `source_start=0`, curve `(0,1)→(1,3)` | `29/30` s | `1.901111` s | `570` | `567` |
+| Linear curve `16→0.1` off-grid | `start=0`, `duration=1.01`, `source_start=0`, curve `(0,16)→(1,0.1)` | `29/30` s | `8.037833` s | `2411` | `2433` |
+| In-point `0.01` off-grid | `start=0`, `duration=1.0`, `source_start=0.01`, `speed=1` | `0.5` s | `0.5` s | `150` | `153` |
+| Aligned controls (`start=2`, `dur=1`) | aligned to 30 fps grid | `2.5` s / `29/30` s | matches both models | exact parity | identical |
+
+#### Scenario: Audio, editing and source-to-timeline API paths stay on microsecond timing
+
+- **WHEN** an off-grid split or speed-ramped clip is evaluated by `engine_clip`, `map_source_times`, `map_source_span`, `linked_retime`, and export `audio_pieces`
+- **THEN** `audio_pieces` retains unquantised `f64` clip/piece timing and the microsecond map preserves exact cross-split `run` continuity and inverse mapping behavior
+
 ## Known Gaps
 
 - concat-egy.3.11 — `captions_add` in source seconds ends a caption at the end of the clip its `sourceStart` is in, even when the next clip on the lane continues the same footage with no visible cut, so a sentence across a plain split stops at the split. Because the project rounds each clip's `start`, `duration` and `source_start` to whole microseconds on their own, a split at an instant off the microsecond grid, at a speed other than 1, can also leave a 1 µs gap between the two source spans (a `sourceStart` there has no hit and the call fails with `NotFound`) or a 1 µs overlap (both clips hit) (concat-mcp/src/captions.rs:282, concat-project/src/source_map.rs:31-40).
 - concat-egy.3.12 — While a head trim is dragged in the GUI, the live echo computes the new source start as `source_start + delta * speed` and the leftward limit as `start - source_start / speed`, with `speed` the curve mean on a curved clip, so the dragged picture differs slightly from the result once released, which the command computes on the curve (concat/src/studio/gestures.rs:196, concat/src/studio/gestures.rs:205).
 - concat-egy.3.13 — The GUI timeline's waveform adds the timeline seconds within the clip straight to `source_start`, without the speed, so it draws the wrong stretch of sound at any speed but 1; the filmstrip picks its frames over a linear `duration * speed` window, the curve mean on a curved clip (concat/src/studio/bin.rs:363, concat/src/studio/bin.rs:382, concat/src/studio/bin.rs:436, concat/src/studio/bin.rs:478).
 - concat-egy.3.14 — For the held outgoing stand-in of a transition clip whose file has no footage past the cut, `last_frame_held` rebuilds the clip's curve with `SpeedCurve::new` from its points alone, dropping a smooth curve's slopes, so the held frame can differ from the frame the clip ends on (concat-export/src/lib.rs:885, concat-export/src/lib.rs:889).
-- concat-egy.3.15 — The source-to-timeline map, and every read through it (`timeline.mapSourceTime`, `captions_add` in source seconds, GUI transcription placement, the GUI's source under the playhead), takes a clip's `start`, `duration` and `source_start` to the microsecond, while the export rounds each of the three to the frame grid on its own; a speed curve spans the clip's duration, so a rounded duration moves the whole curve. For a clip off the frame grid the time these give can therefore differ from the frame the export shows, and the map can answer for the last stretch of a clip's source that the export does not play (concat-project/src/source_map.rs:31-40, concat-export/src/resolve.rs:339-369).
+
+<!-- @trace
+source: video-grid-time-mapping
+updated: 2026-11-24
+code:
+  - src/crates/concat-export/src/resolve.rs
+  - src/crates/concat-project/src/model.rs
+  - src/crates/concat-project/src/source_map.rs
+  - src/crates/concat/src/studio.rs
+  - src/crates/concat/src/studio/keyframes.rs
+  - src/crates/concat/src/studio/menus.rs
+-->

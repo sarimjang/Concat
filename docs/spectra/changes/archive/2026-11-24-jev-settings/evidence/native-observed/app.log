@@ -1,0 +1,23 @@
+2026-11-22 21:06:48.055Z INFO  [main] concat_host::logs: Concat 0.2.9 · macos-aarch64 · commit local · log level INFO
+2026-11-22 21:06:48.056Z INFO  [main] concat_host::logs: system: macOS 27.2.1 · Mac17,9
+2026-11-22 21:06:48.056Z INFO  [main] concat_host::logs: cpu: Apple M5 Pro · 15 threads · has neon fp16 dotprod i8mm · lacks sve
+2026-11-22 21:06:48.067Z INFO  [main] concat::gpu: GPU adapter: Apple M5 Pro (IntegratedGpu, Metal, driver unknown)
+2026-11-22 21:06:48.634Z INFO  [concat cards] concat_media::hardware: video decode on VideoToolbox
+2026-11-22 21:06:49.314Z INFO  [main] concat::studio::edit: monitor: GeometryChanged(None)
+2026-11-22 21:06:49.367Z INFO  [main] concat::studio::edit: monitor: GeometryChanged(None)
+2026-11-23 05:06:53.082 concat[63408:69814055] error messaging the mach port for IMKCFRunLoopWakeUpReliable
+2026-11-23 05:07:34.505 concat[63408:69814055] Warning: Window move completed without beginning
+2026-11-22 21:11:12.393Z INFO  [main] concat::studio::edit: start: Link("shortcuts")
+2026-11-22 21:11:12.394Z INFO  [main] concat::studio::edit: settings: Open
+2026-11-22 21:11:12.397Z INFO  [main] concat::studio::edit: settings: ModelDiscoveryFinished(0)
+2026-11-22 21:11:31.616Z INFO  [main] concat::studio::edit: settings: JevEvent(UsageFinished(ReadStamp { epoch: 1, generation: 0 }, UsageSnapshot { month: "2026-11", spend: Some(Spend { month: "2026-11", input_tokens: 0, usd: 0.0,…
+2026-11-22 21:11:31.618Z INFO  [main] concat::studio::edit: settings: JevEvent(ReadFinished(ReadStamp { epoch: 1, generation: 0 }, Ok(Absent)))
+2026-11-22 21:11:38.591Z INFO  [main] concat::studio::edit: settings: JevEvent(UsageFinished(ReadStamp { epoch: 2, generation: 0 }, UsageSnapshot { month: "2026-11", spend: Some(Spend { month: "2026-11", input_tokens: 0, usd: 0.0,…
+2026-11-22 21:11:38.592Z INFO  [main] concat::studio::edit: settings: JevEvent(ReadFinished(ReadStamp { epoch: 2, generation: 0 }, Ok(Absent)))
+2026-11-22 21:22:09.844Z INFO  [main] concat::studio::edit: settings: JevCheck
+2026-11-22 21:22:09.854Z INFO  [main] concat::studio::edit: settings: JevEvent(CheckFinished(CheckStamp { id: 1, epoch: 2, generation: 0 }, NoKey))
+2026-11-22 21:24:03.765Z INFO  [main] concat::studio::edit: settings: LanguageChanged(25)
+2026-11-22 21:24:06.792Z INFO  [main] concat::studio::edit: settings: JevEvent(ReadFinished(ReadStamp { epoch: 3, generation: 0 }, Ok(Absent)))
+2026-11-22 21:24:06.793Z INFO  [main] concat::studio::edit: settings: JevEvent(UsageFinished(ReadStamp { epoch: 3, generation: 0 }, UsageSnapshot { month: "2026-11", spend: Some(Spend { month: "2026-11", input_tokens: 0, usd: 0.0,…
+2026-11-23 05:36:26.362Z INFO  [audio-output] concat_host::playback: audio device changed to Javier的AirPods; rebuilding
+2026-11-23 05:38:35.869Z INFO  [audio-output] concat_host::playback: audio device changed to MacBook Pro Speakers; rebuilding

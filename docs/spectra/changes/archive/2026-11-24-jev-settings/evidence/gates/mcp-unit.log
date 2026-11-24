@@ -1,0 +1,177 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib) generated 7 warnings
+warning: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-media/src/hardware.rs:300:14
+    |
+300 |             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |              ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+300 -             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+300 +             .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+    |
+
+warning: `concat-media` (lib) generated 1 warning (run `cargo fix --lib -p concat-media` to apply 1 suggestion)
+warning: use of deprecated method `std::sync::atomic::Atomic::<u64>::fetch_update`: renamed to `try_update` for consistency
+   --> crates/concat-host/src/jev/desktop.rs:519:41
+    |
+519 |         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |                                         ^^^^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+help: replace the use of the deprecated method
+    |
+519 -         let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+519 +         let sequence = STAGING_SEQUENCE.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+    |
+
+warning: missing documentation for a struct
+ --> crates/concat-host/src/jev/usage.rs:7:1
+  |
+7 | pub struct UsageSnapshot {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:8:5
+  |
+8 |     pub month: String,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+ --> crates/concat-host/src/jev/usage.rs:9:5
+  |
+9 |     pub spend: Option<Spend>,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-host` (lib) generated 4 warnings (run `cargo fix --lib -p concat-host` to apply 1 suggestion)
+   Compiling concat-mcp v0.2.9 (/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src/crates/concat-mcp)
+    Finished `test` profile [unoptimized] target(s) in 2.22s
+     Running unittests src/lib.rs (target/debug/build/concat-mcp/f0cdabc7be712783/out/concat_mcp-f0cdabc7be712783)
+
+running 76 tests
+test backend::tests::a_transcription_is_not_started_twice_after_a_reconnect ... ok
+test backend::tests::headless_serves_transcription_only_when_lent_a_transcriber ... ok
+test captions::tests::a_caption_starting_in_a_clips_last_microsecond_still_shows ... ok
+test captions::tests::a_reply_reads_as_hits_per_time ... ok
+test captions::tests::a_sentence_across_a_split ... ok
+test captions::tests::a_source_time_that_was_cut_out ... ok
+test captions::tests::a_start_or_an_end_in_the_seam_is_found_a_microsecond_off ... ok
+test captions::tests::a_styles_runs_do_not_carry_over ... ok
+test captions::tests::an_unknown_key_in_an_entry ... ok
+test captions::tests::both_time_pairs_on_one_entry ... ok
+test captions::tests::captions_from_source_times ... ok
+test captions::tests::footage_also_on_a_hidden_lane ... ok
+test captions::tests::half_a_pair_or_none_is_refused ... ok
+test captions::tests::hits_answered_short_or_long_are_a_failure_not_a_misplacement ... ok
+test captions::tests::invalid_caption_range ... ok
+test captions::tests::keys_left_null_count_as_left_out ... ok
+test captions::tests::media_id_goes_with_source_seconds_and_only_with_them ... ok
+test captions::tests::the_call_itself_is_checked ... ok
+test captions::tests::timeline_seconds_make_the_batch_they_always_made ... ok
+test protocol::tests::a_line_that_is_not_utf8_is_refused_and_the_session_goes_on ... ok
+test schema::tests::a_batch_keeps_the_one_reference_it_must_and_carries_its_definition ... ok
+test schema::tests::a_command_carries_the_project_path ... ok
+test schema::tests::a_field_one_command_lost_is_caught_though_others_have_it ... ok
+test schema::tests::a_method_is_cut_out_without_its_tag_and_with_its_references_inlined ... ok
+test schema::tests::each_command_has_its_whole_schema_on_demand ... ok
+test schema::tests::edit_apply_lists_every_command_by_name_and_still_takes_any ... ok
+test schema::tests::no_name_or_description_of_the_whole_vocabulary_is_lost ... ok
+test schema::tests::the_command_says_where_its_fields_are_and_not_how_rust_holds_it ... ok
+test schema::tests::the_tool_list_fits_an_agents_context ... ok
+test summary::tests::a_view_reads_as_the_active_timeline_in_time_order ... ok
+test summary::tests::markers_are_listed_in_time_order_and_left_out_when_there_are_none ... ok
+test summary::tests::the_summary_carries_the_notes ... ok
+test summary::tests::the_summary_says_whether_the_lanes_follow_the_main_lane ... ok
+test tools::tests::a_caption_that_plays_nowhere_sends_no_edit ... ok
+test tools::tests::a_command_edit_apply_cannot_read_points_at_edit_schema ... ok
+test tools::tests::a_long_recording_is_waited_for_in_turns ... ok
+test tools::tests::a_queued_job_offers_no_queue_or_release_of_its_own ... ok
+test tools::tests::a_server_without_a_transcriber_says_where_to_find_one ... ok
+test tools::tests::a_short_recording_is_transcribed_in_one_call ... ok
+test tools::tests::a_stopped_wait_leaves_the_transcription_running ... ok
+test tools::tests::a_transcription_wait_lasts_a_minute_unless_told_and_ten_at_most ... ok
+test tools::tests::a_wrong_argument_is_refused_by_the_schema_and_by_the_type_alike ... ok
+test tools::tests::an_export_is_not_sent_twice_after_a_reconnect ... ok
+test tools::tests::an_older_window_is_not_asked_how_jev_stands ... ok
+test tools::tests::an_older_window_is_not_asked_to_map_source_times ... ok
+test tools::tests::an_older_window_is_not_asked_to_transcribe ... ok
+test tools::tests::an_older_window_refuses_captions_only_in_source_seconds ... ok
+test tools::tests::an_older_window_refuses_what_it_cannot_do_and_runs_what_it_can ... ok
+test tools::tests::clip_speed_says_it_can_ripple ... ok
+test tools::tests::clip_speed_says_what_linkage_does ... ok
+test tools::tests::clip_update_points_to_the_transition_clip ... ok
+test tools::tests::clips_add_sequence_says_its_id_is_the_first_clips ... ok
+test tools::tests::edit_apply_says_first_where_the_commands_fields_are ... ok
+test tools::tests::edit_schema_gives_one_commands_fields_and_refuses_an_unknown_one ... ok
+test tools::tests::edit_schema_lists_every_command_for_an_unknown_one ... ok
+test tools::tests::effects_list_takes_a_query ... ok
+test tools::tests::every_sample_fits_its_schema_and_reads_as_its_request ... ok
+test tools::tests::every_tool_has_a_schema_and_a_sample_and_names_are_unique ... ok
+test tools::tests::export_start_names_the_alpha_codecs_and_their_files ... ok
+test tools::tests::export_wait_holds_on_through_a_queued_job ... ok
+test tools::tests::export_wait_progress_follows_the_stages_the_exporter_reports ... ok
+test tools::tests::headless_jev_is_off_without_a_key_in_the_environment ... ok
+test tools::tests::many_source_times_are_asked_in_parts ... ok
+test tools::tests::marker_add_edits_and_timeline_chapters_only_reads ... ok
+test tools::tests::media_frames_is_not_asked_of_a_window_without_the_capability ... ok
+test tools::tests::media_frames_only_reads ... ok
+test tools::tests::media_frames_through_an_older_window_says_to_update ... ok
+test tools::tests::ocr_redaction_is_not_asked_of_a_window_without_the_capability ... ok
+test tools::tests::ocr_redaction_starts_waits_and_cancels_through_one_tool ... ok
+test tools::tests::ocr_redaction_through_a_window_that_does_not_know_it_says_to_update ... ok
+test tools::tests::old_edit_apply_calls_fit_the_index_and_their_commands_schema ... ok
+test tools::tests::source_times_are_mapped_headless ... ok
+test tools::tests::the_captions_schema_takes_source_seconds ... ok
+test tools::tests::the_export_tools_queue_and_release_unless_told_not_to ... ok
+test tools::tests::timeline_read_mentions_linkage ... ok
+test tools::tests::timeline_read_says_the_lanes_go_bottom_to_top ... ok
+
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s
+
