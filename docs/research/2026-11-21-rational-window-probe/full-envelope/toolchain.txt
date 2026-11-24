@@ -1,0 +1,2 @@
+rustc 1.100.0 (0ef1bc386 2026-11-09) (Homebrew)
+Python 3.15.2

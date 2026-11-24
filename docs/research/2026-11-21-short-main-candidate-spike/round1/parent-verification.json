@@ -1,0 +1,9 @@
+{
+  "parentRerunLog": "logs/attempt.RyJ8KB",
+  "projectExit": 0,
+  "coreExit": 0,
+  "baselineFiles": 599,
+  "changedBaselineFiles": [],
+  "candidateAccepted": false,
+  "blocker": "Text duplicate AddTextClip+MatchClip inflates marked duration"
+}

@@ -1,0 +1,20 @@
+   Compiling concat-core v0.2.9 (/private/tmp/concat-candidate-spike.2z85kp/src/crates/concat-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.55s
+     Running unittests src/lib.rs (/private/tmp/concat-candidate-spike.2z85kp/target/debug/build/concat-core/af8cbdcf6faa5d0e/out/concat_core-af8cbdcf6faa5d0e)
+
+running 1 test
+test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1
+OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15
+OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120
+OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1
+OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24
+OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30
+OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30
+OBS lattice oracle 3360 dense cases plus 10 named cases passed
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.52s
+

@@ -1,0 +1,17 @@
+{
+  "cases": 2332,
+  "membership_checks": 139920,
+  "categories": {
+    "all_fit": 2001,
+    "persistent_failure": 202,
+    "end_only": 129
+  },
+  "all_input_fields_i64_categories": {
+    "all_fit": 1721,
+    "persistent_failure": 8,
+    "end_only": 18
+  },
+  "floor_semantics_different_outputs": 630,
+  "core_approximate_changes": 402,
+  "verification": "Every successful Rust envelope and membership bit equals independently computed Python Fraction result; overflow is explicit, never wrapped."
+}

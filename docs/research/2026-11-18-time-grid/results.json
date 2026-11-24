@@ -1,0 +1,3516 @@
+[
+  {
+    "case": "constant",
+    "frameCount": 90,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 30,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 3.02,
+              "clipId": "c2",
+              "clipStart": 2.01,
+              "hidden": false,
+              "timelineTime": 2.51,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 1.0
+        },
+        {
+          "hits": [
+            {
+              "clipEnd": 3.02,
+              "clipId": "c2",
+              "clipStart": 2.01,
+              "hidden": false,
+              "timelineTime": 3.015,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 2.01
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 30,
+        "pts": "1.000000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 31,
+        "pts": "1.033333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 32,
+        "pts": "1.066667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 33,
+        "pts": "1.100000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 34,
+        "pts": "1.133333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 35,
+        "pts": "1.166667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 36,
+        "pts": "1.200000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 37,
+        "pts": "1.233333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 38,
+        "pts": "1.266667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 39,
+        "pts": "1.300000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 40,
+        "pts": "1.333333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 41,
+        "pts": "1.366667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 42,
+        "pts": "1.400000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 43,
+        "pts": "1.433333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 44,
+        "pts": "1.466667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 45,
+        "pts": "1.500000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 46,
+        "pts": "1.533333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 47,
+        "pts": "1.566667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 48,
+        "pts": "1.600000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 49,
+        "pts": "1.633333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 50,
+        "pts": "1.666667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 51,
+        "pts": "1.700000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 52,
+        "pts": "1.733333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 53,
+        "pts": "1.766667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 54,
+        "pts": "1.800000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 55,
+        "pts": "1.833333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 56,
+        "pts": "1.866667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 57,
+        "pts": "1.900000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 58,
+        "pts": "1.933333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 59,
+        "pts": "1.966667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 60,
+        "pts": "2.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 61,
+        "pts": "2.033333",
+        "observedSourceFrame": 20,
+        "observedSourcePTS": 0.06666666666666667,
+        "projectSourceSeconds": 0.04666666666666667,
+        "projectPredictedFrame": 14,
+        "exportSourceSeconds": 0.06666666666666667,
+        "exportPredictedFrame": 20
+      },
+      {
+        "n": 62,
+        "pts": "2.066667",
+        "observedSourceFrame": 40,
+        "observedSourcePTS": 0.13333333333333333,
+        "projectSourceSeconds": 0.11333333333333333,
+        "projectPredictedFrame": 34,
+        "exportSourceSeconds": 0.13333333333333333,
+        "exportPredictedFrame": 40
+      },
+      {
+        "n": 63,
+        "pts": "2.100000",
+        "observedSourceFrame": 60,
+        "observedSourcePTS": 0.2,
+        "projectSourceSeconds": 0.18,
+        "projectPredictedFrame": 54,
+        "exportSourceSeconds": 0.2,
+        "exportPredictedFrame": 60
+      },
+      {
+        "n": 64,
+        "pts": "2.133333",
+        "observedSourceFrame": 80,
+        "observedSourcePTS": 0.26666666666666666,
+        "projectSourceSeconds": 0.24666666666666667,
+        "projectPredictedFrame": 74,
+        "exportSourceSeconds": 0.26666666666666666,
+        "exportPredictedFrame": 80
+      },
+      {
+        "n": 65,
+        "pts": "2.166667",
+        "observedSourceFrame": 100,
+        "observedSourcePTS": 0.3333333333333333,
+        "projectSourceSeconds": 0.31333333333333335,
+        "projectPredictedFrame": 94,
+        "exportSourceSeconds": 0.3333333333333333,
+        "exportPredictedFrame": 100
+      },
+      {
+        "n": 66,
+        "pts": "2.200000",
+        "observedSourceFrame": 120,
+        "observedSourcePTS": 0.4,
+        "projectSourceSeconds": 0.38,
+        "projectPredictedFrame": 114,
+        "exportSourceSeconds": 0.4,
+        "exportPredictedFrame": 120
+      },
+      {
+        "n": 67,
+        "pts": "2.233333",
+        "observedSourceFrame": 140,
+        "observedSourcePTS": 0.4666666666666667,
+        "projectSourceSeconds": 0.44666666666666666,
+        "projectPredictedFrame": 134,
+        "exportSourceSeconds": 0.4666666666666667,
+        "exportPredictedFrame": 140
+      },
+      {
+        "n": 68,
+        "pts": "2.266667",
+        "observedSourceFrame": 160,
+        "observedSourcePTS": 0.5333333333333333,
+        "projectSourceSeconds": 0.5133333333333333,
+        "projectPredictedFrame": 154,
+        "exportSourceSeconds": 0.5333333333333333,
+        "exportPredictedFrame": 160
+      },
+      {
+        "n": 69,
+        "pts": "2.300000",
+        "observedSourceFrame": 180,
+        "observedSourcePTS": 0.6,
+        "projectSourceSeconds": 0.58,
+        "projectPredictedFrame": 174,
+        "exportSourceSeconds": 0.6,
+        "exportPredictedFrame": 180
+      },
+      {
+        "n": 70,
+        "pts": "2.333333",
+        "observedSourceFrame": 200,
+        "observedSourcePTS": 0.6666666666666666,
+        "projectSourceSeconds": 0.6466666666666666,
+        "projectPredictedFrame": 194,
+        "exportSourceSeconds": 0.6666666666666666,
+        "exportPredictedFrame": 200
+      },
+      {
+        "n": 71,
+        "pts": "2.366667",
+        "observedSourceFrame": 220,
+        "observedSourcePTS": 0.7333333333333333,
+        "projectSourceSeconds": 0.7133333333333334,
+        "projectPredictedFrame": 214,
+        "exportSourceSeconds": 0.7333333333333333,
+        "exportPredictedFrame": 220
+      },
+      {
+        "n": 72,
+        "pts": "2.400000",
+        "observedSourceFrame": 240,
+        "observedSourcePTS": 0.8,
+        "projectSourceSeconds": 0.78,
+        "projectPredictedFrame": 234,
+        "exportSourceSeconds": 0.8,
+        "exportPredictedFrame": 240
+      },
+      {
+        "n": 73,
+        "pts": "2.433333",
+        "observedSourceFrame": 260,
+        "observedSourcePTS": 0.8666666666666667,
+        "projectSourceSeconds": 0.8466666666666667,
+        "projectPredictedFrame": 254,
+        "exportSourceSeconds": 0.8666666666666667,
+        "exportPredictedFrame": 260
+      },
+      {
+        "n": 74,
+        "pts": "2.466667",
+        "observedSourceFrame": 280,
+        "observedSourcePTS": 0.9333333333333333,
+        "projectSourceSeconds": 0.9133333333333333,
+        "projectPredictedFrame": 274,
+        "exportSourceSeconds": 0.9333333333333333,
+        "exportPredictedFrame": 280
+      },
+      {
+        "n": 75,
+        "pts": "2.500000",
+        "observedSourceFrame": 300,
+        "observedSourcePTS": 1.0,
+        "projectSourceSeconds": 0.98,
+        "projectPredictedFrame": 294,
+        "exportSourceSeconds": 1.0,
+        "exportPredictedFrame": 300
+      },
+      {
+        "n": 76,
+        "pts": "2.533333",
+        "observedSourceFrame": 320,
+        "observedSourcePTS": 1.0666666666666667,
+        "projectSourceSeconds": 1.0466666666666666,
+        "projectPredictedFrame": 314,
+        "exportSourceSeconds": 1.0666666666666667,
+        "exportPredictedFrame": 320
+      },
+      {
+        "n": 77,
+        "pts": "2.566667",
+        "observedSourceFrame": 340,
+        "observedSourcePTS": 1.1333333333333333,
+        "projectSourceSeconds": 1.1133333333333333,
+        "projectPredictedFrame": 334,
+        "exportSourceSeconds": 1.1333333333333333,
+        "exportPredictedFrame": 340
+      },
+      {
+        "n": 78,
+        "pts": "2.600000",
+        "observedSourceFrame": 360,
+        "observedSourcePTS": 1.2,
+        "projectSourceSeconds": 1.18,
+        "projectPredictedFrame": 354,
+        "exportSourceSeconds": 1.2,
+        "exportPredictedFrame": 360
+      },
+      {
+        "n": 79,
+        "pts": "2.633333",
+        "observedSourceFrame": 380,
+        "observedSourcePTS": 1.2666666666666666,
+        "projectSourceSeconds": 1.2466666666666666,
+        "projectPredictedFrame": 374,
+        "exportSourceSeconds": 1.2666666666666666,
+        "exportPredictedFrame": 380
+      },
+      {
+        "n": 80,
+        "pts": "2.666667",
+        "observedSourceFrame": 400,
+        "observedSourcePTS": 1.3333333333333333,
+        "projectSourceSeconds": 1.3133333333333332,
+        "projectPredictedFrame": 394,
+        "exportSourceSeconds": 1.3333333333333333,
+        "exportPredictedFrame": 400
+      },
+      {
+        "n": 81,
+        "pts": "2.700000",
+        "observedSourceFrame": 420,
+        "observedSourcePTS": 1.4,
+        "projectSourceSeconds": 1.38,
+        "projectPredictedFrame": 414,
+        "exportSourceSeconds": 1.4,
+        "exportPredictedFrame": 420
+      },
+      {
+        "n": 82,
+        "pts": "2.733333",
+        "observedSourceFrame": 440,
+        "observedSourcePTS": 1.4666666666666666,
+        "projectSourceSeconds": 1.4466666666666668,
+        "projectPredictedFrame": 434,
+        "exportSourceSeconds": 1.4666666666666666,
+        "exportPredictedFrame": 440
+      },
+      {
+        "n": 83,
+        "pts": "2.766667",
+        "observedSourceFrame": 460,
+        "observedSourcePTS": 1.5333333333333334,
+        "projectSourceSeconds": 1.5133333333333334,
+        "projectPredictedFrame": 454,
+        "exportSourceSeconds": 1.5333333333333334,
+        "exportPredictedFrame": 460
+      },
+      {
+        "n": 84,
+        "pts": "2.800000",
+        "observedSourceFrame": 480,
+        "observedSourcePTS": 1.6,
+        "projectSourceSeconds": 1.58,
+        "projectPredictedFrame": 474,
+        "exportSourceSeconds": 1.6,
+        "exportPredictedFrame": 480
+      },
+      {
+        "n": 85,
+        "pts": "2.833333",
+        "observedSourceFrame": 500,
+        "observedSourcePTS": 1.6666666666666667,
+        "projectSourceSeconds": 1.6466666666666667,
+        "projectPredictedFrame": 494,
+        "exportSourceSeconds": 1.6666666666666667,
+        "exportPredictedFrame": 500
+      },
+      {
+        "n": 86,
+        "pts": "2.866667",
+        "observedSourceFrame": 520,
+        "observedSourcePTS": 1.7333333333333334,
+        "projectSourceSeconds": 1.7133333333333334,
+        "projectPredictedFrame": 514,
+        "exportSourceSeconds": 1.7333333333333334,
+        "exportPredictedFrame": 520
+      },
+      {
+        "n": 87,
+        "pts": "2.900000",
+        "observedSourceFrame": 540,
+        "observedSourcePTS": 1.8,
+        "projectSourceSeconds": 1.78,
+        "projectPredictedFrame": 534,
+        "exportSourceSeconds": 1.8,
+        "exportPredictedFrame": 540
+      },
+      {
+        "n": 88,
+        "pts": "2.933333",
+        "observedSourceFrame": 560,
+        "observedSourcePTS": 1.8666666666666667,
+        "projectSourceSeconds": 1.8466666666666667,
+        "projectPredictedFrame": 554,
+        "exportSourceSeconds": 1.8666666666666667,
+        "exportPredictedFrame": 560
+      },
+      {
+        "n": 89,
+        "pts": "2.966667",
+        "observedSourceFrame": 580,
+        "observedSourcePTS": 1.9333333333333333,
+        "projectSourceSeconds": 1.9133333333333333,
+        "projectPredictedFrame": 574,
+        "exportSourceSeconds": 1.9333333333333333,
+        "exportPredictedFrame": 580
+      }
+    ]
+  },
+  {
+    "case": "up",
+    "frameCount": 30,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 22,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 1.01,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.999967,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 1.99
+        },
+        {
+          "hits": [
+            {
+              "clipEnd": 1.01,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 1.006663,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 2.01
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.0,
+        "projectPredictedFrame": 0,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": 10,
+        "observedSourcePTS": 0.03333333333333333,
+        "projectSourceSeconds": 0.034433,
+        "projectPredictedFrame": 10,
+        "exportSourceSeconds": 0.034444,
+        "exportPredictedFrame": 10
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": 21,
+        "observedSourcePTS": 0.07,
+        "projectSourceSeconds": 0.071067,
+        "projectPredictedFrame": 21,
+        "exportSourceSeconds": 0.071111,
+        "exportPredictedFrame": 21
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": 33,
+        "observedSourcePTS": 0.11,
+        "projectSourceSeconds": 0.109901,
+        "projectPredictedFrame": 32,
+        "exportSourceSeconds": 0.11,
+        "exportPredictedFrame": 33
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": 45,
+        "observedSourcePTS": 0.15,
+        "projectSourceSeconds": 0.150935,
+        "projectPredictedFrame": 45,
+        "exportSourceSeconds": 0.151111,
+        "exportPredictedFrame": 45
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": 58,
+        "observedSourcePTS": 0.19333333333333333,
+        "projectSourceSeconds": 0.194169,
+        "projectPredictedFrame": 58,
+        "exportSourceSeconds": 0.194444,
+        "exportPredictedFrame": 58
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": 72,
+        "observedSourcePTS": 0.24,
+        "projectSourceSeconds": 0.239604,
+        "projectPredictedFrame": 71,
+        "exportSourceSeconds": 0.24,
+        "exportPredictedFrame": 72
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": 86,
+        "observedSourcePTS": 0.2866666666666667,
+        "projectSourceSeconds": 0.287239,
+        "projectPredictedFrame": 86,
+        "exportSourceSeconds": 0.287778,
+        "exportPredictedFrame": 86
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": 101,
+        "observedSourcePTS": 0.33666666666666667,
+        "projectSourceSeconds": 0.337074,
+        "projectPredictedFrame": 101,
+        "exportSourceSeconds": 0.337778,
+        "exportPredictedFrame": 101
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": 117,
+        "observedSourcePTS": 0.39,
+        "projectSourceSeconds": 0.389109,
+        "projectPredictedFrame": 116,
+        "exportSourceSeconds": 0.39,
+        "exportPredictedFrame": 117
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": 133,
+        "observedSourcePTS": 0.44333333333333336,
+        "projectSourceSeconds": 0.443344,
+        "projectPredictedFrame": 133,
+        "exportSourceSeconds": 0.444444,
+        "exportPredictedFrame": 133
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": 150,
+        "observedSourcePTS": 0.5,
+        "projectSourceSeconds": 0.49978,
+        "projectPredictedFrame": 149,
+        "exportSourceSeconds": 0.501111,
+        "exportPredictedFrame": 150
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": 168,
+        "observedSourcePTS": 0.56,
+        "projectSourceSeconds": 0.558416,
+        "projectPredictedFrame": 167,
+        "exportSourceSeconds": 0.56,
+        "exportPredictedFrame": 168
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": 186,
+        "observedSourcePTS": 0.62,
+        "projectSourceSeconds": 0.619252,
+        "projectPredictedFrame": 185,
+        "exportSourceSeconds": 0.621111,
+        "exportPredictedFrame": 186
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": 205,
+        "observedSourcePTS": 0.6833333333333333,
+        "projectSourceSeconds": 0.682288,
+        "projectPredictedFrame": 204,
+        "exportSourceSeconds": 0.684444,
+        "exportPredictedFrame": 205
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": 225,
+        "observedSourcePTS": 0.75,
+        "projectSourceSeconds": 0.747525,
+        "projectPredictedFrame": 224,
+        "exportSourceSeconds": 0.75,
+        "exportPredictedFrame": 225
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": 245,
+        "observedSourcePTS": 0.8166666666666667,
+        "projectSourceSeconds": 0.814961,
+        "projectPredictedFrame": 244,
+        "exportSourceSeconds": 0.817778,
+        "exportPredictedFrame": 245
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": 266,
+        "observedSourcePTS": 0.8866666666666667,
+        "projectSourceSeconds": 0.884598,
+        "projectPredictedFrame": 265,
+        "exportSourceSeconds": 0.887778,
+        "exportPredictedFrame": 266
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": 288,
+        "observedSourcePTS": 0.96,
+        "projectSourceSeconds": 0.956436,
+        "projectPredictedFrame": 286,
+        "exportSourceSeconds": 0.96,
+        "exportPredictedFrame": 288
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": 310,
+        "observedSourcePTS": 1.0333333333333334,
+        "projectSourceSeconds": 1.030473,
+        "projectPredictedFrame": 309,
+        "exportSourceSeconds": 1.034444,
+        "exportPredictedFrame": 310
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": 333,
+        "observedSourcePTS": 1.11,
+        "projectSourceSeconds": 1.106711,
+        "projectPredictedFrame": 332,
+        "exportSourceSeconds": 1.111111,
+        "exportPredictedFrame": 333
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": 357,
+        "observedSourcePTS": 1.19,
+        "projectSourceSeconds": 1.185149,
+        "projectPredictedFrame": 355,
+        "exportSourceSeconds": 1.19,
+        "exportPredictedFrame": 357
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": 381,
+        "observedSourcePTS": 1.27,
+        "projectSourceSeconds": 1.265787,
+        "projectPredictedFrame": 379,
+        "exportSourceSeconds": 1.271111,
+        "exportPredictedFrame": 381
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": 406,
+        "observedSourcePTS": 1.3533333333333333,
+        "projectSourceSeconds": 1.348625,
+        "projectPredictedFrame": 404,
+        "exportSourceSeconds": 1.354444,
+        "exportPredictedFrame": 406
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": 432,
+        "observedSourcePTS": 1.44,
+        "projectSourceSeconds": 1.433663,
+        "projectPredictedFrame": 430,
+        "exportSourceSeconds": 1.44,
+        "exportPredictedFrame": 432
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": 458,
+        "observedSourcePTS": 1.5266666666666666,
+        "projectSourceSeconds": 1.520902,
+        "projectPredictedFrame": 456,
+        "exportSourceSeconds": 1.527778,
+        "exportPredictedFrame": 458
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": 485,
+        "observedSourcePTS": 1.6166666666666667,
+        "projectSourceSeconds": 1.610341,
+        "projectPredictedFrame": 483,
+        "exportSourceSeconds": 1.617778,
+        "exportPredictedFrame": 485
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": 513,
+        "observedSourcePTS": 1.71,
+        "projectSourceSeconds": 1.70198,
+        "projectPredictedFrame": 510,
+        "exportSourceSeconds": 1.71,
+        "exportPredictedFrame": 513
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": 541,
+        "observedSourcePTS": 1.8033333333333332,
+        "projectSourceSeconds": 1.79582,
+        "projectPredictedFrame": 538,
+        "exportSourceSeconds": 1.804444,
+        "exportPredictedFrame": 541
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": 570,
+        "observedSourcePTS": 1.9,
+        "projectSourceSeconds": 1.891859,
+        "projectPredictedFrame": 567,
+        "exportSourceSeconds": 1.901111,
+        "exportPredictedFrame": 570
+      }
+    ]
+  },
+  {
+    "case": "down",
+    "frameCount": 30,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 26,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 1.01,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.914399,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 8.049
+        },
+        {
+          "hits": [
+            {
+              "clipEnd": 1.01,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.944341,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 8.09
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.0,
+        "projectPredictedFrame": 0,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": 157,
+        "observedSourcePTS": 0.5233333333333333,
+        "projectSourceSeconds": 0.524587,
+        "projectPredictedFrame": 157,
+        "exportSourceSeconds": 0.5245,
+        "exportPredictedFrame": 157
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": 309,
+        "observedSourcePTS": 1.03,
+        "projectSourceSeconds": 1.031683,
+        "projectPredictedFrame": 309,
+        "exportSourceSeconds": 1.031333,
+        "exportPredictedFrame": 309
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": 456,
+        "observedSourcePTS": 1.52,
+        "projectSourceSeconds": 1.521287,
+        "projectPredictedFrame": 456,
+        "exportSourceSeconds": 1.5205,
+        "exportPredictedFrame": 456
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": 597,
+        "observedSourcePTS": 1.99,
+        "projectSourceSeconds": 1.993399,
+        "projectPredictedFrame": 598,
+        "exportSourceSeconds": 1.992,
+        "exportPredictedFrame": 597
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": 733,
+        "observedSourcePTS": 2.4433333333333334,
+        "projectSourceSeconds": 2.44802,
+        "projectPredictedFrame": 734,
+        "exportSourceSeconds": 2.445833,
+        "exportPredictedFrame": 733
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": 864,
+        "observedSourcePTS": 2.88,
+        "projectSourceSeconds": 2.885149,
+        "projectPredictedFrame": 865,
+        "exportSourceSeconds": 2.882,
+        "exportPredictedFrame": 864
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": 990,
+        "observedSourcePTS": 3.3,
+        "projectSourceSeconds": 3.304785,
+        "projectPredictedFrame": 991,
+        "exportSourceSeconds": 3.3005,
+        "exportPredictedFrame": 990
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": 1110,
+        "observedSourcePTS": 3.7,
+        "projectSourceSeconds": 3.706931,
+        "projectPredictedFrame": 1112,
+        "exportSourceSeconds": 3.701333,
+        "exportPredictedFrame": 1110
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": 1225,
+        "observedSourcePTS": 4.083333333333333,
+        "projectSourceSeconds": 4.091584,
+        "projectPredictedFrame": 1227,
+        "exportSourceSeconds": 4.0845,
+        "exportPredictedFrame": 1225
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": 1335,
+        "observedSourcePTS": 4.45,
+        "projectSourceSeconds": 4.458746,
+        "projectPredictedFrame": 1337,
+        "exportSourceSeconds": 4.45,
+        "exportPredictedFrame": 1335
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": 1439,
+        "observedSourcePTS": 4.796666666666667,
+        "projectSourceSeconds": 4.808416,
+        "projectPredictedFrame": 1442,
+        "exportSourceSeconds": 4.797833,
+        "exportPredictedFrame": 1439
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": 1538,
+        "observedSourcePTS": 5.126666666666667,
+        "projectSourceSeconds": 5.140594,
+        "projectPredictedFrame": 1542,
+        "exportSourceSeconds": 5.128,
+        "exportPredictedFrame": 1538
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": 1632,
+        "observedSourcePTS": 5.44,
+        "projectSourceSeconds": 5.455281,
+        "projectPredictedFrame": 1636,
+        "exportSourceSeconds": 5.4405,
+        "exportPredictedFrame": 1632
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": 1720,
+        "observedSourcePTS": 5.733333333333333,
+        "projectSourceSeconds": 5.752475,
+        "projectPredictedFrame": 1725,
+        "exportSourceSeconds": 5.735333,
+        "exportPredictedFrame": 1720
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": 1803,
+        "observedSourcePTS": 6.01,
+        "projectSourceSeconds": 6.032178,
+        "projectPredictedFrame": 1809,
+        "exportSourceSeconds": 6.0125,
+        "exportPredictedFrame": 1803
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": 1881,
+        "observedSourcePTS": 6.27,
+        "projectSourceSeconds": 6.294389,
+        "projectPredictedFrame": 1888,
+        "exportSourceSeconds": 6.272,
+        "exportPredictedFrame": 1881
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": 1954,
+        "observedSourcePTS": 6.513333333333334,
+        "projectSourceSeconds": 6.539109,
+        "projectPredictedFrame": 1961,
+        "exportSourceSeconds": 6.513833,
+        "exportPredictedFrame": 1954
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": 2021,
+        "observedSourcePTS": 6.736666666666666,
+        "projectSourceSeconds": 6.766337,
+        "projectPredictedFrame": 2029,
+        "exportSourceSeconds": 6.738,
+        "exportPredictedFrame": 2021
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": 2083,
+        "observedSourcePTS": 6.943333333333333,
+        "projectSourceSeconds": 6.976073,
+        "projectPredictedFrame": 2092,
+        "exportSourceSeconds": 6.9445,
+        "exportPredictedFrame": 2083
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": 2139,
+        "observedSourcePTS": 7.13,
+        "projectSourceSeconds": 7.168317,
+        "projectPredictedFrame": 2150,
+        "exportSourceSeconds": 7.133333,
+        "exportPredictedFrame": 2139
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": 2191,
+        "observedSourcePTS": 7.303333333333334,
+        "projectSourceSeconds": 7.343069,
+        "projectPredictedFrame": 2202,
+        "exportSourceSeconds": 7.3045,
+        "exportPredictedFrame": 2191
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": 2237,
+        "observedSourcePTS": 7.456666666666667,
+        "projectSourceSeconds": 7.50033,
+        "projectPredictedFrame": 2250,
+        "exportSourceSeconds": 7.458,
+        "exportPredictedFrame": 2237
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": 2278,
+        "observedSourcePTS": 7.593333333333334,
+        "projectSourceSeconds": 7.640099,
+        "projectPredictedFrame": 2292,
+        "exportSourceSeconds": 7.593833,
+        "exportPredictedFrame": 2278
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": 2313,
+        "observedSourcePTS": 7.71,
+        "projectSourceSeconds": 7.762376,
+        "projectPredictedFrame": 2328,
+        "exportSourceSeconds": 7.712,
+        "exportPredictedFrame": 2313
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": 2343,
+        "observedSourcePTS": 7.81,
+        "projectSourceSeconds": 7.867162,
+        "projectPredictedFrame": 2360,
+        "exportSourceSeconds": 7.8125,
+        "exportPredictedFrame": 2343
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": 2368,
+        "observedSourcePTS": 7.8933333333333335,
+        "projectSourceSeconds": 7.954455,
+        "projectPredictedFrame": 2386,
+        "exportSourceSeconds": 7.895333,
+        "exportPredictedFrame": 2368
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": 2388,
+        "observedSourcePTS": 7.96,
+        "projectSourceSeconds": 8.024257,
+        "projectPredictedFrame": 2407,
+        "exportSourceSeconds": 7.9605,
+        "exportPredictedFrame": 2388
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": 2402,
+        "observedSourcePTS": 8.006666666666666,
+        "projectSourceSeconds": 8.076568,
+        "projectPredictedFrame": 2422,
+        "exportSourceSeconds": 8.008,
+        "exportPredictedFrame": 2402
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": 2411,
+        "observedSourcePTS": 8.036666666666667,
+        "projectSourceSeconds": 8.111386,
+        "projectPredictedFrame": 2433,
+        "exportSourceSeconds": 8.037833,
+        "exportPredictedFrame": 2411
+      }
+    ]
+  },
+  {
+    "case": "inpoint",
+    "frameCount": 30,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 30,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 1.0,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.5,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 0.51
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.01,
+        "projectPredictedFrame": 3,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": 10,
+        "observedSourcePTS": 0.03333333333333333,
+        "projectSourceSeconds": 0.043333333333333335,
+        "projectPredictedFrame": 13,
+        "exportSourceSeconds": 0.03333333333333333,
+        "exportPredictedFrame": 10
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": 20,
+        "observedSourcePTS": 0.06666666666666667,
+        "projectSourceSeconds": 0.07666666666666666,
+        "projectPredictedFrame": 23,
+        "exportSourceSeconds": 0.06666666666666667,
+        "exportPredictedFrame": 20
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": 30,
+        "observedSourcePTS": 0.1,
+        "projectSourceSeconds": 0.11,
+        "projectPredictedFrame": 33,
+        "exportSourceSeconds": 0.1,
+        "exportPredictedFrame": 30
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": 40,
+        "observedSourcePTS": 0.13333333333333333,
+        "projectSourceSeconds": 0.14333333333333334,
+        "projectPredictedFrame": 43,
+        "exportSourceSeconds": 0.13333333333333333,
+        "exportPredictedFrame": 40
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": 50,
+        "observedSourcePTS": 0.16666666666666666,
+        "projectSourceSeconds": 0.17666666666666667,
+        "projectPredictedFrame": 53,
+        "exportSourceSeconds": 0.16666666666666666,
+        "exportPredictedFrame": 50
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": 60,
+        "observedSourcePTS": 0.2,
+        "projectSourceSeconds": 0.21,
+        "projectPredictedFrame": 63,
+        "exportSourceSeconds": 0.2,
+        "exportPredictedFrame": 60
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": 70,
+        "observedSourcePTS": 0.23333333333333334,
+        "projectSourceSeconds": 0.24333333333333335,
+        "projectPredictedFrame": 73,
+        "exportSourceSeconds": 0.23333333333333334,
+        "exportPredictedFrame": 70
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": 80,
+        "observedSourcePTS": 0.26666666666666666,
+        "projectSourceSeconds": 0.27666666666666667,
+        "projectPredictedFrame": 83,
+        "exportSourceSeconds": 0.26666666666666666,
+        "exportPredictedFrame": 80
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": 90,
+        "observedSourcePTS": 0.3,
+        "projectSourceSeconds": 0.31,
+        "projectPredictedFrame": 93,
+        "exportSourceSeconds": 0.3,
+        "exportPredictedFrame": 90
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": 100,
+        "observedSourcePTS": 0.3333333333333333,
+        "projectSourceSeconds": 0.3433333333333333,
+        "projectPredictedFrame": 103,
+        "exportSourceSeconds": 0.3333333333333333,
+        "exportPredictedFrame": 100
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": 110,
+        "observedSourcePTS": 0.36666666666666664,
+        "projectSourceSeconds": 0.37666666666666665,
+        "projectPredictedFrame": 113,
+        "exportSourceSeconds": 0.36666666666666664,
+        "exportPredictedFrame": 110
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": 120,
+        "observedSourcePTS": 0.4,
+        "projectSourceSeconds": 0.41,
+        "projectPredictedFrame": 123,
+        "exportSourceSeconds": 0.4,
+        "exportPredictedFrame": 120
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": 130,
+        "observedSourcePTS": 0.43333333333333335,
+        "projectSourceSeconds": 0.44333333333333336,
+        "projectPredictedFrame": 133,
+        "exportSourceSeconds": 0.43333333333333335,
+        "exportPredictedFrame": 130
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": 140,
+        "observedSourcePTS": 0.4666666666666667,
+        "projectSourceSeconds": 0.4766666666666667,
+        "projectPredictedFrame": 143,
+        "exportSourceSeconds": 0.4666666666666667,
+        "exportPredictedFrame": 140
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": 150,
+        "observedSourcePTS": 0.5,
+        "projectSourceSeconds": 0.51,
+        "projectPredictedFrame": 153,
+        "exportSourceSeconds": 0.5,
+        "exportPredictedFrame": 150
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": 160,
+        "observedSourcePTS": 0.5333333333333333,
+        "projectSourceSeconds": 0.5433333333333333,
+        "projectPredictedFrame": 163,
+        "exportSourceSeconds": 0.5333333333333333,
+        "exportPredictedFrame": 160
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": 170,
+        "observedSourcePTS": 0.5666666666666667,
+        "projectSourceSeconds": 0.5766666666666667,
+        "projectPredictedFrame": 173,
+        "exportSourceSeconds": 0.5666666666666667,
+        "exportPredictedFrame": 170
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": 180,
+        "observedSourcePTS": 0.6,
+        "projectSourceSeconds": 0.61,
+        "projectPredictedFrame": 183,
+        "exportSourceSeconds": 0.6,
+        "exportPredictedFrame": 180
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": 190,
+        "observedSourcePTS": 0.6333333333333333,
+        "projectSourceSeconds": 0.6433333333333333,
+        "projectPredictedFrame": 193,
+        "exportSourceSeconds": 0.6333333333333333,
+        "exportPredictedFrame": 190
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": 200,
+        "observedSourcePTS": 0.6666666666666666,
+        "projectSourceSeconds": 0.6766666666666666,
+        "projectPredictedFrame": 203,
+        "exportSourceSeconds": 0.6666666666666666,
+        "exportPredictedFrame": 200
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": 210,
+        "observedSourcePTS": 0.7,
+        "projectSourceSeconds": 0.71,
+        "projectPredictedFrame": 213,
+        "exportSourceSeconds": 0.7,
+        "exportPredictedFrame": 210
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": 220,
+        "observedSourcePTS": 0.7333333333333333,
+        "projectSourceSeconds": 0.7433333333333333,
+        "projectPredictedFrame": 223,
+        "exportSourceSeconds": 0.7333333333333333,
+        "exportPredictedFrame": 220
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": 230,
+        "observedSourcePTS": 0.7666666666666667,
+        "projectSourceSeconds": 0.7766666666666666,
+        "projectPredictedFrame": 233,
+        "exportSourceSeconds": 0.7666666666666667,
+        "exportPredictedFrame": 230
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": 240,
+        "observedSourcePTS": 0.8,
+        "projectSourceSeconds": 0.81,
+        "projectPredictedFrame": 243,
+        "exportSourceSeconds": 0.8,
+        "exportPredictedFrame": 240
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": 250,
+        "observedSourcePTS": 0.8333333333333334,
+        "projectSourceSeconds": 0.8433333333333334,
+        "projectPredictedFrame": 253,
+        "exportSourceSeconds": 0.8333333333333334,
+        "exportPredictedFrame": 250
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": 260,
+        "observedSourcePTS": 0.8666666666666667,
+        "projectSourceSeconds": 0.8766666666666667,
+        "projectPredictedFrame": 263,
+        "exportSourceSeconds": 0.8666666666666667,
+        "exportPredictedFrame": 260
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": 270,
+        "observedSourcePTS": 0.9,
+        "projectSourceSeconds": 0.91,
+        "projectPredictedFrame": 273,
+        "exportSourceSeconds": 0.9,
+        "exportPredictedFrame": 270
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": 280,
+        "observedSourcePTS": 0.9333333333333333,
+        "projectSourceSeconds": 0.9433333333333334,
+        "projectPredictedFrame": 283,
+        "exportSourceSeconds": 0.9333333333333333,
+        "exportPredictedFrame": 280
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": 290,
+        "observedSourcePTS": 0.9666666666666667,
+        "projectSourceSeconds": 0.9766666666666667,
+        "projectPredictedFrame": 293,
+        "exportSourceSeconds": 0.9666666666666667,
+        "exportPredictedFrame": 290
+      }
+    ]
+  },
+  {
+    "case": "controlconstant",
+    "frameCount": 90,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 0,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 3.0,
+              "clipId": "c2",
+              "clipStart": 2.0,
+              "hidden": false,
+              "timelineTime": 2.5,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 1.0
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 30,
+        "pts": "1.000000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 31,
+        "pts": "1.033333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 32,
+        "pts": "1.066667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 33,
+        "pts": "1.100000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 34,
+        "pts": "1.133333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 35,
+        "pts": "1.166667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 36,
+        "pts": "1.200000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 37,
+        "pts": "1.233333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 38,
+        "pts": "1.266667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 39,
+        "pts": "1.300000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 40,
+        "pts": "1.333333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 41,
+        "pts": "1.366667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 42,
+        "pts": "1.400000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 43,
+        "pts": "1.433333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 44,
+        "pts": "1.466667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 45,
+        "pts": "1.500000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 46,
+        "pts": "1.533333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 47,
+        "pts": "1.566667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 48,
+        "pts": "1.600000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 49,
+        "pts": "1.633333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 50,
+        "pts": "1.666667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 51,
+        "pts": "1.700000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 52,
+        "pts": "1.733333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 53,
+        "pts": "1.766667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 54,
+        "pts": "1.800000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 55,
+        "pts": "1.833333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 56,
+        "pts": "1.866667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 57,
+        "pts": "1.900000",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 58,
+        "pts": "1.933333",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 59,
+        "pts": "1.966667",
+        "observedSourceFrame": null,
+        "observedSourcePTS": null,
+        "projectSourceSeconds": null,
+        "projectPredictedFrame": null,
+        "exportSourceSeconds": null,
+        "exportPredictedFrame": null
+      },
+      {
+        "n": 60,
+        "pts": "2.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.0,
+        "projectPredictedFrame": 0,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 61,
+        "pts": "2.033333",
+        "observedSourceFrame": 20,
+        "observedSourcePTS": 0.06666666666666667,
+        "projectSourceSeconds": 0.06666666666666667,
+        "projectPredictedFrame": 20,
+        "exportSourceSeconds": 0.06666666666666667,
+        "exportPredictedFrame": 20
+      },
+      {
+        "n": 62,
+        "pts": "2.066667",
+        "observedSourceFrame": 40,
+        "observedSourcePTS": 0.13333333333333333,
+        "projectSourceSeconds": 0.13333333333333333,
+        "projectPredictedFrame": 40,
+        "exportSourceSeconds": 0.13333333333333333,
+        "exportPredictedFrame": 40
+      },
+      {
+        "n": 63,
+        "pts": "2.100000",
+        "observedSourceFrame": 60,
+        "observedSourcePTS": 0.2,
+        "projectSourceSeconds": 0.2,
+        "projectPredictedFrame": 60,
+        "exportSourceSeconds": 0.2,
+        "exportPredictedFrame": 60
+      },
+      {
+        "n": 64,
+        "pts": "2.133333",
+        "observedSourceFrame": 80,
+        "observedSourcePTS": 0.26666666666666666,
+        "projectSourceSeconds": 0.26666666666666666,
+        "projectPredictedFrame": 80,
+        "exportSourceSeconds": 0.26666666666666666,
+        "exportPredictedFrame": 80
+      },
+      {
+        "n": 65,
+        "pts": "2.166667",
+        "observedSourceFrame": 100,
+        "observedSourcePTS": 0.3333333333333333,
+        "projectSourceSeconds": 0.3333333333333333,
+        "projectPredictedFrame": 100,
+        "exportSourceSeconds": 0.3333333333333333,
+        "exportPredictedFrame": 100
+      },
+      {
+        "n": 66,
+        "pts": "2.200000",
+        "observedSourceFrame": 120,
+        "observedSourcePTS": 0.4,
+        "projectSourceSeconds": 0.4,
+        "projectPredictedFrame": 120,
+        "exportSourceSeconds": 0.4,
+        "exportPredictedFrame": 120
+      },
+      {
+        "n": 67,
+        "pts": "2.233333",
+        "observedSourceFrame": 140,
+        "observedSourcePTS": 0.4666666666666667,
+        "projectSourceSeconds": 0.4666666666666667,
+        "projectPredictedFrame": 140,
+        "exportSourceSeconds": 0.4666666666666667,
+        "exportPredictedFrame": 140
+      },
+      {
+        "n": 68,
+        "pts": "2.266667",
+        "observedSourceFrame": 160,
+        "observedSourcePTS": 0.5333333333333333,
+        "projectSourceSeconds": 0.5333333333333333,
+        "projectPredictedFrame": 160,
+        "exportSourceSeconds": 0.5333333333333333,
+        "exportPredictedFrame": 160
+      },
+      {
+        "n": 69,
+        "pts": "2.300000",
+        "observedSourceFrame": 180,
+        "observedSourcePTS": 0.6,
+        "projectSourceSeconds": 0.6,
+        "projectPredictedFrame": 180,
+        "exportSourceSeconds": 0.6,
+        "exportPredictedFrame": 180
+      },
+      {
+        "n": 70,
+        "pts": "2.333333",
+        "observedSourceFrame": 200,
+        "observedSourcePTS": 0.6666666666666666,
+        "projectSourceSeconds": 0.6666666666666666,
+        "projectPredictedFrame": 200,
+        "exportSourceSeconds": 0.6666666666666666,
+        "exportPredictedFrame": 200
+      },
+      {
+        "n": 71,
+        "pts": "2.366667",
+        "observedSourceFrame": 220,
+        "observedSourcePTS": 0.7333333333333333,
+        "projectSourceSeconds": 0.7333333333333333,
+        "projectPredictedFrame": 220,
+        "exportSourceSeconds": 0.7333333333333333,
+        "exportPredictedFrame": 220
+      },
+      {
+        "n": 72,
+        "pts": "2.400000",
+        "observedSourceFrame": 240,
+        "observedSourcePTS": 0.8,
+        "projectSourceSeconds": 0.8,
+        "projectPredictedFrame": 240,
+        "exportSourceSeconds": 0.8,
+        "exportPredictedFrame": 240
+      },
+      {
+        "n": 73,
+        "pts": "2.433333",
+        "observedSourceFrame": 260,
+        "observedSourcePTS": 0.8666666666666667,
+        "projectSourceSeconds": 0.8666666666666667,
+        "projectPredictedFrame": 260,
+        "exportSourceSeconds": 0.8666666666666667,
+        "exportPredictedFrame": 260
+      },
+      {
+        "n": 74,
+        "pts": "2.466667",
+        "observedSourceFrame": 280,
+        "observedSourcePTS": 0.9333333333333333,
+        "projectSourceSeconds": 0.9333333333333333,
+        "projectPredictedFrame": 280,
+        "exportSourceSeconds": 0.9333333333333333,
+        "exportPredictedFrame": 280
+      },
+      {
+        "n": 75,
+        "pts": "2.500000",
+        "observedSourceFrame": 300,
+        "observedSourcePTS": 1.0,
+        "projectSourceSeconds": 1.0,
+        "projectPredictedFrame": 300,
+        "exportSourceSeconds": 1.0,
+        "exportPredictedFrame": 300
+      },
+      {
+        "n": 76,
+        "pts": "2.533333",
+        "observedSourceFrame": 320,
+        "observedSourcePTS": 1.0666666666666667,
+        "projectSourceSeconds": 1.0666666666666667,
+        "projectPredictedFrame": 320,
+        "exportSourceSeconds": 1.0666666666666667,
+        "exportPredictedFrame": 320
+      },
+      {
+        "n": 77,
+        "pts": "2.566667",
+        "observedSourceFrame": 340,
+        "observedSourcePTS": 1.1333333333333333,
+        "projectSourceSeconds": 1.1333333333333333,
+        "projectPredictedFrame": 340,
+        "exportSourceSeconds": 1.1333333333333333,
+        "exportPredictedFrame": 340
+      },
+      {
+        "n": 78,
+        "pts": "2.600000",
+        "observedSourceFrame": 360,
+        "observedSourcePTS": 1.2,
+        "projectSourceSeconds": 1.2,
+        "projectPredictedFrame": 360,
+        "exportSourceSeconds": 1.2,
+        "exportPredictedFrame": 360
+      },
+      {
+        "n": 79,
+        "pts": "2.633333",
+        "observedSourceFrame": 380,
+        "observedSourcePTS": 1.2666666666666666,
+        "projectSourceSeconds": 1.2666666666666666,
+        "projectPredictedFrame": 380,
+        "exportSourceSeconds": 1.2666666666666666,
+        "exportPredictedFrame": 380
+      },
+      {
+        "n": 80,
+        "pts": "2.666667",
+        "observedSourceFrame": 400,
+        "observedSourcePTS": 1.3333333333333333,
+        "projectSourceSeconds": 1.3333333333333333,
+        "projectPredictedFrame": 400,
+        "exportSourceSeconds": 1.3333333333333333,
+        "exportPredictedFrame": 400
+      },
+      {
+        "n": 81,
+        "pts": "2.700000",
+        "observedSourceFrame": 420,
+        "observedSourcePTS": 1.4,
+        "projectSourceSeconds": 1.4,
+        "projectPredictedFrame": 420,
+        "exportSourceSeconds": 1.4,
+        "exportPredictedFrame": 420
+      },
+      {
+        "n": 82,
+        "pts": "2.733333",
+        "observedSourceFrame": 440,
+        "observedSourcePTS": 1.4666666666666666,
+        "projectSourceSeconds": 1.4666666666666666,
+        "projectPredictedFrame": 440,
+        "exportSourceSeconds": 1.4666666666666666,
+        "exportPredictedFrame": 440
+      },
+      {
+        "n": 83,
+        "pts": "2.766667",
+        "observedSourceFrame": 460,
+        "observedSourcePTS": 1.5333333333333334,
+        "projectSourceSeconds": 1.5333333333333334,
+        "projectPredictedFrame": 460,
+        "exportSourceSeconds": 1.5333333333333334,
+        "exportPredictedFrame": 460
+      },
+      {
+        "n": 84,
+        "pts": "2.800000",
+        "observedSourceFrame": 480,
+        "observedSourcePTS": 1.6,
+        "projectSourceSeconds": 1.6,
+        "projectPredictedFrame": 480,
+        "exportSourceSeconds": 1.6,
+        "exportPredictedFrame": 480
+      },
+      {
+        "n": 85,
+        "pts": "2.833333",
+        "observedSourceFrame": 500,
+        "observedSourcePTS": 1.6666666666666667,
+        "projectSourceSeconds": 1.6666666666666667,
+        "projectPredictedFrame": 500,
+        "exportSourceSeconds": 1.6666666666666667,
+        "exportPredictedFrame": 500
+      },
+      {
+        "n": 86,
+        "pts": "2.866667",
+        "observedSourceFrame": 520,
+        "observedSourcePTS": 1.7333333333333334,
+        "projectSourceSeconds": 1.7333333333333334,
+        "projectPredictedFrame": 520,
+        "exportSourceSeconds": 1.7333333333333334,
+        "exportPredictedFrame": 520
+      },
+      {
+        "n": 87,
+        "pts": "2.900000",
+        "observedSourceFrame": 540,
+        "observedSourcePTS": 1.8,
+        "projectSourceSeconds": 1.8,
+        "projectPredictedFrame": 540,
+        "exportSourceSeconds": 1.8,
+        "exportPredictedFrame": 540
+      },
+      {
+        "n": 88,
+        "pts": "2.933333",
+        "observedSourceFrame": 560,
+        "observedSourcePTS": 1.8666666666666667,
+        "projectSourceSeconds": 1.8666666666666667,
+        "projectPredictedFrame": 560,
+        "exportSourceSeconds": 1.8666666666666667,
+        "exportPredictedFrame": 560
+      },
+      {
+        "n": 89,
+        "pts": "2.966667",
+        "observedSourceFrame": 580,
+        "observedSourcePTS": 1.9333333333333333,
+        "projectSourceSeconds": 1.9333333333333333,
+        "projectPredictedFrame": 580,
+        "exportSourceSeconds": 1.9333333333333333,
+        "exportPredictedFrame": 580
+      }
+    ]
+  },
+  {
+    "case": "controlup",
+    "frameCount": 30,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 0,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 1.0,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.996663,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 1.99
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.0,
+        "projectPredictedFrame": 0,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": 10,
+        "observedSourcePTS": 0.03333333333333333,
+        "projectSourceSeconds": 0.034444,
+        "projectPredictedFrame": 10,
+        "exportSourceSeconds": 0.034444,
+        "exportPredictedFrame": 10
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": 21,
+        "observedSourcePTS": 0.07,
+        "projectSourceSeconds": 0.071111,
+        "projectPredictedFrame": 21,
+        "exportSourceSeconds": 0.071111,
+        "exportPredictedFrame": 21
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": 33,
+        "observedSourcePTS": 0.11,
+        "projectSourceSeconds": 0.11,
+        "projectPredictedFrame": 33,
+        "exportSourceSeconds": 0.11,
+        "exportPredictedFrame": 33
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": 45,
+        "observedSourcePTS": 0.15,
+        "projectSourceSeconds": 0.151111,
+        "projectPredictedFrame": 45,
+        "exportSourceSeconds": 0.151111,
+        "exportPredictedFrame": 45
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": 58,
+        "observedSourcePTS": 0.19333333333333333,
+        "projectSourceSeconds": 0.194444,
+        "projectPredictedFrame": 58,
+        "exportSourceSeconds": 0.194444,
+        "exportPredictedFrame": 58
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": 72,
+        "observedSourcePTS": 0.24,
+        "projectSourceSeconds": 0.24,
+        "projectPredictedFrame": 72,
+        "exportSourceSeconds": 0.24,
+        "exportPredictedFrame": 72
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": 86,
+        "observedSourcePTS": 0.2866666666666667,
+        "projectSourceSeconds": 0.287778,
+        "projectPredictedFrame": 86,
+        "exportSourceSeconds": 0.287778,
+        "exportPredictedFrame": 86
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": 101,
+        "observedSourcePTS": 0.33666666666666667,
+        "projectSourceSeconds": 0.337778,
+        "projectPredictedFrame": 101,
+        "exportSourceSeconds": 0.337778,
+        "exportPredictedFrame": 101
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": 117,
+        "observedSourcePTS": 0.39,
+        "projectSourceSeconds": 0.39,
+        "projectPredictedFrame": 117,
+        "exportSourceSeconds": 0.39,
+        "exportPredictedFrame": 117
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": 133,
+        "observedSourcePTS": 0.44333333333333336,
+        "projectSourceSeconds": 0.444444,
+        "projectPredictedFrame": 133,
+        "exportSourceSeconds": 0.444444,
+        "exportPredictedFrame": 133
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": 150,
+        "observedSourcePTS": 0.5,
+        "projectSourceSeconds": 0.501111,
+        "projectPredictedFrame": 150,
+        "exportSourceSeconds": 0.501111,
+        "exportPredictedFrame": 150
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": 168,
+        "observedSourcePTS": 0.56,
+        "projectSourceSeconds": 0.56,
+        "projectPredictedFrame": 168,
+        "exportSourceSeconds": 0.56,
+        "exportPredictedFrame": 168
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": 186,
+        "observedSourcePTS": 0.62,
+        "projectSourceSeconds": 0.621111,
+        "projectPredictedFrame": 186,
+        "exportSourceSeconds": 0.621111,
+        "exportPredictedFrame": 186
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": 205,
+        "observedSourcePTS": 0.6833333333333333,
+        "projectSourceSeconds": 0.684444,
+        "projectPredictedFrame": 205,
+        "exportSourceSeconds": 0.684444,
+        "exportPredictedFrame": 205
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": 225,
+        "observedSourcePTS": 0.75,
+        "projectSourceSeconds": 0.75,
+        "projectPredictedFrame": 225,
+        "exportSourceSeconds": 0.75,
+        "exportPredictedFrame": 225
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": 245,
+        "observedSourcePTS": 0.8166666666666667,
+        "projectSourceSeconds": 0.817778,
+        "projectPredictedFrame": 245,
+        "exportSourceSeconds": 0.817778,
+        "exportPredictedFrame": 245
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": 266,
+        "observedSourcePTS": 0.8866666666666667,
+        "projectSourceSeconds": 0.887778,
+        "projectPredictedFrame": 266,
+        "exportSourceSeconds": 0.887778,
+        "exportPredictedFrame": 266
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": 288,
+        "observedSourcePTS": 0.96,
+        "projectSourceSeconds": 0.96,
+        "projectPredictedFrame": 288,
+        "exportSourceSeconds": 0.96,
+        "exportPredictedFrame": 288
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": 310,
+        "observedSourcePTS": 1.0333333333333334,
+        "projectSourceSeconds": 1.034444,
+        "projectPredictedFrame": 310,
+        "exportSourceSeconds": 1.034444,
+        "exportPredictedFrame": 310
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": 333,
+        "observedSourcePTS": 1.11,
+        "projectSourceSeconds": 1.111111,
+        "projectPredictedFrame": 333,
+        "exportSourceSeconds": 1.111111,
+        "exportPredictedFrame": 333
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": 357,
+        "observedSourcePTS": 1.19,
+        "projectSourceSeconds": 1.19,
+        "projectPredictedFrame": 357,
+        "exportSourceSeconds": 1.19,
+        "exportPredictedFrame": 357
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": 381,
+        "observedSourcePTS": 1.27,
+        "projectSourceSeconds": 1.271111,
+        "projectPredictedFrame": 381,
+        "exportSourceSeconds": 1.271111,
+        "exportPredictedFrame": 381
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": 406,
+        "observedSourcePTS": 1.3533333333333333,
+        "projectSourceSeconds": 1.354444,
+        "projectPredictedFrame": 406,
+        "exportSourceSeconds": 1.354444,
+        "exportPredictedFrame": 406
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": 432,
+        "observedSourcePTS": 1.44,
+        "projectSourceSeconds": 1.44,
+        "projectPredictedFrame": 432,
+        "exportSourceSeconds": 1.44,
+        "exportPredictedFrame": 432
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": 458,
+        "observedSourcePTS": 1.5266666666666666,
+        "projectSourceSeconds": 1.527778,
+        "projectPredictedFrame": 458,
+        "exportSourceSeconds": 1.527778,
+        "exportPredictedFrame": 458
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": 485,
+        "observedSourcePTS": 1.6166666666666667,
+        "projectSourceSeconds": 1.617778,
+        "projectPredictedFrame": 485,
+        "exportSourceSeconds": 1.617778,
+        "exportPredictedFrame": 485
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": 513,
+        "observedSourcePTS": 1.71,
+        "projectSourceSeconds": 1.71,
+        "projectPredictedFrame": 513,
+        "exportSourceSeconds": 1.71,
+        "exportPredictedFrame": 513
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": 541,
+        "observedSourcePTS": 1.8033333333333332,
+        "projectSourceSeconds": 1.804444,
+        "projectPredictedFrame": 541,
+        "exportSourceSeconds": 1.804444,
+        "exportPredictedFrame": 541
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": 570,
+        "observedSourcePTS": 1.9,
+        "projectSourceSeconds": 1.901111,
+        "projectPredictedFrame": 570,
+        "exportSourceSeconds": 1.901111,
+        "exportPredictedFrame": 570
+      }
+    ]
+  },
+  {
+    "case": "controldown",
+    "frameCount": 30,
+    "exportPredictionMismatches": [],
+    "projectPredictionDifferences": 0,
+    "mapResponse": {
+      "times": [
+        {
+          "hits": [
+            {
+              "clipEnd": 1.0,
+              "clipId": "c2",
+              "clipStart": 0.0,
+              "hidden": false,
+              "timelineTime": 0.993431,
+              "trackId": "T1"
+            }
+          ],
+          "sourceTime": 8.049
+        }
+      ]
+    },
+    "frames": [
+      {
+        "n": 0,
+        "pts": "0.000000",
+        "observedSourceFrame": 0,
+        "observedSourcePTS": 0.0,
+        "projectSourceSeconds": 0.0,
+        "projectPredictedFrame": 0,
+        "exportSourceSeconds": 0.0,
+        "exportPredictedFrame": 0
+      },
+      {
+        "n": 1,
+        "pts": "0.033333",
+        "observedSourceFrame": 157,
+        "observedSourcePTS": 0.5233333333333333,
+        "projectSourceSeconds": 0.5245,
+        "projectPredictedFrame": 157,
+        "exportSourceSeconds": 0.5245,
+        "exportPredictedFrame": 157
+      },
+      {
+        "n": 2,
+        "pts": "0.066667",
+        "observedSourceFrame": 309,
+        "observedSourcePTS": 1.03,
+        "projectSourceSeconds": 1.031333,
+        "projectPredictedFrame": 309,
+        "exportSourceSeconds": 1.031333,
+        "exportPredictedFrame": 309
+      },
+      {
+        "n": 3,
+        "pts": "0.100000",
+        "observedSourceFrame": 456,
+        "observedSourcePTS": 1.52,
+        "projectSourceSeconds": 1.5205,
+        "projectPredictedFrame": 456,
+        "exportSourceSeconds": 1.5205,
+        "exportPredictedFrame": 456
+      },
+      {
+        "n": 4,
+        "pts": "0.133333",
+        "observedSourceFrame": 597,
+        "observedSourcePTS": 1.99,
+        "projectSourceSeconds": 1.992,
+        "projectPredictedFrame": 597,
+        "exportSourceSeconds": 1.992,
+        "exportPredictedFrame": 597
+      },
+      {
+        "n": 5,
+        "pts": "0.166667",
+        "observedSourceFrame": 733,
+        "observedSourcePTS": 2.4433333333333334,
+        "projectSourceSeconds": 2.445833,
+        "projectPredictedFrame": 733,
+        "exportSourceSeconds": 2.445833,
+        "exportPredictedFrame": 733
+      },
+      {
+        "n": 6,
+        "pts": "0.200000",
+        "observedSourceFrame": 864,
+        "observedSourcePTS": 2.88,
+        "projectSourceSeconds": 2.882,
+        "projectPredictedFrame": 864,
+        "exportSourceSeconds": 2.882,
+        "exportPredictedFrame": 864
+      },
+      {
+        "n": 7,
+        "pts": "0.233333",
+        "observedSourceFrame": 990,
+        "observedSourcePTS": 3.3,
+        "projectSourceSeconds": 3.3005,
+        "projectPredictedFrame": 990,
+        "exportSourceSeconds": 3.3005,
+        "exportPredictedFrame": 990
+      },
+      {
+        "n": 8,
+        "pts": "0.266667",
+        "observedSourceFrame": 1110,
+        "observedSourcePTS": 3.7,
+        "projectSourceSeconds": 3.701333,
+        "projectPredictedFrame": 1110,
+        "exportSourceSeconds": 3.701333,
+        "exportPredictedFrame": 1110
+      },
+      {
+        "n": 9,
+        "pts": "0.300000",
+        "observedSourceFrame": 1225,
+        "observedSourcePTS": 4.083333333333333,
+        "projectSourceSeconds": 4.0845,
+        "projectPredictedFrame": 1225,
+        "exportSourceSeconds": 4.0845,
+        "exportPredictedFrame": 1225
+      },
+      {
+        "n": 10,
+        "pts": "0.333333",
+        "observedSourceFrame": 1335,
+        "observedSourcePTS": 4.45,
+        "projectSourceSeconds": 4.45,
+        "projectPredictedFrame": 1335,
+        "exportSourceSeconds": 4.45,
+        "exportPredictedFrame": 1335
+      },
+      {
+        "n": 11,
+        "pts": "0.366667",
+        "observedSourceFrame": 1439,
+        "observedSourcePTS": 4.796666666666667,
+        "projectSourceSeconds": 4.797833,
+        "projectPredictedFrame": 1439,
+        "exportSourceSeconds": 4.797833,
+        "exportPredictedFrame": 1439
+      },
+      {
+        "n": 12,
+        "pts": "0.400000",
+        "observedSourceFrame": 1538,
+        "observedSourcePTS": 5.126666666666667,
+        "projectSourceSeconds": 5.128,
+        "projectPredictedFrame": 1538,
+        "exportSourceSeconds": 5.128,
+        "exportPredictedFrame": 1538
+      },
+      {
+        "n": 13,
+        "pts": "0.433333",
+        "observedSourceFrame": 1632,
+        "observedSourcePTS": 5.44,
+        "projectSourceSeconds": 5.4405,
+        "projectPredictedFrame": 1632,
+        "exportSourceSeconds": 5.4405,
+        "exportPredictedFrame": 1632
+      },
+      {
+        "n": 14,
+        "pts": "0.466667",
+        "observedSourceFrame": 1720,
+        "observedSourcePTS": 5.733333333333333,
+        "projectSourceSeconds": 5.735333,
+        "projectPredictedFrame": 1720,
+        "exportSourceSeconds": 5.735333,
+        "exportPredictedFrame": 1720
+      },
+      {
+        "n": 15,
+        "pts": "0.500000",
+        "observedSourceFrame": 1803,
+        "observedSourcePTS": 6.01,
+        "projectSourceSeconds": 6.0125,
+        "projectPredictedFrame": 1803,
+        "exportSourceSeconds": 6.0125,
+        "exportPredictedFrame": 1803
+      },
+      {
+        "n": 16,
+        "pts": "0.533333",
+        "observedSourceFrame": 1881,
+        "observedSourcePTS": 6.27,
+        "projectSourceSeconds": 6.272,
+        "projectPredictedFrame": 1881,
+        "exportSourceSeconds": 6.272,
+        "exportPredictedFrame": 1881
+      },
+      {
+        "n": 17,
+        "pts": "0.566667",
+        "observedSourceFrame": 1954,
+        "observedSourcePTS": 6.513333333333334,
+        "projectSourceSeconds": 6.513833,
+        "projectPredictedFrame": 1954,
+        "exportSourceSeconds": 6.513833,
+        "exportPredictedFrame": 1954
+      },
+      {
+        "n": 18,
+        "pts": "0.600000",
+        "observedSourceFrame": 2021,
+        "observedSourcePTS": 6.736666666666666,
+        "projectSourceSeconds": 6.738,
+        "projectPredictedFrame": 2021,
+        "exportSourceSeconds": 6.738,
+        "exportPredictedFrame": 2021
+      },
+      {
+        "n": 19,
+        "pts": "0.633333",
+        "observedSourceFrame": 2083,
+        "observedSourcePTS": 6.943333333333333,
+        "projectSourceSeconds": 6.9445,
+        "projectPredictedFrame": 2083,
+        "exportSourceSeconds": 6.9445,
+        "exportPredictedFrame": 2083
+      },
+      {
+        "n": 20,
+        "pts": "0.666667",
+        "observedSourceFrame": 2139,
+        "observedSourcePTS": 7.13,
+        "projectSourceSeconds": 7.133333,
+        "projectPredictedFrame": 2139,
+        "exportSourceSeconds": 7.133333,
+        "exportPredictedFrame": 2139
+      },
+      {
+        "n": 21,
+        "pts": "0.700000",
+        "observedSourceFrame": 2191,
+        "observedSourcePTS": 7.303333333333334,
+        "projectSourceSeconds": 7.3045,
+        "projectPredictedFrame": 2191,
+        "exportSourceSeconds": 7.3045,
+        "exportPredictedFrame": 2191
+      },
+      {
+        "n": 22,
+        "pts": "0.733333",
+        "observedSourceFrame": 2237,
+        "observedSourcePTS": 7.456666666666667,
+        "projectSourceSeconds": 7.458,
+        "projectPredictedFrame": 2237,
+        "exportSourceSeconds": 7.458,
+        "exportPredictedFrame": 2237
+      },
+      {
+        "n": 23,
+        "pts": "0.766667",
+        "observedSourceFrame": 2278,
+        "observedSourcePTS": 7.593333333333334,
+        "projectSourceSeconds": 7.593833,
+        "projectPredictedFrame": 2278,
+        "exportSourceSeconds": 7.593833,
+        "exportPredictedFrame": 2278
+      },
+      {
+        "n": 24,
+        "pts": "0.800000",
+        "observedSourceFrame": 2313,
+        "observedSourcePTS": 7.71,
+        "projectSourceSeconds": 7.712,
+        "projectPredictedFrame": 2313,
+        "exportSourceSeconds": 7.712,
+        "exportPredictedFrame": 2313
+      },
+      {
+        "n": 25,
+        "pts": "0.833333",
+        "observedSourceFrame": 2343,
+        "observedSourcePTS": 7.81,
+        "projectSourceSeconds": 7.8125,
+        "projectPredictedFrame": 2343,
+        "exportSourceSeconds": 7.8125,
+        "exportPredictedFrame": 2343
+      },
+      {
+        "n": 26,
+        "pts": "0.866667",
+        "observedSourceFrame": 2368,
+        "observedSourcePTS": 7.8933333333333335,
+        "projectSourceSeconds": 7.895333,
+        "projectPredictedFrame": 2368,
+        "exportSourceSeconds": 7.895333,
+        "exportPredictedFrame": 2368
+      },
+      {
+        "n": 27,
+        "pts": "0.900000",
+        "observedSourceFrame": 2388,
+        "observedSourcePTS": 7.96,
+        "projectSourceSeconds": 7.9605,
+        "projectPredictedFrame": 2388,
+        "exportSourceSeconds": 7.9605,
+        "exportPredictedFrame": 2388
+      },
+      {
+        "n": 28,
+        "pts": "0.933333",
+        "observedSourceFrame": 2402,
+        "observedSourcePTS": 8.006666666666666,
+        "projectSourceSeconds": 8.008,
+        "projectPredictedFrame": 2402,
+        "exportSourceSeconds": 8.008,
+        "exportPredictedFrame": 2402
+      },
+      {
+        "n": 29,
+        "pts": "0.966667",
+        "observedSourceFrame": 2411,
+        "observedSourcePTS": 8.036666666666667,
+        "projectSourceSeconds": 8.037833,
+        "projectPredictedFrame": 2411,
+        "exportSourceSeconds": 8.037833,
+        "exportPredictedFrame": 2411
+      }
+    ]
+  }
+]

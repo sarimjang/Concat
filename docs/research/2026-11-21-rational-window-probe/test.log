@@ -1,0 +1,46 @@
+
+running 15 tests
+test decimal_derived_windows ... OBS start=0 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=Some(8333333333333333/500000000000000000) frame_rational_end=Some(1/60)
+OBS start=1 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=Some(508333333333333333/500000000000000000) frame_rational_end=Some(61/60)
+OBS start=10 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=Some(5008333333333333333/500000000000000000) frame_rational_end=Some(601/60)
+OBS start=20 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=None frame_rational_end=Some(1201/60)
+OBS start=60 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=None frame_rational_end=Some(3601/60)
+OBS start=3600 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=None frame_rational_end=Some(216001/60)
+OBS start=14400 divisor=60 decimal=0.016666666666666666 duration=8333333333333333/500000000000000000 decimal_end=None frame_rational_end=Some(864001/60)
+OBS start=0 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=Some(8333333333333333/1000000000000000000) frame_rational_end=Some(1/120)
+OBS start=1 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=Some(1008333333333333333/1000000000000000000) frame_rational_end=Some(121/120)
+OBS start=10 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=None frame_rational_end=Some(1201/120)
+OBS start=20 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=None frame_rational_end=Some(2401/120)
+OBS start=60 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=None frame_rational_end=Some(7201/120)
+OBS start=3600 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=None frame_rational_end=Some(432001/120)
+OBS start=14400 divisor=120 decimal=0.008333333333333333 duration=8333333333333333/1000000000000000000 decimal_end=None frame_rational_end=Some(1728001/120)
+OBS start=0 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=Some(4166666666666667/1000000000000000000) frame_rational_end=Some(1/240)
+OBS start=1 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=Some(1004166666666666667/1000000000000000000) frame_rational_end=Some(241/240)
+OBS start=10 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=None frame_rational_end=Some(2401/240)
+OBS start=20 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=None frame_rational_end=Some(4801/240)
+OBS start=60 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=None frame_rational_end=Some(14401/240)
+OBS start=3600 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=None frame_rational_end=Some(864001/240)
+OBS start=14400 divisor=240 decimal=0.004166666666666667 duration=4166666666666667/1000000000000000000 decimal_end=None frame_rational_end=Some(3456001/240)
+SUMMARY windows=21 decimal_rejected=14 exact_controls_passed=21
+ok
+test imported_curve_duration_windows ... OBS rate_derived start=0 decimal=2.6666666666666665 duration=5333333333333333/2000000000000000 end=Some(5333333333333333/2000000000000000) exact_control=Some(8/3)
+OBS rate_derived start=3600 decimal=2.6666666666666665 duration=5333333333333333/2000000000000000 end=Some(7205333333333333333/2000000000000000) exact_control=Some(10808/3)
+OBS rate_derived start=7200 decimal=2.6666666666666665 duration=5333333333333333/2000000000000000 end=None exact_control=Some(21608/3)
+OBS rate_derived start=14400 decimal=2.6666666666666665 duration=5333333333333333/2000000000000000 end=None exact_control=Some(43208/3)
+ok
+test time::tests::a_checked_rate_refuses_what_no_video_has ... ok
+test time::tests::an_approximated_rate_is_the_closest_one_that_fits ... ok
+test time::tests::arithmetic_is_exact ... ok
+test time::tests::equal_values_written_differently_compare_equal ... ok
+test time::tests::floor_and_ceil_handle_negatives ... ok
+test time::tests::frame_boundaries_belong_to_the_frame_that_starts_there ... ok
+test time::tests::normalises_a_negative_denominator ... ok
+test time::tests::ntsc_never_drifts ... ok
+test time::tests::parses_ffmpeg_fractions ... ok
+test time::tests::parsing_a_value_past_i64_refuses_it ... ok
+test time::tests::ranges_are_half_open ... ok
+test time::tests::reduces_to_lowest_terms ... ok
+test time::tests::touching_ranges_do_not_overlap ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+

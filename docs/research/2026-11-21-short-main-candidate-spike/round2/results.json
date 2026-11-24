@@ -1,0 +1,683 @@
+{
+  "round": 2,
+  "routing_seam": "test-only PrototypeDuplicateShort Command through actual Editor; Studio not wired",
+  "source": "current repository src copied before scratch changes",
+  "modified_scratch_source_paths": [
+    "crates/concat-core/src/lib.rs",
+    "crates/concat-project/src/commands/linked_retime.rs",
+    "crates/concat-project/src/commands/mod.rs",
+    "crates/concat-project/src/commands/properties.rs",
+    "crates/concat-project/src/doc.rs",
+    "crates/concat-project/src/model.rs"
+  ],
+  "attempts": {
+    "attempt.1rdRi0": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 379 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.75s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "attempt.J16qbh": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 378 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "attempt.NSSZ2A": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 379 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.26s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "attempt.RyJ8KB": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 379 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.16s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "attempt.glvuUW": {
+      "project": {
+        "exit": 101,
+        "summaries": [
+          "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.53s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "attempt.txhghB": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.52s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "round2-attempt.5kEOP3": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 382 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=16667/1000000",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=video exact=16667/1000000",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test commands::linked_retime::candidate_tests::round2_prototype_duplicate_history_and_disk ... OBS round2 duplicate kind=text iteration=0 source=text id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=0 source=layer id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=0 source=video id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=2",
+          "test commands::linked_retime::candidate_tests::round2_prototype_placement_uses_short_gap_and_batch_rollback ... OBS round2 exact short gap placement and failed batch state rollback passed",
+          "test commands::linked_retime::candidate_tests::round2_unmarked_duplicate_control ... OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "round2-attempt.JkepAf": {
+      "project": {
+        "exit": 101,
+        "summaries": [
+          "test result: FAILED. 380 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS round2 engine source_duration id=main exact=8333/500000",
+          "test commands::linked_retime::candidate_tests::round2_prototype_duplicate_history_and_disk ... OBS round2 duplicate kind=text iteration=0 source=text id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=0 source=layer id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "test commands::linked_retime::candidate_tests::round2_prototype_placement_uses_short_gap_and_batch_rollback ... OBS round2 exact short gap placement and failed batch state rollback passed",
+          "test commands::linked_retime::candidate_tests::round2_unmarked_duplicate_control ... OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "round2-attempt.XzANtA": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 382 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=16667/1000000",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=video exact=16667/1000000",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test commands::linked_retime::candidate_tests::round2_prototype_duplicate_history_and_disk ... OBS round2 duplicate kind=text iteration=0 source=text id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=0 source=layer id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=0 source=video id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=2",
+          "test commands::linked_retime::candidate_tests::round2_prototype_placement_uses_short_gap_and_batch_rollback ... OBS round2 exact short gap placement and failed batch state rollback passed",
+          "test commands::linked_retime::candidate_tests::round2_unmarked_duplicate_control ... OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.20s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "round2-attempt.auxfuV": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 382 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=16667/1000000",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=video exact=16667/1000000",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test commands::linked_retime::candidate_tests::round2_prototype_duplicate_history_and_disk ... OBS round2 duplicate kind=text iteration=0 source=text id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=0 source=layer id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=0 source=video id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=2",
+          "test commands::linked_retime::candidate_tests::round2_prototype_placement_uses_short_gap_and_batch_rollback ... OBS round2 exact short gap placement and failed batch state rollback passed",
+          "test commands::linked_retime::candidate_tests::round2_unmarked_duplicate_control ... OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    },
+    "round2-attempt.sOmWcY": {
+      "project": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 382 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ],
+        "observations": [
+          "test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String(\"short-carry-v1\"))",
+          "test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None",
+          "test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=16667/1000000",
+          "OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=video exact=16667/1000000",
+          "OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=8333/500000",
+          "OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333",
+          "OBS round2 engine source_duration id=video exact=8333/500000",
+          "OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS round2 engine source_duration id=main exact=4167/250000",
+          "OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667",
+          "OBS round2 engine source_duration id=video exact=4167/250000",
+          "OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666",
+          "OBS main removed: v3 retained and children reopened short",
+          "test commands::linked_retime::candidate_tests::round2_prototype_duplicate_history_and_disk ... OBS round2 duplicate kind=text iteration=0 source=text id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=text iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=0 source=layer id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate kind=layer iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=1",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=0 source=video id=c3 start=0.008333333333333333 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=1 source=c3 id=c4 start=0.016666666666666666 duration=0.008333333333333333 rate=2",
+          "OBS round2 duplicate Video engine source_duration=8333/500000 exactly equals source engine coverage",
+          "OBS round2 duplicate kind=video iteration=2 source=c4 id=c5 start=0.025 duration=0.008333333333333333 rate=2",
+          "test commands::linked_retime::candidate_tests::round2_prototype_placement_uses_short_gap_and_batch_rollback ... OBS round2 exact short gap placement and failed batch state rollback passed",
+          "test commands::linked_retime::candidate_tests::round2_unmarked_duplicate_control ... OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged",
+          "test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations"
+        ]
+      },
+      "core": {
+        "exit": 0,
+        "summaries": [
+          "test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+        ],
+        "observations": [
+          "test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15",
+          "OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30",
+          "OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120",
+          "OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1",
+          "OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24",
+          "OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30",
+          "OBS lattice oracle 3360 dense cases plus 10 named cases passed"
+        ]
+      }
+    }
+  },
+  "candidate_policy_ready": false,
+  "blocker": "Unchanged Studio AddTextClip+MatchClip still inflates short Text; specialized test-only routing seam does not wire real UI",
+  "unexecuted": [
+    "native export/render/mux",
+    "app save workflow",
+    "genuine Module kind/clock DAG",
+    "actual Studio Video/Layer duplicate sequences",
+    "trim/split/curve/freeze/paste/redaction paths"
+  ]
+}

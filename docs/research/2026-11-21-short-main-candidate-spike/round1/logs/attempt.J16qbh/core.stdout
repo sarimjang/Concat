@@ -1,0 +1,104 @@
+   Compiling concat-core v0.2.9 (/private/tmp/concat-candidate-spike.2z85kp/src/crates/concat-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.80s
+     Running unittests src/lib.rs (/private/tmp/concat-candidate-spike.2z85kp/target/debug/build/concat-core/af8cbdcf6faa5d0e/out/concat_core-af8cbdcf6faa5d0e)
+
+running 76 tests
+test animate::tests::a_mask_rides_its_keys_absolutely ... ok
+test animate::tests::a_track_holds_its_ends_and_eases_between ... ok
+test animate::tests::an_animation_is_relative_to_the_clip ... ok
+test animate::tests::resampling_follows_the_curve_it_flattens ... ok
+test animate::tests::the_eases_bend_the_way_their_names_say ... ok
+test arena::tests::a_stale_handle_reads_as_empty_not_as_the_new_occupant ... ok
+test arena::tests::iteration_skips_holes ... ok
+test arena::tests::removing_twice_is_harmless ... ok
+test arena::tests::stores_and_returns_values ... ok
+test candidate_extent::candidate_lattice_oracle ... OBS lattice label=sole fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=between fps=30 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1
+OBS lattice label=terminal fps=30 origin=0 eligible=[31] legacy=30 module=32 combined=32 endpoint=16/15
+OBS lattice label=exact_end fps=30 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=nonzero_origin fps=30 origin=0.02 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/30
+OBS lattice label=sole fps=120 origin=0 eligible=[0] legacy=0 module=1 combined=1 endpoint=1/120
+OBS lattice label=between fps=120 origin=0 eligible=[] legacy=0 module=0 combined=0 endpoint=0/1
+OBS lattice label=terminal fps=120 origin=0 eligible=[124] legacy=120 module=125 combined=125 endpoint=25/24
+OBS lattice label=exact_end fps=120 origin=0 eligible=[0, 1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30
+OBS lattice label=nonzero_origin fps=120 origin=0.02 eligible=[1, 2, 3] legacy=0 module=4 combined=4 endpoint=1/30
+OBS lattice oracle 3360 dense cases plus 10 named cases passed
+ok
+test frame::tests::black_is_opaque ... ok
+test frame::tests::out_of_bounds_access_is_none_not_a_panic ... ok
+test frame::tests::rejects_a_buffer_of_the_wrong_size ... ok
+test frame::tests::rows_are_tightly_packed ... ok
+test frame::tests::set_and_read_a_pixel ... ok
+test frame::tests::transparent_is_clear ... ok
+test mask::tests::a_circle_is_exact_and_round_on_a_wide_picture ... ok
+test mask::tests::a_moved_mask_is_measured_from_its_own_centre ... ok
+test mask::tests::a_rectangle_rounds_its_corners ... ok
+test mask::tests::every_shape_keeps_its_middle_and_drops_its_far_corner ... ok
+test mask::tests::names_round_trip_and_nonsense_is_survivable ... ok
+test mask::tests::the_feather_is_a_smoothstep_centred_on_the_edge ... ok
+test mask::tests::the_heart_and_the_star_fill_their_box ... ok
+test mask::tests::the_line_and_the_band_turn_with_the_mask ... ok
+test retime::tests::a_flat_curve_is_a_constant_speed ... ok
+test retime::tests::a_smooth_bend_never_overshoots ... ok
+test retime::tests::a_smooth_curve_eases_through_its_points_and_its_area_is_exact ... ok
+test retime::tests::a_smooth_curve_stays_above_the_floor_so_consumed_always_rises ... ok
+test retime::tests::a_smooth_stretch_cut_in_two_is_the_same_cubic ... ok
+test retime::tests::nonsense_is_tidied_or_refused ... ok
+test retime::tests::pieces_add_up_to_the_whole ... ok
+test retime::tests::slopes_that_do_not_match_the_points_make_straight_lines ... ok
+test retime::tests::the_ends_are_anchored_and_the_area_is_exact ... ok
+test retime::tests::the_inverse_of_consumed_finds_the_fraction ... ok
+test retime::tests::the_inverse_undoes_consumed_on_smooth_and_stepped_curves ... ok
+test shader::tests::a_single_word_reveals_at_the_very_start ... ok
+test shader::tests::a_stage_draws_the_layer_shrunk_and_rounded_up ... ok
+test shader::tests::a_table_keeps_its_values_as_given ... ok
+test shader::tests::a_table_of_the_wrong_length_is_refused ... ok
+test shader::tests::the_identity_reveal_map_reveals_everywhere ... ok
+test shader::tests::the_identity_table_returns_what_it_is_given ... ok
+test shader::tests::word_rects_are_ordered_zero_to_full_and_outside_stays_revealed ... ok
+test time::tests::a_checked_rate_refuses_what_no_video_has ... ok
+test time::tests::an_approximated_rate_is_the_closest_one_that_fits ... ok
+test time::tests::arithmetic_is_exact ... ok
+test time::tests::equal_values_written_differently_compare_equal ... ok
+test time::tests::floor_and_ceil_handle_negatives ... ok
+test time::tests::frame_boundaries_belong_to_the_frame_that_starts_there ... ok
+test time::tests::normalises_a_negative_denominator ... ok
+test time::tests::ntsc_never_drifts ... ok
+test time::tests::parses_ffmpeg_fractions ... ok
+test time::tests::parsing_a_value_past_i64_refuses_it ... ok
+test time::tests::ranges_are_half_open ... ok
+test time::tests::reduces_to_lowest_terms ... ok
+test time::tests::touching_ranges_do_not_overlap ... ok
+test timeline::tests::a_clip_maps_timeline_time_to_source_time ... ok
+test timeline::tests::a_clip_that_consumes_no_source_has_no_inverse ... ok
+test timeline::tests::a_constant_rate_maps_source_time_back_exactly ... ok
+test timeline::tests::a_curve_bends_the_map ... ok
+test timeline::tests::a_curve_keeps_the_answer_inside_a_clip_off_the_microsecond_grid ... ok
+test timeline::tests::a_curve_maps_source_time_back_to_the_microsecond ... ok
+test timeline::tests::a_curve_round_trips_within_its_fastest_speed ... ok
+test timeline::tests::a_forward_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing ... ok
+test timeline::tests::a_held_clip_has_no_inverse ... ok
+test timeline::tests::a_held_clip_maps_every_instant_to_its_in_point ... ok
+test timeline::tests::a_stale_track_handle_does_not_leak_a_clip ... ok
+test timeline::tests::an_answer_too_fine_for_a_fraction_is_rounded_rather_than_overflowing ... ok
+test timeline::tests::an_in_point_offsets_the_source_time ... ok
+test timeline::tests::duration_is_the_end_of_the_last_clip ... ok
+test timeline::tests::finds_the_clip_under_the_playhead ... ok
+test timeline::tests::no_fade_means_no_attenuation ... ok
+test timeline::tests::removing_a_clip_unlinks_it_from_its_track ... ok
+test timeline::tests::removing_a_track_takes_its_clips_with_it ... ok
+test timeline::tests::speed_scales_the_source_time_map ... ok
+test timeline::tests::tracks_come_back_bottom_most_first ... ok
+test timeline::tests::video_fades_ramp_and_hold ... ok
+
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s
+
+   Doc-tests concat_core
+
+running 2 tests
+test crates/concat-core/src/arena.rs - arena (line 14) ... ok
+test crates/concat-core/src/time.rs - time (line 13) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+all doctests ran in 0.62s; merged doctests compilation took 0.39s

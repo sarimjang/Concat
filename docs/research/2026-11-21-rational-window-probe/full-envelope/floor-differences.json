@@ -1,0 +1,5042 @@
+[
+  {
+    "math": "0001_o0_exact_0_math_floor",
+    "decimal": "0030_o0_exact_0_legacy_decimal_floor",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "1/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0003_o0_exact_0_math_left",
+    "decimal": "0032_o0_exact_0_legacy_decimal_left",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0004_o0_exact_0_math_right",
+    "decimal": "0033_o0_exact_0_legacy_decimal_right",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "1/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0063_o0_exact_1_math_carry0",
+    "decimal": "0092_o0_exact_1_legacy_decimal_carry0",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0064_o0_exact_1_math_carry1",
+    "decimal": "0093_o0_exact_1_legacy_decimal_carry1",
+    "math_s": "1/60",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0065_o0_exact_1_math_carry2",
+    "decimal": "0094_o0_exact_1_legacy_decimal_carry2",
+    "math_s": "1/30",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0066_o0_exact_1_math_carry3",
+    "decimal": "0095_o0_exact_1_legacy_decimal_carry3",
+    "math_s": "1/20",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0067_o0_exact_1_math_carry4",
+    "decimal": "0096_o0_exact_1_legacy_decimal_carry4",
+    "math_s": "1/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0068_o0_exact_1_math_carry5",
+    "decimal": "0097_o0_exact_1_legacy_decimal_carry5",
+    "math_s": "1/12",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0069_o0_exact_1_math_carry6",
+    "decimal": "0098_o0_exact_1_legacy_decimal_carry6",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0070_o0_exact_1_math_carry7",
+    "decimal": "0099_o0_exact_1_legacy_decimal_carry7",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0071_o0_exact_1_math_carry8",
+    "decimal": "0100_o0_exact_1_legacy_decimal_carry8",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0072_o0_exact_1_math_carry9",
+    "decimal": "0101_o0_exact_1_legacy_decimal_carry9",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0073_o0_exact_1_math_carry10",
+    "decimal": "0102_o0_exact_1_legacy_decimal_carry10",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0074_o0_exact_1_math_carry11",
+    "decimal": "0103_o0_exact_1_legacy_decimal_carry11",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0075_o0_exact_1_math_carry12",
+    "decimal": "0104_o0_exact_1_legacy_decimal_carry12",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0076_o0_exact_1_math_carry13",
+    "decimal": "0105_o0_exact_1_legacy_decimal_carry13",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0077_o0_exact_1_math_carry14",
+    "decimal": "0106_o0_exact_1_legacy_decimal_carry14",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0078_o0_exact_1_math_carry15",
+    "decimal": "0107_o0_exact_1_legacy_decimal_carry15",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0079_o0_exact_1_math_carry16",
+    "decimal": "0108_o0_exact_1_legacy_decimal_carry16",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0080_o0_exact_1_math_carry17",
+    "decimal": "0109_o0_exact_1_legacy_decimal_carry17",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0081_o0_exact_1_math_carry18",
+    "decimal": "0110_o0_exact_1_legacy_decimal_carry18",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0082_o0_exact_1_math_carry19",
+    "decimal": "0111_o0_exact_1_legacy_decimal_carry19",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0083_o0_exact_1_math_carry20",
+    "decimal": "0112_o0_exact_1_legacy_decimal_carry20",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0084_o0_exact_1_math_carry21",
+    "decimal": "0113_o0_exact_1_legacy_decimal_carry21",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0085_o0_exact_1_math_carry22",
+    "decimal": "0114_o0_exact_1_legacy_decimal_carry22",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0086_o0_exact_1_math_carry23",
+    "decimal": "0115_o0_exact_1_legacy_decimal_carry23",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0121_o0_exact_2_math_carry0",
+    "decimal": "0150_o0_exact_2_legacy_decimal_carry0",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0122_o0_exact_2_math_carry1",
+    "decimal": "0151_o0_exact_2_legacy_decimal_carry1",
+    "math_s": "1/60",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0123_o0_exact_2_math_carry2",
+    "decimal": "0152_o0_exact_2_legacy_decimal_carry2",
+    "math_s": "1/30",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0124_o0_exact_2_math_carry3",
+    "decimal": "0153_o0_exact_2_legacy_decimal_carry3",
+    "math_s": "1/20",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0125_o0_exact_2_math_carry4",
+    "decimal": "0154_o0_exact_2_legacy_decimal_carry4",
+    "math_s": "1/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0126_o0_exact_2_math_carry5",
+    "decimal": "0155_o0_exact_2_legacy_decimal_carry5",
+    "math_s": "1/12",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0127_o0_exact_2_math_carry6",
+    "decimal": "0156_o0_exact_2_legacy_decimal_carry6",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0128_o0_exact_2_math_carry7",
+    "decimal": "0157_o0_exact_2_legacy_decimal_carry7",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0129_o0_exact_2_math_carry8",
+    "decimal": "0158_o0_exact_2_legacy_decimal_carry8",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0130_o0_exact_2_math_carry9",
+    "decimal": "0159_o0_exact_2_legacy_decimal_carry9",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0131_o0_exact_2_math_carry10",
+    "decimal": "0160_o0_exact_2_legacy_decimal_carry10",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0132_o0_exact_2_math_carry11",
+    "decimal": "0161_o0_exact_2_legacy_decimal_carry11",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0133_o0_exact_2_math_carry12",
+    "decimal": "0162_o0_exact_2_legacy_decimal_carry12",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0134_o0_exact_2_math_carry13",
+    "decimal": "0163_o0_exact_2_legacy_decimal_carry13",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0135_o0_exact_2_math_carry14",
+    "decimal": "0164_o0_exact_2_legacy_decimal_carry14",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0136_o0_exact_2_math_carry15",
+    "decimal": "0165_o0_exact_2_legacy_decimal_carry15",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0137_o0_exact_2_math_carry16",
+    "decimal": "0166_o0_exact_2_legacy_decimal_carry16",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0138_o0_exact_2_math_carry17",
+    "decimal": "0167_o0_exact_2_legacy_decimal_carry17",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0139_o0_exact_2_math_carry18",
+    "decimal": "0168_o0_exact_2_legacy_decimal_carry18",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0140_o0_exact_2_math_carry19",
+    "decimal": "0169_o0_exact_2_legacy_decimal_carry19",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0141_o0_exact_2_math_carry20",
+    "decimal": "0170_o0_exact_2_legacy_decimal_carry20",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0142_o0_exact_2_math_carry21",
+    "decimal": "0171_o0_exact_2_legacy_decimal_carry21",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0143_o0_exact_2_math_carry22",
+    "decimal": "0172_o0_exact_2_legacy_decimal_carry22",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0144_o0_exact_2_math_carry23",
+    "decimal": "0173_o0_exact_2_legacy_decimal_carry23",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0175_o0_exact_3_math_floor",
+    "decimal": "0204_o0_exact_3_legacy_decimal_floor",
+    "math_s": "8/9",
+    "math_d": "1/60",
+    "decimal_s": "8/9",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0237_o0_dec_0_math_carry0",
+    "decimal": "0266_o0_dec_0_legacy_decimal_carry0",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0238_o0_dec_0_math_carry1",
+    "decimal": "0267_o0_dec_0_legacy_decimal_carry1",
+    "math_s": "1/60",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0239_o0_dec_0_math_carry2",
+    "decimal": "0268_o0_dec_0_legacy_decimal_carry2",
+    "math_s": "1/30",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0240_o0_dec_0_math_carry3",
+    "decimal": "0269_o0_dec_0_legacy_decimal_carry3",
+    "math_s": "1/20",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0241_o0_dec_0_math_carry4",
+    "decimal": "0270_o0_dec_0_legacy_decimal_carry4",
+    "math_s": "1/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0242_o0_dec_0_math_carry5",
+    "decimal": "0271_o0_dec_0_legacy_decimal_carry5",
+    "math_s": "1/12",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0243_o0_dec_0_math_carry6",
+    "decimal": "0272_o0_dec_0_legacy_decimal_carry6",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0244_o0_dec_0_math_carry7",
+    "decimal": "0273_o0_dec_0_legacy_decimal_carry7",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0245_o0_dec_0_math_carry8",
+    "decimal": "0274_o0_dec_0_legacy_decimal_carry8",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0246_o0_dec_0_math_carry9",
+    "decimal": "0275_o0_dec_0_legacy_decimal_carry9",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0247_o0_dec_0_math_carry10",
+    "decimal": "0276_o0_dec_0_legacy_decimal_carry10",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0248_o0_dec_0_math_carry11",
+    "decimal": "0277_o0_dec_0_legacy_decimal_carry11",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0249_o0_dec_0_math_carry12",
+    "decimal": "0278_o0_dec_0_legacy_decimal_carry12",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0250_o0_dec_0_math_carry13",
+    "decimal": "0279_o0_dec_0_legacy_decimal_carry13",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0251_o0_dec_0_math_carry14",
+    "decimal": "0280_o0_dec_0_legacy_decimal_carry14",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0252_o0_dec_0_math_carry15",
+    "decimal": "0281_o0_dec_0_legacy_decimal_carry15",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0253_o0_dec_0_math_carry16",
+    "decimal": "0282_o0_dec_0_legacy_decimal_carry16",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0254_o0_dec_0_math_carry17",
+    "decimal": "0283_o0_dec_0_legacy_decimal_carry17",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0255_o0_dec_0_math_carry18",
+    "decimal": "0284_o0_dec_0_legacy_decimal_carry18",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0256_o0_dec_0_math_carry19",
+    "decimal": "0285_o0_dec_0_legacy_decimal_carry19",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0257_o0_dec_0_math_carry20",
+    "decimal": "0286_o0_dec_0_legacy_decimal_carry20",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0258_o0_dec_0_math_carry21",
+    "decimal": "0287_o0_dec_0_legacy_decimal_carry21",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0259_o0_dec_0_math_carry22",
+    "decimal": "0288_o0_dec_0_legacy_decimal_carry22",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0260_o0_dec_0_math_carry23",
+    "decimal": "0289_o0_dec_0_legacy_decimal_carry23",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0295_o0_dec_1_math_carry0",
+    "decimal": "0324_o0_dec_1_legacy_decimal_carry0",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0296_o0_dec_1_math_carry1",
+    "decimal": "0325_o0_dec_1_legacy_decimal_carry1",
+    "math_s": "1/60",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0297_o0_dec_1_math_carry2",
+    "decimal": "0326_o0_dec_1_legacy_decimal_carry2",
+    "math_s": "1/30",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0298_o0_dec_1_math_carry3",
+    "decimal": "0327_o0_dec_1_legacy_decimal_carry3",
+    "math_s": "1/20",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0299_o0_dec_1_math_carry4",
+    "decimal": "0328_o0_dec_1_legacy_decimal_carry4",
+    "math_s": "1/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0300_o0_dec_1_math_carry5",
+    "decimal": "0329_o0_dec_1_legacy_decimal_carry5",
+    "math_s": "1/12",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0301_o0_dec_1_math_carry6",
+    "decimal": "0330_o0_dec_1_legacy_decimal_carry6",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0302_o0_dec_1_math_carry7",
+    "decimal": "0331_o0_dec_1_legacy_decimal_carry7",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0303_o0_dec_1_math_carry8",
+    "decimal": "0332_o0_dec_1_legacy_decimal_carry8",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0304_o0_dec_1_math_carry9",
+    "decimal": "0333_o0_dec_1_legacy_decimal_carry9",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0305_o0_dec_1_math_carry10",
+    "decimal": "0334_o0_dec_1_legacy_decimal_carry10",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0306_o0_dec_1_math_carry11",
+    "decimal": "0335_o0_dec_1_legacy_decimal_carry11",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0307_o0_dec_1_math_carry12",
+    "decimal": "0336_o0_dec_1_legacy_decimal_carry12",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0308_o0_dec_1_math_carry13",
+    "decimal": "0337_o0_dec_1_legacy_decimal_carry13",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0309_o0_dec_1_math_carry14",
+    "decimal": "0338_o0_dec_1_legacy_decimal_carry14",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0310_o0_dec_1_math_carry15",
+    "decimal": "0339_o0_dec_1_legacy_decimal_carry15",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0311_o0_dec_1_math_carry16",
+    "decimal": "0340_o0_dec_1_legacy_decimal_carry16",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0312_o0_dec_1_math_carry17",
+    "decimal": "0341_o0_dec_1_legacy_decimal_carry17",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0313_o0_dec_1_math_carry18",
+    "decimal": "0342_o0_dec_1_legacy_decimal_carry18",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0314_o0_dec_1_math_carry19",
+    "decimal": "0343_o0_dec_1_legacy_decimal_carry19",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0315_o0_dec_1_math_carry20",
+    "decimal": "0344_o0_dec_1_legacy_decimal_carry20",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0316_o0_dec_1_math_carry21",
+    "decimal": "0345_o0_dec_1_legacy_decimal_carry21",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0317_o0_dec_1_math_carry22",
+    "decimal": "0346_o0_dec_1_legacy_decimal_carry22",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0318_o0_dec_1_math_carry23",
+    "decimal": "0347_o0_dec_1_legacy_decimal_carry23",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0353_o0_dec_2_math_carry0",
+    "decimal": "0382_o0_dec_2_legacy_decimal_carry0",
+    "math_s": "0/1",
+    "math_d": "1/60",
+    "decimal_s": "0/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0354_o0_dec_2_math_carry1",
+    "decimal": "0383_o0_dec_2_legacy_decimal_carry1",
+    "math_s": "1/60",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0355_o0_dec_2_math_carry2",
+    "decimal": "0384_o0_dec_2_legacy_decimal_carry2",
+    "math_s": "1/30",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0356_o0_dec_2_math_carry3",
+    "decimal": "0385_o0_dec_2_legacy_decimal_carry3",
+    "math_s": "1/20",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0357_o0_dec_2_math_carry4",
+    "decimal": "0386_o0_dec_2_legacy_decimal_carry4",
+    "math_s": "1/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0358_o0_dec_2_math_carry5",
+    "decimal": "0387_o0_dec_2_legacy_decimal_carry5",
+    "math_s": "1/12",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0359_o0_dec_2_math_carry6",
+    "decimal": "0388_o0_dec_2_legacy_decimal_carry6",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0360_o0_dec_2_math_carry7",
+    "decimal": "0389_o0_dec_2_legacy_decimal_carry7",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0361_o0_dec_2_math_carry8",
+    "decimal": "0390_o0_dec_2_legacy_decimal_carry8",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0362_o0_dec_2_math_carry9",
+    "decimal": "0391_o0_dec_2_legacy_decimal_carry9",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0363_o0_dec_2_math_carry10",
+    "decimal": "0392_o0_dec_2_legacy_decimal_carry10",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0364_o0_dec_2_math_carry11",
+    "decimal": "0393_o0_dec_2_legacy_decimal_carry11",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0365_o0_dec_2_math_carry12",
+    "decimal": "0394_o0_dec_2_legacy_decimal_carry12",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0366_o0_dec_2_math_carry13",
+    "decimal": "0395_o0_dec_2_legacy_decimal_carry13",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0367_o0_dec_2_math_carry14",
+    "decimal": "0396_o0_dec_2_legacy_decimal_carry14",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0368_o0_dec_2_math_carry15",
+    "decimal": "0397_o0_dec_2_legacy_decimal_carry15",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "24999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0369_o0_dec_2_math_carry16",
+    "decimal": "0398_o0_dec_2_legacy_decimal_carry16",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0370_o0_dec_2_math_carry17",
+    "decimal": "0399_o0_dec_2_legacy_decimal_carry17",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0371_o0_dec_2_math_carry18",
+    "decimal": "0400_o0_dec_2_legacy_decimal_carry18",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0372_o0_dec_2_math_carry19",
+    "decimal": "0401_o0_dec_2_legacy_decimal_carry19",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0373_o0_dec_2_math_carry20",
+    "decimal": "0402_o0_dec_2_legacy_decimal_carry20",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "8333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0374_o0_dec_2_math_carry21",
+    "decimal": "0403_o0_dec_2_legacy_decimal_carry21",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0375_o0_dec_2_math_carry22",
+    "decimal": "0404_o0_dec_2_legacy_decimal_carry22",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "91666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0376_o0_dec_2_math_carry23",
+    "decimal": "0405_o0_dec_2_legacy_decimal_carry23",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0407_o0_dec_3_math_floor",
+    "decimal": "0436_o0_dec_3_legacy_decimal_floor",
+    "math_s": "5333333333333333/6000000000000000",
+    "math_d": "1/60",
+    "decimal_s": "5333333333333333/6000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0464_o0_math_narrow_input_right",
+    "decimal": "0465_o0_legacy_decimal_narrow_input_right",
+    "math_s": "59/60",
+    "math_d": "1/60",
+    "decimal_s": "491666666666666667/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0467_o1_exact_0_math_floor",
+    "decimal": "0496_o1_exact_0_legacy_decimal_floor",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "150000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0469_o1_exact_0_math_left",
+    "decimal": "0498_o1_exact_0_legacy_decimal_left",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0470_o1_exact_0_math_right",
+    "decimal": "0499_o1_exact_0_legacy_decimal_right",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "150000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0529_o1_exact_1_math_carry0",
+    "decimal": "0558_o1_exact_1_legacy_decimal_carry0",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0530_o1_exact_1_math_carry1",
+    "decimal": "0559_o1_exact_1_legacy_decimal_carry1",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0531_o1_exact_1_math_carry2",
+    "decimal": "0560_o1_exact_1_legacy_decimal_carry2",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "33333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0532_o1_exact_1_math_carry3",
+    "decimal": "0561_o1_exact_1_legacy_decimal_carry3",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0533_o1_exact_1_math_carry4",
+    "decimal": "0562_o1_exact_1_legacy_decimal_carry4",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "20833333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0534_o1_exact_1_math_carry5",
+    "decimal": "0563_o1_exact_1_legacy_decimal_carry5",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "18333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0535_o1_exact_1_math_carry6",
+    "decimal": "0564_o1_exact_1_legacy_decimal_carry6",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "49999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0536_o1_exact_1_math_carry7",
+    "decimal": "0565_o1_exact_1_legacy_decimal_carry7",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0537_o1_exact_1_math_carry8",
+    "decimal": "0566_o1_exact_1_legacy_decimal_carry8",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "14583333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0538_o1_exact_1_math_carry9",
+    "decimal": "0567_o1_exact_1_legacy_decimal_carry9",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "124999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0539_o1_exact_1_math_carry10",
+    "decimal": "0568_o1_exact_1_legacy_decimal_carry10",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "13333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0540_o1_exact_1_math_carry11",
+    "decimal": "0569_o1_exact_1_legacy_decimal_carry11",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0541_o1_exact_1_math_carry12",
+    "decimal": "0570_o1_exact_1_legacy_decimal_carry12",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "37499999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0542_o1_exact_1_math_carry13",
+    "decimal": "0571_o1_exact_1_legacy_decimal_carry13",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0543_o1_exact_1_math_carry14",
+    "decimal": "0572_o1_exact_1_legacy_decimal_carry14",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "83333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0544_o1_exact_1_math_carry15",
+    "decimal": "0573_o1_exact_1_legacy_decimal_carry15",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "34999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0545_o1_exact_1_math_carry16",
+    "decimal": "0574_o1_exact_1_legacy_decimal_carry16",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "11458333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0546_o1_exact_1_math_carry17",
+    "decimal": "0575_o1_exact_1_legacy_decimal_carry17",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0547_o1_exact_1_math_carry18",
+    "decimal": "0576_o1_exact_1_legacy_decimal_carry18",
+    "math_s": "2/5",
+    "math_d": "1/60",
+    "decimal_s": "99999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0548_o1_exact_1_math_carry19",
+    "decimal": "0577_o1_exact_1_legacy_decimal_carry19",
+    "math_s": "5/12",
+    "math_d": "1/60",
+    "decimal_s": "208333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0549_o1_exact_1_math_carry20",
+    "decimal": "0578_o1_exact_1_legacy_decimal_carry20",
+    "math_s": "13/30",
+    "math_d": "1/60",
+    "decimal_s": "10833333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0550_o1_exact_1_math_carry21",
+    "decimal": "0579_o1_exact_1_legacy_decimal_carry21",
+    "math_s": "9/20",
+    "math_d": "1/60",
+    "decimal_s": "224999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0551_o1_exact_1_math_carry22",
+    "decimal": "0580_o1_exact_1_legacy_decimal_carry22",
+    "math_s": "7/15",
+    "math_d": "1/60",
+    "decimal_s": "116666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0552_o1_exact_1_math_carry23",
+    "decimal": "0581_o1_exact_1_legacy_decimal_carry23",
+    "math_s": "29/60",
+    "math_d": "1/60",
+    "decimal_s": "241666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0587_o1_exact_2_math_carry0",
+    "decimal": "0616_o1_exact_2_legacy_decimal_carry0",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0588_o1_exact_2_math_carry1",
+    "decimal": "0617_o1_exact_2_legacy_decimal_carry1",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0589_o1_exact_2_math_carry2",
+    "decimal": "0618_o1_exact_2_legacy_decimal_carry2",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "33333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0590_o1_exact_2_math_carry3",
+    "decimal": "0619_o1_exact_2_legacy_decimal_carry3",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0591_o1_exact_2_math_carry4",
+    "decimal": "0620_o1_exact_2_legacy_decimal_carry4",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "20833333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0592_o1_exact_2_math_carry5",
+    "decimal": "0621_o1_exact_2_legacy_decimal_carry5",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "18333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0593_o1_exact_2_math_carry6",
+    "decimal": "0622_o1_exact_2_legacy_decimal_carry6",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "49999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0594_o1_exact_2_math_carry7",
+    "decimal": "0623_o1_exact_2_legacy_decimal_carry7",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0595_o1_exact_2_math_carry8",
+    "decimal": "0624_o1_exact_2_legacy_decimal_carry8",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "14583333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0596_o1_exact_2_math_carry9",
+    "decimal": "0625_o1_exact_2_legacy_decimal_carry9",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "124999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0597_o1_exact_2_math_carry10",
+    "decimal": "0626_o1_exact_2_legacy_decimal_carry10",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "13333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0598_o1_exact_2_math_carry11",
+    "decimal": "0627_o1_exact_2_legacy_decimal_carry11",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0599_o1_exact_2_math_carry12",
+    "decimal": "0628_o1_exact_2_legacy_decimal_carry12",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "37499999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0600_o1_exact_2_math_carry13",
+    "decimal": "0629_o1_exact_2_legacy_decimal_carry13",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0601_o1_exact_2_math_carry14",
+    "decimal": "0630_o1_exact_2_legacy_decimal_carry14",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "83333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0602_o1_exact_2_math_carry15",
+    "decimal": "0631_o1_exact_2_legacy_decimal_carry15",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "34999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0603_o1_exact_2_math_carry16",
+    "decimal": "0632_o1_exact_2_legacy_decimal_carry16",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "11458333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0604_o1_exact_2_math_carry17",
+    "decimal": "0633_o1_exact_2_legacy_decimal_carry17",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0605_o1_exact_2_math_carry18",
+    "decimal": "0634_o1_exact_2_legacy_decimal_carry18",
+    "math_s": "2/5",
+    "math_d": "1/60",
+    "decimal_s": "99999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0606_o1_exact_2_math_carry19",
+    "decimal": "0635_o1_exact_2_legacy_decimal_carry19",
+    "math_s": "5/12",
+    "math_d": "1/60",
+    "decimal_s": "208333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0607_o1_exact_2_math_carry20",
+    "decimal": "0636_o1_exact_2_legacy_decimal_carry20",
+    "math_s": "13/30",
+    "math_d": "1/60",
+    "decimal_s": "10833333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0608_o1_exact_2_math_carry21",
+    "decimal": "0637_o1_exact_2_legacy_decimal_carry21",
+    "math_s": "9/20",
+    "math_d": "1/60",
+    "decimal_s": "224999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0609_o1_exact_2_math_carry22",
+    "decimal": "0638_o1_exact_2_legacy_decimal_carry22",
+    "math_s": "7/15",
+    "math_d": "1/60",
+    "decimal_s": "116666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0610_o1_exact_2_math_carry23",
+    "decimal": "0639_o1_exact_2_legacy_decimal_carry23",
+    "math_s": "29/60",
+    "math_d": "1/60",
+    "decimal_s": "241666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0641_o1_exact_3_math_floor",
+    "decimal": "0670_o1_exact_3_legacy_decimal_floor",
+    "math_s": "89/90",
+    "math_d": "1/60",
+    "decimal_s": "89/90",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0703_o1_dec_0_math_carry0",
+    "decimal": "0732_o1_dec_0_legacy_decimal_carry0",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0704_o1_dec_0_math_carry1",
+    "decimal": "0733_o1_dec_0_legacy_decimal_carry1",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0705_o1_dec_0_math_carry2",
+    "decimal": "0734_o1_dec_0_legacy_decimal_carry2",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "33333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0706_o1_dec_0_math_carry3",
+    "decimal": "0735_o1_dec_0_legacy_decimal_carry3",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0707_o1_dec_0_math_carry4",
+    "decimal": "0736_o1_dec_0_legacy_decimal_carry4",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "20833333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0708_o1_dec_0_math_carry5",
+    "decimal": "0737_o1_dec_0_legacy_decimal_carry5",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "18333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0709_o1_dec_0_math_carry6",
+    "decimal": "0738_o1_dec_0_legacy_decimal_carry6",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "49999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0710_o1_dec_0_math_carry7",
+    "decimal": "0739_o1_dec_0_legacy_decimal_carry7",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0711_o1_dec_0_math_carry8",
+    "decimal": "0740_o1_dec_0_legacy_decimal_carry8",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "14583333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0712_o1_dec_0_math_carry9",
+    "decimal": "0741_o1_dec_0_legacy_decimal_carry9",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "124999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0713_o1_dec_0_math_carry10",
+    "decimal": "0742_o1_dec_0_legacy_decimal_carry10",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "13333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0714_o1_dec_0_math_carry11",
+    "decimal": "0743_o1_dec_0_legacy_decimal_carry11",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0715_o1_dec_0_math_carry12",
+    "decimal": "0744_o1_dec_0_legacy_decimal_carry12",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "37499999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0716_o1_dec_0_math_carry13",
+    "decimal": "0745_o1_dec_0_legacy_decimal_carry13",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0717_o1_dec_0_math_carry14",
+    "decimal": "0746_o1_dec_0_legacy_decimal_carry14",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "83333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0718_o1_dec_0_math_carry15",
+    "decimal": "0747_o1_dec_0_legacy_decimal_carry15",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "34999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0719_o1_dec_0_math_carry16",
+    "decimal": "0748_o1_dec_0_legacy_decimal_carry16",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "11458333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0720_o1_dec_0_math_carry17",
+    "decimal": "0749_o1_dec_0_legacy_decimal_carry17",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0721_o1_dec_0_math_carry18",
+    "decimal": "0750_o1_dec_0_legacy_decimal_carry18",
+    "math_s": "2/5",
+    "math_d": "1/60",
+    "decimal_s": "99999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0722_o1_dec_0_math_carry19",
+    "decimal": "0751_o1_dec_0_legacy_decimal_carry19",
+    "math_s": "5/12",
+    "math_d": "1/60",
+    "decimal_s": "208333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0723_o1_dec_0_math_carry20",
+    "decimal": "0752_o1_dec_0_legacy_decimal_carry20",
+    "math_s": "13/30",
+    "math_d": "1/60",
+    "decimal_s": "10833333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0724_o1_dec_0_math_carry21",
+    "decimal": "0753_o1_dec_0_legacy_decimal_carry21",
+    "math_s": "9/20",
+    "math_d": "1/60",
+    "decimal_s": "224999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0725_o1_dec_0_math_carry22",
+    "decimal": "0754_o1_dec_0_legacy_decimal_carry22",
+    "math_s": "7/15",
+    "math_d": "1/60",
+    "decimal_s": "116666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0726_o1_dec_0_math_carry23",
+    "decimal": "0755_o1_dec_0_legacy_decimal_carry23",
+    "math_s": "29/60",
+    "math_d": "1/60",
+    "decimal_s": "241666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0761_o1_dec_1_math_carry0",
+    "decimal": "0790_o1_dec_1_legacy_decimal_carry0",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0762_o1_dec_1_math_carry1",
+    "decimal": "0791_o1_dec_1_legacy_decimal_carry1",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0763_o1_dec_1_math_carry2",
+    "decimal": "0792_o1_dec_1_legacy_decimal_carry2",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "33333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0764_o1_dec_1_math_carry3",
+    "decimal": "0793_o1_dec_1_legacy_decimal_carry3",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0765_o1_dec_1_math_carry4",
+    "decimal": "0794_o1_dec_1_legacy_decimal_carry4",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "20833333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0766_o1_dec_1_math_carry5",
+    "decimal": "0795_o1_dec_1_legacy_decimal_carry5",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "18333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0767_o1_dec_1_math_carry6",
+    "decimal": "0796_o1_dec_1_legacy_decimal_carry6",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "49999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0768_o1_dec_1_math_carry7",
+    "decimal": "0797_o1_dec_1_legacy_decimal_carry7",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0769_o1_dec_1_math_carry8",
+    "decimal": "0798_o1_dec_1_legacy_decimal_carry8",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "14583333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0770_o1_dec_1_math_carry9",
+    "decimal": "0799_o1_dec_1_legacy_decimal_carry9",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "124999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0771_o1_dec_1_math_carry10",
+    "decimal": "0800_o1_dec_1_legacy_decimal_carry10",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "13333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0772_o1_dec_1_math_carry11",
+    "decimal": "0801_o1_dec_1_legacy_decimal_carry11",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0773_o1_dec_1_math_carry12",
+    "decimal": "0802_o1_dec_1_legacy_decimal_carry12",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "37499999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0774_o1_dec_1_math_carry13",
+    "decimal": "0803_o1_dec_1_legacy_decimal_carry13",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0775_o1_dec_1_math_carry14",
+    "decimal": "0804_o1_dec_1_legacy_decimal_carry14",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "83333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0776_o1_dec_1_math_carry15",
+    "decimal": "0805_o1_dec_1_legacy_decimal_carry15",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "34999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0777_o1_dec_1_math_carry16",
+    "decimal": "0806_o1_dec_1_legacy_decimal_carry16",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "11458333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0778_o1_dec_1_math_carry17",
+    "decimal": "0807_o1_dec_1_legacy_decimal_carry17",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0779_o1_dec_1_math_carry18",
+    "decimal": "0808_o1_dec_1_legacy_decimal_carry18",
+    "math_s": "2/5",
+    "math_d": "1/60",
+    "decimal_s": "99999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0780_o1_dec_1_math_carry19",
+    "decimal": "0809_o1_dec_1_legacy_decimal_carry19",
+    "math_s": "5/12",
+    "math_d": "1/60",
+    "decimal_s": "208333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0781_o1_dec_1_math_carry20",
+    "decimal": "0810_o1_dec_1_legacy_decimal_carry20",
+    "math_s": "13/30",
+    "math_d": "1/60",
+    "decimal_s": "10833333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0782_o1_dec_1_math_carry21",
+    "decimal": "0811_o1_dec_1_legacy_decimal_carry21",
+    "math_s": "9/20",
+    "math_d": "1/60",
+    "decimal_s": "224999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0783_o1_dec_1_math_carry22",
+    "decimal": "0812_o1_dec_1_legacy_decimal_carry22",
+    "math_s": "7/15",
+    "math_d": "1/60",
+    "decimal_s": "116666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0784_o1_dec_1_math_carry23",
+    "decimal": "0813_o1_dec_1_legacy_decimal_carry23",
+    "math_s": "29/60",
+    "math_d": "1/60",
+    "decimal_s": "241666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0819_o1_dec_2_math_carry0",
+    "decimal": "0848_o1_dec_2_legacy_decimal_carry0",
+    "math_s": "1/10",
+    "math_d": "1/60",
+    "decimal_s": "1/10",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0820_o1_dec_2_math_carry1",
+    "decimal": "0849_o1_dec_2_legacy_decimal_carry1",
+    "math_s": "7/60",
+    "math_d": "1/60",
+    "decimal_s": "58333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0821_o1_dec_2_math_carry2",
+    "decimal": "0850_o1_dec_2_legacy_decimal_carry2",
+    "math_s": "2/15",
+    "math_d": "1/60",
+    "decimal_s": "33333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0822_o1_dec_2_math_carry3",
+    "decimal": "0851_o1_dec_2_legacy_decimal_carry3",
+    "math_s": "3/20",
+    "math_d": "1/60",
+    "decimal_s": "74999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0823_o1_dec_2_math_carry4",
+    "decimal": "0852_o1_dec_2_legacy_decimal_carry4",
+    "math_s": "1/6",
+    "math_d": "1/60",
+    "decimal_s": "20833333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0824_o1_dec_2_math_carry5",
+    "decimal": "0853_o1_dec_2_legacy_decimal_carry5",
+    "math_s": "11/60",
+    "math_d": "1/60",
+    "decimal_s": "18333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0825_o1_dec_2_math_carry6",
+    "decimal": "0854_o1_dec_2_legacy_decimal_carry6",
+    "math_s": "1/5",
+    "math_d": "1/60",
+    "decimal_s": "49999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0826_o1_dec_2_math_carry7",
+    "decimal": "0855_o1_dec_2_legacy_decimal_carry7",
+    "math_s": "13/60",
+    "math_d": "1/60",
+    "decimal_s": "108333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0827_o1_dec_2_math_carry8",
+    "decimal": "0856_o1_dec_2_legacy_decimal_carry8",
+    "math_s": "7/30",
+    "math_d": "1/60",
+    "decimal_s": "14583333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0828_o1_dec_2_math_carry9",
+    "decimal": "0857_o1_dec_2_legacy_decimal_carry9",
+    "math_s": "1/4",
+    "math_d": "1/60",
+    "decimal_s": "124999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0829_o1_dec_2_math_carry10",
+    "decimal": "0858_o1_dec_2_legacy_decimal_carry10",
+    "math_s": "4/15",
+    "math_d": "1/60",
+    "decimal_s": "13333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0830_o1_dec_2_math_carry11",
+    "decimal": "0859_o1_dec_2_legacy_decimal_carry11",
+    "math_s": "17/60",
+    "math_d": "1/60",
+    "decimal_s": "141666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0831_o1_dec_2_math_carry12",
+    "decimal": "0860_o1_dec_2_legacy_decimal_carry12",
+    "math_s": "3/10",
+    "math_d": "1/60",
+    "decimal_s": "37499999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0832_o1_dec_2_math_carry13",
+    "decimal": "0861_o1_dec_2_legacy_decimal_carry13",
+    "math_s": "19/60",
+    "math_d": "1/60",
+    "decimal_s": "158333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0833_o1_dec_2_math_carry14",
+    "decimal": "0862_o1_dec_2_legacy_decimal_carry14",
+    "math_s": "1/3",
+    "math_d": "1/60",
+    "decimal_s": "83333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0834_o1_dec_2_math_carry15",
+    "decimal": "0863_o1_dec_2_legacy_decimal_carry15",
+    "math_s": "7/20",
+    "math_d": "1/60",
+    "decimal_s": "34999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0835_o1_dec_2_math_carry16",
+    "decimal": "0864_o1_dec_2_legacy_decimal_carry16",
+    "math_s": "11/30",
+    "math_d": "1/60",
+    "decimal_s": "11458333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0836_o1_dec_2_math_carry17",
+    "decimal": "0865_o1_dec_2_legacy_decimal_carry17",
+    "math_s": "23/60",
+    "math_d": "1/60",
+    "decimal_s": "191666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0837_o1_dec_2_math_carry18",
+    "decimal": "0866_o1_dec_2_legacy_decimal_carry18",
+    "math_s": "2/5",
+    "math_d": "1/60",
+    "decimal_s": "99999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0838_o1_dec_2_math_carry19",
+    "decimal": "0867_o1_dec_2_legacy_decimal_carry19",
+    "math_s": "5/12",
+    "math_d": "1/60",
+    "decimal_s": "208333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0839_o1_dec_2_math_carry20",
+    "decimal": "0868_o1_dec_2_legacy_decimal_carry20",
+    "math_s": "13/30",
+    "math_d": "1/60",
+    "decimal_s": "10833333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0840_o1_dec_2_math_carry21",
+    "decimal": "0869_o1_dec_2_legacy_decimal_carry21",
+    "math_s": "9/20",
+    "math_d": "1/60",
+    "decimal_s": "224999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0841_o1_dec_2_math_carry22",
+    "decimal": "0870_o1_dec_2_legacy_decimal_carry22",
+    "math_s": "7/15",
+    "math_d": "1/60",
+    "decimal_s": "116666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0842_o1_dec_2_math_carry23",
+    "decimal": "0871_o1_dec_2_legacy_decimal_carry23",
+    "math_s": "29/60",
+    "math_d": "1/60",
+    "decimal_s": "241666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0873_o1_dec_3_math_floor",
+    "decimal": "0902_o1_dec_3_legacy_decimal_floor",
+    "math_s": "5933333333333333/6000000000000000",
+    "math_d": "1/60",
+    "decimal_s": "5933333333333333/6000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0930_o1_math_narrow_input_right",
+    "decimal": "0931_o1_legacy_decimal_narrow_input_right",
+    "math_s": "13/12",
+    "math_d": "1/60",
+    "decimal_s": "541666666666666667/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0933_o2_exact_0_math_floor",
+    "decimal": "0962_o2_exact_0_legacy_decimal_floor",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "15000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0935_o2_exact_0_math_left",
+    "decimal": "0964_o2_exact_0_legacy_decimal_left",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0936_o2_exact_0_math_right",
+    "decimal": "0965_o2_exact_0_legacy_decimal_right",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "15000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0995_o2_exact_1_math_carry0",
+    "decimal": "1024_o2_exact_1_legacy_decimal_carry0",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0996_o2_exact_1_math_carry1",
+    "decimal": "1025_o2_exact_1_legacy_decimal_carry1",
+    "math_s": "601/60",
+    "math_d": "1/60",
+    "decimal_s": "5008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0997_o2_exact_1_math_carry2",
+    "decimal": "1026_o2_exact_1_legacy_decimal_carry2",
+    "math_s": "301/30",
+    "math_d": "1/60",
+    "decimal_s": "2508333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0998_o2_exact_1_math_carry3",
+    "decimal": "1027_o2_exact_1_legacy_decimal_carry3",
+    "math_s": "201/20",
+    "math_d": "1/60",
+    "decimal_s": "5024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "0999_o2_exact_1_math_carry4",
+    "decimal": "1028_o2_exact_1_legacy_decimal_carry4",
+    "math_s": "151/15",
+    "math_d": "1/60",
+    "decimal_s": "1258333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1000_o2_exact_1_math_carry5",
+    "decimal": "1029_o2_exact_1_legacy_decimal_carry5",
+    "math_s": "121/12",
+    "math_d": "1/60",
+    "decimal_s": "1008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1001_o2_exact_1_math_carry6",
+    "decimal": "1030_o2_exact_1_legacy_decimal_carry6",
+    "math_s": "101/10",
+    "math_d": "1/60",
+    "decimal_s": "2524999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1002_o2_exact_1_math_carry7",
+    "decimal": "1031_o2_exact_1_legacy_decimal_carry7",
+    "math_s": "607/60",
+    "math_d": "1/60",
+    "decimal_s": "5058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1003_o2_exact_1_math_carry8",
+    "decimal": "1032_o2_exact_1_legacy_decimal_carry8",
+    "math_s": "152/15",
+    "math_d": "1/60",
+    "decimal_s": "633333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1004_o2_exact_1_math_carry9",
+    "decimal": "1033_o2_exact_1_legacy_decimal_carry9",
+    "math_s": "203/20",
+    "math_d": "1/60",
+    "decimal_s": "5074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1005_o2_exact_1_math_carry10",
+    "decimal": "1034_o2_exact_1_legacy_decimal_carry10",
+    "math_s": "61/6",
+    "math_d": "1/60",
+    "decimal_s": "508333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1006_o2_exact_1_math_carry11",
+    "decimal": "1035_o2_exact_1_legacy_decimal_carry11",
+    "math_s": "611/60",
+    "math_d": "1/60",
+    "decimal_s": "5091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1007_o2_exact_1_math_carry12",
+    "decimal": "1036_o2_exact_1_legacy_decimal_carry12",
+    "math_s": "51/5",
+    "math_d": "1/60",
+    "decimal_s": "1274999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1008_o2_exact_1_math_carry13",
+    "decimal": "1037_o2_exact_1_legacy_decimal_carry13",
+    "math_s": "613/60",
+    "math_d": "1/60",
+    "decimal_s": "5108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1009_o2_exact_1_math_carry14",
+    "decimal": "1038_o2_exact_1_legacy_decimal_carry14",
+    "math_s": "307/30",
+    "math_d": "1/60",
+    "decimal_s": "2558333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1010_o2_exact_1_math_carry15",
+    "decimal": "1039_o2_exact_1_legacy_decimal_carry15",
+    "math_s": "41/4",
+    "math_d": "1/60",
+    "decimal_s": "1024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1011_o2_exact_1_math_carry16",
+    "decimal": "1040_o2_exact_1_legacy_decimal_carry16",
+    "math_s": "154/15",
+    "math_d": "1/60",
+    "decimal_s": "320833333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1012_o2_exact_1_math_carry17",
+    "decimal": "1041_o2_exact_1_legacy_decimal_carry17",
+    "math_s": "617/60",
+    "math_d": "1/60",
+    "decimal_s": "5141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1013_o2_exact_1_math_carry18",
+    "decimal": "1042_o2_exact_1_legacy_decimal_carry18",
+    "math_s": "103/10",
+    "math_d": "1/60",
+    "decimal_s": "2574999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1014_o2_exact_1_math_carry19",
+    "decimal": "1043_o2_exact_1_legacy_decimal_carry19",
+    "math_s": "619/60",
+    "math_d": "1/60",
+    "decimal_s": "5158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1015_o2_exact_1_math_carry20",
+    "decimal": "1044_o2_exact_1_legacy_decimal_carry20",
+    "math_s": "31/3",
+    "math_d": "1/60",
+    "decimal_s": "258333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1016_o2_exact_1_math_carry21",
+    "decimal": "1045_o2_exact_1_legacy_decimal_carry21",
+    "math_s": "207/20",
+    "math_d": "1/60",
+    "decimal_s": "5174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1017_o2_exact_1_math_carry22",
+    "decimal": "1046_o2_exact_1_legacy_decimal_carry22",
+    "math_s": "311/30",
+    "math_d": "1/60",
+    "decimal_s": "2591666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1018_o2_exact_1_math_carry23",
+    "decimal": "1047_o2_exact_1_legacy_decimal_carry23",
+    "math_s": "623/60",
+    "math_d": "1/60",
+    "decimal_s": "5191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1053_o2_exact_2_math_carry0",
+    "decimal": "1082_o2_exact_2_legacy_decimal_carry0",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1054_o2_exact_2_math_carry1",
+    "decimal": "1083_o2_exact_2_legacy_decimal_carry1",
+    "math_s": "601/60",
+    "math_d": "1/60",
+    "decimal_s": "5008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1055_o2_exact_2_math_carry2",
+    "decimal": "1084_o2_exact_2_legacy_decimal_carry2",
+    "math_s": "301/30",
+    "math_d": "1/60",
+    "decimal_s": "2508333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1056_o2_exact_2_math_carry3",
+    "decimal": "1085_o2_exact_2_legacy_decimal_carry3",
+    "math_s": "201/20",
+    "math_d": "1/60",
+    "decimal_s": "5024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1057_o2_exact_2_math_carry4",
+    "decimal": "1086_o2_exact_2_legacy_decimal_carry4",
+    "math_s": "151/15",
+    "math_d": "1/60",
+    "decimal_s": "1258333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1058_o2_exact_2_math_carry5",
+    "decimal": "1087_o2_exact_2_legacy_decimal_carry5",
+    "math_s": "121/12",
+    "math_d": "1/60",
+    "decimal_s": "1008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1059_o2_exact_2_math_carry6",
+    "decimal": "1088_o2_exact_2_legacy_decimal_carry6",
+    "math_s": "101/10",
+    "math_d": "1/60",
+    "decimal_s": "2524999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1060_o2_exact_2_math_carry7",
+    "decimal": "1089_o2_exact_2_legacy_decimal_carry7",
+    "math_s": "607/60",
+    "math_d": "1/60",
+    "decimal_s": "5058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1061_o2_exact_2_math_carry8",
+    "decimal": "1090_o2_exact_2_legacy_decimal_carry8",
+    "math_s": "152/15",
+    "math_d": "1/60",
+    "decimal_s": "633333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1062_o2_exact_2_math_carry9",
+    "decimal": "1091_o2_exact_2_legacy_decimal_carry9",
+    "math_s": "203/20",
+    "math_d": "1/60",
+    "decimal_s": "5074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1063_o2_exact_2_math_carry10",
+    "decimal": "1092_o2_exact_2_legacy_decimal_carry10",
+    "math_s": "61/6",
+    "math_d": "1/60",
+    "decimal_s": "508333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1064_o2_exact_2_math_carry11",
+    "decimal": "1093_o2_exact_2_legacy_decimal_carry11",
+    "math_s": "611/60",
+    "math_d": "1/60",
+    "decimal_s": "5091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1065_o2_exact_2_math_carry12",
+    "decimal": "1094_o2_exact_2_legacy_decimal_carry12",
+    "math_s": "51/5",
+    "math_d": "1/60",
+    "decimal_s": "1274999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1066_o2_exact_2_math_carry13",
+    "decimal": "1095_o2_exact_2_legacy_decimal_carry13",
+    "math_s": "613/60",
+    "math_d": "1/60",
+    "decimal_s": "5108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1067_o2_exact_2_math_carry14",
+    "decimal": "1096_o2_exact_2_legacy_decimal_carry14",
+    "math_s": "307/30",
+    "math_d": "1/60",
+    "decimal_s": "2558333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1068_o2_exact_2_math_carry15",
+    "decimal": "1097_o2_exact_2_legacy_decimal_carry15",
+    "math_s": "41/4",
+    "math_d": "1/60",
+    "decimal_s": "1024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1069_o2_exact_2_math_carry16",
+    "decimal": "1098_o2_exact_2_legacy_decimal_carry16",
+    "math_s": "154/15",
+    "math_d": "1/60",
+    "decimal_s": "320833333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1070_o2_exact_2_math_carry17",
+    "decimal": "1099_o2_exact_2_legacy_decimal_carry17",
+    "math_s": "617/60",
+    "math_d": "1/60",
+    "decimal_s": "5141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1071_o2_exact_2_math_carry18",
+    "decimal": "1100_o2_exact_2_legacy_decimal_carry18",
+    "math_s": "103/10",
+    "math_d": "1/60",
+    "decimal_s": "2574999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1072_o2_exact_2_math_carry19",
+    "decimal": "1101_o2_exact_2_legacy_decimal_carry19",
+    "math_s": "619/60",
+    "math_d": "1/60",
+    "decimal_s": "5158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1073_o2_exact_2_math_carry20",
+    "decimal": "1102_o2_exact_2_legacy_decimal_carry20",
+    "math_s": "31/3",
+    "math_d": "1/60",
+    "decimal_s": "258333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1074_o2_exact_2_math_carry21",
+    "decimal": "1103_o2_exact_2_legacy_decimal_carry21",
+    "math_s": "207/20",
+    "math_d": "1/60",
+    "decimal_s": "5174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1075_o2_exact_2_math_carry22",
+    "decimal": "1104_o2_exact_2_legacy_decimal_carry22",
+    "math_s": "311/30",
+    "math_d": "1/60",
+    "decimal_s": "2591666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1076_o2_exact_2_math_carry23",
+    "decimal": "1105_o2_exact_2_legacy_decimal_carry23",
+    "math_s": "623/60",
+    "math_d": "1/60",
+    "decimal_s": "5191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1107_o2_exact_3_math_floor",
+    "decimal": "1136_o2_exact_3_legacy_decimal_floor",
+    "math_s": "98/9",
+    "math_d": "1/60",
+    "decimal_s": "98/9",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1169_o2_dec_0_math_carry0",
+    "decimal": "1198_o2_dec_0_legacy_decimal_carry0",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1170_o2_dec_0_math_carry1",
+    "decimal": "1199_o2_dec_0_legacy_decimal_carry1",
+    "math_s": "601/60",
+    "math_d": "1/60",
+    "decimal_s": "5008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1171_o2_dec_0_math_carry2",
+    "decimal": "1200_o2_dec_0_legacy_decimal_carry2",
+    "math_s": "301/30",
+    "math_d": "1/60",
+    "decimal_s": "2508333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1172_o2_dec_0_math_carry3",
+    "decimal": "1201_o2_dec_0_legacy_decimal_carry3",
+    "math_s": "201/20",
+    "math_d": "1/60",
+    "decimal_s": "5024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1173_o2_dec_0_math_carry4",
+    "decimal": "1202_o2_dec_0_legacy_decimal_carry4",
+    "math_s": "151/15",
+    "math_d": "1/60",
+    "decimal_s": "1258333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1174_o2_dec_0_math_carry5",
+    "decimal": "1203_o2_dec_0_legacy_decimal_carry5",
+    "math_s": "121/12",
+    "math_d": "1/60",
+    "decimal_s": "1008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1175_o2_dec_0_math_carry6",
+    "decimal": "1204_o2_dec_0_legacy_decimal_carry6",
+    "math_s": "101/10",
+    "math_d": "1/60",
+    "decimal_s": "2524999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1176_o2_dec_0_math_carry7",
+    "decimal": "1205_o2_dec_0_legacy_decimal_carry7",
+    "math_s": "607/60",
+    "math_d": "1/60",
+    "decimal_s": "5058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1177_o2_dec_0_math_carry8",
+    "decimal": "1206_o2_dec_0_legacy_decimal_carry8",
+    "math_s": "152/15",
+    "math_d": "1/60",
+    "decimal_s": "633333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1178_o2_dec_0_math_carry9",
+    "decimal": "1207_o2_dec_0_legacy_decimal_carry9",
+    "math_s": "203/20",
+    "math_d": "1/60",
+    "decimal_s": "5074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1179_o2_dec_0_math_carry10",
+    "decimal": "1208_o2_dec_0_legacy_decimal_carry10",
+    "math_s": "61/6",
+    "math_d": "1/60",
+    "decimal_s": "508333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1180_o2_dec_0_math_carry11",
+    "decimal": "1209_o2_dec_0_legacy_decimal_carry11",
+    "math_s": "611/60",
+    "math_d": "1/60",
+    "decimal_s": "5091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1181_o2_dec_0_math_carry12",
+    "decimal": "1210_o2_dec_0_legacy_decimal_carry12",
+    "math_s": "51/5",
+    "math_d": "1/60",
+    "decimal_s": "1274999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1182_o2_dec_0_math_carry13",
+    "decimal": "1211_o2_dec_0_legacy_decimal_carry13",
+    "math_s": "613/60",
+    "math_d": "1/60",
+    "decimal_s": "5108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1183_o2_dec_0_math_carry14",
+    "decimal": "1212_o2_dec_0_legacy_decimal_carry14",
+    "math_s": "307/30",
+    "math_d": "1/60",
+    "decimal_s": "2558333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1184_o2_dec_0_math_carry15",
+    "decimal": "1213_o2_dec_0_legacy_decimal_carry15",
+    "math_s": "41/4",
+    "math_d": "1/60",
+    "decimal_s": "1024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1185_o2_dec_0_math_carry16",
+    "decimal": "1214_o2_dec_0_legacy_decimal_carry16",
+    "math_s": "154/15",
+    "math_d": "1/60",
+    "decimal_s": "320833333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1186_o2_dec_0_math_carry17",
+    "decimal": "1215_o2_dec_0_legacy_decimal_carry17",
+    "math_s": "617/60",
+    "math_d": "1/60",
+    "decimal_s": "5141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1187_o2_dec_0_math_carry18",
+    "decimal": "1216_o2_dec_0_legacy_decimal_carry18",
+    "math_s": "103/10",
+    "math_d": "1/60",
+    "decimal_s": "2574999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1188_o2_dec_0_math_carry19",
+    "decimal": "1217_o2_dec_0_legacy_decimal_carry19",
+    "math_s": "619/60",
+    "math_d": "1/60",
+    "decimal_s": "5158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1189_o2_dec_0_math_carry20",
+    "decimal": "1218_o2_dec_0_legacy_decimal_carry20",
+    "math_s": "31/3",
+    "math_d": "1/60",
+    "decimal_s": "258333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1190_o2_dec_0_math_carry21",
+    "decimal": "1219_o2_dec_0_legacy_decimal_carry21",
+    "math_s": "207/20",
+    "math_d": "1/60",
+    "decimal_s": "5174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1191_o2_dec_0_math_carry22",
+    "decimal": "1220_o2_dec_0_legacy_decimal_carry22",
+    "math_s": "311/30",
+    "math_d": "1/60",
+    "decimal_s": "2591666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1192_o2_dec_0_math_carry23",
+    "decimal": "1221_o2_dec_0_legacy_decimal_carry23",
+    "math_s": "623/60",
+    "math_d": "1/60",
+    "decimal_s": "5191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1227_o2_dec_1_math_carry0",
+    "decimal": "1256_o2_dec_1_legacy_decimal_carry0",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1228_o2_dec_1_math_carry1",
+    "decimal": "1257_o2_dec_1_legacy_decimal_carry1",
+    "math_s": "601/60",
+    "math_d": "1/60",
+    "decimal_s": "5008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1229_o2_dec_1_math_carry2",
+    "decimal": "1258_o2_dec_1_legacy_decimal_carry2",
+    "math_s": "301/30",
+    "math_d": "1/60",
+    "decimal_s": "2508333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1230_o2_dec_1_math_carry3",
+    "decimal": "1259_o2_dec_1_legacy_decimal_carry3",
+    "math_s": "201/20",
+    "math_d": "1/60",
+    "decimal_s": "5024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1231_o2_dec_1_math_carry4",
+    "decimal": "1260_o2_dec_1_legacy_decimal_carry4",
+    "math_s": "151/15",
+    "math_d": "1/60",
+    "decimal_s": "1258333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1232_o2_dec_1_math_carry5",
+    "decimal": "1261_o2_dec_1_legacy_decimal_carry5",
+    "math_s": "121/12",
+    "math_d": "1/60",
+    "decimal_s": "1008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1233_o2_dec_1_math_carry6",
+    "decimal": "1262_o2_dec_1_legacy_decimal_carry6",
+    "math_s": "101/10",
+    "math_d": "1/60",
+    "decimal_s": "2524999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1234_o2_dec_1_math_carry7",
+    "decimal": "1263_o2_dec_1_legacy_decimal_carry7",
+    "math_s": "607/60",
+    "math_d": "1/60",
+    "decimal_s": "5058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1235_o2_dec_1_math_carry8",
+    "decimal": "1264_o2_dec_1_legacy_decimal_carry8",
+    "math_s": "152/15",
+    "math_d": "1/60",
+    "decimal_s": "633333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1236_o2_dec_1_math_carry9",
+    "decimal": "1265_o2_dec_1_legacy_decimal_carry9",
+    "math_s": "203/20",
+    "math_d": "1/60",
+    "decimal_s": "5074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1237_o2_dec_1_math_carry10",
+    "decimal": "1266_o2_dec_1_legacy_decimal_carry10",
+    "math_s": "61/6",
+    "math_d": "1/60",
+    "decimal_s": "508333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1238_o2_dec_1_math_carry11",
+    "decimal": "1267_o2_dec_1_legacy_decimal_carry11",
+    "math_s": "611/60",
+    "math_d": "1/60",
+    "decimal_s": "5091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1239_o2_dec_1_math_carry12",
+    "decimal": "1268_o2_dec_1_legacy_decimal_carry12",
+    "math_s": "51/5",
+    "math_d": "1/60",
+    "decimal_s": "1274999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1240_o2_dec_1_math_carry13",
+    "decimal": "1269_o2_dec_1_legacy_decimal_carry13",
+    "math_s": "613/60",
+    "math_d": "1/60",
+    "decimal_s": "5108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1241_o2_dec_1_math_carry14",
+    "decimal": "1270_o2_dec_1_legacy_decimal_carry14",
+    "math_s": "307/30",
+    "math_d": "1/60",
+    "decimal_s": "2558333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1242_o2_dec_1_math_carry15",
+    "decimal": "1271_o2_dec_1_legacy_decimal_carry15",
+    "math_s": "41/4",
+    "math_d": "1/60",
+    "decimal_s": "1024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1243_o2_dec_1_math_carry16",
+    "decimal": "1272_o2_dec_1_legacy_decimal_carry16",
+    "math_s": "154/15",
+    "math_d": "1/60",
+    "decimal_s": "320833333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1244_o2_dec_1_math_carry17",
+    "decimal": "1273_o2_dec_1_legacy_decimal_carry17",
+    "math_s": "617/60",
+    "math_d": "1/60",
+    "decimal_s": "5141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1245_o2_dec_1_math_carry18",
+    "decimal": "1274_o2_dec_1_legacy_decimal_carry18",
+    "math_s": "103/10",
+    "math_d": "1/60",
+    "decimal_s": "2574999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1246_o2_dec_1_math_carry19",
+    "decimal": "1275_o2_dec_1_legacy_decimal_carry19",
+    "math_s": "619/60",
+    "math_d": "1/60",
+    "decimal_s": "5158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1247_o2_dec_1_math_carry20",
+    "decimal": "1276_o2_dec_1_legacy_decimal_carry20",
+    "math_s": "31/3",
+    "math_d": "1/60",
+    "decimal_s": "258333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1248_o2_dec_1_math_carry21",
+    "decimal": "1277_o2_dec_1_legacy_decimal_carry21",
+    "math_s": "207/20",
+    "math_d": "1/60",
+    "decimal_s": "5174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1249_o2_dec_1_math_carry22",
+    "decimal": "1278_o2_dec_1_legacy_decimal_carry22",
+    "math_s": "311/30",
+    "math_d": "1/60",
+    "decimal_s": "2591666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1250_o2_dec_1_math_carry23",
+    "decimal": "1279_o2_dec_1_legacy_decimal_carry23",
+    "math_s": "623/60",
+    "math_d": "1/60",
+    "decimal_s": "5191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1285_o2_dec_2_math_carry0",
+    "decimal": "1314_o2_dec_2_legacy_decimal_carry0",
+    "math_s": "10/1",
+    "math_d": "1/60",
+    "decimal_s": "10/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1286_o2_dec_2_math_carry1",
+    "decimal": "1315_o2_dec_2_legacy_decimal_carry1",
+    "math_s": "601/60",
+    "math_d": "1/60",
+    "decimal_s": "5008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1287_o2_dec_2_math_carry2",
+    "decimal": "1316_o2_dec_2_legacy_decimal_carry2",
+    "math_s": "301/30",
+    "math_d": "1/60",
+    "decimal_s": "2508333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1288_o2_dec_2_math_carry3",
+    "decimal": "1317_o2_dec_2_legacy_decimal_carry3",
+    "math_s": "201/20",
+    "math_d": "1/60",
+    "decimal_s": "5024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1289_o2_dec_2_math_carry4",
+    "decimal": "1318_o2_dec_2_legacy_decimal_carry4",
+    "math_s": "151/15",
+    "math_d": "1/60",
+    "decimal_s": "1258333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1290_o2_dec_2_math_carry5",
+    "decimal": "1319_o2_dec_2_legacy_decimal_carry5",
+    "math_s": "121/12",
+    "math_d": "1/60",
+    "decimal_s": "1008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1291_o2_dec_2_math_carry6",
+    "decimal": "1320_o2_dec_2_legacy_decimal_carry6",
+    "math_s": "101/10",
+    "math_d": "1/60",
+    "decimal_s": "2524999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1292_o2_dec_2_math_carry7",
+    "decimal": "1321_o2_dec_2_legacy_decimal_carry7",
+    "math_s": "607/60",
+    "math_d": "1/60",
+    "decimal_s": "5058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1293_o2_dec_2_math_carry8",
+    "decimal": "1322_o2_dec_2_legacy_decimal_carry8",
+    "math_s": "152/15",
+    "math_d": "1/60",
+    "decimal_s": "633333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1294_o2_dec_2_math_carry9",
+    "decimal": "1323_o2_dec_2_legacy_decimal_carry9",
+    "math_s": "203/20",
+    "math_d": "1/60",
+    "decimal_s": "5074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1295_o2_dec_2_math_carry10",
+    "decimal": "1324_o2_dec_2_legacy_decimal_carry10",
+    "math_s": "61/6",
+    "math_d": "1/60",
+    "decimal_s": "508333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1296_o2_dec_2_math_carry11",
+    "decimal": "1325_o2_dec_2_legacy_decimal_carry11",
+    "math_s": "611/60",
+    "math_d": "1/60",
+    "decimal_s": "5091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1297_o2_dec_2_math_carry12",
+    "decimal": "1326_o2_dec_2_legacy_decimal_carry12",
+    "math_s": "51/5",
+    "math_d": "1/60",
+    "decimal_s": "1274999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1298_o2_dec_2_math_carry13",
+    "decimal": "1327_o2_dec_2_legacy_decimal_carry13",
+    "math_s": "613/60",
+    "math_d": "1/60",
+    "decimal_s": "5108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1299_o2_dec_2_math_carry14",
+    "decimal": "1328_o2_dec_2_legacy_decimal_carry14",
+    "math_s": "307/30",
+    "math_d": "1/60",
+    "decimal_s": "2558333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1300_o2_dec_2_math_carry15",
+    "decimal": "1329_o2_dec_2_legacy_decimal_carry15",
+    "math_s": "41/4",
+    "math_d": "1/60",
+    "decimal_s": "1024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1301_o2_dec_2_math_carry16",
+    "decimal": "1330_o2_dec_2_legacy_decimal_carry16",
+    "math_s": "154/15",
+    "math_d": "1/60",
+    "decimal_s": "320833333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1302_o2_dec_2_math_carry17",
+    "decimal": "1331_o2_dec_2_legacy_decimal_carry17",
+    "math_s": "617/60",
+    "math_d": "1/60",
+    "decimal_s": "5141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1303_o2_dec_2_math_carry18",
+    "decimal": "1332_o2_dec_2_legacy_decimal_carry18",
+    "math_s": "103/10",
+    "math_d": "1/60",
+    "decimal_s": "2574999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1304_o2_dec_2_math_carry19",
+    "decimal": "1333_o2_dec_2_legacy_decimal_carry19",
+    "math_s": "619/60",
+    "math_d": "1/60",
+    "decimal_s": "5158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1305_o2_dec_2_math_carry20",
+    "decimal": "1334_o2_dec_2_legacy_decimal_carry20",
+    "math_s": "31/3",
+    "math_d": "1/60",
+    "decimal_s": "258333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1306_o2_dec_2_math_carry21",
+    "decimal": "1335_o2_dec_2_legacy_decimal_carry21",
+    "math_s": "207/20",
+    "math_d": "1/60",
+    "decimal_s": "5174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1307_o2_dec_2_math_carry22",
+    "decimal": "1336_o2_dec_2_legacy_decimal_carry22",
+    "math_s": "311/30",
+    "math_d": "1/60",
+    "decimal_s": "2591666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1308_o2_dec_2_math_carry23",
+    "decimal": "1337_o2_dec_2_legacy_decimal_carry23",
+    "math_s": "623/60",
+    "math_d": "1/60",
+    "decimal_s": "5191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1339_o2_dec_3_math_floor",
+    "decimal": "1368_o2_dec_3_legacy_decimal_floor",
+    "math_s": "65333333333333333/6000000000000000",
+    "math_d": "1/60",
+    "decimal_s": "65333333333333333/6000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1396_o2_math_narrow_input_right",
+    "decimal": "1397_o2_legacy_decimal_narrow_input_right",
+    "math_s": "659/60",
+    "math_d": "1/60",
+    "decimal_s": "5491666666666666667/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1399_o3_exact_0_math_floor",
+    "decimal": "1428_o3_exact_0_legacy_decimal_floor",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "90000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1401_o3_exact_0_math_left",
+    "decimal": "1430_o3_exact_0_legacy_decimal_left",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1402_o3_exact_0_math_right",
+    "decimal": "1431_o3_exact_0_legacy_decimal_right",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "90000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1461_o3_exact_1_math_carry0",
+    "decimal": "1490_o3_exact_1_legacy_decimal_carry0",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1462_o3_exact_1_math_carry1",
+    "decimal": "1491_o3_exact_1_legacy_decimal_carry1",
+    "math_s": "3601/60",
+    "math_d": "1/60",
+    "decimal_s": "30008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1463_o3_exact_1_math_carry2",
+    "decimal": "1492_o3_exact_1_legacy_decimal_carry2",
+    "math_s": "1801/30",
+    "math_d": "1/60",
+    "decimal_s": "15008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1464_o3_exact_1_math_carry3",
+    "decimal": "1493_o3_exact_1_legacy_decimal_carry3",
+    "math_s": "1201/20",
+    "math_d": "1/60",
+    "decimal_s": "30024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1465_o3_exact_1_math_carry4",
+    "decimal": "1494_o3_exact_1_legacy_decimal_carry4",
+    "math_s": "901/15",
+    "math_d": "1/60",
+    "decimal_s": "7508333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1466_o3_exact_1_math_carry5",
+    "decimal": "1495_o3_exact_1_legacy_decimal_carry5",
+    "math_s": "721/12",
+    "math_d": "1/60",
+    "decimal_s": "6008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1467_o3_exact_1_math_carry6",
+    "decimal": "1496_o3_exact_1_legacy_decimal_carry6",
+    "math_s": "601/10",
+    "math_d": "1/60",
+    "decimal_s": "15024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1468_o3_exact_1_math_carry7",
+    "decimal": "1497_o3_exact_1_legacy_decimal_carry7",
+    "math_s": "3607/60",
+    "math_d": "1/60",
+    "decimal_s": "30058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1469_o3_exact_1_math_carry8",
+    "decimal": "1498_o3_exact_1_legacy_decimal_carry8",
+    "math_s": "902/15",
+    "math_d": "1/60",
+    "decimal_s": "3758333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1470_o3_exact_1_math_carry9",
+    "decimal": "1499_o3_exact_1_legacy_decimal_carry9",
+    "math_s": "1203/20",
+    "math_d": "1/60",
+    "decimal_s": "30074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1471_o3_exact_1_math_carry10",
+    "decimal": "1500_o3_exact_1_legacy_decimal_carry10",
+    "math_s": "361/6",
+    "math_d": "1/60",
+    "decimal_s": "3008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1472_o3_exact_1_math_carry11",
+    "decimal": "1501_o3_exact_1_legacy_decimal_carry11",
+    "math_s": "3611/60",
+    "math_d": "1/60",
+    "decimal_s": "30091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1473_o3_exact_1_math_carry12",
+    "decimal": "1502_o3_exact_1_legacy_decimal_carry12",
+    "math_s": "301/5",
+    "math_d": "1/60",
+    "decimal_s": "7524999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1474_o3_exact_1_math_carry13",
+    "decimal": "1503_o3_exact_1_legacy_decimal_carry13",
+    "math_s": "3613/60",
+    "math_d": "1/60",
+    "decimal_s": "30108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1475_o3_exact_1_math_carry14",
+    "decimal": "1504_o3_exact_1_legacy_decimal_carry14",
+    "math_s": "1807/30",
+    "math_d": "1/60",
+    "decimal_s": "15058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1476_o3_exact_1_math_carry15",
+    "decimal": "1505_o3_exact_1_legacy_decimal_carry15",
+    "math_s": "241/4",
+    "math_d": "1/60",
+    "decimal_s": "6024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1477_o3_exact_1_math_carry16",
+    "decimal": "1506_o3_exact_1_legacy_decimal_carry16",
+    "math_s": "904/15",
+    "math_d": "1/60",
+    "decimal_s": "1883333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1478_o3_exact_1_math_carry17",
+    "decimal": "1507_o3_exact_1_legacy_decimal_carry17",
+    "math_s": "3617/60",
+    "math_d": "1/60",
+    "decimal_s": "30141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1479_o3_exact_1_math_carry18",
+    "decimal": "1508_o3_exact_1_legacy_decimal_carry18",
+    "math_s": "603/10",
+    "math_d": "1/60",
+    "decimal_s": "15074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1480_o3_exact_1_math_carry19",
+    "decimal": "1509_o3_exact_1_legacy_decimal_carry19",
+    "math_s": "3619/60",
+    "math_d": "1/60",
+    "decimal_s": "30158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1481_o3_exact_1_math_carry20",
+    "decimal": "1510_o3_exact_1_legacy_decimal_carry20",
+    "math_s": "181/3",
+    "math_d": "1/60",
+    "decimal_s": "1508333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1482_o3_exact_1_math_carry21",
+    "decimal": "1511_o3_exact_1_legacy_decimal_carry21",
+    "math_s": "1207/20",
+    "math_d": "1/60",
+    "decimal_s": "30174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1483_o3_exact_1_math_carry22",
+    "decimal": "1512_o3_exact_1_legacy_decimal_carry22",
+    "math_s": "1811/30",
+    "math_d": "1/60",
+    "decimal_s": "15091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1484_o3_exact_1_math_carry23",
+    "decimal": "1513_o3_exact_1_legacy_decimal_carry23",
+    "math_s": "3623/60",
+    "math_d": "1/60",
+    "decimal_s": "30191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1519_o3_exact_2_math_carry0",
+    "decimal": "1548_o3_exact_2_legacy_decimal_carry0",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1520_o3_exact_2_math_carry1",
+    "decimal": "1549_o3_exact_2_legacy_decimal_carry1",
+    "math_s": "3601/60",
+    "math_d": "1/60",
+    "decimal_s": "30008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1521_o3_exact_2_math_carry2",
+    "decimal": "1550_o3_exact_2_legacy_decimal_carry2",
+    "math_s": "1801/30",
+    "math_d": "1/60",
+    "decimal_s": "15008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1522_o3_exact_2_math_carry3",
+    "decimal": "1551_o3_exact_2_legacy_decimal_carry3",
+    "math_s": "1201/20",
+    "math_d": "1/60",
+    "decimal_s": "30024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1523_o3_exact_2_math_carry4",
+    "decimal": "1552_o3_exact_2_legacy_decimal_carry4",
+    "math_s": "901/15",
+    "math_d": "1/60",
+    "decimal_s": "7508333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1524_o3_exact_2_math_carry5",
+    "decimal": "1553_o3_exact_2_legacy_decimal_carry5",
+    "math_s": "721/12",
+    "math_d": "1/60",
+    "decimal_s": "6008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1525_o3_exact_2_math_carry6",
+    "decimal": "1554_o3_exact_2_legacy_decimal_carry6",
+    "math_s": "601/10",
+    "math_d": "1/60",
+    "decimal_s": "15024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1526_o3_exact_2_math_carry7",
+    "decimal": "1555_o3_exact_2_legacy_decimal_carry7",
+    "math_s": "3607/60",
+    "math_d": "1/60",
+    "decimal_s": "30058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1527_o3_exact_2_math_carry8",
+    "decimal": "1556_o3_exact_2_legacy_decimal_carry8",
+    "math_s": "902/15",
+    "math_d": "1/60",
+    "decimal_s": "3758333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1528_o3_exact_2_math_carry9",
+    "decimal": "1557_o3_exact_2_legacy_decimal_carry9",
+    "math_s": "1203/20",
+    "math_d": "1/60",
+    "decimal_s": "30074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1529_o3_exact_2_math_carry10",
+    "decimal": "1558_o3_exact_2_legacy_decimal_carry10",
+    "math_s": "361/6",
+    "math_d": "1/60",
+    "decimal_s": "3008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1530_o3_exact_2_math_carry11",
+    "decimal": "1559_o3_exact_2_legacy_decimal_carry11",
+    "math_s": "3611/60",
+    "math_d": "1/60",
+    "decimal_s": "30091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1531_o3_exact_2_math_carry12",
+    "decimal": "1560_o3_exact_2_legacy_decimal_carry12",
+    "math_s": "301/5",
+    "math_d": "1/60",
+    "decimal_s": "7524999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1532_o3_exact_2_math_carry13",
+    "decimal": "1561_o3_exact_2_legacy_decimal_carry13",
+    "math_s": "3613/60",
+    "math_d": "1/60",
+    "decimal_s": "30108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1533_o3_exact_2_math_carry14",
+    "decimal": "1562_o3_exact_2_legacy_decimal_carry14",
+    "math_s": "1807/30",
+    "math_d": "1/60",
+    "decimal_s": "15058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1534_o3_exact_2_math_carry15",
+    "decimal": "1563_o3_exact_2_legacy_decimal_carry15",
+    "math_s": "241/4",
+    "math_d": "1/60",
+    "decimal_s": "6024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1535_o3_exact_2_math_carry16",
+    "decimal": "1564_o3_exact_2_legacy_decimal_carry16",
+    "math_s": "904/15",
+    "math_d": "1/60",
+    "decimal_s": "1883333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1536_o3_exact_2_math_carry17",
+    "decimal": "1565_o3_exact_2_legacy_decimal_carry17",
+    "math_s": "3617/60",
+    "math_d": "1/60",
+    "decimal_s": "30141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1537_o3_exact_2_math_carry18",
+    "decimal": "1566_o3_exact_2_legacy_decimal_carry18",
+    "math_s": "603/10",
+    "math_d": "1/60",
+    "decimal_s": "15074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1538_o3_exact_2_math_carry19",
+    "decimal": "1567_o3_exact_2_legacy_decimal_carry19",
+    "math_s": "3619/60",
+    "math_d": "1/60",
+    "decimal_s": "30158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1539_o3_exact_2_math_carry20",
+    "decimal": "1568_o3_exact_2_legacy_decimal_carry20",
+    "math_s": "181/3",
+    "math_d": "1/60",
+    "decimal_s": "1508333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1540_o3_exact_2_math_carry21",
+    "decimal": "1569_o3_exact_2_legacy_decimal_carry21",
+    "math_s": "1207/20",
+    "math_d": "1/60",
+    "decimal_s": "30174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1541_o3_exact_2_math_carry22",
+    "decimal": "1570_o3_exact_2_legacy_decimal_carry22",
+    "math_s": "1811/30",
+    "math_d": "1/60",
+    "decimal_s": "15091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1542_o3_exact_2_math_carry23",
+    "decimal": "1571_o3_exact_2_legacy_decimal_carry23",
+    "math_s": "3623/60",
+    "math_d": "1/60",
+    "decimal_s": "30191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1573_o3_exact_3_math_floor",
+    "decimal": "1602_o3_exact_3_legacy_decimal_floor",
+    "math_s": "548/9",
+    "math_d": "1/60",
+    "decimal_s": "548/9",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1635_o3_dec_0_math_carry0",
+    "decimal": "1664_o3_dec_0_legacy_decimal_carry0",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1636_o3_dec_0_math_carry1",
+    "decimal": "1665_o3_dec_0_legacy_decimal_carry1",
+    "math_s": "3601/60",
+    "math_d": "1/60",
+    "decimal_s": "30008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1637_o3_dec_0_math_carry2",
+    "decimal": "1666_o3_dec_0_legacy_decimal_carry2",
+    "math_s": "1801/30",
+    "math_d": "1/60",
+    "decimal_s": "15008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1638_o3_dec_0_math_carry3",
+    "decimal": "1667_o3_dec_0_legacy_decimal_carry3",
+    "math_s": "1201/20",
+    "math_d": "1/60",
+    "decimal_s": "30024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1639_o3_dec_0_math_carry4",
+    "decimal": "1668_o3_dec_0_legacy_decimal_carry4",
+    "math_s": "901/15",
+    "math_d": "1/60",
+    "decimal_s": "7508333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1640_o3_dec_0_math_carry5",
+    "decimal": "1669_o3_dec_0_legacy_decimal_carry5",
+    "math_s": "721/12",
+    "math_d": "1/60",
+    "decimal_s": "6008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1641_o3_dec_0_math_carry6",
+    "decimal": "1670_o3_dec_0_legacy_decimal_carry6",
+    "math_s": "601/10",
+    "math_d": "1/60",
+    "decimal_s": "15024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1642_o3_dec_0_math_carry7",
+    "decimal": "1671_o3_dec_0_legacy_decimal_carry7",
+    "math_s": "3607/60",
+    "math_d": "1/60",
+    "decimal_s": "30058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1643_o3_dec_0_math_carry8",
+    "decimal": "1672_o3_dec_0_legacy_decimal_carry8",
+    "math_s": "902/15",
+    "math_d": "1/60",
+    "decimal_s": "3758333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1644_o3_dec_0_math_carry9",
+    "decimal": "1673_o3_dec_0_legacy_decimal_carry9",
+    "math_s": "1203/20",
+    "math_d": "1/60",
+    "decimal_s": "30074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1645_o3_dec_0_math_carry10",
+    "decimal": "1674_o3_dec_0_legacy_decimal_carry10",
+    "math_s": "361/6",
+    "math_d": "1/60",
+    "decimal_s": "3008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1646_o3_dec_0_math_carry11",
+    "decimal": "1675_o3_dec_0_legacy_decimal_carry11",
+    "math_s": "3611/60",
+    "math_d": "1/60",
+    "decimal_s": "30091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1647_o3_dec_0_math_carry12",
+    "decimal": "1676_o3_dec_0_legacy_decimal_carry12",
+    "math_s": "301/5",
+    "math_d": "1/60",
+    "decimal_s": "7524999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1648_o3_dec_0_math_carry13",
+    "decimal": "1677_o3_dec_0_legacy_decimal_carry13",
+    "math_s": "3613/60",
+    "math_d": "1/60",
+    "decimal_s": "30108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1649_o3_dec_0_math_carry14",
+    "decimal": "1678_o3_dec_0_legacy_decimal_carry14",
+    "math_s": "1807/30",
+    "math_d": "1/60",
+    "decimal_s": "15058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1650_o3_dec_0_math_carry15",
+    "decimal": "1679_o3_dec_0_legacy_decimal_carry15",
+    "math_s": "241/4",
+    "math_d": "1/60",
+    "decimal_s": "6024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1651_o3_dec_0_math_carry16",
+    "decimal": "1680_o3_dec_0_legacy_decimal_carry16",
+    "math_s": "904/15",
+    "math_d": "1/60",
+    "decimal_s": "1883333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1652_o3_dec_0_math_carry17",
+    "decimal": "1681_o3_dec_0_legacy_decimal_carry17",
+    "math_s": "3617/60",
+    "math_d": "1/60",
+    "decimal_s": "30141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1653_o3_dec_0_math_carry18",
+    "decimal": "1682_o3_dec_0_legacy_decimal_carry18",
+    "math_s": "603/10",
+    "math_d": "1/60",
+    "decimal_s": "15074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1654_o3_dec_0_math_carry19",
+    "decimal": "1683_o3_dec_0_legacy_decimal_carry19",
+    "math_s": "3619/60",
+    "math_d": "1/60",
+    "decimal_s": "30158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1655_o3_dec_0_math_carry20",
+    "decimal": "1684_o3_dec_0_legacy_decimal_carry20",
+    "math_s": "181/3",
+    "math_d": "1/60",
+    "decimal_s": "1508333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1656_o3_dec_0_math_carry21",
+    "decimal": "1685_o3_dec_0_legacy_decimal_carry21",
+    "math_s": "1207/20",
+    "math_d": "1/60",
+    "decimal_s": "30174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1657_o3_dec_0_math_carry22",
+    "decimal": "1686_o3_dec_0_legacy_decimal_carry22",
+    "math_s": "1811/30",
+    "math_d": "1/60",
+    "decimal_s": "15091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1658_o3_dec_0_math_carry23",
+    "decimal": "1687_o3_dec_0_legacy_decimal_carry23",
+    "math_s": "3623/60",
+    "math_d": "1/60",
+    "decimal_s": "30191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1693_o3_dec_1_math_carry0",
+    "decimal": "1722_o3_dec_1_legacy_decimal_carry0",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1694_o3_dec_1_math_carry1",
+    "decimal": "1723_o3_dec_1_legacy_decimal_carry1",
+    "math_s": "3601/60",
+    "math_d": "1/60",
+    "decimal_s": "30008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1695_o3_dec_1_math_carry2",
+    "decimal": "1724_o3_dec_1_legacy_decimal_carry2",
+    "math_s": "1801/30",
+    "math_d": "1/60",
+    "decimal_s": "15008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1696_o3_dec_1_math_carry3",
+    "decimal": "1725_o3_dec_1_legacy_decimal_carry3",
+    "math_s": "1201/20",
+    "math_d": "1/60",
+    "decimal_s": "30024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1697_o3_dec_1_math_carry4",
+    "decimal": "1726_o3_dec_1_legacy_decimal_carry4",
+    "math_s": "901/15",
+    "math_d": "1/60",
+    "decimal_s": "7508333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1698_o3_dec_1_math_carry5",
+    "decimal": "1727_o3_dec_1_legacy_decimal_carry5",
+    "math_s": "721/12",
+    "math_d": "1/60",
+    "decimal_s": "6008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1699_o3_dec_1_math_carry6",
+    "decimal": "1728_o3_dec_1_legacy_decimal_carry6",
+    "math_s": "601/10",
+    "math_d": "1/60",
+    "decimal_s": "15024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1700_o3_dec_1_math_carry7",
+    "decimal": "1729_o3_dec_1_legacy_decimal_carry7",
+    "math_s": "3607/60",
+    "math_d": "1/60",
+    "decimal_s": "30058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1701_o3_dec_1_math_carry8",
+    "decimal": "1730_o3_dec_1_legacy_decimal_carry8",
+    "math_s": "902/15",
+    "math_d": "1/60",
+    "decimal_s": "3758333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1702_o3_dec_1_math_carry9",
+    "decimal": "1731_o3_dec_1_legacy_decimal_carry9",
+    "math_s": "1203/20",
+    "math_d": "1/60",
+    "decimal_s": "30074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1703_o3_dec_1_math_carry10",
+    "decimal": "1732_o3_dec_1_legacy_decimal_carry10",
+    "math_s": "361/6",
+    "math_d": "1/60",
+    "decimal_s": "3008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1704_o3_dec_1_math_carry11",
+    "decimal": "1733_o3_dec_1_legacy_decimal_carry11",
+    "math_s": "3611/60",
+    "math_d": "1/60",
+    "decimal_s": "30091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1705_o3_dec_1_math_carry12",
+    "decimal": "1734_o3_dec_1_legacy_decimal_carry12",
+    "math_s": "301/5",
+    "math_d": "1/60",
+    "decimal_s": "7524999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1706_o3_dec_1_math_carry13",
+    "decimal": "1735_o3_dec_1_legacy_decimal_carry13",
+    "math_s": "3613/60",
+    "math_d": "1/60",
+    "decimal_s": "30108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1707_o3_dec_1_math_carry14",
+    "decimal": "1736_o3_dec_1_legacy_decimal_carry14",
+    "math_s": "1807/30",
+    "math_d": "1/60",
+    "decimal_s": "15058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1708_o3_dec_1_math_carry15",
+    "decimal": "1737_o3_dec_1_legacy_decimal_carry15",
+    "math_s": "241/4",
+    "math_d": "1/60",
+    "decimal_s": "6024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1709_o3_dec_1_math_carry16",
+    "decimal": "1738_o3_dec_1_legacy_decimal_carry16",
+    "math_s": "904/15",
+    "math_d": "1/60",
+    "decimal_s": "1883333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1710_o3_dec_1_math_carry17",
+    "decimal": "1739_o3_dec_1_legacy_decimal_carry17",
+    "math_s": "3617/60",
+    "math_d": "1/60",
+    "decimal_s": "30141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1711_o3_dec_1_math_carry18",
+    "decimal": "1740_o3_dec_1_legacy_decimal_carry18",
+    "math_s": "603/10",
+    "math_d": "1/60",
+    "decimal_s": "15074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1712_o3_dec_1_math_carry19",
+    "decimal": "1741_o3_dec_1_legacy_decimal_carry19",
+    "math_s": "3619/60",
+    "math_d": "1/60",
+    "decimal_s": "30158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1713_o3_dec_1_math_carry20",
+    "decimal": "1742_o3_dec_1_legacy_decimal_carry20",
+    "math_s": "181/3",
+    "math_d": "1/60",
+    "decimal_s": "1508333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1714_o3_dec_1_math_carry21",
+    "decimal": "1743_o3_dec_1_legacy_decimal_carry21",
+    "math_s": "1207/20",
+    "math_d": "1/60",
+    "decimal_s": "30174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1715_o3_dec_1_math_carry22",
+    "decimal": "1744_o3_dec_1_legacy_decimal_carry22",
+    "math_s": "1811/30",
+    "math_d": "1/60",
+    "decimal_s": "15091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1716_o3_dec_1_math_carry23",
+    "decimal": "1745_o3_dec_1_legacy_decimal_carry23",
+    "math_s": "3623/60",
+    "math_d": "1/60",
+    "decimal_s": "30191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1751_o3_dec_2_math_carry0",
+    "decimal": "1780_o3_dec_2_legacy_decimal_carry0",
+    "math_s": "60/1",
+    "math_d": "1/60",
+    "decimal_s": "60/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1752_o3_dec_2_math_carry1",
+    "decimal": "1781_o3_dec_2_legacy_decimal_carry1",
+    "math_s": "3601/60",
+    "math_d": "1/60",
+    "decimal_s": "30008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1753_o3_dec_2_math_carry2",
+    "decimal": "1782_o3_dec_2_legacy_decimal_carry2",
+    "math_s": "1801/30",
+    "math_d": "1/60",
+    "decimal_s": "15008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1754_o3_dec_2_math_carry3",
+    "decimal": "1783_o3_dec_2_legacy_decimal_carry3",
+    "math_s": "1201/20",
+    "math_d": "1/60",
+    "decimal_s": "30024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1755_o3_dec_2_math_carry4",
+    "decimal": "1784_o3_dec_2_legacy_decimal_carry4",
+    "math_s": "901/15",
+    "math_d": "1/60",
+    "decimal_s": "7508333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1756_o3_dec_2_math_carry5",
+    "decimal": "1785_o3_dec_2_legacy_decimal_carry5",
+    "math_s": "721/12",
+    "math_d": "1/60",
+    "decimal_s": "6008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1757_o3_dec_2_math_carry6",
+    "decimal": "1786_o3_dec_2_legacy_decimal_carry6",
+    "math_s": "601/10",
+    "math_d": "1/60",
+    "decimal_s": "15024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1758_o3_dec_2_math_carry7",
+    "decimal": "1787_o3_dec_2_legacy_decimal_carry7",
+    "math_s": "3607/60",
+    "math_d": "1/60",
+    "decimal_s": "30058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1759_o3_dec_2_math_carry8",
+    "decimal": "1788_o3_dec_2_legacy_decimal_carry8",
+    "math_s": "902/15",
+    "math_d": "1/60",
+    "decimal_s": "3758333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1760_o3_dec_2_math_carry9",
+    "decimal": "1789_o3_dec_2_legacy_decimal_carry9",
+    "math_s": "1203/20",
+    "math_d": "1/60",
+    "decimal_s": "30074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1761_o3_dec_2_math_carry10",
+    "decimal": "1790_o3_dec_2_legacy_decimal_carry10",
+    "math_s": "361/6",
+    "math_d": "1/60",
+    "decimal_s": "3008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1762_o3_dec_2_math_carry11",
+    "decimal": "1791_o3_dec_2_legacy_decimal_carry11",
+    "math_s": "3611/60",
+    "math_d": "1/60",
+    "decimal_s": "30091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1763_o3_dec_2_math_carry12",
+    "decimal": "1792_o3_dec_2_legacy_decimal_carry12",
+    "math_s": "301/5",
+    "math_d": "1/60",
+    "decimal_s": "7524999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1764_o3_dec_2_math_carry13",
+    "decimal": "1793_o3_dec_2_legacy_decimal_carry13",
+    "math_s": "3613/60",
+    "math_d": "1/60",
+    "decimal_s": "30108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1765_o3_dec_2_math_carry14",
+    "decimal": "1794_o3_dec_2_legacy_decimal_carry14",
+    "math_s": "1807/30",
+    "math_d": "1/60",
+    "decimal_s": "15058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1766_o3_dec_2_math_carry15",
+    "decimal": "1795_o3_dec_2_legacy_decimal_carry15",
+    "math_s": "241/4",
+    "math_d": "1/60",
+    "decimal_s": "6024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1767_o3_dec_2_math_carry16",
+    "decimal": "1796_o3_dec_2_legacy_decimal_carry16",
+    "math_s": "904/15",
+    "math_d": "1/60",
+    "decimal_s": "1883333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1768_o3_dec_2_math_carry17",
+    "decimal": "1797_o3_dec_2_legacy_decimal_carry17",
+    "math_s": "3617/60",
+    "math_d": "1/60",
+    "decimal_s": "30141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1769_o3_dec_2_math_carry18",
+    "decimal": "1798_o3_dec_2_legacy_decimal_carry18",
+    "math_s": "603/10",
+    "math_d": "1/60",
+    "decimal_s": "15074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1770_o3_dec_2_math_carry19",
+    "decimal": "1799_o3_dec_2_legacy_decimal_carry19",
+    "math_s": "3619/60",
+    "math_d": "1/60",
+    "decimal_s": "30158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1771_o3_dec_2_math_carry20",
+    "decimal": "1800_o3_dec_2_legacy_decimal_carry20",
+    "math_s": "181/3",
+    "math_d": "1/60",
+    "decimal_s": "1508333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1772_o3_dec_2_math_carry21",
+    "decimal": "1801_o3_dec_2_legacy_decimal_carry21",
+    "math_s": "1207/20",
+    "math_d": "1/60",
+    "decimal_s": "30174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1773_o3_dec_2_math_carry22",
+    "decimal": "1802_o3_dec_2_legacy_decimal_carry22",
+    "math_s": "1811/30",
+    "math_d": "1/60",
+    "decimal_s": "15091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1774_o3_dec_2_math_carry23",
+    "decimal": "1803_o3_dec_2_legacy_decimal_carry23",
+    "math_s": "3623/60",
+    "math_d": "1/60",
+    "decimal_s": "30191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1805_o3_dec_3_math_floor",
+    "decimal": "1834_o3_dec_3_legacy_decimal_floor",
+    "math_s": "365333333333333333/6000000000000000",
+    "math_d": "1/60",
+    "decimal_s": "365333333333333333/6000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1862_o3_math_narrow_input_right",
+    "decimal": "1863_o3_legacy_decimal_narrow_input_right",
+    "math_s": "3659/60",
+    "math_d": "1/60",
+    "decimal_s": "30491666666666666667/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1865_o4_exact_0_math_floor",
+    "decimal": "1894_o4_exact_0_legacy_decimal_floor",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "5400000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1867_o4_exact_0_math_left",
+    "decimal": "1896_o4_exact_0_legacy_decimal_left",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1868_o4_exact_0_math_right",
+    "decimal": "1897_o4_exact_0_legacy_decimal_right",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "5400000000000000000001/1500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1927_o4_exact_1_math_carry0",
+    "decimal": "1956_o4_exact_1_legacy_decimal_carry0",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1928_o4_exact_1_math_carry1",
+    "decimal": "1957_o4_exact_1_legacy_decimal_carry1",
+    "math_s": "216001/60",
+    "math_d": "1/60",
+    "decimal_s": "1800008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1929_o4_exact_1_math_carry2",
+    "decimal": "1958_o4_exact_1_legacy_decimal_carry2",
+    "math_s": "108001/30",
+    "math_d": "1/60",
+    "decimal_s": "900008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1930_o4_exact_1_math_carry3",
+    "decimal": "1959_o4_exact_1_legacy_decimal_carry3",
+    "math_s": "72001/20",
+    "math_d": "1/60",
+    "decimal_s": "1800024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1931_o4_exact_1_math_carry4",
+    "decimal": "1960_o4_exact_1_legacy_decimal_carry4",
+    "math_s": "54001/15",
+    "math_d": "1/60",
+    "decimal_s": "450008333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1932_o4_exact_1_math_carry5",
+    "decimal": "1961_o4_exact_1_legacy_decimal_carry5",
+    "math_s": "43201/12",
+    "math_d": "1/60",
+    "decimal_s": "360008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1933_o4_exact_1_math_carry6",
+    "decimal": "1962_o4_exact_1_legacy_decimal_carry6",
+    "math_s": "36001/10",
+    "math_d": "1/60",
+    "decimal_s": "900024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1934_o4_exact_1_math_carry7",
+    "decimal": "1963_o4_exact_1_legacy_decimal_carry7",
+    "math_s": "216007/60",
+    "math_d": "1/60",
+    "decimal_s": "1800058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1935_o4_exact_1_math_carry8",
+    "decimal": "1964_o4_exact_1_legacy_decimal_carry8",
+    "math_s": "54002/15",
+    "math_d": "1/60",
+    "decimal_s": "225008333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1936_o4_exact_1_math_carry9",
+    "decimal": "1965_o4_exact_1_legacy_decimal_carry9",
+    "math_s": "72003/20",
+    "math_d": "1/60",
+    "decimal_s": "1800074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1937_o4_exact_1_math_carry10",
+    "decimal": "1966_o4_exact_1_legacy_decimal_carry10",
+    "math_s": "21601/6",
+    "math_d": "1/60",
+    "decimal_s": "180008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1938_o4_exact_1_math_carry11",
+    "decimal": "1967_o4_exact_1_legacy_decimal_carry11",
+    "math_s": "216011/60",
+    "math_d": "1/60",
+    "decimal_s": "1800091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1939_o4_exact_1_math_carry12",
+    "decimal": "1968_o4_exact_1_legacy_decimal_carry12",
+    "math_s": "18001/5",
+    "math_d": "1/60",
+    "decimal_s": "450024999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1940_o4_exact_1_math_carry13",
+    "decimal": "1969_o4_exact_1_legacy_decimal_carry13",
+    "math_s": "216013/60",
+    "math_d": "1/60",
+    "decimal_s": "1800108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1941_o4_exact_1_math_carry14",
+    "decimal": "1970_o4_exact_1_legacy_decimal_carry14",
+    "math_s": "108007/30",
+    "math_d": "1/60",
+    "decimal_s": "900058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1942_o4_exact_1_math_carry15",
+    "decimal": "1971_o4_exact_1_legacy_decimal_carry15",
+    "math_s": "14401/4",
+    "math_d": "1/60",
+    "decimal_s": "360024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1943_o4_exact_1_math_carry16",
+    "decimal": "1972_o4_exact_1_legacy_decimal_carry16",
+    "math_s": "54004/15",
+    "math_d": "1/60",
+    "decimal_s": "112508333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1944_o4_exact_1_math_carry17",
+    "decimal": "1973_o4_exact_1_legacy_decimal_carry17",
+    "math_s": "216017/60",
+    "math_d": "1/60",
+    "decimal_s": "1800141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1945_o4_exact_1_math_carry18",
+    "decimal": "1974_o4_exact_1_legacy_decimal_carry18",
+    "math_s": "36003/10",
+    "math_d": "1/60",
+    "decimal_s": "900074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1946_o4_exact_1_math_carry19",
+    "decimal": "1975_o4_exact_1_legacy_decimal_carry19",
+    "math_s": "216019/60",
+    "math_d": "1/60",
+    "decimal_s": "1800158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1947_o4_exact_1_math_carry20",
+    "decimal": "1976_o4_exact_1_legacy_decimal_carry20",
+    "math_s": "10801/3",
+    "math_d": "1/60",
+    "decimal_s": "90008333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1948_o4_exact_1_math_carry21",
+    "decimal": "1977_o4_exact_1_legacy_decimal_carry21",
+    "math_s": "72007/20",
+    "math_d": "1/60",
+    "decimal_s": "1800174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1949_o4_exact_1_math_carry22",
+    "decimal": "1978_o4_exact_1_legacy_decimal_carry22",
+    "math_s": "108011/30",
+    "math_d": "1/60",
+    "decimal_s": "900091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1950_o4_exact_1_math_carry23",
+    "decimal": "1979_o4_exact_1_legacy_decimal_carry23",
+    "math_s": "216023/60",
+    "math_d": "1/60",
+    "decimal_s": "1800191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1985_o4_exact_2_math_carry0",
+    "decimal": "2014_o4_exact_2_legacy_decimal_carry0",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1986_o4_exact_2_math_carry1",
+    "decimal": "2015_o4_exact_2_legacy_decimal_carry1",
+    "math_s": "216001/60",
+    "math_d": "1/60",
+    "decimal_s": "1800008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1987_o4_exact_2_math_carry2",
+    "decimal": "2016_o4_exact_2_legacy_decimal_carry2",
+    "math_s": "108001/30",
+    "math_d": "1/60",
+    "decimal_s": "900008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1988_o4_exact_2_math_carry3",
+    "decimal": "2017_o4_exact_2_legacy_decimal_carry3",
+    "math_s": "72001/20",
+    "math_d": "1/60",
+    "decimal_s": "1800024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1989_o4_exact_2_math_carry4",
+    "decimal": "2018_o4_exact_2_legacy_decimal_carry4",
+    "math_s": "54001/15",
+    "math_d": "1/60",
+    "decimal_s": "450008333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1990_o4_exact_2_math_carry5",
+    "decimal": "2019_o4_exact_2_legacy_decimal_carry5",
+    "math_s": "43201/12",
+    "math_d": "1/60",
+    "decimal_s": "360008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1991_o4_exact_2_math_carry6",
+    "decimal": "2020_o4_exact_2_legacy_decimal_carry6",
+    "math_s": "36001/10",
+    "math_d": "1/60",
+    "decimal_s": "900024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1992_o4_exact_2_math_carry7",
+    "decimal": "2021_o4_exact_2_legacy_decimal_carry7",
+    "math_s": "216007/60",
+    "math_d": "1/60",
+    "decimal_s": "1800058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1993_o4_exact_2_math_carry8",
+    "decimal": "2022_o4_exact_2_legacy_decimal_carry8",
+    "math_s": "54002/15",
+    "math_d": "1/60",
+    "decimal_s": "225008333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1994_o4_exact_2_math_carry9",
+    "decimal": "2023_o4_exact_2_legacy_decimal_carry9",
+    "math_s": "72003/20",
+    "math_d": "1/60",
+    "decimal_s": "1800074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1995_o4_exact_2_math_carry10",
+    "decimal": "2024_o4_exact_2_legacy_decimal_carry10",
+    "math_s": "21601/6",
+    "math_d": "1/60",
+    "decimal_s": "180008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1996_o4_exact_2_math_carry11",
+    "decimal": "2025_o4_exact_2_legacy_decimal_carry11",
+    "math_s": "216011/60",
+    "math_d": "1/60",
+    "decimal_s": "1800091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1997_o4_exact_2_math_carry12",
+    "decimal": "2026_o4_exact_2_legacy_decimal_carry12",
+    "math_s": "18001/5",
+    "math_d": "1/60",
+    "decimal_s": "450024999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1998_o4_exact_2_math_carry13",
+    "decimal": "2027_o4_exact_2_legacy_decimal_carry13",
+    "math_s": "216013/60",
+    "math_d": "1/60",
+    "decimal_s": "1800108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "1999_o4_exact_2_math_carry14",
+    "decimal": "2028_o4_exact_2_legacy_decimal_carry14",
+    "math_s": "108007/30",
+    "math_d": "1/60",
+    "decimal_s": "900058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2000_o4_exact_2_math_carry15",
+    "decimal": "2029_o4_exact_2_legacy_decimal_carry15",
+    "math_s": "14401/4",
+    "math_d": "1/60",
+    "decimal_s": "360024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2001_o4_exact_2_math_carry16",
+    "decimal": "2030_o4_exact_2_legacy_decimal_carry16",
+    "math_s": "54004/15",
+    "math_d": "1/60",
+    "decimal_s": "112508333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2002_o4_exact_2_math_carry17",
+    "decimal": "2031_o4_exact_2_legacy_decimal_carry17",
+    "math_s": "216017/60",
+    "math_d": "1/60",
+    "decimal_s": "1800141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2003_o4_exact_2_math_carry18",
+    "decimal": "2032_o4_exact_2_legacy_decimal_carry18",
+    "math_s": "36003/10",
+    "math_d": "1/60",
+    "decimal_s": "900074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2004_o4_exact_2_math_carry19",
+    "decimal": "2033_o4_exact_2_legacy_decimal_carry19",
+    "math_s": "216019/60",
+    "math_d": "1/60",
+    "decimal_s": "1800158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2005_o4_exact_2_math_carry20",
+    "decimal": "2034_o4_exact_2_legacy_decimal_carry20",
+    "math_s": "10801/3",
+    "math_d": "1/60",
+    "decimal_s": "90008333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2006_o4_exact_2_math_carry21",
+    "decimal": "2035_o4_exact_2_legacy_decimal_carry21",
+    "math_s": "72007/20",
+    "math_d": "1/60",
+    "decimal_s": "1800174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2007_o4_exact_2_math_carry22",
+    "decimal": "2036_o4_exact_2_legacy_decimal_carry22",
+    "math_s": "108011/30",
+    "math_d": "1/60",
+    "decimal_s": "900091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2008_o4_exact_2_math_carry23",
+    "decimal": "2037_o4_exact_2_legacy_decimal_carry23",
+    "math_s": "216023/60",
+    "math_d": "1/60",
+    "decimal_s": "1800191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2039_o4_exact_3_math_floor",
+    "decimal": "2068_o4_exact_3_legacy_decimal_floor",
+    "math_s": "32408/9",
+    "math_d": "1/60",
+    "decimal_s": "32408/9",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2101_o4_dec_0_math_carry0",
+    "decimal": "2130_o4_dec_0_legacy_decimal_carry0",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2102_o4_dec_0_math_carry1",
+    "decimal": "2131_o4_dec_0_legacy_decimal_carry1",
+    "math_s": "216001/60",
+    "math_d": "1/60",
+    "decimal_s": "1800008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2103_o4_dec_0_math_carry2",
+    "decimal": "2132_o4_dec_0_legacy_decimal_carry2",
+    "math_s": "108001/30",
+    "math_d": "1/60",
+    "decimal_s": "900008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2104_o4_dec_0_math_carry3",
+    "decimal": "2133_o4_dec_0_legacy_decimal_carry3",
+    "math_s": "72001/20",
+    "math_d": "1/60",
+    "decimal_s": "1800024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2105_o4_dec_0_math_carry4",
+    "decimal": "2134_o4_dec_0_legacy_decimal_carry4",
+    "math_s": "54001/15",
+    "math_d": "1/60",
+    "decimal_s": "450008333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2106_o4_dec_0_math_carry5",
+    "decimal": "2135_o4_dec_0_legacy_decimal_carry5",
+    "math_s": "43201/12",
+    "math_d": "1/60",
+    "decimal_s": "360008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2107_o4_dec_0_math_carry6",
+    "decimal": "2136_o4_dec_0_legacy_decimal_carry6",
+    "math_s": "36001/10",
+    "math_d": "1/60",
+    "decimal_s": "900024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2108_o4_dec_0_math_carry7",
+    "decimal": "2137_o4_dec_0_legacy_decimal_carry7",
+    "math_s": "216007/60",
+    "math_d": "1/60",
+    "decimal_s": "1800058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2109_o4_dec_0_math_carry8",
+    "decimal": "2138_o4_dec_0_legacy_decimal_carry8",
+    "math_s": "54002/15",
+    "math_d": "1/60",
+    "decimal_s": "225008333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2110_o4_dec_0_math_carry9",
+    "decimal": "2139_o4_dec_0_legacy_decimal_carry9",
+    "math_s": "72003/20",
+    "math_d": "1/60",
+    "decimal_s": "1800074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2111_o4_dec_0_math_carry10",
+    "decimal": "2140_o4_dec_0_legacy_decimal_carry10",
+    "math_s": "21601/6",
+    "math_d": "1/60",
+    "decimal_s": "180008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2112_o4_dec_0_math_carry11",
+    "decimal": "2141_o4_dec_0_legacy_decimal_carry11",
+    "math_s": "216011/60",
+    "math_d": "1/60",
+    "decimal_s": "1800091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2113_o4_dec_0_math_carry12",
+    "decimal": "2142_o4_dec_0_legacy_decimal_carry12",
+    "math_s": "18001/5",
+    "math_d": "1/60",
+    "decimal_s": "450024999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2114_o4_dec_0_math_carry13",
+    "decimal": "2143_o4_dec_0_legacy_decimal_carry13",
+    "math_s": "216013/60",
+    "math_d": "1/60",
+    "decimal_s": "1800108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2115_o4_dec_0_math_carry14",
+    "decimal": "2144_o4_dec_0_legacy_decimal_carry14",
+    "math_s": "108007/30",
+    "math_d": "1/60",
+    "decimal_s": "900058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2116_o4_dec_0_math_carry15",
+    "decimal": "2145_o4_dec_0_legacy_decimal_carry15",
+    "math_s": "14401/4",
+    "math_d": "1/60",
+    "decimal_s": "360024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2117_o4_dec_0_math_carry16",
+    "decimal": "2146_o4_dec_0_legacy_decimal_carry16",
+    "math_s": "54004/15",
+    "math_d": "1/60",
+    "decimal_s": "112508333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2118_o4_dec_0_math_carry17",
+    "decimal": "2147_o4_dec_0_legacy_decimal_carry17",
+    "math_s": "216017/60",
+    "math_d": "1/60",
+    "decimal_s": "1800141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2119_o4_dec_0_math_carry18",
+    "decimal": "2148_o4_dec_0_legacy_decimal_carry18",
+    "math_s": "36003/10",
+    "math_d": "1/60",
+    "decimal_s": "900074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2120_o4_dec_0_math_carry19",
+    "decimal": "2149_o4_dec_0_legacy_decimal_carry19",
+    "math_s": "216019/60",
+    "math_d": "1/60",
+    "decimal_s": "1800158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2121_o4_dec_0_math_carry20",
+    "decimal": "2150_o4_dec_0_legacy_decimal_carry20",
+    "math_s": "10801/3",
+    "math_d": "1/60",
+    "decimal_s": "90008333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2122_o4_dec_0_math_carry21",
+    "decimal": "2151_o4_dec_0_legacy_decimal_carry21",
+    "math_s": "72007/20",
+    "math_d": "1/60",
+    "decimal_s": "1800174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2123_o4_dec_0_math_carry22",
+    "decimal": "2152_o4_dec_0_legacy_decimal_carry22",
+    "math_s": "108011/30",
+    "math_d": "1/60",
+    "decimal_s": "900091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2124_o4_dec_0_math_carry23",
+    "decimal": "2153_o4_dec_0_legacy_decimal_carry23",
+    "math_s": "216023/60",
+    "math_d": "1/60",
+    "decimal_s": "1800191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2159_o4_dec_1_math_carry0",
+    "decimal": "2188_o4_dec_1_legacy_decimal_carry0",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2160_o4_dec_1_math_carry1",
+    "decimal": "2189_o4_dec_1_legacy_decimal_carry1",
+    "math_s": "216001/60",
+    "math_d": "1/60",
+    "decimal_s": "1800008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2161_o4_dec_1_math_carry2",
+    "decimal": "2190_o4_dec_1_legacy_decimal_carry2",
+    "math_s": "108001/30",
+    "math_d": "1/60",
+    "decimal_s": "900008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2162_o4_dec_1_math_carry3",
+    "decimal": "2191_o4_dec_1_legacy_decimal_carry3",
+    "math_s": "72001/20",
+    "math_d": "1/60",
+    "decimal_s": "1800024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2163_o4_dec_1_math_carry4",
+    "decimal": "2192_o4_dec_1_legacy_decimal_carry4",
+    "math_s": "54001/15",
+    "math_d": "1/60",
+    "decimal_s": "450008333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2164_o4_dec_1_math_carry5",
+    "decimal": "2193_o4_dec_1_legacy_decimal_carry5",
+    "math_s": "43201/12",
+    "math_d": "1/60",
+    "decimal_s": "360008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2165_o4_dec_1_math_carry6",
+    "decimal": "2194_o4_dec_1_legacy_decimal_carry6",
+    "math_s": "36001/10",
+    "math_d": "1/60",
+    "decimal_s": "900024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2166_o4_dec_1_math_carry7",
+    "decimal": "2195_o4_dec_1_legacy_decimal_carry7",
+    "math_s": "216007/60",
+    "math_d": "1/60",
+    "decimal_s": "1800058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2167_o4_dec_1_math_carry8",
+    "decimal": "2196_o4_dec_1_legacy_decimal_carry8",
+    "math_s": "54002/15",
+    "math_d": "1/60",
+    "decimal_s": "225008333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2168_o4_dec_1_math_carry9",
+    "decimal": "2197_o4_dec_1_legacy_decimal_carry9",
+    "math_s": "72003/20",
+    "math_d": "1/60",
+    "decimal_s": "1800074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2169_o4_dec_1_math_carry10",
+    "decimal": "2198_o4_dec_1_legacy_decimal_carry10",
+    "math_s": "21601/6",
+    "math_d": "1/60",
+    "decimal_s": "180008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2170_o4_dec_1_math_carry11",
+    "decimal": "2199_o4_dec_1_legacy_decimal_carry11",
+    "math_s": "216011/60",
+    "math_d": "1/60",
+    "decimal_s": "1800091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2171_o4_dec_1_math_carry12",
+    "decimal": "2200_o4_dec_1_legacy_decimal_carry12",
+    "math_s": "18001/5",
+    "math_d": "1/60",
+    "decimal_s": "450024999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2172_o4_dec_1_math_carry13",
+    "decimal": "2201_o4_dec_1_legacy_decimal_carry13",
+    "math_s": "216013/60",
+    "math_d": "1/60",
+    "decimal_s": "1800108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2173_o4_dec_1_math_carry14",
+    "decimal": "2202_o4_dec_1_legacy_decimal_carry14",
+    "math_s": "108007/30",
+    "math_d": "1/60",
+    "decimal_s": "900058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2174_o4_dec_1_math_carry15",
+    "decimal": "2203_o4_dec_1_legacy_decimal_carry15",
+    "math_s": "14401/4",
+    "math_d": "1/60",
+    "decimal_s": "360024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2175_o4_dec_1_math_carry16",
+    "decimal": "2204_o4_dec_1_legacy_decimal_carry16",
+    "math_s": "54004/15",
+    "math_d": "1/60",
+    "decimal_s": "112508333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2176_o4_dec_1_math_carry17",
+    "decimal": "2205_o4_dec_1_legacy_decimal_carry17",
+    "math_s": "216017/60",
+    "math_d": "1/60",
+    "decimal_s": "1800141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2177_o4_dec_1_math_carry18",
+    "decimal": "2206_o4_dec_1_legacy_decimal_carry18",
+    "math_s": "36003/10",
+    "math_d": "1/60",
+    "decimal_s": "900074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2178_o4_dec_1_math_carry19",
+    "decimal": "2207_o4_dec_1_legacy_decimal_carry19",
+    "math_s": "216019/60",
+    "math_d": "1/60",
+    "decimal_s": "1800158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2179_o4_dec_1_math_carry20",
+    "decimal": "2208_o4_dec_1_legacy_decimal_carry20",
+    "math_s": "10801/3",
+    "math_d": "1/60",
+    "decimal_s": "90008333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2180_o4_dec_1_math_carry21",
+    "decimal": "2209_o4_dec_1_legacy_decimal_carry21",
+    "math_s": "72007/20",
+    "math_d": "1/60",
+    "decimal_s": "1800174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2181_o4_dec_1_math_carry22",
+    "decimal": "2210_o4_dec_1_legacy_decimal_carry22",
+    "math_s": "108011/30",
+    "math_d": "1/60",
+    "decimal_s": "900091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2182_o4_dec_1_math_carry23",
+    "decimal": "2211_o4_dec_1_legacy_decimal_carry23",
+    "math_s": "216023/60",
+    "math_d": "1/60",
+    "decimal_s": "1800191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2217_o4_dec_2_math_carry0",
+    "decimal": "2246_o4_dec_2_legacy_decimal_carry0",
+    "math_s": "3600/1",
+    "math_d": "1/60",
+    "decimal_s": "3600/1",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2218_o4_dec_2_math_carry1",
+    "decimal": "2247_o4_dec_2_legacy_decimal_carry1",
+    "math_s": "216001/60",
+    "math_d": "1/60",
+    "decimal_s": "1800008333333333333333/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2219_o4_dec_2_math_carry2",
+    "decimal": "2248_o4_dec_2_legacy_decimal_carry2",
+    "math_s": "108001/30",
+    "math_d": "1/60",
+    "decimal_s": "900008333333333333333/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2220_o4_dec_2_math_carry3",
+    "decimal": "2249_o4_dec_2_legacy_decimal_carry3",
+    "math_s": "72001/20",
+    "math_d": "1/60",
+    "decimal_s": "1800024999999999999999/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2221_o4_dec_2_math_carry4",
+    "decimal": "2250_o4_dec_2_legacy_decimal_carry4",
+    "math_s": "54001/15",
+    "math_d": "1/60",
+    "decimal_s": "450008333333333333333/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2222_o4_dec_2_math_carry5",
+    "decimal": "2251_o4_dec_2_legacy_decimal_carry5",
+    "math_s": "43201/12",
+    "math_d": "1/60",
+    "decimal_s": "360008333333333333333/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2223_o4_dec_2_math_carry6",
+    "decimal": "2252_o4_dec_2_legacy_decimal_carry6",
+    "math_s": "36001/10",
+    "math_d": "1/60",
+    "decimal_s": "900024999999999999999/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2224_o4_dec_2_math_carry7",
+    "decimal": "2253_o4_dec_2_legacy_decimal_carry7",
+    "math_s": "216007/60",
+    "math_d": "1/60",
+    "decimal_s": "1800058333333333333331/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2225_o4_dec_2_math_carry8",
+    "decimal": "2254_o4_dec_2_legacy_decimal_carry8",
+    "math_s": "54002/15",
+    "math_d": "1/60",
+    "decimal_s": "225008333333333333333/62500000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2226_o4_dec_2_math_carry9",
+    "decimal": "2255_o4_dec_2_legacy_decimal_carry9",
+    "math_s": "72003/20",
+    "math_d": "1/60",
+    "decimal_s": "1800074999999999999997/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2227_o4_dec_2_math_carry10",
+    "decimal": "2256_o4_dec_2_legacy_decimal_carry10",
+    "math_s": "21601/6",
+    "math_d": "1/60",
+    "decimal_s": "180008333333333333333/50000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2228_o4_dec_2_math_carry11",
+    "decimal": "2257_o4_dec_2_legacy_decimal_carry11",
+    "math_s": "216011/60",
+    "math_d": "1/60",
+    "decimal_s": "1800091666666666666663/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2229_o4_dec_2_math_carry12",
+    "decimal": "2258_o4_dec_2_legacy_decimal_carry12",
+    "math_s": "18001/5",
+    "math_d": "1/60",
+    "decimal_s": "450024999999999999999/125000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2230_o4_dec_2_math_carry13",
+    "decimal": "2259_o4_dec_2_legacy_decimal_carry13",
+    "math_s": "216013/60",
+    "math_d": "1/60",
+    "decimal_s": "1800108333333333333329/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2231_o4_dec_2_math_carry14",
+    "decimal": "2260_o4_dec_2_legacy_decimal_carry14",
+    "math_s": "108007/30",
+    "math_d": "1/60",
+    "decimal_s": "900058333333333333331/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2232_o4_dec_2_math_carry15",
+    "decimal": "2261_o4_dec_2_legacy_decimal_carry15",
+    "math_s": "14401/4",
+    "math_d": "1/60",
+    "decimal_s": "360024999999999999999/100000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2233_o4_dec_2_math_carry16",
+    "decimal": "2262_o4_dec_2_legacy_decimal_carry16",
+    "math_s": "54004/15",
+    "math_d": "1/60",
+    "decimal_s": "112508333333333333333/31250000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2234_o4_dec_2_math_carry17",
+    "decimal": "2263_o4_dec_2_legacy_decimal_carry17",
+    "math_s": "216017/60",
+    "math_d": "1/60",
+    "decimal_s": "1800141666666666666661/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2235_o4_dec_2_math_carry18",
+    "decimal": "2264_o4_dec_2_legacy_decimal_carry18",
+    "math_s": "36003/10",
+    "math_d": "1/60",
+    "decimal_s": "900074999999999999997/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2236_o4_dec_2_math_carry19",
+    "decimal": "2265_o4_dec_2_legacy_decimal_carry19",
+    "math_s": "216019/60",
+    "math_d": "1/60",
+    "decimal_s": "1800158333333333333327/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2237_o4_dec_2_math_carry20",
+    "decimal": "2266_o4_dec_2_legacy_decimal_carry20",
+    "math_s": "10801/3",
+    "math_d": "1/60",
+    "decimal_s": "90008333333333333333/25000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2238_o4_dec_2_math_carry21",
+    "decimal": "2267_o4_dec_2_legacy_decimal_carry21",
+    "math_s": "72007/20",
+    "math_d": "1/60",
+    "decimal_s": "1800174999999999999993/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2239_o4_dec_2_math_carry22",
+    "decimal": "2268_o4_dec_2_legacy_decimal_carry22",
+    "math_s": "108011/30",
+    "math_d": "1/60",
+    "decimal_s": "900091666666666666663/250000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2240_o4_dec_2_math_carry23",
+    "decimal": "2269_o4_dec_2_legacy_decimal_carry23",
+    "math_s": "216023/60",
+    "math_d": "1/60",
+    "decimal_s": "1800191666666666666659/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2271_o4_dec_3_math_floor",
+    "decimal": "2300_o4_dec_3_legacy_decimal_floor",
+    "math_s": "21605333333333333333/6000000000000000",
+    "math_d": "1/60",
+    "decimal_s": "21605333333333333333/6000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  },
+  {
+    "math": "2328_o4_math_narrow_input_right",
+    "decimal": "2329_o4_legacy_decimal_narrow_input_right",
+    "math_s": "216059/60",
+    "math_d": "1/60",
+    "decimal_s": "1800491666666666666667/500000000000000000",
+    "decimal_d": "8333333333333333/500000000000000000"
+  }
+]

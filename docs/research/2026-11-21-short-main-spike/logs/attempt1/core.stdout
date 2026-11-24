@@ -1,0 +1,16 @@
+   Compiling concat-core v0.2.9 (/private/tmp/concat-time-spike.zPaWUS/src/crates/concat-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.58s
+     Running unittests src/lib.rs (/private/tmp/concat-time-spike.zPaWUS/target/debug/build/concat-core/af8cbdcf6faa5d0e/out/concat_core-af8cbdcf6faa5d0e)
+
+running 1 test
+test spike_extent::spike_extent_cases ... OBS extent sole_short_30 spans=[(0.0, 0.008333333333333333)] fps=30 origin=0.00000000000000000 end=0/1 seconds=0.00000000000000000 frames=0
+OBS extent sole_short_120 spans=[(0.0, 0.008333333333333333)] fps=120 origin=0.00000000000000000 end=1/120 seconds=0.00833333333333333 frames=1
+OBS extent mixed_terminal_offgrid_30 spans=[(0.0, 1.0), (1.01, 0.008333333333333333)] fps=30 origin=0.00000000000000000 end=1/1 seconds=1.00000000000000000 frames=30
+OBS extent mixed_terminal_offgrid_120 spans=[(0.0, 1.0), (1.01, 0.008333333333333333)] fps=120 origin=0.00000000000000000 end=61/60 seconds=1.01666666666666661 frames=122
+OBS extent exact_end_30 spans=[(0.0, 1.0)] fps=30 origin=0.00000000000000000 end=1/1 seconds=1.00000000000000000 frames=30
+OBS extent nonzero_origin_30 spans=[(0.02, 0.03333333333333333)] fps=30 origin=0.02000000000000000 end=1/30 seconds=0.03333333333333333 frames=1
+OBS extent nonzero_origin_120 spans=[(0.02, 0.008333333333333333)] fps=120 origin=0.02000000000000000 end=1/30 seconds=0.03333333333333333 frames=4
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.00s
+

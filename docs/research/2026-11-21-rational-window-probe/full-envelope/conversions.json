@@ -1,0 +1,42 @@
+[
+  {
+    "exact": "1/60",
+    "decimal_literal": "0.016666666666666666",
+    "decimal_fraction": "8333333333333333/500000000000000000",
+    "decimal_minus_exact": "-1/1500000000000000000",
+    "binary_f64_exact_fraction": "4803839602528529/288230376151711744",
+    "binary_minus_exact": "-1/4323455642275676160",
+    "at_exact_endpoint_in_decimal_interval": false,
+    "at_exact_endpoint_in_exact_interval": false
+  },
+  {
+    "exact": "1/120",
+    "decimal_literal": "0.008333333333333333",
+    "decimal_fraction": "8333333333333333/1000000000000000000",
+    "decimal_minus_exact": "-1/3000000000000000000",
+    "binary_f64_exact_fraction": "4803839602528529/576460752303423488",
+    "binary_minus_exact": "-1/8646911284551352320",
+    "at_exact_endpoint_in_decimal_interval": false,
+    "at_exact_endpoint_in_exact_interval": false
+  },
+  {
+    "exact": "1/240",
+    "decimal_literal": "0.004166666666666667",
+    "decimal_fraction": "4166666666666667/1000000000000000000",
+    "decimal_minus_exact": "1/3000000000000000000",
+    "binary_f64_exact_fraction": "4803839602528529/1152921504606846976",
+    "binary_minus_exact": "-1/17293822569102704640",
+    "at_exact_endpoint_in_decimal_interval": true,
+    "at_exact_endpoint_in_exact_interval": false
+  },
+  {
+    "exact": "8/3",
+    "decimal_literal": "2.6666666666666665",
+    "decimal_fraction": "5333333333333333/2000000000000000",
+    "decimal_minus_exact": "-1/6000000000000000",
+    "binary_f64_exact_fraction": "6004799503160661/2251799813685248",
+    "binary_minus_exact": "-1/6755399441055744",
+    "at_exact_endpoint_in_decimal_interval": false,
+    "at_exact_endpoint_in_exact_interval": false
+  }
+]

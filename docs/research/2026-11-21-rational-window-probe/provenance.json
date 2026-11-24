@@ -1,0 +1,14 @@
+{
+  "source": "src/crates/concat-core/src/time.rs",
+  "sha256": "c72dc754e4e0996272ed3ee3157a3ea05ec4bd94002a1ee5db6627ba6c6755c4",
+  "copyMatches": true,
+  "scratch": "/private/tmp/concat-rational-window.T95jyh",
+  "method": "Actual checked_new + i128 checked-add harness, not product module implementation",
+  "finalRun": "isolated HOME/TMPDIR for rustc and tests; exits0",
+  "cases": {
+    "decimalWindows": 21,
+    "decimalWindowRejections": 14,
+    "exactControlsPassed": 21,
+    "additional8over3Windows": 4
+  }
+}

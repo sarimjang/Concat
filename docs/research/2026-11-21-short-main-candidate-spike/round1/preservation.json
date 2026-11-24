@@ -1,0 +1,16 @@
+{
+  "repository_src_matches_captured_baseline": true,
+  "repository_differences": [],
+  "prior_spike_saved_final_hashes_match": true,
+  "prior_spike_checked_paths": [
+    "project_tests.rs",
+    "extent_tests.rs",
+    "run.sh",
+    "prepare.py",
+    "refresh_tests.py",
+    "summarize.py",
+    "src/crates/concat-project/src/commands/linked_retime.rs",
+    "src/crates/concat-core/src/lib.rs",
+    "src/Cargo.lock"
+  ]
+}

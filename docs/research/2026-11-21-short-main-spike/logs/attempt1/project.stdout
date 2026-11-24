@@ -1,0 +1,90 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.151
+   Compiling serde v1.0.229
+   Compiling thiserror v2.0.20
+   Compiling syn v3.0.4
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling concat-core v0.2.9 (/private/tmp/concat-time-spike.zPaWUS/src/crates/concat-core)
+   Compiling thiserror-impl v2.0.20
+   Compiling serde_derive v1.0.229
+   Compiling concat-project v0.2.9 (/private/tmp/concat-time-spike.zPaWUS/src/crates/concat-project)
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib test) generated 7 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.70s
+     Running unittests src/lib.rs (/private/tmp/concat-time-spike.zPaWUS/target/debug/build/concat-project/abf2e349d8f94192/out/concat_project-abf2e349d8f94192)
+
+running 2 tests
+test commands::linked_retime::spike_project::spike_injected_retime_and_ordinary_controls ... OBS carry injected_future_premise kind=Text before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry injected_future_premise kind=Layer before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry injected_future_premise kind=Video before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Text before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Layer before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Video before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=2.00000000000000000
+OBS carry long_control kind=Text before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000
+OBS carry long_control kind=Layer before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000
+OBS carry long_control kind=Video before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=2.00000000000000000
+ok
+test commands::linked_retime::spike_project::spike_short_ordinary_tidy_codec_and_history ... OBS ordinary kind=Text injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667
+OBS ordinary kind=Layer injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667
+
+thread 'commands::linked_retime::spike_project::spike_short_ordinary_tidy_codec_and_history' (45299674) panicked at crates/concat-project/src/commands/linked_retime.rs:724:118:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    commands::linked_retime::spike_project::spike_short_ordinary_tidy_codec_and_history
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p concat-project --lib`

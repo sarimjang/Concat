@@ -1,0 +1,143 @@
+--- baseline/crates/concat-core/src/lib.rs
++++ src/crates/concat-core/src/lib.rs
+@@ -16,6 +16,7 @@
+ //! If you are about to add a dependency to this crate, the thing you are adding
+ //! probably belongs in `concat-media` or `concat-render` instead.
+ 
++#[cfg(test)] mod candidate_extent { include!("/private/tmp/concat-candidate-spike.2z85kp/core_harness.rs"); }
+ pub mod animate;
+ pub mod arena;
+ pub mod frame;
+--- baseline/crates/concat-project/src/commands/linked_retime.rs
++++ src/crates/concat-project/src/commands/linked_retime.rs
+@@ -4,6 +4,7 @@
+ //! Linkage under a speed change: what lies over a retimed main-lane clip
+ //! follows its footage instead of the time its end gained or lost.
+ 
++include!("/private/tmp/concat-candidate-spike.2z85kp/project_tests.rs");
+ use concat_core::Rational;
+ 
+ use super::*;
+@@ -19,12 +20,14 @@
+     start: f64,
+     old_end: f64,
+     new_end: f64,
++    prototype: bool,
+ }
+ 
+ impl Retime {
+     /// `before` is the retimed clip as it was, `after` as it is now.
+     pub(super) fn new(before: &Clip, after: &Clip) -> Retime {
+         Retime {
++            prototype: before.extra.get("prototypeMain").and_then(serde_json::Value::as_bool) == Some(true) && before.extra.get("prototypeTimingPolicy").and_then(serde_json::Value::as_str) == Some("short-carry-v1"),
+             before: engine_clip(before),
+             after: engine_clip(after),
+             start: before.start,
+@@ -72,7 +75,11 @@
+     /// the main lane's ripple as it did before.
+     fn carried(&self, clip: &Clip) -> Option<Clip> {
+         let start = self.at(clip.start);
+-        let duration = (self.at(clip.start + clip.duration) - start).max(MIN_CLIP_DURATION);
++        let window = self.new_end - self.start;
++        if self.prototype && (!window.is_finite() || window <= 0.0 || !clip.duration.is_finite() || clip.duration <= 0.0) { return None; }
++        let minimum = if self.prototype { MIN_CLIP_DURATION.min(window) } else { MIN_CLIP_DURATION };
++        let duration = (self.at(clip.start + clip.duration) - start).max(minimum);
++        let duration = if self.prototype { duration.min(window) } else { duration };
+         // Held to a frame, it ends on the clip's new end rather than over
+         // the next clip; the clip itself is never shorter than a frame.
+         let start = start.min(self.new_end - duration).max(self.start);
+@@ -89,6 +96,7 @@
+                 point.slope = point.slope.map(|slope| slope / ratio);
+             }
+         }
++        if self.prototype { carried.extra.insert("prototypeTimingPolicy".into(), serde_json::json!("short-carry-v1")); }
+         carried.start = start;
+         carried.duration = duration;
+         carried.fade_in = (clip.fade_in * ratio).min(duration);
+--- baseline/crates/concat-project/src/commands/properties.rs
++++ src/crates/concat-project/src/commands/properties.rs
+@@ -163,6 +163,9 @@
+             };
+             // The amount of source covered is held constant - that is what
+             // makes this a speed change rather than a trim.
++            let prototype = clip.extra.get("prototypeTimingPolicy").and_then(serde_json::Value::as_str) == Some("short-carry-v1");
++            if prototype && (!speed.is_finite() || !(MIN_SPEED..=MAX_SPEED).contains(&speed) || !clip.duration.is_finite() || clip.duration <= 0.0) { return Err(CommandError::CannotMerge { reason: "Invalid prototype speed or duration".into() }); }
++            let minimum = if prototype { f64::MIN_POSITIVE } else { MIN_CLIP_DURATION };
+             let next = speed.clamp(MIN_SPEED, MAX_SPEED);
+             let source_covered = clip.duration * clip.speed;
+             let before = clip.clone();
+@@ -171,7 +174,7 @@
+             let applied = assign(&mut clip.speed, next)
+                 | assign(
+                     &mut clip.duration,
+-                    (source_covered / next).max(MIN_CLIP_DURATION),
++                    (source_covered / next).max(minimum),
+                 )
+                 | assign(&mut clip.speed_curve, None);
+             make_room(timeline, &before, ripple);
+--- baseline/crates/concat-project/src/doc.rs
++++ src/crates/concat-project/src/doc.rs
+@@ -153,13 +153,33 @@
+     }
+ }
+ 
++// SCRATCH PROTOTYPE ONLY: recursively validate retained flattened Clip.extra markers.
++#[cfg(test)] mod candidate_legacy { include!("/private/tmp/concat-candidate-spike.2z85kp/legacy_harness.rs"); }
++fn prototype_markers(value: &Value) -> Result<bool, ()> {
++    match value {
++        Value::Object(map) => {
++            let policy = map.get("prototypeTimingPolicy");
++            let main = map.get("prototypeMain");
++            if policy.is_some() || main.is_some() {
++                if policy.and_then(Value::as_str) != Some("short-carry-v1") || main.is_some_and(|v| !v.is_boolean()) || !map.get("duration").and_then(Value::as_f64).is_some_and(|d| d.is_finite() && d > 0.0) { return Err(()); }
++            }
++            let mut found = policy.is_some();
++            for child in map.values() { found |= prototype_markers(child)?; }
++            Ok(found)
++        }
++        Value::Array(a) => { let mut found=false; for v in a { found |= prototype_markers(v)?; } Ok(found) }
++        _ => Ok(false),
++    }
++}
++
+ /// The document at this build's shape, or `None` for one from a later
+ /// build.
+ fn migrate(document: &Value) -> Option<Map<String, Value>> {
++    if document.get("prototypeRequires").is_some_and(|v| v.as_str() != Some("short-carry-v1")) { return None; }
++    let marked = prototype_markers(document).ok()?;
++    let version = document_version(document);
++    if version > 3 || (marked && (version != 3 || document.get("prototypeRequires").and_then(Value::as_str) != Some("short-carry-v1"))) || (!marked && version == 3) { return None; }
+     let mut document = document.as_object()?.clone();
+-    if document_version(&Value::Object(document.clone())) > DOCUMENT_VERSION {
+-        return None;
+-    }
+     for migration in MIGRATIONS {
+         (migration.apply)(&mut document);
+     }
+@@ -390,7 +410,12 @@
+     for (key, value) in &project.extra {
+         document.entry(key.clone()).or_insert_with(|| value.clone());
+     }
+-    Value::Object(document)
++    let mut value = Value::Object(document);
++    if prototype_markers(&value).unwrap_or(true) {
++        value["version"] = json!(3);
++        value["prototypeRequires"] = json!("short-carry-v1");
++    } else { value.as_object_mut().unwrap().remove("prototypeRequires"); }
++    value
+ }
+ 
+ #[cfg(test)]
+--- baseline/crates/concat-project/src/model.rs
++++ src/crates/concat-project/src/model.rs
+@@ -2840,7 +2840,9 @@
+             if value.is_finite() { value } else { fallback }
+         }
+         self.start = finite(self.start, 0.0).clamp(0.0, MAX_TIME);
+-        self.duration = finite(self.duration, 1.0).clamp(MIN_CLIP_DURATION, MAX_TIME);
++        // SCRATCH PROTOTYPE ONLY: not a proposed wire schema.
++        let minimum = if self.extra.get("prototypeTimingPolicy").and_then(Value::as_str) == Some("short-carry-v1") { f64::MIN_POSITIVE } else { MIN_CLIP_DURATION };
++        self.duration = finite(self.duration, 1.0).clamp(minimum, MAX_TIME);
+         self.source_start = finite(self.source_start, 0.0).clamp(0.0, MAX_TIME);
+         self.volume = finite(self.volume, 1.0).max(0.0);
+         self.fade_in = finite(self.fade_in, 0.0).clamp(0.0, MAX_TIME);

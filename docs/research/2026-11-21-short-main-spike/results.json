@@ -1,0 +1,47 @@
+{
+  "runner": "bash /private/tmp/concat-time-spike.zPaWUS/run.sh",
+  "cwd": "/private/tmp/concat-time-spike.zPaWUS/src",
+  "scope": "scratch tests; actual project funcs; exact source-extracted extent harness with actual core; no rendering",
+  "runs": {
+    "project": {
+      "command": "nice -n19 cargo test --offline --locked -j4 -p concat-project spike_ -- --test-threads=1 --nocapture",
+      "exit": 0,
+      "summary": [
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.00s"
+      ],
+      "observations": [
+        "OBS carry injected_future_premise kind=Text before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000",
+        "OBS carry injected_future_premise kind=Layer before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000",
+        "OBS carry injected_future_premise kind=Video before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000",
+        "OBS carry floor_control kind=Text before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000",
+        "OBS carry floor_control kind=Layer before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000",
+        "OBS carry floor_control kind=Video before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=2.00000000000000000",
+        "OBS carry long_control kind=Text before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000",
+        "OBS carry long_control kind=Layer before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000",
+        "OBS carry long_control kind=Video before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=2.00000000000000000",
+        "OBS ordinary kind=Text injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667",
+        "OBS ordinary kind=Layer injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667",
+        "OBS reachable Video SetClipSpeed outcome=Ok(Outcome { created_id: None, applied: true }) duration=0.01666666666666667",
+        "OBS ordinary kind=Video injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667",
+        "OBS reachable AddTextClip requested=0.00833333333333333 actual=0.01666666666666667 undo_removed=true redo_duration=0.01666666666666667 reopened_duration=0.01666666666666667"
+      ]
+    },
+    "core": {
+      "command": "nice -n19 cargo test --offline --locked -j4 -p concat-core spike_ -- --test-threads=1 --nocapture",
+      "exit": 0,
+      "summary": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 75 filtered out; finished in 0.00s"
+      ],
+      "observations": [
+        "OBS extent sole_short_30 spans=[(0.0, 0.008333333333333333)] fps=30 origin=0.00000000000000000 end=0/1 seconds=0.00000000000000000 frames=0",
+        "OBS extent sole_short_120 spans=[(0.0, 0.008333333333333333)] fps=120 origin=0.00000000000000000 end=1/120 seconds=0.00833333333333333 frames=1",
+        "OBS extent mixed_terminal_offgrid_30 spans=[(0.0, 1.0), (1.01, 0.008333333333333333)] fps=30 origin=0.00000000000000000 end=1/1 seconds=1.00000000000000000 frames=30",
+        "OBS extent mixed_terminal_offgrid_120 spans=[(0.0, 1.0), (1.01, 0.008333333333333333)] fps=120 origin=0.00000000000000000 end=61/60 seconds=1.01666666666666661 frames=122",
+        "OBS extent exact_end_30 spans=[(0.0, 1.0)] fps=30 origin=0.00000000000000000 end=1/1 seconds=1.00000000000000000 frames=30",
+        "OBS extent nonzero_origin_30 spans=[(0.02, 0.03333333333333333)] fps=30 origin=0.02000000000000000 end=1/30 seconds=0.03333333333333333 frames=1",
+        "OBS extent nonzero_origin_120 spans=[(0.02, 0.008333333333333333)] fps=120 origin=0.02000000000000000 end=1/30 seconds=0.03333333333333333 frames=4"
+      ]
+    }
+  },
+  "initial_failure": "logs/attempt1/project.stdout: missing media Video fixture dropped at document reopen; exit101; corrected metadata-only fixture, no product changes"
+}

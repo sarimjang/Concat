@@ -1,0 +1,77 @@
+   Compiling concat-project v0.2.9 (/private/tmp/concat-candidate-spike.2z85kp/src/crates/concat-project)
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib test) generated 7 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.74s
+     Running unittests src/lib.rs (/private/tmp/concat-candidate-spike.2z85kp/target/debug/build/concat-project/abf2e349d8f94192/out/concat_project-abf2e349d8f94192)
+
+running 2 tests
+test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None
+ok
+test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS main removed: v3 retained and children reopened short
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.01s
+

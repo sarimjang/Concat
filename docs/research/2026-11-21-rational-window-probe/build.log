@@ -1,0 +1,40 @@
+warning: associated items `clamp_to` and `approximate` are never used
+   --> time.rs:163:12
+    |
+ 52 | impl Rational {
+    | ------------- associated items in this implementation
+...
+163 |     pub fn clamp_to(self, low: Self, high: Self) -> Self {
+    |            ^^^^^^^^
+...
+179 |     pub fn approximate(value: f64) -> Option<Self> {
+    |            ^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `FILM_NTSC`, `FILM`, `NTSC_60`, `SIXTY`, `from_int`, and `frames_in` are never used
+   --> time.rs:304:15
+    |
+302 | impl FrameRate {
+    | -------------- associated items in this implementation
+303 |     /// 23.976 fps (24000/1001).
+304 |     pub const FILM_NTSC: Self = Self(Rational {
+    |               ^^^^^^^^^
+...
+309 |     pub const FILM: Self = Self(Rational { num: 24, den: 1 });
+    |               ^^^^
+...
+320 |     pub const NTSC_60: Self = Self(Rational {
+    |               ^^^^^^^
+...
+325 |     pub const SIXTY: Self = Self(Rational { num: 60, den: 1 });
+    |               ^^^^^
+...
+389 |     pub fn from_int(fps: u32) -> Self {
+    |            ^^^^^^^^
+...
+417 |     pub fn frames_in(self, duration: Rational) -> i64 {
+    |            ^^^^^^^^^
+
+warning: 2 warnings emitted
+

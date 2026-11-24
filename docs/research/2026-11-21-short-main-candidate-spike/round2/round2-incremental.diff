@@ -1,0 +1,223 @@
+--- round1/src/crates/concat-project/src/commands/mod.rs
++++ round2/src/crates/concat-project/src/commands/mod.rs
+@@ -503,6 +503,10 @@
+     ///
+     /// The window's alone: a whole clip from outside would be a way round
+     /// every check the other commands make, so it never crosses the API.
++    /// Scratch-only routing seam. Not wired to Studio or the serialized API.
++    #[cfg(test)]
++    #[serde(skip)]
++    PrototypeDuplicateShort { source_id: String },
+     #[serde(skip)]
+     MatchClip {
+         /// The clip that takes everything on.
+@@ -1467,6 +1471,26 @@
+         return Err(CommandError::NotANumber);
+     }
+     match command {
++        #[cfg(test)]
++        Command::PrototypeDuplicateShort { source_id } => {
++            // Clone authoritative state BEFORE placement. Never go through an
++            // ordinary Add* floor or alter generic MatchClip semantics.
++            let timeline = project.active_mut();
++            let mut copy = timeline.clip(&source_id).cloned().ok_or(CommandError::MediaGone)?;
++            if copy.extra.get("prototypeTimingPolicy").and_then(serde_json::Value::as_str) != Some("short-carry-v1")
++                || copy.extra.contains_key("prototypeMain")
++                || !matches!(copy.kind, ClipKind::Text | ClipKind::Layer | ClipKind::Video)
++                || !copy.start.is_finite() || copy.start < 0.0
++                || !copy.duration.is_finite() || copy.duration <= 0.0 || copy.duration >= MIN_CLIP_DURATION
++            { return Err(CommandError::CannotMerge { reason: "Prototype duplicate requires a marked short ordinary clip".into() }); }
++            if timeline.track(&copy.track_id).is_none() { return Err(CommandError::TrackGone); }
++            let requested = copy.start + copy.duration;
++            copy.start = timeline.nearest_free_start(&copy.track_id, requested, copy.duration, &[]);
++            copy.id = mint.next("c");
++            let id = copy.id.clone();
++            timeline.clips.push(std::sync::Arc::new(copy));
++            Ok(Outcome { created_id: Some(id), applied: true })
++        }
+         Command::Batch { commands } => {
+             // All or nothing: apply to a staged copy and commit only a fully
+             // successful run, so one bad command cannot leave a half-applied
+--- round1/project_tests.rs
++++ round2/project_tests.rs
+@@ -1,5 +1,6 @@
+ #[cfg(test)] mod candidate_tests {
+  use super::*; use crate::editor::Editor; use crate::doc::DocumentSettings; use std::sync::Arc;
++ include!("/private/tmp/concat-candidate-spike.2z85kp/round2_tests.rs");
+  fn close(a:f64,b:f64){assert!((a-b).abs()<1e-12,"{a} != {b}");}
+  fn settings()->DocumentSettings {DocumentSettings{name:"prototype".into(),width:1920,height:1080,rate_num:120,rate_den:1,canvas:[0,0,0,255]}}
+  fn fixture(marked:bool)->Editor {
+@@ -14,7 +15,7 @@
+  if marked && id=="main" {c.extra.insert("prototypeMain".into(),serde_json::json!(true));c.extra.insert("prototypeTimingPolicy".into(),serde_json::json!("short-carry-v1"));} t.clips.push(Arc::new(c)); }
+  e
+  }
+- fn check(e:&Editor,d:f64,rate:f64){let t=e.project().active();for id in ["main","text","layer","video"] {let c=t.clip(id).unwrap(); close(c.duration,d);close(c.start,0.0);assert!(c.duration>0.0 && c.start+c.duration<=d+1e-12);close(c.clone().tidy().duration,d);if c.kind==ClipKind::Video {close(c.speed,rate);close(c.duration*c.speed,1.0/60.0);}println!("OBS candidate id={id} start={} duration={} speed={} source_duration={}",c.start,c.duration,c.speed,c.duration*c.speed);}close(t.clip("next").unwrap().start,d);}
++ fn check(e:&Editor,d:f64,rate:f64){let t=e.project().active();for id in ["main","text","layer","video"] {let c=t.clip(id).unwrap(); close(c.duration,d);close(c.start,0.0);assert!(c.duration>0.0 && c.start+c.duration<=d+1e-12);close(c.clone().tidy().duration,d);if c.kind==ClipKind::Video {close(c.speed,rate);close(c.duration*c.speed,1.0/60.0);let consumed=crate::source_map::engine_clip(c).source_duration();println!("OBS round2 engine source_duration id={id} exact={consumed:?}");let micros=match rate as i64 { 1=>16667, 2=>16666, 4=>16668, _=>panic!("unexpected fixture rate") };assert_eq!(consumed,Rational::new(micros,1_000_000));}println!("OBS candidate id={id} start={} duration={} speed={} source_duration={}",c.start,c.duration,c.speed,c.duration*c.speed);}close(t.clip("next").unwrap().start,d);}
+  #[test] fn candidate_real_speed_history_disk_removal(){
+  let mut e=fixture(true);e.apply(Command::SetClipSpeed{clip_id:"main".into(),speed:2.0,ripple:true}).unwrap();check(&e,1.0/120.0,2.0);
+  assert!(e.undo());check(&e,1.0/60.0,1.0);assert!(e.redo());check(&e,1.0/120.0,2.0);
+--- round1/round2_tests.rs
++++ round2/round2_tests.rs
+@@ -0,0 +1,57 @@
++#[test]
++fn round2_prototype_duplicate_history_and_disk() {
++ for original in ["text","layer","video"] {
++  let mut e=fixture(true);
++  e.apply(Command::SetClipSpeed{clip_id:"main".into(),speed:2.0,ripple:true}).unwrap();
++  let original_clip=e.project().active().clip(original).unwrap().clone();
++  let mut source_id=original.to_owned();let mut ids=Vec::new();
++  for iteration in 0..3 {
++   let before=e.to_document(&settings());
++   let source=e.project().active().clip(&source_id).unwrap().clone();
++   let id=e.apply(Command::PrototypeDuplicateShort{source_id:source_id.clone()}).unwrap().created_id.unwrap();
++   assert_ne!(id,source_id);assert!(!ids.contains(&id));
++   let copied=e.project().active().clip(&id).unwrap().clone();
++   assert_eq!(e.project().active().clip(&source_id).unwrap(),&source);
++   assert_eq!(e.project().active().clip(original).unwrap(),&original_clip);
++   assert_eq!(copied.duration,source.duration);assert_eq!(copied.extra,source.extra);
++   assert_eq!(copied.start,source.start+source.duration);
++   assert!(e.project().active().is_free(&copied.track_id,copied.start,copied.duration,&[&id]));
++   let mut expected=source.clone();expected.id=id.clone();expected.start=copied.start;assert_eq!(copied,expected);
++   if copied.kind==ClipKind::Video {let measured=crate::source_map::engine_clip(&copied).source_duration();assert_eq!(measured,crate::source_map::engine_clip(&source).source_duration());assert_eq!(measured,Rational::new(8333,500000));println!("OBS round2 duplicate Video engine source_duration={measured:?} exactly equals source engine coverage");}
++   let after=e.to_document(&settings());
++   assert!(e.undo());assert!(e.project().active().clip(&id).is_none());assert_eq!(e.to_document(&settings()),before);
++   assert!(e.redo());assert_eq!(e.to_document(&settings()),after);
++   println!("OBS round2 duplicate kind={original} iteration={iteration} source={source_id} id={id} start={} duration={} rate={}",copied.start,copied.duration,copied.speed);
++   source_id=id.clone();ids.push(id);
++  }
++  e.apply(Command::RemoveClips{clip_ids:vec!["main".into()],ripple:false}).unwrap();
++  let doc=e.to_document(&settings());assert_eq!(doc["version"],3);
++  let path=std::env::temp_dir().join(format!("round2-{original}-after-main-removal.json"));
++  std::fs::write(&path,serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
++  let disk=serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();let reopened=Editor::from_document(&disk).unwrap();
++  assert!(reopened.project().active().clip("main").is_none());
++  for id in ids {let c=reopened.project().active().clip(&id).unwrap();assert_eq!(c,e.project().active().clip(&id).unwrap());assert_eq!(c.duration,1.0/120.0);if c.kind==ClipKind::Video {assert_eq!(crate::source_map::engine_clip(c).source_duration(),crate::source_map::engine_clip(&original_clip).source_duration());}}
++ }
++}
++#[test]
++fn round2_prototype_placement_uses_short_gap_and_batch_rollback() {
++ let mut e=fixture(true);e.apply(Command::SetClipSpeed{clip_id:"main".into(),speed:2.0,ripple:true}).unwrap();
++ let source=e.project().active().clip("text").unwrap().clone();
++ // A gap exactly as wide as the short source, too narrow for ordinary minimum.
++ let mut obstacle=source.clone();obstacle.id="obstacle".into();obstacle.start=2.0*source.duration;
++ e.project_mut().active_mut().clips.push(Arc::new(obstacle));
++ let id=e.apply(Command::PrototypeDuplicateShort{source_id:"text".into()}).unwrap().created_id.unwrap();
++ let placed=e.project().active().clip(&id).unwrap();assert_eq!(placed.start,source.duration);assert_eq!(placed.duration,source.duration);
++ let before=e.to_document(&settings());
++ assert!(e.apply(Command::Batch{commands:vec![Command::PrototypeDuplicateShort{source_id:id},Command::PrototypeDuplicateShort{source_id:"next".into()}]}).is_err());
++ assert_eq!(e.to_document(&settings()),before);
++ println!("OBS round2 exact short gap placement and failed batch state rollback passed");
++}
++#[test]
++fn round2_unmarked_duplicate_control() {
++ let mut e=fixture(false);let source=e.project().active().clip("text").unwrap().clone();let before=e.to_document(&settings());
++ assert!(e.apply(Command::PrototypeDuplicateShort{source_id:"text".into()}).is_err());assert_eq!(e.to_document(&settings()),before);
++ let id=e.apply(Command::AddTextClip{track_id:Some(source.track_id.clone()),above:false,start:source.start+source.duration,style:source.text.clone(),duration:Some(1.0/120.0),offset_y:Some(source.offset_y)}).unwrap().created_id.unwrap();
++ e.apply(Command::MatchClip{clip_id:id.clone(),like:Box::new(source)}).unwrap();assert_eq!(e.project().active().clip(&id).unwrap().duration,MIN_CLIP_DURATION);assert_eq!(e.to_document(&settings())["version"],2);
++ println!("OBS round2 unmarked special-route rejection; ordinary AddText+Match floor/v2 unchanged");
++}
+--- round1/run.sh
++++ round2/run.sh
+@@ -1,11 +1,13 @@
+ #!/bin/bash
+-set -u
++set -euo pipefail
+ ROOT="$(cd "$(dirname "$0")" && pwd)"
+ mkdir -p "$ROOT/home" "$ROOT/tmp" "$ROOT/logs"
+ export HOME="$ROOT/home" TMPDIR="$ROOT/tmp" CARGO_HOME=/Users/slc_javi/.cargo RUSTUP_HOME=/Users/slc_javi/.rustup CARGO_TARGET_DIR="$ROOT/target"
+ unset CONCAT_JEV_API_KEY
+ python3 "$ROOT/extract.py"
+-RUN=$(mktemp -d "$ROOT/logs/attempt.XXXXXX")
++RUN=$(mktemp -d "$ROOT/logs/round2-attempt.XXXXXX")
++export TMPDIR="$RUN/tmp"
++mkdir -p "$TMPDIR"
+ cd "$ROOT/src"
+ set +e
+ nice -n19 cargo test --offline --locked -j4 -p concat-project -- --test-threads=1 --nocapture > "$RUN/project.stdout" 2>&1
+@@ -15,5 +17,8 @@
+ C=$?
+ printf '%s\n' "$C" > "$RUN/core.exit"
+ printf 'logs=%s project exit=%s core exit=%s\n' "$RUN" "$P" "$C"
+-python3 "$ROOT/summarize.py"
+-exit $((P || C))
++python3 "$ROOT/summarize.py" > "$RUN/summary.stdout" 2>&1
++S=$?
++printf '%s\n' "$S" > "$RUN/summary.exit"
++if [ "$S" -ne 0 ]; then printf 'summarizer failed: %s\n' "$RUN/summary.stdout"; fi
++exit $((P || C || S))
+--- round1/summarize.py
++++ round2/summarize.py
+@@ -5,15 +5,28 @@
+ a=hashes(root/'baseline');b=hashes(root/'src')
+ repo=hashes(Path('/Users/slc_javi/My Projects/app_develop/repo-study/Concat/src'))
+ old=Path('/private/tmp/concat-time-spike.zPaWUS');expected=json.loads((old/'final-hashes.json').read_text())
+-(root/'preservation.json').write_text(json.dumps({'repository_src_matches_captured_baseline':repo==a,'repository_differences':[p for p in sorted(repo.keys()|a.keys()) if repo.get(p)!=a.get(p)],'prior_spike_saved_final_hashes_match':all(hashlib.sha256((old/p).read_bytes()).hexdigest()==h for p,h in expected.items()),'prior_spike_checked_paths':list(expected)},indent=2))
++round1=root/'round1-preserved';round1_expected=json.loads((round1/'final-hashes.json').read_text())
++round1_ok=hashes(round1/'src')==round1_expected['src'] and all(hashlib.sha256((round1/p).read_bytes()).hexdigest()==h for p,h in round1_expected['artifacts'].items())
++(root/'preservation.json').write_text(json.dumps({'round1_preserved_saved_hashes_match':round1_ok,'repository_src_matches_captured_baseline':repo==a,'repository_differences':[p for p in sorted(repo.keys()|a.keys()) if repo.get(p)!=a.get(p)],'prior_spike_saved_final_hashes_match':all(hashlib.sha256((old/p).read_bytes()).hexdigest()==h for p,h in expected.items()),'prior_spike_checked_paths':list(expected)},indent=2))
+ changes=[p for p in sorted(a.keys()|b.keys()) if a.get(p)!=b.get(p)]
+ diff=[]
+ for p in changes:
+  before=(root/'baseline'/p).read_text().splitlines(True) if p in a else [];after=(root/'src'/p).read_text().splitlines(True) if p in b else []
+  diff.extend(difflib.unified_diff(before,after,fromfile='baseline/'+p,tofile='src/'+p))
+ (root/'scratch.diff').write_text(''.join(diff))
++prior=root/'round1-preserved';round2diff=[]
++for p in sorted(hashes(prior/'src').keys()|b.keys()):
++ oldp=prior/'src'/p;newp=root/'src'/p
++ if oldp.exists() and newp.exists() and oldp.read_bytes()==newp.read_bytes(): continue
++ before=oldp.read_text().splitlines(True) if oldp.exists() else [];after=newp.read_text().splitlines(True) if newp.exists() else []
++ round2diff.extend(difflib.unified_diff(before,after,fromfile='round1/src/'+p,tofile='round2/src/'+p))
++for name in ['project_tests.rs','round2_tests.rs','run.sh','summarize.py','report-round2.md']:
++ oldp=prior/name;newp=root/name
++ before=oldp.read_text().splitlines(True) if oldp.exists() else [];after=newp.read_text().splitlines(True) if newp.exists() else []
++ round2diff.extend(difflib.unified_diff(before,after,fromfile='round1/'+name,tofile='round2/'+name))
++(root/'round2-incremental.diff').write_text(''.join(round2diff))
+ (root/'final-hashes.json').write_text(json.dumps({'src':b,'artifacts':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in root.iterdir() if p.is_file() and p.name not in ['final-hashes.json','results.json']}},indent=2))
+-results={'source':'current repository src copied before scratch changes','modified_scratch_source_paths':changes,'attempts':{},'candidate_policy_ready':False,'blocker':'Text duplicate AddTextClip+MatchClip inflates marked short duration to ordinary 1/60 floor','unexecuted':['native export/render/mux','app save workflow','genuine Module kind/clock DAG','Video/Layer duplicate sequences','trim/split/curve/freeze/paste/redaction paths']}
++results={'round':2,'routing_seam':'test-only PrototypeDuplicateShort Command through actual Editor; Studio not wired','source':'current repository src copied before scratch changes','modified_scratch_source_paths':changes,'attempts':{},'candidate_policy_ready':False,'blocker':'Unchanged Studio AddTextClip+MatchClip still inflates short Text; specialized test-only routing seam does not wire real UI','unexecuted':['native export/render/mux','app save workflow','genuine Module kind/clock DAG','actual Studio Video/Layer duplicate sequences','trim/split/curve/freeze/paste/redaction paths']}
+ for attempt in sorted((root/'logs').iterdir()):
+  results['attempts'][attempt.name]={}
+  for name in ['project','core']:
+--- round1/report-round2.md
++++ round2/report-round2.md
+@@ -0,0 +1,40 @@
++# Round 2 — specialized prototype duplicate routing seam
++
++Status: **isolated command seam demonstrated, not policy ready or Studio-integrated**. No generic MatchClip timing change, no ordinary AddTextClip floor change, no actual Module/clock DAG, paste matrix, live export, network, git, or repository writes. Parent retains issue ownership.
++
++Runner: `bash /private/tmp/concat-candidate-spike.2z85kp/run.sh`. Same isolated HOME/TMPDIR/target (final runner uses per-attempt TMPDIR to retain disk fixtures), CARGO_HOME=/Users/slc_javi/.cargo, RUSTUP_HOME=/Users/slc_javi/.rustup, unset CONCAT_JEV_API_KEY. From scratch/src: `nice -n19 cargo test --offline --locked -j4 -p concat-project -- --test-threads=1 --nocapture`, then same for concat-core. Full stdout/exits under logs/round2-attempt.*; prior attempts unchanged. round1-preserved contains pre-round2 top-level artifacts, source and logs, additionally to parent's frozen evidence.
++
++## New seam
++
++Copied commands/mod.rs adds test-only, nonserialized `Command::PrototypeDuplicateShort { source_id }`, dispatched via actual Editor::apply/history and existing Batch staging. It accepts only policy-marked, positive short Text/Layer/Video with no prototypeMain field and an existing lane. It clones authoritative source state before placement, preserves timing/marker/all payload fields, asks existing nearest_free_start using actual short duration, mints a new identity and inserts the clone. Source is not modified. It uses a provisional existing CannotMerge rejection, not a proposed public error API. The test-only command has no caller in Studio; a future explicit routing seam is still required there. Not a generic arbitrary-clip import or relaxed ordinary Add* operation.
++
++## Executed coverage
++
++Three additional tests, beyond unchanged old duplicate characterization:
++- Text, Layer and Video after actual main carry 1/60->1/120; three consecutive duplicates of each (9 copies). Assert fresh ID, exact duration, marker/payload equality, immutable original/immediate source, start at predecessor end, and actual placement nonoverlap. Each duplicate is one Editor history step; Undo restores full pre-command document and removes new ID; Redo restores full post-command document.
++- Main removed via RemoveClips(ripple=false), linkage=true. Disk write/read and Editor::from_document preserve all nine copies (duplication occurs before removal/reopen; no new duplicate command after reopen), their exact short timings, Video engine source coverage and version3 requirement. Ripple=true deletion not tested.
++- Exact 1/120 gap followed by an obstacle: specialized placement fits short clone where an ordinary 1/60 placement would not fit. A Batch with valid then invalid prototype duplicate returns error and preserves project document (mint rollback is not asserted).
++- Unmarked ordinary source is rejected by specialized route without project mutation; original AddTextClip+MatchClip still floors requested 1/120 to 1/60 and saves v2.
++- Original `candidate_duplicate_characterization` remains unchanged and passes, proving current Studio-style Text AddTextClip+MatchClip STILL expands marked duplicate to 1/60. This is deliberate retained proof, not fixed UI behavior.
++
++## Stronger engine measurement exposed rounding
++
++Calling actual `source_map::engine_clip(c).source_duration()` disproved an initial exact-1/60 assumption. Engine adapter documents microsecond rounding (source_map.rs:24-38), distinct from export's frame-grid conversion.
++
++| Timing / speed | duration*speed | Actual engine source_duration |
++|---|---:|---:|
++| 1/60, speed1 | 1/60 | 16667/1000000 |
++| 1/120, speed2 | 1/60 | 8333/500000 = 16666/1000000 |
++| 1/240, speed4 | 1/60 | 4167/250000 = 16668/1000000 |
++
++Thus real engine coverage is NOT invariant across carry (baseline->speed2 loses 1 microsecond; baseline->speed4 gains 1 microsecond). Specialized duplicates preserve source engine coverage exactly, including after reopen. Tests assert these measured rational values and exact duplicate/source agreement; no production rounding code changed. No decoded-media fidelity claim.
++
++## Runs / failures
++
++First round2 attempt JkepAf: project 380 pass / 2 fail, core pass. Both failures were the overly strong engine exact-1/60 assertion, not duplicate placement. Full logs retained. Its summarizer also encountered UnicodeDecodeError because incremental diff read unchanged binary assets as text; fixed by skipping byte-identical files. Tests then assert actual rational rounding values and equality to authoritative source. XzANtA: project 382 tests passed, core 76 tests +2 doctests passed, exits0/0. Final rerun recorded separately in results.json.
++
++## Artifacts / limits
++
++scratch.diff is full copied product-source delta against original baseline; round2-incremental.diff includes source and external harness/runner changes against round1-preserved. baseline-hashes.json / final-hashes.json, preservation.json and results.json record provenance, current round, observations and runs. report.md remains round1 report; use this report for round2 conclusions.
++
++Untested: real Studio route/selection/locked-track handling, original Video/Layer UI duplicate command sequences, cross-timeline paste, trim/split/curves/freeze/redaction, ripple=true deletion, schema migration as final product, module ownership clocks, exporter/render/mux. No full M3 validation. The seam does not remove the legacy duplicate blocker until an authorized product routing design exists; engine rounding remains an explicit policy caveat.

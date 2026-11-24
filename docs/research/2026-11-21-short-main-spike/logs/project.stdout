@@ -1,0 +1,68 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `concat-project` (lib test) generated 7 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running unittests src/lib.rs (/private/tmp/concat-time-spike.zPaWUS/target/debug/build/concat-project/abf2e349d8f94192/out/concat_project-abf2e349d8f94192)
+
+running 2 tests
+test commands::linked_retime::spike_project::spike_injected_retime_and_ordinary_controls ... OBS carry injected_future_premise kind=Text before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry injected_future_premise kind=Layer before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry injected_future_premise kind=Video before=0.01666666666666667 after=0.00833333333333333 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Text before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Layer before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=1.00000000000000000
+OBS carry floor_control kind=Video before=0.03333333333333333 after=0.01666666666666667 start=0.00000000000000000 duration=0.01666666666666667 end=0.01666666666666667 speed=2.00000000000000000
+OBS carry long_control kind=Text before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000
+OBS carry long_control kind=Layer before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=1.00000000000000000
+OBS carry long_control kind=Video before=1.00000000000000000 after=0.50000000000000000 start=0.00000000000000000 duration=0.50000000000000000 end=0.50000000000000000 speed=2.00000000000000000
+ok
+test commands::linked_retime::spike_project::spike_short_ordinary_tidy_codec_and_history ... OBS ordinary kind=Text injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667
+OBS ordinary kind=Layer injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667
+OBS reachable Video SetClipSpeed outcome=Ok(Outcome { created_id: None, applied: true }) duration=0.01666666666666667
+OBS ordinary kind=Video injected_raw=0.00833333333333333 serde_decode=0.00833333333333333 tidy=0.01666666666666667 document_reopen=0.01666666666666667
+OBS reachable AddTextClip requested=0.00833333333333333 actual=0.01666666666666667 undo_removed=true redo_duration=0.01666666666666667 reopened_duration=0.01666666666666667
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.02s
+

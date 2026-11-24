@@ -1,0 +1,463 @@
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:400:9
+    |
+400 |         track_id: Option<String>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:401:9
+    |
+401 |         above: bool,
+    |         ^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:402:9
+    |
+402 |         start: f64,
+    |         ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:403:9
+    |
+403 |         style: Option<TextStyle>,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:404:9
+    |
+404 |         duration: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:405:9
+    |
+405 |         offset_y: Option<f64>,
+    |         ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> crates/concat-project/src/commands/mod.rs:406:9
+    |
+406 |         confidence: crate::model::CaptionConfidence,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling concat-project v0.2.9 (/private/tmp/concat-candidate-spike.2z85kp/src/crates/concat-project)
+warning: `concat-project` (lib) generated 7 warnings
+warning: `concat-project` (lib test) generated 7 warnings (7 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.89s
+     Running unittests src/lib.rs (/private/tmp/concat-candidate-spike.2z85kp/target/debug/build/concat-project/abf2e349d8f94192/out/concat_project-abf2e349d8f94192)
+
+running 379 tests
+test capcut::tests::a_copied_file_is_found_in_the_draft ... ok
+test capcut::tests::a_draft_with_nothing_readable_is_refused ... ok
+test capcut::tests::a_transition_overlap_becomes_a_cut_and_a_transition_clip ... ok
+test capcut::tests::place_size_turn_crop_and_speed_come_across ... ok
+test capcut::tests::sound_keeps_its_fades_volume_and_keys ... ok
+test capcut::tests::the_frame_rate_and_name_come_across ... ok
+test capcut::tests::the_project_saves_and_loads_whole ... ok
+test capcut::tests::titles_keep_their_words_and_look ... ok
+test capcut::tests::what_does_not_come_across_is_said ... ok
+test caption_command_tests::caption_copy_split_style_and_editor_history_retain_source ... ok
+test caption_command_tests::caption_creation_matches_title_placement_and_style ... ok
+test caption_command_tests::caption_internal_command_is_not_wire_accessible ... ok
+test caption_command_tests::caption_invalid_confidence_is_dropped_but_invalid_creation_is_rejected ... ok
+test chapter_overlay::tests::a_build_that_does_not_know_the_kind_drops_only_that_clip ... ok
+test chapter_overlay::tests::a_chapter_added_or_removed_changes_the_count ... ok
+test chapter_overlay::tests::a_document_without_the_kind_saves_as_it_did ... ok
+test chapter_overlay::tests::a_gone_track_and_a_nan_are_refused ... ok
+test chapter_overlay::tests::a_look_on_another_kind_is_dropped_on_read ... ok
+test chapter_overlay::tests::a_marker_moved_changes_the_chapter_at_the_same_time ... ok
+test chapter_overlay::tests::a_note_is_not_a_chapter_and_labels_are_collapsed ... ok
+test chapter_overlay::tests::a_ripple_delete_on_the_main_lane_moves_the_chapters_under_the_overlay ... ok
+test chapter_overlay::tests::a_split_gives_two_overlays_with_one_look ... ok
+test chapter_overlay::tests::a_style_is_held_to_its_ranges ... ok
+test chapter_overlay::tests::capping_uses_end_trim_key_windows_and_keeps_fades ... ok
+test chapter_overlay::tests::deleting_all_main_pictures_does_not_promote_an_upper_image ... ok
+test chapter_overlay::tests::deletion_caps_shifted_spans_without_extending_them_and_is_one_history_step ... ok
+test chapter_overlay::tests::image_removal_caps_to_pictures_not_later_audio_or_upper_pictures ... ok
+test chapter_overlay::tests::it_is_placed_over_the_picture_across_the_edit ... ok
+test chapter_overlay::tests::no_chapter_markers_draw_no_chapter ... ok
+test chapter_overlay::tests::non_triggering_deletions_do_not_cap_overlays ... ok
+test chapter_overlay::tests::nothing_is_current_before_the_first_chapter_or_outside_the_clip ... ok
+test chapter_overlay::tests::on_an_empty_timeline_it_runs_five_seconds ... ok
+test chapter_overlay::tests::segments_are_each_chapters_share_of_the_bar ... ok
+test chapter_overlay::tests::split_overlays_are_capped_after_multitrack_shifts ... ok
+test chapter_overlay::tests::the_badge_pads_its_number_to_the_totals_digits ... ok
+test chapter_overlay::tests::the_current_chapter_starts_on_its_marker ... ok
+test chapter_overlay::tests::the_kind_and_its_look_round_trip ... ok
+test chapter_overlay::tests::the_minimum_span_is_kept_but_a_smaller_span_is_removed ... ok
+test chapter_overlay::tests::the_patch_replaces_an_overlays_look_and_no_other_clips ... ok
+test chapter_overlay::tests::the_spans_follow_the_chapter_markers_and_end_with_the_footage ... ok
+test commands::linked_retime::candidate_tests::candidate_duplicate_characterization ... OBS duplicate Text AddTextClip+MatchClip duration=0.016666666666666666 marker=Some(String("short-carry-v1"))
+ok
+test commands::linked_retime::candidate_tests::candidate_ordinary_and_rejections ... OBS ordinary floor/v2 unchanged; invalid marker/version/duration/speed rejected; out-of-range carried rate remains explicit None
+ok
+test commands::linked_retime::candidate_tests::candidate_real_speed_history_disk_removal ... OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=layer start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=video start=0 duration=0.016666666666666666 speed=1 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=layer start=0 duration=0.008333333333333333 speed=1 source_duration=0.008333333333333333
+OBS candidate id=video start=0 duration=0.008333333333333333 speed=2 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=main start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS candidate id=text start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=layer start=0 duration=0.004166666666666667 speed=1 source_duration=0.004166666666666667
+OBS candidate id=video start=0 duration=0.004166666666666667 speed=4 source_duration=0.016666666666666666
+OBS main removed: v3 retained and children reopened short
+ok
+test commands::linked_retime::tests::a_caption_ending_on_the_clip_ends_on_its_new_end ... ok
+test commands::linked_retime::tests::a_carried_clip_is_never_shorter_than_a_frame_of_sixty ... ok
+test commands::linked_retime::tests::a_clip_across_the_edit_keeps_the_upstream_rule ... ok
+test commands::linked_retime::tests::a_constant_rate_leaves_the_keys_where_they_are ... ok
+test commands::linked_retime::tests::a_curve_carries_through_the_engine_map ... ok
+test commands::linked_retime::tests::a_floored_caption_at_the_end_stays_inside_the_clip ... ok
+test commands::linked_retime::tests::a_floored_clip_never_runs_past_the_new_end ... ok
+test commands::linked_retime::tests::a_plain_speed_up_carries_nothing ... ok
+test commands::linked_retime::tests::a_retime_off_the_main_lane_carries_nothing ... ok
+test commands::linked_retime::tests::a_slow_down_stretches_what_lies_over_the_clip ... ok
+test commands::linked_retime::tests::a_speed_up_carries_the_captions_over_the_footage ... ok
+test commands::linked_retime::tests::a_transition_stays_centred_on_its_cut ... ok
+test commands::linked_retime::tests::detached_sound_is_retimed_with_its_picture ... ok
+test commands::linked_retime::tests::footage_past_the_fastest_rate_is_left_to_the_upstream_rule ... ok
+test commands::linked_retime::tests::hidden_lanes_are_carried_as_shown_ones ... ok
+test commands::linked_retime::tests::layers_shapes_sound_layers_and_stills_are_carried ... ok
+test commands::linked_retime::tests::one_undo_takes_the_speed_change_and_the_carry_back ... ok
+test commands::linked_retime::tests::with_linkage_off_the_other_lanes_stay ... ok
+test commands::markers::tests::a_bad_marker_is_dropped_alone ... ok
+test commands::markers::tests::a_chapter_a_hair_past_zero_still_starts_the_list ... ok
+test commands::markers::tests::a_curve_carries_the_markers_through_the_engine_map ... ok
+test commands::markers::tests::a_document_without_markers_opens_and_saves_without_them ... ok
+test commands::markers::tests::a_documents_marker_ids_are_never_minted_again ... ok
+test commands::markers::tests::a_label_is_one_line ... ok
+test commands::markers::tests::a_marker_command_reads_from_json ... ok
+test commands::markers::tests::a_marker_goes_on_the_timeline_named ... ok
+test commands::markers::tests::a_marker_inside_a_removed_span_lands_on_the_cut_whatever_its_kind ... ok
+test commands::markers::tests::a_marker_on_the_old_end_ends_on_the_new_one ... ok
+test commands::markers::tests::a_negative_time_lands_on_zero_and_a_nan_is_refused ... ok
+test commands::markers::tests::a_new_timeline_starts_without_markers ... ok
+test commands::markers::tests::a_no_op_records_no_step ... ok
+test commands::markers::tests::a_ripple_on_another_lane_moves_no_marker ... ok
+test commands::markers::tests::a_slow_down_carries_the_markers_over_the_clip ... ok
+test commands::markers::tests::a_speed_up_carries_the_markers_over_the_clip ... ok
+test commands::markers::tests::a_speed_up_that_moves_no_lane_moves_no_marker ... ok
+test commands::markers::tests::adding_moving_and_removing_undo_and_redo ... ok
+test commands::markers::tests::an_unknown_kind_reads_as_a_note_and_unknown_fields_round_trip ... ok
+test commands::markers::tests::an_update_changes_only_what_it_names ... ok
+test commands::markers::tests::chapters_are_the_chapter_markers_in_time_order ... ok
+test commands::markers::tests::chapters_at_one_time_keep_the_order_they_were_added_in ... ok
+test commands::markers::tests::edits_that_move_no_lane_move_no_marker ... ok
+test commands::markers::tests::markers_follow_a_ripple_delete_on_the_main_lane ... ok
+test commands::markers::tests::markers_follow_a_rippled_trim_and_a_freeze ... ok
+test commands::markers::tests::markers_follow_an_insertion_on_the_main_lane ... ok
+test commands::markers::tests::markers_survive_a_save_and_reopen_as_a_version_two_document ... ok
+test commands::markers::tests::markers_that_are_not_a_list_read_as_none ... ok
+test commands::markers::tests::no_chapter_at_the_start_or_none_at_all_is_refused ... ok
+test commands::markers::tests::stamps_floor_to_the_second ... ok
+test commands::markers::tests::with_linkage_off_a_main_lane_ripple_moves_no_marker ... ok
+test commands::mask_rect::tests::a_box_off_the_frame_is_refused_and_one_over_its_edge_is_kept ... ok
+test commands::mask_rect::tests::a_clip_without_a_picture_has_no_box ... ok
+test commands::mask_rect::tests::a_document_with_old_masks_saves_as_it_read ... ok
+test commands::mask_rect::tests::a_frame_box_becomes_the_clips_mask_and_only_the_mask_changes ... ok
+test commands::mask_rect::tests::a_keyed_placement_needs_at_time ... ok
+test commands::mask_rect::tests::a_layer_refuses_a_media_box_one_off_the_frame_and_keyed_mask_numbers ... ok
+test commands::mask_rect::tests::a_layer_takes_a_frame_box_on_the_output_frame ... ok
+test commands::mask_rect::tests::a_layers_placement_does_not_move_its_box ... ok
+test commands::mask_rect::tests::a_number_that_is_not_one_is_refused ... ok
+test commands::mask_rect::tests::a_shape_a_transition_and_a_chapter_overlay_have_no_box ... ok
+test commands::mask_rect::tests::a_sound_layer_has_no_box ... ok
+test commands::mask_rect::tests::a_stabilized_clip_takes_no_box_on_its_media ... ok
+test commands::mask_rect::tests::at_time_on_an_unkeyed_clip_reads_its_constants ... ok
+test commands::mask_rect::tests::keyed_mask_numbers_are_refused ... ok
+test commands::mask_rect::tests::media_of_unknown_size_is_refused ... ok
+test commands::mask_rect::tests::the_command_writes_only_the_existing_mask_fields ... ok
+test commands::mask_rect::tests::the_wire_names_are_the_boundaries_names ... ok
+test commands::mask_rect::tests::undo_and_redo_a_layers_box ... ok
+test commands::mask_rect::tests::undo_takes_the_mask_off_and_redo_puts_it_back ... ok
+test commands::media::tests::elsewhere_a_path_matches_only_itself ... ok
+test commands::media::tests::windows_reads_either_slash_and_ignores_case ... ok
+test commands::properties::precision_tests::command_precision_chapter_overlay_cap_reanchors_with_old_duration ... ok
+test commands::properties::precision_tests::command_precision_clear_only_nearest_dense_key ... ok
+test commands::properties::precision_tests::command_precision_history_wire_and_nonfinite_rejection ... ok
+test commands::properties::precision_tests::command_precision_inclusive_half_frame_and_positive_outside ... ok
+test commands::properties::precision_tests::command_precision_merge_uses_new_destination_duration ... ok
+test commands::properties::precision_tests::command_precision_one_frame_keys_survive_at_all_timeline_rates ... ok
+test commands::properties::precision_tests::command_precision_trim_split_freeze_use_old_duration_for_edges ... ok
+test commands::properties::precision_tests::precision_preserves_documented_key_guard_examples ... ok
+test commands::properties::precision_tests::precision_preserves_documented_split_and_speed_examples ... ok
+test commands::redaction::tests::a_hidden_lane_a_cut_out_span_and_a_box_cropped_away_add_nothing ... ok
+test commands::redaction::tests::a_keyed_placement_is_refused_naming_the_clip ... ok
+test commands::redaction::tests::a_scaled_moved_cropped_and_flipped_clip_masks_where_the_box_lands ... ok
+test commands::redaction::tests::a_sliver_too_thin_to_mask_is_widened ... ok
+test commands::redaction::tests::a_span_becomes_a_layer_on_a_new_top_lane_masked_as_set_clip_mask_rect_masks_it ... ok
+test commands::redaction::tests::a_stabilized_or_stretched_and_turned_clip_is_refused ... ok
+test commands::redaction::tests::an_enhanced_copy_at_twice_the_size_masks_the_same_place ... ok
+test commands::redaction::tests::effect_and_name_are_the_callers_when_given ... ok
+test commands::redaction::tests::footage_at_double_speed_gets_a_layer_half_as_long ... ok
+test commands::redaction::tests::footage_cut_in_two_gets_a_layer_over_each_piece ... ok
+test commands::redaction::tests::no_spans_are_refused_and_add_no_undo_step ... ok
+test commands::redaction::tests::one_undo_returns_the_document_field_for_field ... ok
+test commands::redaction::tests::overlapping_spans_go_on_different_new_lanes_and_keep_their_times ... ok
+test commands::redaction::tests::spans_boxes_media_and_effects_that_cannot_be_are_refused ... ok
+test commands::redaction::tests::the_wire_shape_is_the_designs ... ok
+test doc::candidate_legacy::candidate_legacy_gate ... OBS unchanged legacy migrate rejects v3 before migrations
+ok
+test doc::caption_confidence_tests::caption_confidence_bad_metadata_never_drops_a_valid_clip ... ok
+test doc::caption_confidence_tests::caption_confidence_round_trips_and_old_documents_omit_it ... ok
+test doc::key_precision_tests::current_document_dense_keys_survive_editor_save_and_reopen ... ok
+test doc::key_precision_tests::documented_key_past_end_is_dropped_on_read ... ok
+test editor::mask_upgrade_tests::an_old_circle_mask_opens_as_the_clips_mask ... ok
+test editor::mask_upgrade_tests::an_old_rectangle_and_line_keep_their_shape_on_a_wide_picture ... ok
+test editor::mask_upgrade_tests::legacy_mask_upgrade_preserves_dense_key_positions_values_and_easing ... ok
+test editor::staged_tests::keyprecision_gui_replay_staged_editor_is_isolated_and_adopts_ids ... ok
+test mask_rect::tests::a_box_below_the_smallest_is_widened_around_its_centre ... ok
+test mask_rect::tests::a_box_on_a_picture_that_fills_the_frame ... ok
+test mask_rect::tests::a_box_on_the_media_goes_through_the_crop_and_the_flip ... ok
+test mask_rect::tests::a_box_on_the_media_ignores_the_placement ... ok
+test mask_rect::tests::a_box_on_the_picture_is_centred_on_it ... ok
+test mask_rect::tests::a_box_wholly_off_its_picture_is_refused_and_one_partly_off_is_kept ... ok
+test mask_rect::tests::a_media_box_forward_onto_the_frame_and_back_is_the_media_branchs_mask ... ok
+test mask_rect::tests::a_media_box_lands_where_the_placement_puts_it ... ok
+test mask_rect::tests::a_picture_fitted_with_bars_is_narrower_than_the_frame ... ok
+test mask_rect::tests::a_stretch_divides_each_axis_and_swaps_them_on_a_right_angle ... ok
+test mask_rect::tests::a_turned_clip_turns_the_mask_back ... ok
+test mask_rect::tests::a_turned_picture_gives_the_bounding_box_of_the_turned_corners ... ok
+test mask_rect::tests::an_empty_or_unholdable_box_is_refused ... ok
+test mask_rect::tests::scale_and_offset_move_and_size_the_box_on_the_picture ... ok
+test mask_rect::tests::shape_and_invert_are_carried_and_the_rest_starts_fresh ... ok
+test mask_rect::tests::what_the_crop_cuts_or_the_frame_leaves_out_is_clamped_away ... ok
+test model::caption_confidence_tests::caption_confidence_rejects_invalid_probabilities_and_non_text ... ok
+test model::caption_confidence_tests::caption_confidence_threshold_is_strict_and_no_speech_has_no_cutoff ... ok
+test model::caption_confidence_tests::caption_confidence_tracks_exact_source_text_not_style_or_time ... ok
+test model::key_precision_tests::contextual_write_rewindow_absorb_and_wire ... ok
+test model::key_precision_tests::frame_matrix ... ok
+test model::key_precision_tests::invalid_context_is_exact_and_short_context_caps ... ok
+test model::key_precision_tests::nearest_ties_and_nonfinite_queries ... ok
+test model::shape_tests::a_preset_is_a_figure_set_a_particular_way ... ok
+test model::shape_tests::a_shape_this_build_does_not_know_is_a_square_and_numbers_are_held_in_range ... ok
+test model::shape_tests::a_shape_written_before_heights_reads_as_it_was_drawn ... ok
+test runs::tests::a_deletion_shortens_a_run_and_a_whole_one_goes ... ok
+test runs::tests::a_patch_over_part_of_a_run_splits_it_and_keeps_what_it_leaves_out ... ok
+test runs::tests::a_range_is_styled_clamped_and_in_either_order ... ok
+test runs::tests::a_run_moves_with_the_words_before_it ... ok
+test runs::tests::case_moves_runs_to_the_characters_they_become ... ok
+test runs::tests::clearing_cuts_the_range_out_of_every_run ... ok
+test runs::tests::edits_after_a_run_leave_it_alone ... ok
+test runs::tests::neighbours_that_look_the_same_are_joined ... ok
+test runs::tests::numbers_are_held_in_range ... ok
+test runs::tests::overlapping_runs_from_a_file_resolve_with_the_later_winning ... ok
+test runs::tests::runs_round_trip_and_a_title_without_them_writes_none ... ok
+test runs::tests::sentence_case_reads_the_same_as_it_always_did ... ok
+test runs::tests::the_caret_settles_where_a_repeated_letter_was_typed ... ok
+test runs::tests::the_edit_between_two_texts_is_their_middle ... ok
+test runs::tests::typing_at_the_very_start_takes_the_first_characters_look ... ok
+test runs::tests::typing_inside_a_coloured_word_keeps_its_colour ... ok
+test runs::tests::typing_just_after_a_coloured_word_carries_its_colour_on ... ok
+test runs::tests::typing_just_before_a_coloured_word_is_in_the_plain_look ... ok
+test runs::tests::typing_over_a_selection_takes_the_look_of_its_first_character ... ok
+test source_map::tests::a_clip_pointed_at_a_reversed_copy_no_longer_plays_the_original ... ok
+test source_map::tests::a_hidden_lane_still_answers_and_says_so ... ok
+test source_map::tests::a_partial_enhanced_copy_maps_the_original_through_its_offset ... ok
+test source_map::tests::a_span_at_double_speed_takes_half_the_time ... ok
+test source_map::tests::a_span_on_a_speed_curve_ends_where_the_engine_maps_its_ends ... ok
+test source_map::tests::a_span_over_footage_cut_in_two_is_found_in_both_pieces ... ok
+test source_map::tests::a_span_that_is_empty_backwards_or_not_a_number_has_no_hits ... ok
+test source_map::tests::a_split_clip_is_continued_by_its_other_halves ... ok
+test source_map::tests::a_split_off_the_grid_at_speed_still_runs_on ... ok
+test source_map::tests::an_enhanced_clip_plays_its_original_whether_or_not_it_shows_the_copy ... ok
+test source_map::tests::an_enhanced_copy_maps_a_span_as_it_maps_its_instants ... ok
+test source_map::tests::an_enhanced_offset_out_of_range_gives_no_hit ... ok
+test source_map::tests::detached_sound_on_the_lane_above_comes_first ... ok
+test source_map::tests::footage_used_twice_is_found_in_both_clips_and_cut_footage_in_none ... ok
+test source_map::tests::instants_no_clip_can_reach_have_no_hits ... ok
+test source_map::tests::only_video_and_audio_clips_have_source_time ... ok
+test source_map::tests::the_engine_clip_maps_as_the_engine_does ... ok
+test speed::tests::a_clip_without_a_curve_is_left_alone ... ok
+test speed::tests::a_moved_point_is_no_longer_the_preset ... ok
+test speed::tests::a_smooth_ramp_split_in_two_plays_what_the_whole_played ... ok
+test speed::tests::a_window_past_the_end_holds_the_end_speed ... ok
+test speed::tests::every_preset_is_a_curve_inside_the_engine_range ... ok
+test speed::tests::the_two_halves_of_a_split_play_what_the_whole_played ... ok
+test srt::tests::a_bom_crlf_and_no_trailing_blank_line_are_taken ... ok
+test srt::tests::a_cue_with_no_words_is_kept_empty ... ok
+test srt::tests::a_dot_before_the_milliseconds_reads_like_a_comma ... ok
+test srt::tests::a_lanes_titles_are_its_cues_in_order ... ok
+test srt::tests::a_plain_file_reads_as_its_cues ... ok
+test srt::tests::an_empty_file_has_no_cues ... ok
+test srt::tests::cues_are_written_numbered_with_comma_milliseconds ... ok
+test srt::tests::extra_blank_lines_a_missing_number_and_trailing_coordinates_are_taken ... ok
+test srt::tests::malformed_files_are_errors_that_name_the_line ... ok
+test srt::tests::odd_bytes_never_panic ... ok
+test srt::tests::writing_drops_blank_lines_inside_a_cue_and_negative_times ... ok
+test srt::tests::written_cues_read_back_the_same ... ok
+test tests::a_background_is_absent_until_chosen_and_round_trips ... ok
+test tests::a_batch_is_one_undo_step ... ok
+test tests::a_batch_reports_applied_only_when_a_member_changed_something ... ok
+test tests::a_canvas_colour_is_written_only_when_it_is_not_black ... ok
+test tests::a_caption_lands_above_the_highest_occupied_lane ... ok
+test tests::a_caption_mints_a_new_lane_when_every_lane_above_is_taken ... ok
+test tests::a_caption_on_an_empty_timeline_lands_on_the_bottom_lane ... ok
+test tests::a_clip_added_onto_another_takes_the_nearest_gap ... ok
+test tests::a_clip_time_past_a_hundred_hours_is_pulled_back ... ok
+test tests::a_colour_space_round_trips ... ok
+test tests::a_command_carrying_nan_is_refused_whole ... ok
+test tests::a_command_copies_only_what_it_writes ... ok
+test tests::a_command_leaves_a_tidy_clip_behind ... ok
+test tests::a_curved_head_trim_lands_where_the_shared_rule_says ... ok
+test tests::a_delete_across_lanes_is_one_undo_step ... ok
+test tests::a_document_from_a_newer_build_is_refused ... ok
+test tests::a_document_without_a_mask_opens_maskless ... ok
+test tests::a_failed_batch_changes_nothing ... ok
+test tests::a_failed_command_records_no_history ... ok
+test tests::a_fill_on_a_keyed_scale_is_a_key ... ok
+test tests::a_freeze_on_the_main_lane_moves_the_linked_lanes_along ... ok
+test tests::a_gap_too_small_for_the_clip_is_passed_over ... ok
+test tests::a_garbage_document_is_none_not_a_panic ... ok
+test tests::a_gesture_is_one_undo_step ... ok
+test tests::a_group_keeps_its_shape_and_moves_as_one ... ok
+test tests::a_head_trim_cannot_reach_before_the_source_begins ... ok
+test tests::a_head_trim_moves_the_in_point_with_speed ... ok
+test tests::a_key_reads_its_ease_named_or_numbered ... ok
+test tests::a_legacy_flat_document_loads_as_one_timeline ... ok
+test tests::a_loaded_document_holds_the_same_ranges_every_command_does ... ok
+test tests::a_magnetic_delete_closes_the_lane ... ok
+test tests::a_magnetic_speed_up_closes_the_lane_behind_it_and_a_plain_one_leaves_the_gap ... ok
+test tests::a_mask_and_its_keys_round_trip ... ok
+test tests::a_mask_reads_from_its_wire_spelling ... ok
+test tests::a_matched_clip_takes_everything_but_its_place ... ok
+test tests::a_medias_colour_range_is_an_undoable_edit_that_round_trips ... ok
+test tests::a_medias_origin_round_trips_and_an_unknown_one_reads_as_an_import ... ok
+test tests::a_move_into_open_space_lands_where_it_is_dropped ... ok
+test tests::a_move_onto_a_clip_lands_in_the_nearest_gap_beside_it ... ok
+test tests::a_move_onto_another_lane_avoids_what_is_there ... ok
+test tests::a_move_whose_clips_would_cover_each_other_stays_put ... ok
+test tests::a_multi_move_skips_unknown_clips_and_floors_start_at_zero ... ok
+test tests::a_new_project_has_one_timeline_and_four_lanes ... ok
+test tests::a_null_crop_on_the_wire_takes_the_crop_off ... ok
+test tests::a_plain_delete_still_leaves_the_hole ... ok
+test tests::a_plain_head_trim_moves_the_head_and_nothing_else ... ok
+test tests::a_plain_head_trim_stops_at_the_clip_before ... ok
+test tests::a_plain_title_still_lands_on_the_first_free_lane_from_the_bottom ... ok
+test tests::a_plain_trim_still_leaves_the_lane_alone ... ok
+test tests::a_plain_trim_stops_at_the_next_clip ... ok
+test tests::a_playhead_outside_the_clip_cuts_nothing ... ok
+test tests::a_ramp_that_slows_a_clip_moves_the_lane_along ... ok
+test tests::a_range_of_a_titles_words_is_styled_undone_and_saved ... ok
+test tests::a_rate_no_video_has_opens_at_the_fallback_and_is_refused ... ok
+test tests::a_remove_clips_document_without_the_ripple_field_still_parses_as_a_plain_delete ... ok
+test tests::a_renamed_timeline_does_not_count_towards_the_next_number ... ok
+test tests::a_ripple_copies_only_the_clips_it_moves ... ok
+test tests::a_ripple_on_another_lane_leads_nothing ... ok
+test tests::a_sequence_lands_end_to_end_on_one_lane_and_undoes_as_one ... ok
+test tests::a_slot_fills_in_place_keeping_the_template_timing ... ok
+test tests::a_sound_layer_carries_an_audio_chain_and_round_trips ... ok
+test tests::a_split_leaves_the_fade_in_with_the_head_and_the_fade_out_with_the_tail ... ok
+test tests::a_split_ramp_plays_on_in_both_halves ... ok
+test tests::a_tail_trim_stretches_only_the_duration_and_stops_at_the_minimum ... ok
+test tests::a_text_style_without_a_box_height_reads_as_the_words_own ... ok
+test tests::a_timeline_moves_to_a_new_slot_without_stealing_the_selection ... ok
+test tests::a_timeline_turns_hdr_with_its_first_hdr_clip ... ok
+test tests::a_timeline_without_its_own_frame_takes_the_documents ... ok
+test tests::a_tolerated_no_op_records_no_undo_entry ... ok
+test tests::a_track_goes_on_top_or_underneath ... ok
+test tests::a_transition_clip_goes_over_the_footage_and_survives_the_document ... ok
+test tests::a_trim_clip_document_without_the_ripple_field_still_parses_as_a_plain_trim ... ok
+test tests::a_version_one_document_loads ... ok
+test tests::a_version_one_document_opens_and_saves_at_the_current_version ... ok
+test tests::a_video_whose_detached_sound_was_deleted_can_be_unmuted ... ok
+test tests::add_at_first_free_takes_the_lowest_empty_lane_or_opens_one ... ok
+test tests::an_adjustment_layer_lands_above_the_picture ... ok
+test tests::an_enhanced_clip_switches_between_copy_and_original ... ok
+test tests::an_entry_the_reader_cannot_parse_is_dropped_not_the_document ... ok
+test tests::clips_for_vanished_tracks_or_media_are_dropped_on_load ... ok
+test tests::commands_arrive_in_camel_case ... ok
+test tests::consolidation_accepts_different_sources_and_preserves_its_span_and_neighbours ... ok
+test tests::consolidation_refuses_a_short_or_non_video_render_atomically ... ok
+test tests::consolidation_refuses_invalid_selections_without_changing_the_edit ... ok
+test tests::consolidation_refuses_layered_content_and_detached_audio ... ok
+test tests::consolidation_refuses_subframe_spans_that_would_lose_a_rendered_frame ... ok
+test tests::consolidation_replaces_many_edited_pieces_and_undo_restores_everything ... ok
+test tests::consolidation_requires_both_sides_of_edge_transitions ... ok
+test tests::delete_left_takes_the_clip_from_its_start_to_the_playhead ... ok
+test tests::delete_right_takes_the_clip_from_the_playhead_to_its_end ... ok
+test tests::detach_and_reattach_round_trip_the_sound ... ok
+test tests::detaching_a_two_track_recording_gives_one_sound_clip_per_track ... ok
+test tests::duplicate_media_paths_are_ignored ... ok
+test tests::effect_keys_ride_a_knob_and_survive_the_document ... ok
+test tests::effect_keys_stay_on_their_instant_through_a_split ... ok
+test tests::every_command_round_trips_through_serde ... ok
+test tests::fields_this_build_does_not_know_survive_a_round_trip ... ok
+test tests::filling_ordinary_media_is_refused ... ok
+test tests::fit_and_fill_size_a_picture_to_the_frame ... ok
+test tests::fonts_deduplicate_by_path_and_removal_leaves_titles_alone ... ok
+test tests::framing_follows_the_turn_and_the_crop ... ok
+test tests::freeze_frame_holds_a_second_and_ripples_the_tail ... ok
+test tests::freeze_frame_on_a_curved_clip_keeps_the_pieces_continuous ... ok
+test tests::hand_edited_values_are_clamped_on_load ... ok
+test tests::keys_stay_on_their_instant_through_split_trim_and_merge ... ok
+test tests::linkage_is_on_unless_written_off ... ok
+test tests::magnetic_head_trim_can_reach_back_only_as_far_as_the_source_and_moves_nothing_when_it_cannot ... ok
+test tests::magnetic_head_trim_keeps_the_clip_where_it_was_and_closes_behind_it ... ok
+test tests::magnetic_head_trim_restoring_source_pushes_the_lane_back ... ok
+test tests::magnetic_tail_trim_moves_the_lane_behind_it_both_ways ... ok
+test tests::magnetic_trim_is_one_undo_step_that_puts_the_lane_back ... ok
+test tests::magnetic_trim_leaves_a_clip_in_front_of_the_edge_alone ... ok
+test tests::magnetic_trim_stops_at_the_minimum_and_the_lane_stays_touching ... ok
+test tests::missing_media_detects_nonexistent_paths ... ok
+test tests::missing_media_ignores_existing_paths ... ok
+test tests::moves_to_a_vanished_track_keep_the_time_change_and_drop_the_track_change ... ok
+test tests::nan_in_transition_or_text_patch_is_refused ... ok
+test tests::old_styles_keep_their_original_appearance ... ok
+test tests::rearranged_pieces_refuse_to_merge ... ok
+test tests::removing_a_timeline_moves_the_active_tab_to_a_neighbour ... ok
+test tests::removing_a_track_takes_its_clips_and_stops_at_the_floor_of_one ... ok
+test tests::removing_media_sweeps_its_clips_from_every_timeline ... ok
+test tests::renames_trim_whitespace_and_refuse_to_blank_a_name ... ok
+test tests::replace_clip_media_can_move_the_in_point_to_the_copy ... ok
+test tests::replace_clip_media_points_the_clip_at_the_copy_and_keeps_the_original ... ok
+test tests::restored_ids_can_never_be_reissued ... ok
+test tests::retired_clip_fields_are_dropped_and_named ... ok
+test tests::ripple_delete_closes_the_gap_on_its_own_track_only_unlinked ... ok
+test tests::ripple_delete_counts_overlapping_spans_once ... ok
+test tests::ripple_delete_is_one_undo_step_that_puts_everything_back ... ok
+test tests::ripple_delete_leaves_a_clip_stacked_at_the_same_start_alone ... ok
+test tests::ripple_delete_of_a_span_reaching_past_a_survivor_pulls_only_up_to_it ... ok
+test tests::ripple_delete_of_everything_on_a_lane_is_just_a_delete ... ok
+test tests::ripple_delete_of_several_clips_moves_each_survivor_by_what_was_before_it ... ok
+test tests::ripple_delete_of_unknown_ids_moves_nothing_and_records_nothing ... ok
+test tests::ripple_delete_on_the_main_lane_pulls_the_linked_lanes ... ok
+test tests::rotation_wraps_into_the_half_open_degree_range ... ok
+test tests::setting_a_value_already_in_place_records_no_undo_entry ... ok
+test tests::shape_clips_survive_without_media_and_carry_their_figure ... ok
+test tests::slowing_a_clip_down_moves_what_follows_it ... ok
+test tests::speed_clamps_to_the_engine_range ... ok
+test tests::split_produces_source_continuous_halves_and_merge_rejoins_them ... ok
+test tests::switching_and_reordering_tabs_is_not_an_edit ... ok
+test tests::text_clips_survive_without_media_and_carry_their_words ... ok
+test tests::the_background_belongs_to_the_lowest_picture_lane ... ok
+test tests::the_document_round_trips ... ok
+test tests::the_placeholder_flag_round_trips_and_defaults_off ... ok
+test tests::timelines_add_switch_and_delete_with_a_floor_of_one ... ok
+test tests::track_flags_flip_independently_and_report_no_ops_honestly ... ok
+test tests::trimming_a_ramp_cuts_it_rather_than_squeezing_it ... ok
+test tests::typography_preserves_source_and_round_trips ... ok
+test tests::undo_and_redo_walk_the_history ... ok
+test tests::undo_depth_evicts_the_oldest_snapshot_first ... ok
+
+test result: ok. 379 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+   Doc-tests concat_project
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

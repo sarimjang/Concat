@@ -1,0 +1,16 @@
+{
+  "sourceExtractionMatchesCurrent": {
+    "timeline_extent": true,
+    "quantise": true,
+    "quantise_at": true
+  },
+  "sourceBaselineFiles": 599,
+  "changedSourceFiles": [],
+  "parentRerun": {
+    "projectExit": 0,
+    "coreExit": 0,
+    "projectPassed": 2,
+    "corePassed": 1
+  },
+  "runtimeRenderVerified": false
+}

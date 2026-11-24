@@ -1,0 +1,162 @@
+[
+  {
+    "input": {
+      "id": "0962_o2_exact_0_legacy_decimal_floor",
+      "S": "10/1",
+      "D": "1/60",
+      "x": "1801/180",
+      "y": "1801/180",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "0962_o2_exact_0_legacy_decimal_floor",
+      "category": "persistent_failure",
+      "s": "15000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "601/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "0965_o2_exact_0_legacy_decimal_right",
+      "S": "10/1",
+      "D": "1/60",
+      "x": "601/60",
+      "y": "401/40",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "0965_o2_exact_0_legacy_decimal_right",
+      "category": "persistent_failure",
+      "s": "15000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "601/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "1428_o3_exact_0_legacy_decimal_floor",
+      "S": "60/1",
+      "D": "1/60",
+      "x": "10801/180",
+      "y": "10801/180",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "1428_o3_exact_0_legacy_decimal_floor",
+      "category": "persistent_failure",
+      "s": "90000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "3601/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "1431_o3_exact_0_legacy_decimal_right",
+      "S": "60/1",
+      "D": "1/60",
+      "x": "3601/60",
+      "y": "2401/40",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "1431_o3_exact_0_legacy_decimal_right",
+      "category": "persistent_failure",
+      "s": "90000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "3601/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "1863_o3_legacy_decimal_narrow_input_right",
+      "S": "60/1",
+      "D": "1/1",
+      "x": "61/1",
+      "y": "61/1",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "1863_o3_legacy_decimal_narrow_input_right",
+      "category": "persistent_failure",
+      "s": "30491666666666666667/500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "61/1",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "1894_o4_exact_0_legacy_decimal_floor",
+      "S": "3600/1",
+      "D": "1/60",
+      "x": "648001/180",
+      "y": "648001/180",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "1894_o4_exact_0_legacy_decimal_floor",
+      "category": "persistent_failure",
+      "s": "5400000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "216001/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "1897_o4_exact_0_legacy_decimal_right",
+      "S": "3600/1",
+      "D": "1/60",
+      "x": "216001/60",
+      "y": "144001/40",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "1897_o4_exact_0_legacy_decimal_right",
+      "category": "persistent_failure",
+      "s": "5400000000000000000001/1500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "216001/60",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  },
+  {
+    "input": {
+      "id": "2329_o4_legacy_decimal_narrow_input_right",
+      "S": "3600/1",
+      "D": "1/1",
+      "x": "3601/1",
+      "y": "3601/1",
+      "floor": "8333333333333333/500000000000000000"
+    },
+    "result": {
+      "id": "2329_o4_legacy_decimal_narrow_input_right",
+      "category": "persistent_failure",
+      "s": "1800491666666666666667/500000000000000000",
+      "d": "8333333333333333/500000000000000000",
+      "end": "3601/1",
+      "source_end_fit": true,
+      "end_fit": true,
+      "input_fit": true
+    }
+  }
+]

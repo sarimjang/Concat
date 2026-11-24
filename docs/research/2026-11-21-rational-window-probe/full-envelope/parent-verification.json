@@ -1,0 +1,14 @@
+{
+  "sourceMatchesRepository": true,
+  "sha256": "c72dc754e4e0996272ed3ee3157a3ea05ec4bd94002a1ee5db6627ba6c6755c4",
+  "parentRerunExit": 0,
+  "cases": 2332,
+  "membershipComparisons": 139920,
+  "i128FailuresInMatrix": 0,
+  "allNarrowInputs": {
+    "allFit": 1721,
+    "endOnly": 18,
+    "persistentFailure": 8
+  },
+  "notProductOrCodecValidation": true
+}
