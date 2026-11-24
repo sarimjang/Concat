@@ -1,0 +1,400 @@
+{
+  "change_id": "optional-agent-execution",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "18 issue(s) found",
+      "finding_count": 18
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Dependency acceptance' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Dependency acceptance"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Dependency acceptance"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Forged authority or native tool request' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Forged authority or native tool request"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Forged authority or native tool request"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Output does not remove input restrictions' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Output does not remove input restrictions"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Output does not remove input restrictions"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Lost dispatch acknowledgement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Lost dispatch acknowledgement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Lost dispatch acknowledgement"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Cancellation during grant issuance' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Cancellation during grant issuance"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Cancellation during grant issuance"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Publication succeeds and installation conflicts' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Publication succeeds and installation conflicts"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Publication succeeds and installation conflicts"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Host-only commit outcomes' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Host-only commit outcomes"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Host-only commit outcomes"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Missing private dependency permission' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Missing private dependency permission"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Missing private dependency permission"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Expiry after acceptance before consumption' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Expiry after acceptance before consumption"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Expiry after acceptance before consumption"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Independent branch continues' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Independent branch continues"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Independent branch continues"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Partial cancellation acknowledgement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Partial cancellation acknowledgement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Partial cancellation acknowledgement"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Epoch changed after lost commit response' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Epoch changed after lost commit response"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Epoch changed after lost commit response"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Cancelled work still occupies capacity' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Cancelled work still occupies capacity"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Cancelled work still occupies capacity"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'Worker output is not document completion' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Worker output is not document completion"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Worker output is not document completion"
+        }
+      }
+    },
+    {
+      "id": "AMB-15",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md",
+      "summary": "Scenario 'No measured improvement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "No measured improvement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "No measured improvement"
+        }
+      }
+    },
+    {
+      "id": "AMB-16",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md:8",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-17",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md:59",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-18",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/agent-execution/spec.md:63",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

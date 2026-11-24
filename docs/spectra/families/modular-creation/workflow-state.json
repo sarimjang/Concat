@@ -1,0 +1,208 @@
+{
+  "epic": "concat-2yg",
+  "authorization": "planning-only; boundary registration, planning sync waiver, early proposal+park approved",
+  "contract": "contract-v3.md",
+  "contractSHA256": "ee01fe8ab59df91989242343a6d3ff1374c6f2ecc9dd82637fd7ec24c69f8c8d",
+  "stages": [
+    {
+      "stage": "M0",
+      "change": "shared-document-authority",
+      "planningIssue": "concat-2yg.1",
+      "planningState": "parked",
+      "planAgents": [
+        "39988f89-57d0-426",
+        "8ad25e5b-2f49-491",
+        "ecffdd67-b5f3-42e"
+      ],
+      "criticAgent": "963f736e-0f2b-4d5",
+      "snapshot": "reviewed/M0",
+      "validate": "passed",
+      "unresolvedCriticalWarnings": 0,
+      "compatibilityWithActiveContract": "unchanged identity/authority clauses",
+      "finalCriticAgent": "963f736e-0f2b-4d5",
+      "implementationTasksUnchecked": 13
+    },
+    {
+      "stage": "M1",
+      "change": "creation-module-kernel",
+      "planningIssue": "concat-2yg.2",
+      "planningState": "parked",
+      "planAgents": [
+        "7fac5d33-e2f0-480",
+        "d88bbe22-7057-4d9",
+        "f3f0bf0f-15a5-4cf"
+      ],
+      "criticAgent": "e8721715-6db0-40a",
+      "snapshot": "reviewed/M1",
+      "validate": "passed",
+      "unresolvedCriticalWarnings": 0,
+      "compatibilityWithActiveContract": "unchanged canonical authoring clauses; M2 must preserve node-v1 or request amendment",
+      "finalCriticAgent": "e8721715-6db0-40a",
+      "implementationTasksUnchecked": 12
+    },
+    {
+      "stage": "M2",
+      "change": "composition-visual-runtime",
+      "planningIssue": "concat-2yg.3",
+      "planningState": "parked",
+      "planAgents": [
+        "a448f82b-509c-4e8",
+        "997c80ee-d8f1-41b",
+        "49a21b91-f038-440"
+      ],
+      "criticAgent": "3152f319-45df-482",
+      "snapshot": "reviewed/M2-wide",
+      "validate": "passed",
+      "unresolvedCriticalWarnings": 0,
+      "priorSnapshot": "reviewed/M2-retime",
+      "priorApproval": "superseded for retime scope; historical evidence retained",
+      "retimePlanAgents": [
+        "acd2e1ed-ad52-4dc",
+        "380dd74e-d8e0-45e",
+        "6608498d-0303-4c2"
+      ],
+      "retimeCriticAgent": "feee9bac-337e-447",
+      "currentProfile": "runtime-profile-v2.md",
+      "repairRoundsUsed": 2,
+      "reviewMeaning": "artifact-only; new codec/core/export not verified",
+      "analyzerSuggestions": 22,
+      "suggestionsDisposition": "planning/M2-retime/closeout.md",
+      "handoffStatus": "H1-H6 fixed; awaiting M3 consumption",
+      "crossStageBlockers": [
+        "planning/M3-retime/critic-round1.md C1"
+      ],
+      "finalCriticAgent": "0435f5b8-58be-4a6",
+      "implementationTasksUnchecked": 15
+    },
+    {
+      "stage": "M3",
+      "change": "module-instance-lifecycle",
+      "planningIssue": "concat-2yg.4",
+      "planningState": "parked",
+      "planAgents": [
+        "7ee52255-d0b1-4bb",
+        "8251c1ec-2844-418",
+        "ea4af176-72ef-4b0"
+      ],
+      "criticAgent": "702c1065-90f0-471",
+      "unresolvedCriticalWarnings": 0,
+      "decision": "User conditionally agrees direction; executable baseline confirms seams, no candidate fix tested or policy finalized",
+      "retimePlanAgents": [
+        "72876760-15ec-457",
+        "d5aff5aa-e558-412",
+        "4176ddfa-30ce-41b"
+      ],
+      "predecessorSnapshot": "reviewed/M2-wide",
+      "priorFindingsDisposition": "7 retained: old C1 superseded approach awaits new M3 review; C2 and W1-W5 still require repair",
+      "retimeCriticAgent": "7bb9981c-6276-4ec",
+      "repairRoundsUsed": 1,
+      "wideCriticAgent": "96e7f2fd-9ebb-439",
+      "mechanicalRegistrationFixes": 1,
+      "snapshot": "reviewed/M3",
+      "validate": "passed",
+      "reviewMeaning": "artifact only; runtime/owner handoff not complete",
+      "finalCriticAgent": "96e7f2fd-9ebb-439",
+      "implementationTasksUnchecked": 15
+    },
+    {
+      "stage": "M4",
+      "change": "creation-typography-style",
+      "planningIssue": "concat-2yg.5",
+      "planningState": "parked",
+      "planAgents": [
+        "48180f2a-f111-447",
+        "15b4d5a4-8654-4b0",
+        "55cc7351-94d0-4d7"
+      ],
+      "criticAgent": "a3b11b29-0668-4ea",
+      "repairRoundsUsed": 2,
+      "unresolvedCriticalWarnings": 0,
+      "snapshot": "reviewed/M4",
+      "validate": "passed",
+      "reviewMeaning": "artifact-only; typography runtime unverified",
+      "finalCriticAgent": "a3b11b29-0668-4ea",
+      "implementationTasksUnchecked": 11
+    },
+    {
+      "stage": "M5",
+      "change": "optional-agent-execution",
+      "planningIssue": "concat-2yg.6",
+      "planningState": "parked",
+      "planAgents": [
+        "941b6f48-9a69-4df",
+        "2bfbbb2e-3424-4a4",
+        "d521ded2-a6c3-409"
+      ],
+      "criticAgent": "ed7b28db-983d-44d",
+      "repairRoundsUsed": 2,
+      "unresolvedCriticalWarnings": 0,
+      "snapshot": "reviewed/M5",
+      "validate": "passed",
+      "reviewMeaning": "artifact only; runtime/security/provider/performance unverified",
+      "finalCriticAgent": "ed7b28db-983d-44d",
+      "implementationTasksUnchecked": 13
+    }
+  ],
+  "implementationAuthorized": false,
+  "jevProgress": "10/12 unchanged",
+  "amendment": "amendments/A-20261121-module-retime.md",
+  "spike": {
+    "issue": "concat-2yg.7",
+    "agent": "23b99188-f375-4fb",
+    "state": "completed-baseline-only",
+    "authorization": "isolated minimum executable tests only; policy decision awaits measurements",
+    "sourceBaseline": "/private/tmp/concat-short-main-source-baseline.json",
+    "scratch": "/private/tmp/concat-time-spike.zPaWUS",
+    "evidence": "docs/research/2026-11-21-short-main-spike",
+    "parentRerun": "project 2 passed/core 1 passed; exits 0",
+    "candidatePolicyTested": false
+  },
+  "candidateSpike": {
+    "issue": "concat-2yg.8",
+    "agent": "5f5c4509-01a5-4c7",
+    "state": "completed-bounded-experiment",
+    "sourceBaseline": "/private/tmp/concat-short-main-candidate-source-baseline.json",
+    "authorization": "scratch candidate changes/tests only; formal policy awaits measurements",
+    "scratch": "/private/tmp/concat-candidate-spike.2z85kp",
+    "round1Evidence": "docs/research/2026-11-21-short-main-candidate-spike/round1",
+    "round1Verdict": "not accepted: duplicate duration inflation",
+    "parentRerun": "382 project;76 core+2doc; exits0 including summary",
+    "round2Evidence": "docs/research/2026-11-21-short-main-candidate-spike/round2",
+    "verdict": "supports planning direction only; production policy not accepted"
+  },
+  "shortMainAmendment": {
+    "state": "reviewed-planning-contracts-parked",
+    "agents": [
+      "4e857dfc-468e-42f",
+      "4cdb18b3-43ed-4c9",
+      "1f9d83ff-c033-4ca"
+    ],
+    "packet": "planning/short-main-amendment/packet.md",
+    "formalPolicyAccepted": false,
+    "seamAgent": "56a5937d-4d75-4c2",
+    "criticAgent": "0435f5b8-58be-4a6",
+    "repairRoundsUsed": 2,
+    "artifactReview": "M2 documentation cleared only"
+  },
+  "numericProbe": {
+    "issue": "concat-2yg.9",
+    "initialEvidence": "docs/research/2026-11-21-rational-window-probe",
+    "state": "completed",
+    "agent": "f00838a0-0641-435",
+    "finding": "14/21 decimal-derived absolute ends cannot narrow to i64; exact-frame controls pass; final persisted-field impact pending",
+    "fullEvidence": "docs/research/2026-11-21-rational-window-probe/full-envelope",
+    "parentVerified": true,
+    "finalPersistentFailuresWithNarrowInputs": 8
+  },
+  "planningComplete": true,
+  "finalActiveSnapshots": [
+    "reviewed/M0",
+    "reviewed/M1",
+    "reviewed/M2-wide",
+    "reviewed/M3",
+    "reviewed/M4",
+    "reviewed/M5"
+  ],
+  "implementationTaskTotal": 79,
+  "completionMeaning": "6/6 planning changes reviewed and parked; not implemented or runtime-certified"
+}

@@ -1,0 +1,34 @@
+{
+  "changeName": "optional-agent-execution",
+  "schemaName": "spec-driven",
+  "isComplete": true,
+  "applyRequires": [
+    "tasks"
+  ],
+  "artifacts": [
+    {
+      "id": "proposal",
+      "outputPath": "proposal.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "design",
+      "outputPath": "design.md",
+      "status": "done",
+      "required": false
+    },
+    {
+      "id": "specs",
+      "outputPath": "specs/**/*.md",
+      "status": "done",
+      "required": true
+    },
+    {
+      "id": "tasks",
+      "outputPath": "tasks.md",
+      "status": "done",
+      "required": true
+    }
+  ]
+}

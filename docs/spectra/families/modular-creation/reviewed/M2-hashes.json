@@ -1,0 +1,9 @@
+{
+  ".openspec.yaml": "c2d701341c947ed78bd974fcc51d58dedf7e411a8aa8b31ac2f147c2d28bdb9f",
+  "tasks.md": "051e109cf10e7d02c99051a0f917c930e2e3c9c82f72c8415933ebcd2a6f5f72",
+  "runtime-profile-v1.md": "480551a2cb95c081611951fc682088713c17fbb3566cc02ddd9a0b8e26429c46",
+  "design.md": "325a2c4fad512708ac1a6e1bb6de9c074036bed547466d456c3401d777399f44",
+  "proposal.md": "8be6728a6c99c1963ca2818711c331bbf6e1a76e6437aa13f3f830ad4e9a554c",
+  "specs/composition-evaluation/spec.md": "fc8d60c7e72bf0e6d6b09aebbd0b3ab0f2a22562c64cdb751dcae1edac8467a5",
+  "specs/module-authoring/spec.md": "4b19aa18849267ce58db139b0397e9d38ea0651f366afcf707d714382f54dbb6"
+}

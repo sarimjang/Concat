@@ -1,0 +1,440 @@
+{
+  "change_id": "creation-typography-style",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "20 issue(s) found",
+      "finding_count": 20
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Shared paint value' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Shared paint value"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Shared paint value"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Package depends on a private fallback face' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Package depends on a private fallback face"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Package depends on a private fallback face"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Unsupported registry reader' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unsupported registry reader"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unsupported registry reader"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Ligature and combining sequence' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Ligature and combining sequence"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Ligature and combining sequence"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Controls and discretionary text' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Controls and discretionary text"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Controls and discretionary text"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Proof probes are not content admission' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Proof probes are not content admission"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Proof probes are not content admission"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Spacing and source-only mapping' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Spacing and source-only mapping"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Spacing and source-only mapping"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Identity motion' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Identity motion"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Identity motion"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Generic recomposition' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Generic recomposition"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Generic recomposition"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Injection collision and empty units' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Injection collision and empty units"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Injection collision and empty units"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'CJK wrapping and painted overflow' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "CJK wrapping and painted overflow"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "CJK wrapping and painted overflow"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-typography/spec.md",
+      "summary": "Scenario 'Unsupported presentation' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unsupported presentation"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unsupported presentation"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Same content under different contexts' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Same content under different contexts"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Same content under different contexts"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Nested module retime' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Nested module retime"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Nested module retime"
+        }
+      }
+    },
+    {
+      "id": "AMB-15",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Shaper upgrade invalidates selection' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Shaper upgrade invalidates selection"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Shaper upgrade invalidates selection"
+        }
+      }
+    },
+    {
+      "id": "AMB-16",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Adversarial shaping input' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Adversarial shaping input"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Adversarial shaping input"
+        }
+      }
+    },
+    {
+      "id": "AMB-17",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Cancelled noninterruptible work' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Cancelled noninterruptible work"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Cancelled noninterruptible work"
+        }
+      }
+    },
+    {
+      "id": "AMB-18",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Stale selection after text replacement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Stale selection after text replacement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Stale selection after text replacement"
+        }
+      }
+    },
+    {
+      "id": "AMB-19",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Font repair and exact readiness' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Font repair and exact readiness"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Font repair and exact readiness"
+        }
+      }
+    },
+    {
+      "id": "AMB-20",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Generic authoring to instance' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Generic authoring to instance"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Generic authoring to instance"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

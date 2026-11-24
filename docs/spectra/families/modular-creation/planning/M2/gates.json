@@ -1,0 +1,9 @@
+{
+  "validate": "passed",
+  "unresolvedCriticalWarnings": 0,
+  "suggestions": 16,
+  "suggestionDisposition": "Advisory examples/wording retained; no runtime evidence claimed.",
+  "semanticRepairRounds": 2,
+  "mechanicalCorrection": "stale image node reference confirmed separately",
+  "runtimeTested": false
+}

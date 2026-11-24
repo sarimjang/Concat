@@ -1,0 +1,13 @@
+# M2 candidate packet — composition-visual-runtime
+
+Read contract-v1.md, BOUNDARIESfamily/e9, reviewed/M1 fullartifacts (especiallyfixedregistrymetadata/qualifiedsurfaces/strictsnapshots), reviewed/M0 authority/control/receipts. ThesearePLANNED,notimplemented;applyneedsM1archive. DoNOTreadpredecessorcandidatesorotherM2candidates.
+
+Owns composition-evaluation andmodule-authoring limitedpreview/diagnostics ADDEDrequirements. References creation-modules,document-authority,preview-rendering,export-pipeline,clip-timing,time-mapping,keyframes,clip-mask,effect-layers,mcp-tool-surface. NoProjectinstancewriter/legacytemplatechanges(M3),noadvancedtypography(M4),noexecutor(M5),noopticalflow/shutterblur/generalnestedretime.
+
+Goal:realminimalvisualevaluation ofM1typedgraphs withisolatedPicture outputs andsource maps, actualgenericcompoundrecomposition (notpretendflattenall). PreserveM1node-v1schemas; addtrustedprimitive descriptorsasnewentries/versionsonly. Mustspecifyboundedstandalonepreview/render-or-export-adapter contract withoutclaimingtimelineProjectinstances existbeforeM3. Reuseactualtext/shape/decoder/effect/render/flatten seams; inspectsource.
+
+Keyinvariants: orderedcompositeandtruegroupopacity(.5overlappingopaquechildren=>alpha.5not.75); affinematrix/shearfaithfulpathorreject; childsurfacefixedclip/explicitplacement/noimplicitfit; surfacedidentityqualifiedcallpathandroot context (M1derivedidentitynotselfhash), repeatedcallsdifferentbindingscannotcachealias. RootclipFraction inheritednochildduration; explicitstaggerformula/hold/VisibilityWindow fromcontract; mediausesengine.source_time_at nohandwrittenmapping. Alignedstart/duration/source-in restrictions,samplecontextdefined,don'tresolveexistingtime-gridpolicy. Preview/exactexport sameIRcontext, qualitydifferencesexplicit.
+
+Planresources andpreparedartifact/grants: boundedgraph/surfaces/decoders/cache/jobs, pendingcancelretainpermitsuntilactualfinish, noIO/UIblocking, no unauthorizedasset/preview accessorprovidercalls. FrozenM1resourcebytes/fonts/pins notmutablepathTOCTOU. Strictmissing/unsupportedno silentomit; diagnosticplaceholdernotexactoutput. MCPthinindex/schema budgets unchanged. Publisheddefinition structurallyvalid≠runtimeavailable.
+
+ReturnconcisecompleteSpectra-shapedcandidate:Why/What/Owns/Refs/Non-goals/Capabilities/Impact;3–5concretedesigndecisions+alternatives;3causalchains/falsifiers;Englishrequirements/scenarios;<=13boundedtasks+deps, sourceevidenceandrisks. Aim1200–1800Chinesecharsplusstructuredblocks. Read-only,noedits/Cargo/git/network/app/realdata. Explicitamendmentrequestifcan'tpreservecontract;don'tsilentlyrenameorclaimpredecessorsimplemented.

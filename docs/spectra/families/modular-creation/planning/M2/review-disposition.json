@@ -1,0 +1,18 @@
+{
+  "round1": {
+    "critical": 3,
+    "warning": 3
+  },
+  "fixes": [
+    "versioned complete descriptors and pointwise value typing",
+    "exact root/output extent mapping",
+    "artifact commit record binds manifest/ACL/outcome and cancel ordering",
+    "restricted same-FPS CFR decoder selection profile",
+    "leaf transfer/alpha interpretation and concrete oracles",
+    "staging and undeleted artifact quota accounting"
+  ],
+  "reviewState": "all identified findings resolved",
+  "runtimeTested": false,
+  "substantiveRepairRounds": 2,
+  "mechanicalCorrection": "One stale source.image reference changed to M1 inline Picture+placement; targeted confirmation pending, no new architecture"
+}

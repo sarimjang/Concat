@@ -1,0 +1,15 @@
+{
+  "integrated/source-evidence.md": "d6ed7443335ff46ce994baaab06fc88e19bbde3f372ed41a1f4c40212b9f113d",
+  "integrated/requirements-milestones.md": "9aea1471dc7657028a1580e4340472d20ecbafa8e4d541d28fc1ac1d6ac3005a",
+  "integrated/tasks.md": "42594d08badb564dbacfa1569c3d88d90c1f83af8c6a822b2d75ca0e8fe73e07",
+  "integrated/governance-request.md": "a349a1f568a79bc3e6da344b9a46d0dcaeba007de8ba8c0a07b78813dccbc10c",
+  "integrated/design.md": "9e70380c7370a3ddcef389ca82c8dca5a2e6d4fa76fb09ce995cf007be495d20",
+  "integrated/proposal.md": "c9e77b99862ab4b89022f0a1db72c896a2eee522e8a5264f498aa8703b82df3e",
+  "integrated/causal-chains.md": "d703162e31895d2dccec16467bc962a44607320446286569e0419ec86a499112",
+  "integrated/specs/creation-modules/spec.md": "f5cfd307c397ad39b0d336fd01fe1a70c7b8c3bc337741ff46b7f4d66a99677c",
+  "integrated/specs/creation-typography/spec.md": "dc66ae692fdeb7c426c615cce977a724a413e483531963096dd0decb406454c7",
+  "integrated/specs/composition-evaluation/spec.md": "2020f8f130f9d7b57358997dca7e0be56a396537383400a04564d3e072e09f56",
+  "integrated/specs/document-authority/spec.md": "05f5bb2f8d3225a48f84b962ca010955c16e92635ee65702b6389009be622072",
+  "integrated/specs/module-authoring/spec.md": "faf443253f977d4c2240654faef35e2ad6ef40faf613c86a3a09c7aea8c452c1",
+  "integrated/specs/agent-execution/spec.md": "ece352b512ed982d47db568e7cd48e6f843b3155a0b898a2fa97781835c80920"
+}

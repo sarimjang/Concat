@@ -1,0 +1,14 @@
+{
+  "integrated/source-evidence.md": "d6ed7443335ff46ce994baaab06fc88e19bbde3f372ed41a1f4c40212b9f113d",
+  "integrated/tasks.md": "2f7099330d3c90106a1d4c1aef707d4e2dce129e782ef787ec70ecc815482358",
+  "integrated/governance-request.md": "9501c66dc0eca7043af40c29f9c0e1a3811206564197797cd087a33105ca732f",
+  "integrated/design.md": "3330b8e14e960d84a176c61c0f4573deaf953f34b5575e55fbd88e4dd4c4bb74",
+  "integrated/proposal.md": "c0bd0eab7dc12d7991a5434069e0cd63e8673579c20414011ab24ebecbc52d87",
+  "integrated/causal-chains.md": "20e418a41a5134b4fc7038a1fefcf6ce96b679873af86887f137573d446d8852",
+  "integrated/specs/creation-modules/spec.md": "ac75e42b2564b3bc29fcdc63b3ea35378ca301d78935a3e8b88d761a1e02a1f8",
+  "integrated/specs/creation-typography/spec.md": "dc66ae692fdeb7c426c615cce977a724a413e483531963096dd0decb406454c7",
+  "integrated/specs/composition-evaluation/spec.md": "a5786e8c102cf9b04b7b7580f920a0f109cbddab4e2200005757f8c00677641f",
+  "integrated/specs/document-authority/spec.md": "494e1d12bfac4e477fd71c8000caf0eea5d827b155105bdda7e116b334b0baae",
+  "integrated/specs/module-authoring/spec.md": "ae03c9602e54c59c901264cbe56fa2ae72d516ad1ee447a63845165485ee770e",
+  "integrated/specs/agent-execution/spec.md": "28f118c9fe3f288d8ca427a57dbf34d7dc1fd53017efc1fce51dba5cc8efa14b"
+}

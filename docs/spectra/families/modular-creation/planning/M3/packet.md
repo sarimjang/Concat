@@ -1,0 +1,13 @@
+# M3 candidate packet — module-instance-lifecycle
+
+Read contract-v1, BOUNDARIESfamily/e9, reviewed/M0 authority,reviewed/M1graph/publish,reviewed/M2design+runtime-profile-v1+specs. AllPLANNED;applyneedsM1/M2archive(andM0transitive). No othercandidates/parentreviews.
+
+Owns creation-modules(instance lifecycle), composition-evaluation(limitedtimelineinstancebridge), module-authoring(instance/GUI), templates(limitedmodulebearingbundleclosure;legacyunchanged). References document-authority,project-ownership,preview-rendering,export-pipeline,clip-timing,time-mapping,keyframes,clip-mask,effect-layers,mcp-tool-surface. No executor(M5),advancedglyphanimation(M4),changingM2time/colorprofile orlegacycliptimepolicy.
+
+GoalcanonicalmoduleinstancesliveinProject/UI:pin closure,slot/param bindings,overrides,explicit3-wayupgrade,editablelocalfork/detach(notbake),source-mapGUIedits,save/reopen/Undo,portablemodule-awaretemplates. Needcurrentdoc.rs futureversiongate reused;module-freeProjectwriterstayexistingversion,hasmoduledatarequiresnextversionwithstrictwholepayloadandretainedoldreaderrefusal. Don'tuselegacytolerant-dropfornewgraph.
+
+Criticaldesignquestions:howinstanceclip/Projectrecordsrepresentcanonicalsource;oldcommandsallowed/rejectedformodule kind(move/duplicate/duration/trim/split/retime/remove/ripple)withoutstealingclip-timingowner; genericdirty/history/revisionallM0; no globaldefinitionmutationoninstanceedit. Duration/mediachange revalidatesM2sameFPSgapfreeCFRunitspeed/alignedboundaries. Intrinsicsurface≠timelineextent:explicitplacementandsharedworkingpicture,notimplicitcontainorPNGroundtrip. Defineeffectivepreview sampleusingexistingauthoritativeframe/map paths,donotsilentlyretime/roundstoreddata.
+
+Bundle/FillSlot:readactualtemplates/spec&source; eitherADDEDspecializationpreservesoldrequirementsorfullMODIFIEDblockswhennormativechange. M1asset/definitionredistributionaudiencechecks,pins/licensing/nofetch; topologyrefs/paths/contenthash afterFillSlot/rebindingmuststayconsistent. PublishandProjectcommitarenotcrossstoreatomic. Missingresources strictfailure/no destructivepartialsave.
+
+ReturnconcisecompleteSpectra-shapedcandidate:proposalWhy/What/Owns/Refs/Non-goals/Capabilities/Impact,3–5concretedesignchoices,3causalchains+falsifiers,Englishdelta-shapedreq/scenarios,<=13boundedtasks+deps, sourceevidence/risks. PreferADDEDunique requirementsforplannedcapabilities;avoidclaimingpredecessorimplemented. Read-only,noedits/Cargo/git/network/app/realdata. Explicitamendmentifneedingunownedbehaviorchange;donotrenamecanonicaltypes/fields.

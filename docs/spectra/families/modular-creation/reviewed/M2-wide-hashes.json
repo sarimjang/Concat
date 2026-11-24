@@ -1,0 +1,19 @@
+{
+  ".openspec.yaml": "c2d701341c947ed78bd974fcc51d58dedf7e411a8aa8b31ac2f147c2d28bdb9f",
+  "design.md": "f5aee94c1d4a82f6a6a9b31b1501ce16696d660345e07eed74ebbcce4dcec8ea",
+  "proposal.md": "fc4f225855575f6b6c809993c164b1a50e3daa4b7aa051d57b8ad038400ee8e9",
+  "review-evidence/A-short-main-wide-time.md": "64b42ba9f63a1ca26b200ffeec972c57ed5d508fc8070826cf05335c587ee6bc",
+  "review-evidence/analyze-final.json": "0d3c234fa7ec11b655e3205d0d05cd32e06129422bfbb493fe49bb3abd2ff6aa",
+  "review-evidence/closeout.md": "14e0f397fd302c5caaccad0fea6f82d155b784389e32b0d630c84eb21b011de7",
+  "review-evidence/contract-v3.md": "ee01fe8ab59df91989242343a6d3ff1374c6f2ecc9dd82637fd7ec24c69f8c8d",
+  "review-evidence/critic-final.md": "664fb9302b0c1fe20a7c9cafab135c3fce96769d31515772ca94622780b85230",
+  "review-evidence/status-final.json": "b7a4f9ebd9fc12d04776d6ff4b5b62508611626c6fe2b57a1fe53bc650e85219",
+  "review-evidence/validate-final.txt": "cd591c11e3095d6c311d149be2ebf2ebad9b77522a1dd1a021fea2f78214db31",
+  "runtime-profile-v1.md": "2a5e6131feb5f5247ad8111e62743db62deb720b55adb4bab1e33d7148ce0fc7",
+  "runtime-profile-v2.md": "c9ef62669ba2ac35b20ea9cab3bce804820d2e8269e72e49430268152906b984",
+  "short-main-wide-time-v1.md": "f714661882fc4ae7bf1093870627a7e74dcc4a08ddbaf63cf2500f5f3808deca",
+  "specs/composition-evaluation/spec.md": "4f0b09fd12638ad554fb82323fe5ac4510a651137654db4fd1a4c9ca4d820cd6",
+  "specs/module-authoring/spec.md": "7f5b650db0e12147f1a0faf79952dd80db11167bb58893373d57439d39628b20",
+  "tasks.md": "5bd420c9c2b24d814625425f7655bb6243c8611a04b0bffb00697e7b03b41c31",
+  "temporal-wire-v1.md": "472a196e2d2e7e03ca8a5cdb9a725a9b1b7a53763b55ee534a710272abe97508"
+}

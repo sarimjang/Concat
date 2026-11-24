@@ -1,0 +1,10 @@
+{
+  "critic": "0 unresolved Critical/Warning",
+  "cliValidate": "passed",
+  "cliAnalyze": {
+    "Critical": 0,
+    "Warning": 0,
+    "Suggestion": 14
+  },
+  "suggestionDisposition": "13 scenarios lack standalone Example blocks but have testable outcomes/targets; retain advisory. may concerns permission for minimal authorized outcome only, bounded by mandatory receipt requirement. No runtime pass claimed."
+}

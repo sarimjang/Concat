@@ -1,0 +1,17 @@
+{
+  "candidatesRead": [
+    "A",
+    "B",
+    "C"
+  ],
+  "choices": [
+    "canonical validity separate from runtime readiness",
+    "preserve legacy ordinary timing computations; undefined module retime rejects",
+    "keep Auto policy; native module evaluation with explicitly approximate outer preview",
+    "ordinary FillSlot never floats module pins; explicit typed moduleSlots/moduleFills",
+    "template limited MODIFIED requirements preserve ordinary behavior",
+    "atomic visibility distinct from post-commit open"
+  ],
+  "reviewState": "fresh critic pending",
+  "runtimeTested": false
+}

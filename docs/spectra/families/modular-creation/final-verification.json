@@ -1,0 +1,25 @@
+{
+  "parkedChanges": [
+    "shared-document-authority",
+    "creation-module-kernel",
+    "composition-visual-runtime",
+    "module-instance-lifecycle",
+    "creation-typography-style",
+    "optional-agent-execution"
+  ],
+  "snapshotHashesVerified": true,
+  "uncheckedTaskCounts": {
+    "M0": 13,
+    "M1": 12,
+    "M2": 15,
+    "M3": 15,
+    "M4": 11,
+    "M5": 13
+  },
+  "totalUnchecked": 79,
+  "jev": {
+    "done": 10,
+    "unchecked": 2
+  },
+  "implementationAuthorized": false
+}

@@ -1,0 +1,39 @@
+{
+  "status": "local-structure-pass",
+  "notSpectraCLIValidation": true,
+  "initialChangeTasks": 12,
+  "taskDependenciesAcyclic": true,
+  "specCounts": {
+    "agent-execution": {
+      "requirements": 5,
+      "scenarios": 8,
+      "examples": 0
+    },
+    "composition-evaluation": {
+      "requirements": 3,
+      "scenarios": 7,
+      "examples": 1
+    },
+    "creation-modules": {
+      "requirements": 5,
+      "scenarios": 10,
+      "examples": 0
+    },
+    "creation-typography": {
+      "requirements": 3,
+      "scenarios": 3,
+      "examples": 0
+    },
+    "document-authority": {
+      "requirements": 4,
+      "scenarios": 11,
+      "examples": 1
+    },
+    "module-authoring": {
+      "requirements": 3,
+      "scenarios": 5,
+      "examples": 0
+    }
+  },
+  "governance": "unregistered; owner/glossary/sync approvals pending"
+}

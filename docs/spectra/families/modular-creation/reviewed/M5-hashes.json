@@ -1,0 +1,15 @@
+{
+  ".openspec.yaml": "15af5dbca8a937ee7f3e8bd31957a775b3e8ef5977a65e5f49167ef5d84ee885",
+  "design.md": "5d0db2954930ac192f5914e525d9b65f8a69a4b95e6b9a3f56d6b8342a5989e4",
+  "execution-contract-v1.md": "1c41d6687f32e5f1353c463ec8e12d01e0d43e47dc859ddbfa21483b8c1ffb8c",
+  "proposal.md": "76a0c84204819538869e8d5e27920d888fecde6ae605167ebd41f9b4eba8e15a",
+  "review-evidence/BOUNDARIES.md": "80062c7ddf509ddbc0d1a3f5f4faec0ffc41bdd7622d83b6be229ab7d1fc31ec",
+  "review-evidence/analyze-final.json": "2dd54cf53b2268ea11b52db02a13c4013e023381851cf859f8f9416bc1b1b92d",
+  "review-evidence/closeout.md": "57868b467f83ee944e1c679c06a388adc71e300b3195d0636e8659c975e34285",
+  "review-evidence/contract-v3.md": "ee01fe8ab59df91989242343a6d3ff1374c6f2ecc9dd82637fd7ec24c69f8c8d",
+  "review-evidence/critic-final.md": "9d5898c04e9314cae309cb65b61d41989d3694232b4dab64f6d030764ea2e987",
+  "review-evidence/status-final.json": "555e58cba52447fbd4b2c5e7fffc85f86efc58801b3a30879652d71bb180f22c",
+  "review-evidence/validate-final.txt": "5b32e488991949a270aab43ce7b4e84d48e2fa26a3b4a903bb03c6b15a9f7a39",
+  "specs/agent-execution/spec.md": "d99d07a60bf715e5d5e1086879d949783e50d18af7915e30dfe4abba6abd2f6c",
+  "tasks.md": "4c658722c487fc963b3fab7651c112d7b3792aeedb0f86e7e89a67c708193dd4"
+}

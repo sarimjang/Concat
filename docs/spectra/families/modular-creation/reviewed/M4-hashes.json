@@ -1,0 +1,18 @@
+{
+  ".openspec.yaml": "15af5dbca8a937ee7f3e8bd31957a775b3e8ef5977a65e5f49167ef5d84ee885",
+  "design.md": "d79ac2996e4e0c79827f1b8ad850c7e0f9687a3e453383c0942941349473a610",
+  "proposal.md": "f67d8cab344bff993ae7a83ae127d21bfc4f8572e878e8828defed7041880c28",
+  "review-evidence/BOUNDARIES.md": "cf194aa4bf45c5eac81e51dd679f0a2e55aea12e99176a44268e7e2ec0d07926",
+  "review-evidence/analyze-final.json": "815f4ca4ddc24d95a30e89e3ee4451c644d8413fc4db9c6935756bdfcba24e0c",
+  "review-evidence/closeout.md": "25039816b0e508f20f09c668fd73930a6a09ff51f3d1766fd5a3fef0137fbea7",
+  "review-evidence/contract-v3.md": "ee01fe8ab59df91989242343a6d3ff1374c6f2ecc9dd82637fd7ec24c69f8c8d",
+  "review-evidence/critic-final.md": "0b1a50390f9342ed222f613067fe98617379a496bd43550e963378aaaaa189e3",
+  "review-evidence/status-final.json": "7129a43f16be4b59c472b6a1589a392399493a43b836a7ea7bc909de9dc6e3a0",
+  "review-evidence/validate-final.txt": "e96f19511984418fd318d98d96546f10dd3e2babb8e041a14f5b0cc3b17de41d",
+  "specs/composition-evaluation/spec.md": "93d2f8db8a678d66aaa3a098d4b8eac2e26e14c64b5517830370e61477a47d86",
+  "specs/creation-modules/spec.md": "772ce97b9c0b3efc7dfc748063773f696ebb822718f6bc46e403cc0b672a8429",
+  "specs/creation-typography/spec.md": "1e64e669d3744e9ece109a56084a2da92c4f57c7a089385ed4dccf147f7ee527",
+  "specs/module-authoring/spec.md": "facede140096d5415a1cce3d55fc965519dd2bfdba773beb6187fc66cc416ed0",
+  "tasks.md": "1d69b2a067de43258469e668b1e53f0ce67d1ac14deb675957f9c3f0972b0da2",
+  "typography-profile-v1.md": "98b31990e97e36d6e3f81b9b7a6af2b98154a5d8d21c33afb6a7bda716274fdc"
+}

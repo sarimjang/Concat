@@ -1,0 +1,45 @@
+{
+  "initialConcurrentDispatch": [
+    "5903791e-e226-4af",
+    "eb2946b8-81d7-453",
+    "7cc90420-812e-40d"
+  ],
+  "failedCandidateRuns": [
+    {
+      "agentId": "7cc90420-812e-40d",
+      "attempts": 2,
+      "reason": "server overloaded",
+      "completedProposal": false
+    }
+  ],
+  "completedCandidates": [
+    {
+      "candidate": "A",
+      "agentId": "5903791e-e226-4af",
+      "path": "candidates/A-native-composition.md",
+      "sha256": "786840291c3c9d13b10ac111b3e4c91b7e7a3899dd630d79814d0cc53d789b5c"
+    },
+    {
+      "candidate": "B",
+      "agentId": "eb2946b8-81d7-453",
+      "path": "candidates/B-agent-authoring.md",
+      "sha256": "97f042692c7203e1da9ee503f5a833007ef9461bbdaa056aa1c40b56a0ae7b8d"
+    },
+    {
+      "candidate": "C",
+      "agentId": "1fe50a79-f845-4c7",
+      "path": "candidates/C-coordination-runtime.md",
+      "requestedModel": "sonnet",
+      "sha256": "9cb9f14c90afd85fd1a6929fc661ccfa5a46ce21fa326dc30be9b39dcb124e01"
+    }
+  ],
+  "freshReviewer": "05f01996-f8b2-48d",
+  "reviewerExcludes": [
+    "candidates/",
+    "parent-review.md",
+    "integration-decisions.md",
+    "review-rubric.md"
+  ],
+  "implementationAuthorized": false,
+  "formalSpectraRegistered": false
+}

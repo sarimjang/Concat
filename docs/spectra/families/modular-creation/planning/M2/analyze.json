@@ -1,0 +1,360 @@
+{
+  "change_id": "composition-visual-runtime",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "16 issue(s) found",
+      "finding_count": 16
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Nested recomposition' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Nested recomposition"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Nested recomposition"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Structural validity is insufficient' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Structural validity is insufficient"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Structural validity is insufficient"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Curve bindings and Repeat are explicit' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Curve bindings and Repeat are explicit"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Curve bindings and Repeat are explicit"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Text box overflow modes' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Text box overflow modes"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Text box overflow modes"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Affine or profile unsupported' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Affine or profile unsupported"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Affine or profile unsupported"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Motion does not retime media' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Motion does not retime media"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Motion does not retime media"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Same-context parity' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Same-context parity"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Same-context parity"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Repeated calls and source replacement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Repeated calls and source replacement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Repeated calls and source replacement"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'One source fails' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "One source fails"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "One source fails"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Real pixels without a Project' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Real pixels without a Project"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Real pixels without a Project"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Sequence failure' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Sequence failure"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Sequence failure"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Manifest outcome and cancellation race' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Manifest outcome and cancellation race"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Manifest outcome and cancellation race"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Cancelled GPU work still runs' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Cancelled GPU work still runs"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Cancelled GPU work still runs"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Artifact expires or permission changes' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Artifact expires or permission changes"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Artifact expires or permission changes"
+        }
+      }
+    },
+    {
+      "id": "AMB-15",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Cleanup failure does not free disk quota' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Cleanup failure does not free disk quota"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Cleanup failure does not free disk quota"
+        }
+      }
+    },
+    {
+      "id": "AMB-16",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:8",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

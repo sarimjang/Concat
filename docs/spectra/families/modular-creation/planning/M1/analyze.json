@@ -1,0 +1,320 @@
+{
+  "change_id": "creation-module-kernel",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "14 issue(s) found",
+      "finding_count": 14
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Repeated definition has distinct surfaces' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Repeated definition has distinct surfaces"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Repeated definition has distinct surfaces"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Expansion is not uniqueness' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Expansion is not uniqueness"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Expansion is not uniqueness"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Validation-to-publication replacement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Validation-to-publication replacement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Validation-to-publication replacement"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Private digest probing' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Private digest probing"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Private digest probing"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Incremental creation through an atomic batch' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Incremental creation through an atomic batch"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Incremental creation through an atomic batch"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Independent branches' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Independent branches"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Independent branches"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Unauthorized copied content' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unauthorized copied content"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unauthorized copied content"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Private dependency cannot be redistributed by a reader' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Private dependency cannot be redistributed by a reader"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Private dependency cannot be redistributed by a reader"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Changed validated graph' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Changed validated graph"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Changed validated graph"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Expired artifacts and mutation grant' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Expired artifacts and mutation grant"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Expired artifacts and mutation grant"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Earlier publication does not defeat task revoke' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Earlier publication does not defeat task revoke"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Earlier publication does not defeat task revoke"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Revoked delivery and saturated data capacity' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Revoked delivery and saturated data capacity"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Revoked delivery and saturated data capacity"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:8",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:19",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

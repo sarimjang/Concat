@@ -1,0 +1,37 @@
+{
+  "status": "local-structure-pass",
+  "notSpectraCLIValidation": true,
+  "tasks": 13,
+  "dependencyGraphAcyclic": true,
+  "requirements": 28,
+  "scenarios": 66,
+  "specs": {
+    "agent-execution": {
+      "requirements": 6,
+      "scenarios": 12
+    },
+    "composition-evaluation": {
+      "requirements": 4,
+      "scenarios": 10
+    },
+    "creation-modules": {
+      "requirements": 6,
+      "scenarios": 13
+    },
+    "creation-typography": {
+      "requirements": 3,
+      "scenarios": 3
+    },
+    "document-authority": {
+      "requirements": 5,
+      "scenarios": 18
+    },
+    "module-authoring": {
+      "requirements": 4,
+      "scenarios": 10
+    }
+  },
+  "formalReadiness": "blocked pending governance and relevant approvals",
+  "allRequirementNamesPresentInMilestoneTable": true,
+  "semanticReview": "human/agent document review, not established by name-presence check"
+}

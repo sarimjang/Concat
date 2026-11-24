@@ -1,0 +1,980 @@
+{
+  "change_id": "module-instance-lifecycle",
+  "dimensions": [
+    {
+      "dimension": "Coverage",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Consistency",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Ambiguity",
+      "status": "47 issue(s) found",
+      "finding_count": 47
+    },
+    {
+      "dimension": "Gaps",
+      "status": "Clean",
+      "finding_count": 0
+    },
+    {
+      "dimension": "Localization",
+      "status": "Clean",
+      "finding_count": 0
+    }
+  ],
+  "findings": [
+    {
+      "id": "AMB-1",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Last ordinary frame drawn' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Last ordinary frame drawn"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Last ordinary frame drawn"
+        }
+      }
+    },
+    {
+      "id": "AMB-2",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'No invented visibility' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "No invented visibility"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "No invented visibility"
+        }
+      }
+    },
+    {
+      "id": "AMB-3",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Nonzero selection origin' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Nonzero selection origin"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Nonzero selection origin"
+        }
+      }
+    },
+    {
+      "id": "AMB-4",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Audio and codec endpoints' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Audio and codec endpoints"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Audio and codec endpoints"
+        }
+      }
+    },
+    {
+      "id": "AMB-5",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Short interval survives resolve' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Short interval survives resolve"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Short interval survives resolve"
+        }
+      }
+    },
+    {
+      "id": "AMB-6",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Generated short visual entries' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Generated short visual entries"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Generated short visual entries"
+        }
+      }
+    },
+    {
+      "id": "AMB-7",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/export-pipeline/spec.md",
+      "summary": "Scenario 'Sub-millisecond audible placement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Sub-millisecond audible placement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Sub-millisecond audible placement"
+        }
+      }
+    },
+    {
+      "id": "AMB-8",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Mirrors are not additional owners' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Mirrors are not additional owners"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Mirrors are not additional owners"
+        }
+      }
+    },
+    {
+      "id": "AMB-9",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Known unready versus unknown canonical' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Known unready versus unknown canonical"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Known unready versus unknown canonical"
+        }
+      }
+    },
+    {
+      "id": "AMB-10",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'One incompatible upgrade target' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "One incompatible upgrade target"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "One incompatible upgrade target"
+        }
+      }
+    },
+    {
+      "id": "AMB-11",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Detach remains editable' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Detach remains editable"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Detach remains editable"
+        }
+      }
+    },
+    {
+      "id": "AMB-12",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/creation-modules/spec.md",
+      "summary": "Scenario 'Removed but history-pinned resource' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Removed but history-pinned resource"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Removed but history-pinned resource"
+        }
+      }
+    },
+    {
+      "id": "AMB-13",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Matching Full context' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Matching Full context"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Matching Full context"
+        }
+      }
+    },
+    {
+      "id": "AMB-14",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'Reduced outer composition' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Reduced outer composition"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Reduced outer composition"
+        }
+      }
+    },
+    {
+      "id": "AMB-15",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/composition-evaluation/spec.md",
+      "summary": "Scenario 'One failed module' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "One failed module"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "One failed module"
+        }
+      }
+    },
+    {
+      "id": "AMB-16",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/clip-timing/spec.md",
+      "summary": "Scenario 'Move onto an occupied span' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Move onto an occupied span"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Move onto an occupied span"
+        }
+      }
+    },
+    {
+      "id": "AMB-17",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/clip-timing/spec.md",
+      "summary": "Scenario 'Duplicate after deleting the module' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Duplicate after deleting the module"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Duplicate after deleting the module"
+        }
+      }
+    },
+    {
+      "id": "AMB-18",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Library location' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Library location"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Library location"
+        }
+      }
+    },
+    {
+      "id": "AMB-19",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Snapshot is not an instantiated Project' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Snapshot is not an instantiated Project"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Snapshot is not an instantiated Project"
+        }
+      }
+    },
+    {
+      "id": "AMB-20",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Placeholder media path is not bundled' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Placeholder media path is not bundled"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Placeholder media path is not bundled"
+        }
+      }
+    },
+    {
+      "id": "AMB-21",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Module source on legacy save' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Module source on legacy save"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Module source on legacy save"
+        }
+      }
+    },
+    {
+      "id": "AMB-22",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Broken ordinary bundle' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Broken ordinary bundle"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Broken ordinary bundle"
+        }
+      }
+    },
+    {
+      "id": "AMB-23",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Slot duration' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Slot duration"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Slot duration"
+        }
+      }
+    },
+    {
+      "id": "AMB-24",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Missing module manifest' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Missing module manifest"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Missing module manifest"
+        }
+      }
+    },
+    {
+      "id": "AMB-25",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Unprobeable fill' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unprobeable fill"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unprobeable fill"
+        }
+      }
+    },
+    {
+      "id": "AMB-26",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Module input on legacy route' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Module input on legacy route"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Module input on legacy route"
+        }
+      }
+    },
+    {
+      "id": "AMB-27",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Required versus default' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Required versus default"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Required versus default"
+        }
+      }
+    },
+    {
+      "id": "AMB-28",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Fan-out and overlapping writes' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Fan-out and overlapping writes"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Fan-out and overlapping writes"
+        }
+      }
+    },
+    {
+      "id": "AMB-29",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Private default resource' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Private default resource"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Private default resource"
+        }
+      }
+    },
+    {
+      "id": "AMB-30",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Ordinary source replacement' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Ordinary source replacement"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Ordinary source replacement"
+        }
+      }
+    },
+    {
+      "id": "AMB-31",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Fill parses but cannot render' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Fill parses but cannot render"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Fill parses but cannot render"
+        }
+      }
+    },
+    {
+      "id": "AMB-32",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Lost creation reply' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Lost creation reply"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Lost creation reply"
+        }
+      }
+    },
+    {
+      "id": "AMB-33",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Revoke and visibility race' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Revoke and visibility race"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Revoke and visibility race"
+        }
+      }
+    },
+    {
+      "id": "AMB-34",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Failed cleanup or destination collision' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Failed cleanup or destination collision"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Failed cleanup or destination collision"
+        }
+      }
+    },
+    {
+      "id": "AMB-35",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md",
+      "summary": "Scenario 'Open fails after creation' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Open fails after creation"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Open fails after creation"
+        }
+      }
+    },
+    {
+      "id": "AMB-36",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/templates/spec.md:98",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-37",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Pending echo and stale anchor' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Pending echo and stale anchor"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Pending echo and stale anchor"
+        }
+      }
+    },
+    {
+      "id": "AMB-38",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Two-resource repair' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Two-resource repair"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Two-resource repair"
+        }
+      }
+    },
+    {
+      "id": "AMB-39",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Partial structural repair is not exact success' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Partial structural repair is not exact success"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Partial structural repair is not exact success"
+        }
+      }
+    },
+    {
+      "id": "AMB-40",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'No new trigger' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "No new trigger"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "No new trigger"
+        }
+      }
+    },
+    {
+      "id": "AMB-41",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Indirect ordinary edit moves a feature clip' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Indirect ordinary edit moves a feature clip"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Indirect ordinary edit moves a feature clip"
+        }
+      }
+    },
+    {
+      "id": "AMB-42",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Timeline clone' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Timeline clone"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Timeline clone"
+        }
+      }
+    },
+    {
+      "id": "AMB-43",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Retained chapter overlay after picture removal' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Retained chapter overlay after picture removal"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Retained chapter overlay after picture removal"
+        }
+      }
+    },
+    {
+      "id": "AMB-44",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md",
+      "summary": "Scenario 'Unsupported mixed mutation' has no concrete examples",
+      "recommendation": "Add ##### Example: with concrete GIVEN/WHEN/THEN data",
+      "summary_msg": {
+        "key": "ambAbstractScenario.summary",
+        "params": {
+          "scenario": "Unsupported mixed mutation"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambAbstractScenario.recommendation",
+        "params": {
+          "scenario": "Unsupported mixed mutation"
+        }
+      }
+    },
+    {
+      "id": "AMB-45",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:15",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-46",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:23",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    },
+    {
+      "id": "AMB-47",
+      "dimension": "Ambiguity",
+      "severity": "Suggestion",
+      "location": "specs/module-authoring/spec.md:26",
+      "summary": "Vague language 'may' found",
+      "recommendation": "Replace 'may' with SHALL/SHALL NOT for clarity",
+      "summary_msg": {
+        "key": "ambWeakLanguage.summary",
+        "params": {
+          "pattern": "may"
+        }
+      },
+      "recommendation_msg": {
+        "key": "ambWeakLanguage.recommendation",
+        "params": {
+          "pattern": "may"
+        }
+      }
+    }
+  ],
+  "truncated_count": 0,
+  "artifacts_analyzed": [
+    "proposal",
+    "specs",
+    "design",
+    "tasks"
+  ],
+  "artifacts_missing": []
+}

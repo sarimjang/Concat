@@ -1,0 +1,21 @@
+{
+  ".openspec.yaml": "c2d701341c947ed78bd974fcc51d58dedf7e411a8aa8b31ac2f147c2d28bdb9f",
+  "design.md": "46bb82a2ad3abfa49e3f11d5660ea34d26bdfc909a86cb530632f0d26e825576",
+  "feature-integration-v1.md": "8c48e55b4bd3e514a27b7a7c7487a4ee6f49f65fba05d0244e4100f27d4b91fa",
+  "proposal.md": "f046d51360ef3c0de2cf0d2602f53e7e8119b80b7fcfce9329174e95503420a2",
+  "review-evidence/BOUNDARIES.md": "5a666f5444e953d6b8c595d6b3cfabff83e8bfc180def85fa77699d9b2b7614b",
+  "review-evidence/analyze-final.json": "3907b64c5d88f59708988882f2ee1ba99c7ecb89ae90b76f2d71f9f92fa3dab8",
+  "review-evidence/closeout.md": "4109fe5b91c1b23aeb0556052305466118777f2aa08464149936d067c1133c80",
+  "review-evidence/contract-v3.md": "ee01fe8ab59df91989242343a6d3ff1374c6f2ecc9dd82637fd7ec24c69f8c8d",
+  "review-evidence/critic-final.md": "0770c0b273d6ff1f185cd7d2aeab837435a2dbb73d4fa0096e688053018f5c45",
+  "review-evidence/critic-round1-recheck.md": "238f759f5a5ba2e819ababcf797dbf248e0f785ff3624760118a567c1147a353",
+  "review-evidence/status-final.json": "4977ce66393680b458e4ae6b9b6e0e16144f31bbb61d8d761e0e30ba4c2b73b3",
+  "review-evidence/validate-final.txt": "f87159432d928fb6aac0e57c01de030915d7ccd118868f283df6b0094199e2c9",
+  "specs/clip-timing/spec.md": "eda1f84ece367aca2737de294b79b006905d5a29f383ba445fd5c979434b326c",
+  "specs/composition-evaluation/spec.md": "89f80ea6884e3b6335899df5a4a0a4e235657f2b74d3b1f75ba4010c463af1bf",
+  "specs/creation-modules/spec.md": "d9d5929e3ba33174ebf9790776b804f29b6ce2432dfd9e17e130f8326f0f8b6e",
+  "specs/export-pipeline/spec.md": "3494e60179656af9ca6ec3fcbe9053d3efc9772dc83e74d74ebfe14d7e4eb3f4",
+  "specs/module-authoring/spec.md": "def467e0fdfa0f259deacb0d39a0cb0b3055a13b2e4f4372e8c150564bc9a8f6",
+  "specs/templates/spec.md": "3c0b530c788597963fa23995e8f3bfb8a8d1f882199f4b1dec620a0d29139561",
+  "tasks.md": "9831c517141d7a4427aad5b32d6ba4c7f6a3892abe13678502f876f510a54c56"
+}
