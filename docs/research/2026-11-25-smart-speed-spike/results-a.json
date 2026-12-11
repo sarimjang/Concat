@@ -1,0 +1,202 @@
+{
+ "mode": "a",
+ "scored": 60,
+ "baselineEvaluated": 60,
+ "tokens": 55920,
+ "usd": 0.00235,
+ "latencyMedianS": 0.278,
+ "baselines": {
+  "ruleIdle": {
+   "tp": 0,
+   "fp": 10,
+   "fn": 0,
+   "tn": 50,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "10/60 (16.7%)",
+   "content_loss_rate": 0.1667,
+   "demo_fp": "1/6"
+  },
+  "ruleLowStill": {
+   "tp": 0,
+   "fp": 20,
+   "fn": 0,
+   "tn": 40,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "20/60 (33.3%)",
+   "content_loss_rate": 0.3333,
+   "demo_fp": "3/6"
+  },
+  "ruleLongPauseStill": {
+   "tp": 0,
+   "fp": 9,
+   "fn": 0,
+   "tn": 51,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "9/60 (15.0%)",
+   "content_loss_rate": 0.15,
+   "demo_fp": "1/6"
+  },
+  "ruleAB_strict": {
+   "tp": 0,
+   "fp": 10,
+   "fn": 0,
+   "tn": 50,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "10/60 (16.7%)",
+   "content_loss_rate": 0.1667,
+   "demo_fp": "1/6"
+  }
+ },
+ "jevThresholds": {
+  "wait>=0.4": {
+   "tp": 0,
+   "fp": 19,
+   "fn": 0,
+   "tn": 41,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "19/60 (31.7%)",
+   "content_loss_rate": 0.3167,
+   "demo_fp": "3/6",
+   "passedGate": false
+  },
+  "wait>=0.5": {
+   "tp": 0,
+   "fp": 19,
+   "fn": 0,
+   "tn": 41,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "19/60 (31.7%)",
+   "content_loss_rate": 0.3167,
+   "demo_fp": "3/6",
+   "passedGate": false
+  },
+  "wait>=0.6": {
+   "tp": 0,
+   "fp": 16,
+   "fn": 0,
+   "tn": 44,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "16/60 (26.7%)",
+   "content_loss_rate": 0.2667,
+   "demo_fp": "2/6",
+   "passedGate": false
+  },
+  "wait>=0.7": {
+   "tp": 0,
+   "fp": 14,
+   "fn": 0,
+   "tn": 46,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "content_loss_fp": "14/60 (23.3%)",
+   "content_loss_rate": 0.2333,
+   "demo_fp": "1/6",
+   "passedGate": false
+  }
+ },
+ "twoStageGrayZone": {
+  "total": 60,
+  "skipKeep1x": 20,
+  "skipHighConfidenceIdle": 1,
+  "skippedTotal": 21,
+  "grayZone": 39,
+  "grayZoneShare": 0.65,
+  "estimatedRequestSavingsPct": 35.0,
+  "fullBatchAbRequests": 60,
+  "twoStageRequests": 39,
+  "fullBatchAbEstInputTokens": 51645,
+  "twoStageEstInputTokens": 33577,
+  "estimatedTokenSavingsVsAb": 18068,
+  "fullBatchAbEstCostUsd": 0.002169,
+  "twoStageEstCostUsd": 0.00141,
+  "estimatedCostSavingsUsdVsAb": 0.000759,
+  "estimatedCostSavingsPctVsAb": 35.0,
+  "estimatedTokenSavingsVsA": 7469,
+  "estimatedCostSavingsUsdVsA": 0.000314,
+  "estimatedCostSavingsPctVsA": 18.2,
+  "labeledStage1Gate": {
+   "skipKeep1x": {
+    "count": 20,
+    "missedIdleFn": 0
+   },
+   "skipHighConfidenceIdle": {
+    "count": 1,
+    "contentLossFp": 1,
+    "demoFp": 0
+   },
+   "grayZoneCount": 39
+  },
+  "actualGrayZoneTokens": 36348,
+  "actualGrayZoneUsd": 0.00153,
+  "missingGrayZoneIndices": [],
+  "twoStageThresholds": {
+   "wait>=0.4": {
+    "tp": 0,
+    "fp": 19,
+    "fn": 0,
+    "tn": 41,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "content_loss_fp": "19/60 (31.7%)",
+    "content_loss_rate": 0.3167,
+    "demo_fp": "3/6",
+    "passedGate": false
+   },
+   "wait>=0.5": {
+    "tp": 0,
+    "fp": 19,
+    "fn": 0,
+    "tn": 41,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "content_loss_fp": "19/60 (31.7%)",
+    "content_loss_rate": 0.3167,
+    "demo_fp": "3/6",
+    "passedGate": false
+   },
+   "wait>=0.6": {
+    "tp": 0,
+    "fp": 16,
+    "fn": 0,
+    "tn": 44,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "content_loss_fp": "16/60 (26.7%)",
+    "content_loss_rate": 0.2667,
+    "demo_fp": "2/6",
+    "passedGate": false
+   },
+   "wait>=0.7": {
+    "tp": 0,
+    "fp": 14,
+    "fn": 0,
+    "tn": 46,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "content_loss_fp": "14/60 (23.3%)",
+    "content_loss_rate": 0.2333,
+    "demo_fp": "1/6",
+    "passedGate": false
+   }
+  }
+ }
+}

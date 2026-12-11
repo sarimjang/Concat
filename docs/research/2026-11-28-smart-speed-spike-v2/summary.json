@@ -1,0 +1,21 @@
+{
+ "source_video": "教學影片-0416-AI-Agent工作術.webm",
+ "durationSeconds": 14619.0,
+ "windows": 1461,
+ "speechDbfs": -36.0,
+ "poolCounts": {
+  "silent_long_pause": 159,
+  "silent_other": 12,
+  "low_long_pause": 65,
+  "low_audio": 282,
+  "normal_audio": 1008
+ },
+ "sampled": {
+  "silent_long_pause": 15,
+  "silent_other": 12,
+  "low_long_pause": 3,
+  "low_audio": 15,
+  "normal_audio": 15
+ },
+ "totalSampled": 60
+}

@@ -1,0 +1,561 @@
+{
+ "model": "faster-whisper-base",
+ "local_files_only": true,
+ "no_speech_prob_below": 0.6,
+ "sample_count": 60,
+ "elapsed_seconds": 33.83,
+ "counts": {
+  "speech_words": {
+   "dense": 15,
+   "medium": 18,
+   "few": 17,
+   "none": 10
+  },
+  "waiting_cue": {
+   "true": 6,
+   "false": 54
+  }
+ },
+ "features": {
+  "40": {
+   "index": 40,
+   "charCount": 51,
+   "segmentCount": 6,
+   "speechSec": 9.46,
+   "maxSilenceAsrSec": 0.54,
+   "speech_words": "dense",
+   "waiting_cue": true
+  },
+  "139": {
+   "index": 139,
+   "charCount": 53,
+   "segmentCount": 4,
+   "speechSec": 9.68,
+   "maxSilenceAsrSec": 0.32,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "160": {
+   "index": 160,
+   "charCount": 41,
+   "segmentCount": 5,
+   "speechSec": 6.14,
+   "maxSilenceAsrSec": 2.5,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "197": {
+   "index": 197,
+   "charCount": 15,
+   "segmentCount": 2,
+   "speechSec": 9.29,
+   "maxSilenceAsrSec": 0.71,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "198": {
+   "index": 198,
+   "charCount": 2,
+   "segmentCount": 1,
+   "speechSec": 1.0,
+   "maxSilenceAsrSec": 5.74,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "240": {
+   "index": 240,
+   "charCount": 16,
+   "segmentCount": 4,
+   "speechSec": 6.24,
+   "maxSilenceAsrSec": 3.76,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "301": {
+   "index": 301,
+   "charCount": 31,
+   "segmentCount": 3,
+   "speechSec": 7.0,
+   "maxSilenceAsrSec": 3.0,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "328": {
+   "index": 328,
+   "charCount": 36,
+   "segmentCount": 2,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": true
+  },
+  "365": {
+   "index": 365,
+   "charCount": 47,
+   "segmentCount": 5,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "389": {
+   "index": 389,
+   "charCount": 25,
+   "segmentCount": 2,
+   "speechSec": 4.0,
+   "maxSilenceAsrSec": 6.0,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "390": {
+   "index": 390,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "398": {
+   "index": 398,
+   "charCount": 49,
+   "segmentCount": 6,
+   "speechSec": 9.0,
+   "maxSilenceAsrSec": 1.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "425": {
+   "index": 425,
+   "charCount": 55,
+   "segmentCount": 3,
+   "speechSec": 8.76,
+   "maxSilenceAsrSec": 1.1,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "499": {
+   "index": 499,
+   "charCount": 33,
+   "segmentCount": 4,
+   "speechSec": 5.36,
+   "maxSilenceAsrSec": 3.52,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "508": {
+   "index": 508,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "576": {
+   "index": 576,
+   "charCount": 48,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "604": {
+   "index": 604,
+   "charCount": 51,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "605": {
+   "index": 605,
+   "charCount": 47,
+   "segmentCount": 2,
+   "speechSec": 8.82,
+   "maxSilenceAsrSec": 1.16,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "642": {
+   "index": 642,
+   "charCount": 1,
+   "segmentCount": 1,
+   "speechSec": 1.0,
+   "maxSilenceAsrSec": 9.0,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "673": {
+   "index": 673,
+   "charCount": 20,
+   "segmentCount": 2,
+   "speechSec": 5.8,
+   "maxSilenceAsrSec": 4.2,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "688": {
+   "index": 688,
+   "charCount": 9,
+   "segmentCount": 1,
+   "speechSec": 5.34,
+   "maxSilenceAsrSec": 4.23,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "725": {
+   "index": 725,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "757": {
+   "index": 757,
+   "charCount": 23,
+   "segmentCount": 4,
+   "speechSec": 8.0,
+   "maxSilenceAsrSec": 1.84,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "778": {
+   "index": 778,
+   "charCount": 10,
+   "segmentCount": 1,
+   "speechSec": 6.34,
+   "maxSilenceAsrSec": 3.32,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "807": {
+   "index": 807,
+   "charCount": 29,
+   "segmentCount": 2,
+   "speechSec": 4.0,
+   "maxSilenceAsrSec": 5.91,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "838": {
+   "index": 838,
+   "charCount": 57,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "859": {
+   "index": 859,
+   "charCount": 43,
+   "segmentCount": 4,
+   "speechSec": 8.47,
+   "maxSilenceAsrSec": 1.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "947": {
+   "index": 947,
+   "charCount": 15,
+   "segmentCount": 3,
+   "speechSec": 3.55,
+   "maxSilenceAsrSec": 5.33,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "948": {
+   "index": 948,
+   "charCount": 12,
+   "segmentCount": 3,
+   "speechSec": 8.9,
+   "maxSilenceAsrSec": 1.1,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "957": {
+   "index": 957,
+   "charCount": 9,
+   "segmentCount": 2,
+   "speechSec": 4.0,
+   "maxSilenceAsrSec": 3.19,
+   "speech_words": "few",
+   "waiting_cue": true
+  },
+  "983": {
+   "index": 983,
+   "charCount": 12,
+   "segmentCount": 3,
+   "speechSec": 9.0,
+   "maxSilenceAsrSec": 1.0,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1023": {
+   "index": 1023,
+   "charCount": 57,
+   "segmentCount": 4,
+   "speechSec": 9.8,
+   "maxSilenceAsrSec": 0.18,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "1033": {
+   "index": 1033,
+   "charCount": 19,
+   "segmentCount": 2,
+   "speechSec": 4.0,
+   "maxSilenceAsrSec": 5.0,
+   "speech_words": "medium",
+   "waiting_cue": true
+  },
+  "1063": {
+   "index": 1063,
+   "charCount": 11,
+   "segmentCount": 1,
+   "speechSec": 6.0,
+   "maxSilenceAsrSec": 4.0,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1069": {
+   "index": 1069,
+   "charCount": 35,
+   "segmentCount": 3,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1148": {
+   "index": 1148,
+   "charCount": 6,
+   "segmentCount": 1,
+   "speechSec": 5.46,
+   "maxSilenceAsrSec": 3.4,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1172": {
+   "index": 1172,
+   "charCount": 7,
+   "segmentCount": 4,
+   "speechSec": 9.82,
+   "maxSilenceAsrSec": 0.18,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1185": {
+   "index": 1185,
+   "charCount": 31,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "medium",
+   "waiting_cue": true
+  },
+  "1186": {
+   "index": 1186,
+   "charCount": 58,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "1200": {
+   "index": 1200,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1205": {
+   "index": 1205,
+   "charCount": 8,
+   "segmentCount": 1,
+   "speechSec": 3.5,
+   "maxSilenceAsrSec": 4.12,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1221": {
+   "index": 1221,
+   "charCount": 8,
+   "segmentCount": 1,
+   "speechSec": 1.44,
+   "maxSilenceAsrSec": 8.56,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1222": {
+   "index": 1222,
+   "charCount": 20,
+   "segmentCount": 2,
+   "speechSec": 4.0,
+   "maxSilenceAsrSec": 6.0,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1236": {
+   "index": 1236,
+   "charCount": 1,
+   "segmentCount": 1,
+   "speechSec": 0.5,
+   "maxSilenceAsrSec": 9.07,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1258": {
+   "index": 1258,
+   "charCount": 21,
+   "segmentCount": 4,
+   "speechSec": 10.0,
+   "maxSilenceAsrSec": 0.0,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1277": {
+   "index": 1277,
+   "charCount": 9,
+   "segmentCount": 3,
+   "speechSec": 2.88,
+   "maxSilenceAsrSec": 4.05,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1280": {
+   "index": 1280,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1290": {
+   "index": 1290,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1310": {
+   "index": 1310,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1326": {
+   "index": 1326,
+   "charCount": 32,
+   "segmentCount": 2,
+   "speechSec": 7.0,
+   "maxSilenceAsrSec": 1.77,
+   "speech_words": "medium",
+   "waiting_cue": true
+  },
+  "1335": {
+   "index": 1335,
+   "charCount": 15,
+   "segmentCount": 1,
+   "speechSec": 6.08,
+   "maxSilenceAsrSec": 2.82,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1340": {
+   "index": 1340,
+   "charCount": 6,
+   "segmentCount": 1,
+   "speechSec": 9.57,
+   "maxSilenceAsrSec": 0.43,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1359": {
+   "index": 1359,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1368": {
+   "index": 1368,
+   "charCount": 26,
+   "segmentCount": 2,
+   "speechSec": 6.78,
+   "maxSilenceAsrSec": 3.22,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1378": {
+   "index": 1378,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1396": {
+   "index": 1396,
+   "charCount": 0,
+   "segmentCount": 0,
+   "speechSec": 0,
+   "maxSilenceAsrSec": 10.0,
+   "speech_words": "none",
+   "waiting_cue": false
+  },
+  "1400": {
+   "index": 1400,
+   "charCount": 9,
+   "segmentCount": 2,
+   "speechSec": 5.41,
+   "maxSilenceAsrSec": 4.59,
+   "speech_words": "few",
+   "waiting_cue": false
+  },
+  "1411": {
+   "index": 1411,
+   "charCount": 37,
+   "segmentCount": 5,
+   "speechSec": 9.04,
+   "maxSilenceAsrSec": 0.96,
+   "speech_words": "dense",
+   "waiting_cue": false
+  },
+  "1417": {
+   "index": 1417,
+   "charCount": 33,
+   "segmentCount": 2,
+   "speechSec": 8.37,
+   "maxSilenceAsrSec": 1.07,
+   "speech_words": "medium",
+   "waiting_cue": false
+  },
+  "1456": {
+   "index": 1456,
+   "charCount": 12,
+   "segmentCount": 3,
+   "speechSec": 3.44,
+   "maxSilenceAsrSec": 3.51,
+   "speech_words": "few",
+   "waiting_cue": false
+  }
+ }
+}

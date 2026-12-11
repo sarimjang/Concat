@@ -1,0 +1,65 @@
+{
+ "windows": 1023,
+ "durationSeconds": 10230.5,
+ "speechDbfs": -26.0,
+ "voicedShare": {
+  "p10": 0.42,
+  "p25": 0.55,
+  "p50": 0.65,
+  "p75": 0.75,
+  "p90": 0.83
+ },
+ "longestQuietSec": {
+  "p10": 0.6,
+  "p25": 0.8,
+  "p50": 1.2,
+  "p75": 2.0,
+  "p90": 3.3
+ },
+ "motionMedian": {
+  "p10": 0.017,
+  "p25": 0.025,
+  "p50": 0.054,
+  "p75": 0.181,
+  "p90": 0.286
+ },
+ "motionMean": {
+  "p10": 0.04,
+  "p25": 0.053,
+  "p50": 0.182,
+  "p75": 0.536,
+  "p90": 3.712
+ },
+ "cells": {
+  "low/busy": 20,
+  "low/slow": 48,
+  "low/static": 84,
+  "normal/busy": 75,
+  "normal/slow": 245,
+  "normal/static": 528,
+  "silent/busy": 8,
+  "silent/slow": 5,
+  "silent/static": 10
+ },
+ "ruleBaselines": {
+  "ruleIdle": 10,
+  "ruleLowStill": 94,
+  "ruleLongPauseStill": 19
+ },
+ "strata": {
+  "quiet_still": 10,
+  "quiet_active": 13,
+  "low_still": 84,
+  "low_active": 68,
+  "voiced_still": 528,
+  "voiced_active": 320
+ },
+ "sampled": {
+  "quiet_still": 10,
+  "quiet_active": 10,
+  "low_still": 10,
+  "low_active": 10,
+  "voiced_still": 10,
+  "voiced_active": 10
+ }
+}
