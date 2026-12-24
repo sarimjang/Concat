@@ -1,0 +1,4 @@
+# CI and release builds only. This is deliberately not a rustup override.
+# Local builds use the developer's toolchain; Cargo declares the minimum.
+[toolchain]
+channel = "1.93.1"

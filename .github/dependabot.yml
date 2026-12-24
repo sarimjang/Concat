@@ -10,8 +10,8 @@
 #
 # Not covered: the prebuilt libraries in scripts/ci/deps.lock (FFmpeg,
 # ONNX Runtime, the packagers, LLVM, Intel's emulator), which
-# are bumped by hand as that file says, and the toolchain in
-# src/rust-toolchain.toml.
+# are bumped by hand as that file says, and the CI-only Rust version in
+# .github/ci-rust.toml.
 version: 2
 updates:
   - package-ecosystem: github-actions

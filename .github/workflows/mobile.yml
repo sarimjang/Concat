@@ -127,11 +127,13 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Building Concat $version for ${{ matrix.target }}"
-      # The toolchain src/rust-toolchain.toml pins, installed by name, with
-      # the phone's standard library.
+      # Older release tags still carry the original rustup file.
       - name: The pinned toolchain
         id: toolchain
-        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        run: &ci-rust |
+          config=.github/ci-rust.toml
+          test -f "$config" || config=src/rust-toolchain.toml
+          sed -n 's/^channel = "\(.*\)"/channel=\1/p' "$config" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
@@ -364,7 +366,7 @@ jobs:
           echo "Building Concat $version for aarch64-apple-ios"
       - name: The pinned toolchain
         id: toolchain
-        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        run: *ci-rust
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
@@ -467,7 +469,7 @@ jobs:
       - name: The pinned toolchain
         id: toolchain
         timeout-minutes: 1
-        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        run: *ci-rust
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
         timeout-minutes: 10
         with:

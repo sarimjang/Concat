@@ -98,6 +98,7 @@ Concat is in **beta**: it works, and it still has edges. [Say so](https://github
 ## Build from source
 
 You need Rust 1.93 or newer (see `rust-version` in `src/Cargo.toml`), the FFmpeg 7+ development libraries, cmake and a C++ compiler.
+Local builds and tests use your active Rust toolchain (PATH or rustup default). Only GitHub Actions uses `.github/ci-rust.toml` for reproducible CI and release builds.
 
 - **macOS:** `brew install ffmpeg`
 - **Windows:** from [FFmpeg's Windows downloads](https://ffmpeg.org/download.html#build-windows), take BtbN's `win64-gpl-shared` build (the one CI uses), unpack it and point `FFMPEG_DIR` at it

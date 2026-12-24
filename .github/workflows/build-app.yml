@@ -213,12 +213,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-      # The toolchain src/rust-toolchain.toml pins, installed by name, so the
-      # runner never also fetches a stable it will not use.
+      # Older release tags still carry the original rustup file.
       - name: The pinned toolchain
         id: toolchain
         shell: bash
-        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        run: |
+          config=.github/ci-rust.toml
+          test -f "$config" || config=src/rust-toolchain.toml
+          sed -n 's/^channel = "\(.*\)"/channel=\1/p' "$config" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (v1), 2026-10-09
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
