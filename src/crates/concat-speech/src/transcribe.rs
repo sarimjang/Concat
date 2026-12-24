@@ -737,7 +737,10 @@ mod location_tests {
     use crate::locations::ModelLocations;
 
     const SYNTHETIC_MODELS: &[KnownModel] = &[KnownModel {
-        id: "tiny.en", label: "Synthetic", blurb: "Test", approx_bytes: 3,
+        id: "tiny.en",
+        label: "Synthetic",
+        blurb: "Test",
+        approx_bytes: 3,
         sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         english_only: true,
     }];
@@ -750,50 +753,105 @@ mod location_tests {
         std::fs::create_dir_all(&revision).unwrap();
         let path = revision.join("ggml-tiny.en.bin");
         std::fs::write(&path, b"abc").unwrap();
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
-        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
+        let store = ModelStore::new(
+            dirs.clone(),
+            EnvironmentRoots {
+                hf_hub_cache: Some(root.join("hub").into_os_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let mut transcriber = Transcriber::with_store(store.clone());
         transcriber.manifests = SYNTHETIC_MODELS;
         // The production status path itself starts discovery, without a GUI hook.
         transcriber.status(&dirs).unwrap();
         let (send, recv) = std::sync::mpsc::channel();
-        if transcriber.discover(&dirs, move |g| { send.send(g).unwrap(); }).unwrap() {
-            assert_eq!(recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), 0);
+        if transcriber
+            .discover(&dirs, move |g| {
+                send.send(g).unwrap();
+            })
+            .unwrap()
+        {
+            assert_eq!(
+                recv.recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap(),
+                0
+            );
         }
         assert!(transcriber.status(&dirs).unwrap().models[0].downloaded);
         assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
-        assert!(transcriber.delete_model(&dirs, "tiny.en").unwrap_err().contains("borrowed"));
+        assert!(
+            transcriber
+                .delete_model(&dirs, "tiny.en")
+                .unwrap_err()
+                .contains("borrowed")
+        );
         assert_eq!(std::fs::read(&path).unwrap(), b"abc");
         let old_results = transcriber.discovery.lock().unwrap().results.clone();
         // A generation change cannot reuse even an unchanged verified path.
         transcriber.discovery.lock().unwrap().generation = Some(u64::MAX);
-        assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().source.is_empty());
+        assert!(
+            transcriber
+                .model_source(&dirs, "tiny.en")
+                .unwrap()
+                .source
+                .is_empty()
+        );
         transcriber.discovery.lock().unwrap().generation = Some(0);
         std::fs::remove_file(&path).unwrap();
         std::fs::write(&path, b"abd").unwrap();
         assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
         assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
         let (send, recv) = std::sync::mpsc::channel();
-        if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
-            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        if transcriber
+            .discover(&dirs, move |_| {
+                send.send(()).unwrap();
+            })
+            .unwrap()
+        {
+            recv.recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
         }
         assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
-        assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().error.is_empty());
+        assert!(
+            !transcriber
+                .model_source(&dirs, "tiny.en")
+                .unwrap()
+                .error
+                .is_empty()
+        );
         let generation = store.apply(ModelLocations::default()).unwrap();
         {
             let mut cache = transcriber.discovery.lock().unwrap();
             cache.in_flight = Some(generation);
             cache.publish(&store, 0, old_results.clone());
-            assert_eq!(cache.in_flight, Some(generation), "old completion cannot clear new flight");
+            assert_eq!(
+                cache.in_flight,
+                Some(generation),
+                "old completion cannot clear new flight"
+            );
             cache.publish(&store, generation, Vec::new());
             cache.publish(&store, 0, old_results);
             assert_eq!(cache.generation, Some(generation));
-            assert!(cache.results.is_empty(), "old completion cannot overwrite current results");
+            assert!(
+                cache.results.is_empty(),
+                "old completion cannot overwrite current results"
+            );
         }
         transcriber.refresh_discovery();
         let (send, recv) = std::sync::mpsc::channel();
-        if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
-            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        if transcriber
+            .discover(&dirs, move |_| {
+                send.send(()).unwrap();
+            })
+            .unwrap()
+        {
+            recv.recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
         }
         assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
         std::fs::remove_dir_all(root).unwrap();
@@ -802,8 +860,12 @@ mod location_tests {
     #[cfg(unix)]
     #[test]
     fn stale_selection_is_withdrawn_before_discovery_publication() {
-        let root = std::env::temp_dir().join(format!("concat-stale-publication-{}", std::process::id()));
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let root =
+            std::env::temp_dir().join(format!("concat-stale-publication-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let repo = root.join("hub/models--ggerganov--whisper.cpp");
         let reference = repo.join("snapshots/test/ggml-tiny.en.bin");
         let blob = repo.join("blobs/model");
@@ -811,14 +873,32 @@ mod location_tests {
         std::fs::create_dir_all(blob.parent().unwrap()).unwrap();
         std::fs::write(&blob, b"abc").unwrap();
         std::os::unix::fs::symlink(&blob, &reference).unwrap();
-        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
-        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        let store = ModelStore::new(
+            dirs.clone(),
+            EnvironmentRoots {
+                hf_hub_cache: Some(root.join("hub").into_os_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let managed = store
+            .snapshot()
+            .locations()
+            .transcription_root(&dirs)
+            .unwrap();
         std::fs::create_dir_all(&managed).unwrap();
         let mut transcriber = Transcriber::with_store(store);
         transcriber.manifests = SYNTHETIC_MODELS;
         let (send, recv) = std::sync::mpsc::channel();
-        assert!(transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap());
-        recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert!(
+            transcriber
+                .discover(&dirs, move |_| {
+                    send.send(()).unwrap();
+                })
+                .unwrap()
+        );
+        recv.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
         assert!(transcriber.status(&dirs).unwrap().models[0].downloaded);
         assert!(transcriber.model_source(&dirs, "tiny.en").unwrap().borrowed);
         // Seed an in-flight marker without launching a worker. Production
@@ -835,8 +915,11 @@ mod location_tests {
             assert!(blob.exists());
             let status = transcriber.status(&dirs).unwrap();
             let source = transcriber.model_source(&dirs, "tiny.en").unwrap();
-            assert!(!status.models[0].downloaded && source.source.is_empty() && !source.borrowed,
-                "stale selection must withdraw immediately: installed={}, source={source:?}, managed_override={managed_override}", status.models[0].downloaded);
+            assert!(
+                !status.models[0].downloaded && source.source.is_empty() && !source.borrowed,
+                "stale selection must withdraw immediately: installed={}, source={source:?}, managed_override={managed_override}",
+                status.models[0].downloaded
+            );
         }
         transcriber.discovery.lock().unwrap().in_flight = None;
         std::fs::remove_dir_all(root).unwrap();
@@ -845,29 +928,54 @@ mod location_tests {
     #[test]
     // spectra-scenario: model-location / Same model id at a new location
     fn discovery_refresh_reuses_only_current_selected_models() {
-        let root = std::env::temp_dir().join(format!("concat-discovery-reuse-{}", std::process::id()));
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let root =
+            std::env::temp_dir().join(format!("concat-discovery-reuse-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let revision = root.join("hub/models--ggerganov--whisper.cpp/snapshots/test");
         std::fs::create_dir_all(&revision).unwrap();
-        let store = ModelStore::new(dirs.clone(), EnvironmentRoots { hf_hub_cache: Some(root.join("hub").into_os_string()), ..Default::default() }).unwrap();
+        let store = ModelStore::new(
+            dirs.clone(),
+            EnvironmentRoots {
+                hf_hub_cache: Some(root.join("hub").into_os_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let snapshot = store.snapshot();
         let managed = snapshot.locations().transcription_root(&dirs).unwrap();
         std::fs::create_dir_all(&managed).unwrap();
-        let manifest = ModelManifest { id: "tiny.en", file: "ggml-tiny.en.bin", bytes: 3, sha256: SYNTHETIC_MODELS[0].sha256 };
-        let missing = ModelManifest { id: "tiny", file: "ggml-tiny.bin", ..manifest.clone() };
+        let manifest = ModelManifest {
+            id: "tiny.en",
+            file: "ggml-tiny.en.bin",
+            bytes: 3,
+            sha256: SYNTHETIC_MODELS[0].sha256,
+        };
+        let missing = ModelManifest {
+            id: "tiny",
+            file: "ggml-tiny.bin",
+            ..manifest.clone()
+        };
         let path = revision.join(manifest.file);
         std::fs::write(&path, b"abc").unwrap();
         let calls = std::cell::Cell::new(0);
-        let resolve = |m: &ModelManifest<'_>, p: &std::path::Path, explicit, env: &EnvironmentRoots| {
-            calls.set(calls.get() + 1);
-            resolver::resolve(m, p, explicit, env)
-        };
+        let resolve =
+            |m: &ModelManifest<'_>, p: &std::path::Path, explicit, env: &EnvironmentRoots| {
+                calls.set(calls.get() + 1);
+                resolver::resolve(m, p, explicit, env)
+            };
         let good = discover_model(&snapshot, &manifest, None, resolve);
         let absent = discover_model(&snapshot, &missing, None, resolve);
         assert_eq!(calls.get(), 2);
         let good = discover_model(&snapshot, &manifest, Some(&good), resolve);
         let _ = discover_model(&snapshot, &missing, Some(&absent), resolve);
-        assert_eq!(calls.get(), 3, "negative refresh must not re-resolve/hash unchanged success");
+        assert_eq!(
+            calls.get(),
+            3,
+            "negative refresh must not re-resolve/hash unchanged success"
+        );
         std::fs::write(&path, b"abd").unwrap();
         let bad = discover_model(&snapshot, &manifest, Some(&good), resolve);
         assert_eq!(calls.get(), 4);
@@ -877,7 +985,16 @@ mod location_tests {
         std::fs::write(managed.join(manifest.file), b"abc").unwrap();
         let selected = discover_model(&snapshot, &manifest, Some(&borrowed), resolve);
         assert_eq!(calls.get(), 6, "new managed candidate must be verified");
-        assert_eq!(selected.as_ref().unwrap().model.as_ref().unwrap().provenance, Provenance::Managed);
+        assert_eq!(
+            selected
+                .as_ref()
+                .unwrap()
+                .model
+                .as_ref()
+                .unwrap()
+                .provenance,
+            Provenance::Managed
+        );
         let _ = discover_model(&snapshot, &manifest, Some(&selected), resolve);
         assert_eq!(calls.get(), 6, "managed success is reusable too");
         std::fs::write(managed.join(manifest.file), b"abd").unwrap();
@@ -906,7 +1023,12 @@ mod location_tests {
             let hub = root.join("hub");
             std::fs::rename(&hub, root.join("old-hub")).unwrap();
             std::fs::create_dir_all(&hub).unwrap();
-            assert!(discover_model(&snapshot, &manifest, Some(&old), resolve).unwrap().model.is_none());
+            assert!(
+                discover_model(&snapshot, &manifest, Some(&old), resolve)
+                    .unwrap()
+                    .model
+                    .is_none()
+            );
             assert_eq!(calls.get(), 11);
         }
         std::fs::remove_dir_all(root).unwrap();
@@ -914,41 +1036,80 @@ mod location_tests {
 
     #[test]
     fn negative_discovery_refreshes_headless_after_bounded_age() {
-        let root = std::env::temp_dir().join(format!("concat-negative-status-{}", std::process::id()));
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let root =
+            std::env::temp_dir().join(format!("concat-negative-status-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
-        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        let managed = store
+            .snapshot()
+            .locations()
+            .transcription_root(&dirs)
+            .unwrap();
         std::fs::create_dir_all(&managed).unwrap();
         let path = managed.join("ggml-tiny.en.bin");
         let mut transcriber = Transcriber::with_store(store);
         transcriber.manifests = SYNTHETIC_MODELS;
         for invalid in [None, Some(b"abd")] {
             let _ = std::fs::remove_file(&path);
-            if let Some(bytes) = invalid { std::fs::write(&path, bytes).unwrap(); }
+            if let Some(bytes) = invalid {
+                std::fs::write(&path, bytes).unwrap();
+            }
             transcriber.refresh_discovery();
             let (send, recv) = std::sync::mpsc::channel();
-            assert!(transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap());
-            recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
-            assert!(!transcriber.discover(&dirs, |_| panic!("fresh negative rescanned")).unwrap());
+            assert!(
+                transcriber
+                    .discover(&dirs, move |_| {
+                        send.send(()).unwrap();
+                    })
+                    .unwrap()
+            );
+            recv.recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            assert!(
+                !transcriber
+                    .discover(&dirs, |_| panic!("fresh negative rescanned"))
+                    .unwrap()
+            );
             std::fs::write(&path, b"abc").unwrap();
-            transcriber.discovery.lock().unwrap().completed_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(6));
+            transcriber.discovery.lock().unwrap().completed_at =
+                Some(std::time::Instant::now() - std::time::Duration::from_secs(6));
             transcriber.status(&dirs).unwrap();
             let (send, recv) = std::sync::mpsc::channel();
-            if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
-                recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            if transcriber
+                .discover(&dirs, move |_| {
+                    send.send(()).unwrap();
+                })
+                .unwrap()
+            {
+                recv.recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
             }
             let cache = transcriber.discovery.lock().unwrap();
-            assert!(cache.results[0].1.as_ref().unwrap().model.is_some(), "status must refresh negative results");
+            assert!(
+                cache.results[0].1.as_ref().unwrap().model.is_some(),
+                "status must refresh negative results"
+            );
         }
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn managed_status_requires_completed_verification() {
-        let root = std::env::temp_dir().join(format!("concat-managed-status-{}", std::process::id()));
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let root =
+            std::env::temp_dir().join(format!("concat-managed-status-{}", std::process::id()));
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
-        let managed = store.snapshot().locations().transcription_root(&dirs).unwrap();
+        let managed = store
+            .snapshot()
+            .locations()
+            .transcription_root(&dirs)
+            .unwrap();
         std::fs::create_dir_all(&managed).unwrap();
         let mut transcriber = Transcriber::with_store(store);
         transcriber.manifests = SYNTHETIC_MODELS;
@@ -957,11 +1118,23 @@ mod location_tests {
             transcriber.refresh_discovery();
             transcriber.status(&dirs).unwrap();
             let (send, recv) = std::sync::mpsc::channel();
-            if transcriber.discover(&dirs, move |_| { send.send(()).unwrap(); }).unwrap() {
-                recv.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            if transcriber
+                .discover(&dirs, move |_| {
+                    send.send(()).unwrap();
+                })
+                .unwrap()
+            {
+                recv.recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
             }
             assert!(!transcriber.status(&dirs).unwrap().models[0].downloaded);
-            assert!(!transcriber.model_source(&dirs, "tiny.en").unwrap().error.is_empty());
+            assert!(
+                !transcriber
+                    .model_source(&dirs, "tiny.en")
+                    .unwrap()
+                    .error
+                    .is_empty()
+            );
         }
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1016,7 +1189,12 @@ mod location_tests {
             std::fs::write(&sentinel, b"unchanged").unwrap();
             let lock = managed.join("test.bin.part.lock");
             std::os::unix::fs::symlink(&sentinel, &lock).unwrap();
-            assert!(fetch_managed(lease.snapshot(), &manifest, |_| panic!("lock guard must reject before fetch")).is_err());
+            assert!(
+                fetch_managed(lease.snapshot(), &manifest, |_| panic!(
+                    "lock guard must reject before fetch"
+                ))
+                .is_err()
+            );
             assert_eq!(std::fs::read(&sentinel).unwrap(), b"unchanged");
             std::fs::remove_file(lock).unwrap();
         }
@@ -1056,15 +1234,29 @@ mod location_tests {
 
     #[test]
     fn status_rejects_unavailable_explicit_root_and_idle_clear_does_not_cancel_job() {
-        let root = std::env::temp_dir().join(format!("concat-status-errors-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("concat-status-errors-{}", std::process::id()));
         let chosen = root.join("chosen");
         std::fs::create_dir_all(&chosen).unwrap();
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
-        store.apply(ModelLocations { transcription: Some(chosen.clone()), tts: None }).unwrap();
+        store
+            .apply(ModelLocations {
+                transcription: Some(chosen.clone()),
+                tts: None,
+            })
+            .unwrap();
         let transcriber = Transcriber::with_store(store.clone());
         std::fs::remove_dir(&chosen).unwrap();
-        assert!(transcriber.status(&dirs).unwrap_err().contains("unavailable"));
+        assert!(
+            transcriber
+                .status(&dirs)
+                .unwrap_err()
+                .contains("unavailable")
+        );
         assert!(!dirs.data.exists());
         let job = transcriber.gate.begin("raced job").unwrap();
         assert!(transcriber.clear_idle().is_err());
@@ -1219,15 +1411,37 @@ pub struct ModelSourceStatus {
 
 // Shared by status, provenance, discovery admission, and worker reuse. Only
 // fixed-count metadata/canonicalization checks; never hashing or directory scans.
-fn selection_current(snapshot: &StoreSnapshot, manifest: &ModelManifest<'_>, model: &resolver::ResolvedModel) -> bool {
-    snapshot.locations().transcription_root(snapshot.dirs()).is_ok_and(|root| {
-        resolver::cached_selection_current(model, manifest, &root, snapshot.locations().transcription.is_some(), snapshot.environment())
-    })
+fn selection_current(
+    snapshot: &StoreSnapshot,
+    manifest: &ModelManifest<'_>,
+    model: &resolver::ResolvedModel,
+) -> bool {
+    snapshot
+        .locations()
+        .transcription_root(snapshot.dirs())
+        .is_ok_and(|root| {
+            resolver::cached_selection_current(
+                model,
+                manifest,
+                &root,
+                snapshot.locations().transcription.is_some(),
+                snapshot.environment(),
+            )
+        })
 }
 
-fn known_selection_current(snapshot: &StoreSnapshot, known: &KnownModel, model: &resolver::ResolvedModel) -> bool {
+fn known_selection_current(
+    snapshot: &StoreSnapshot,
+    known: &KnownModel,
+    model: &resolver::ResolvedModel,
+) -> bool {
     let file = model_archive(known.id);
-    let manifest = ModelManifest { id: known.id, file: &file, bytes: known.approx_bytes, sha256: known.sha256 };
+    let manifest = ModelManifest {
+        id: known.id,
+        file: &file,
+        bytes: known.approx_bytes,
+        sha256: known.sha256,
+    };
     selection_current(snapshot, &manifest, model)
 }
 
@@ -1235,19 +1449,38 @@ fn discover_model(
     snapshot: &StoreSnapshot,
     manifest: &ModelManifest<'_>,
     previous: Option<&Result<resolver::Resolution, String>>,
-    resolve: impl FnOnce(&ModelManifest<'_>, &std::path::Path, bool, &EnvironmentRoots) -> Result<resolver::Resolution, String>,
+    resolve: impl FnOnce(
+        &ModelManifest<'_>,
+        &std::path::Path,
+        bool,
+        &EnvironmentRoots,
+    ) -> Result<resolver::Resolution, String>,
 ) -> Result<resolver::Resolution, String> {
     let root = snapshot.locations().transcription_root(snapshot.dirs())?;
     if let Some(Ok(resolution)) = previous {
-        if resolution.model.as_ref().is_some_and(|model| selection_current(snapshot, manifest, model)) {
+        if resolution
+            .model
+            .as_ref()
+            .is_some_and(|model| selection_current(snapshot, manifest, model))
+        {
             return Ok(resolution.clone());
         }
     }
-    resolve(manifest, &root, snapshot.locations().transcription.is_some(), snapshot.environment())
+    resolve(
+        manifest,
+        &root,
+        snapshot.locations().transcription.is_some(),
+        snapshot.environment(),
+    )
 }
 
 impl Discovery {
-    fn publish(&mut self, store: &ModelStore, generation: u64, results: Vec<(String, Result<resolver::Resolution, String>)>) {
+    fn publish(
+        &mut self,
+        store: &ModelStore,
+        generation: u64,
+        results: Vec<(String, Result<resolver::Resolution, String>)>,
+    ) {
         if self.in_flight == Some(generation) {
             self.in_flight = None;
         }
@@ -1320,10 +1553,14 @@ impl Transcriber {
         managed_root(&snapshot)?.boundary()?;
         let dir = snapshot.locations().transcription_root(dirs)?;
         self.ensure_discovery(dirs, None)?;
-        let cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
+        let cache = self
+            .discovery
+            .lock()
+            .map_err(|_| "discovery lock poisoned")?;
         Ok(TranscriberStatus {
             models_dir: dir.to_string_lossy().into_owned(),
-            models: self.manifests
+            models: self
+                .manifests
                 .iter()
                 .map(|model| ModelStatus {
                     id: model.id.to_owned(),
@@ -1331,9 +1568,17 @@ impl Transcriber {
                     blurb: model.blurb.to_owned(),
                     english_only: model.english_only,
                     size_bytes: model.approx_bytes,
-                    downloaded: cache.generation == Some(snapshot.generation()) && cache.results.iter().any(|(id, result)| {
-                        id == model.id && result.as_ref().ok().and_then(|r| r.model.as_ref()).is_some_and(|resolved| known_selection_current(&snapshot, model, resolved))
-                    }),
+                    downloaded: cache.generation == Some(snapshot.generation())
+                        && cache.results.iter().any(|(id, result)| {
+                            id == model.id
+                                && result
+                                    .as_ref()
+                                    .ok()
+                                    .and_then(|r| r.model.as_ref())
+                                    .is_some_and(|resolved| {
+                                        known_selection_current(&snapshot, model, resolved)
+                                    })
+                        }),
                 })
                 .collect(),
         })
@@ -1351,23 +1596,48 @@ impl Transcriber {
     /// Start one background verification per generation. Completion runs on that
     /// worker; callers must marshal UI publication and recheck the generation.
     /// Returns false for a current completed cache (no callback is scheduled).
-    pub fn discover(&self, dirs: &AppDirs, completed: impl FnOnce(u64) + Send + 'static) -> Result<bool, String> {
+    pub fn discover(
+        &self,
+        dirs: &AppDirs,
+        completed: impl FnOnce(u64) + Send + 'static,
+    ) -> Result<bool, String> {
         self.ensure_discovery(dirs, Some(Box::new(completed)))
     }
 
-    fn ensure_discovery(&self, dirs: &AppDirs, completed: Option<Box<dyn FnOnce(u64) + Send>>) -> Result<bool, String> {
+    fn ensure_discovery(
+        &self,
+        dirs: &AppDirs,
+        completed: Option<Box<dyn FnOnce(u64) + Send>>,
+    ) -> Result<bool, String> {
         let store = self.location_store(dirs)?;
         let snapshot = store.snapshot();
         managed_root(&snapshot)?.boundary()?;
         let generation = snapshot.generation();
-        let mut cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
+        let mut cache = self
+            .discovery
+            .lock()
+            .map_err(|_| "discovery lock poisoned")?;
         let stale = cache.results.iter().any(|(id, result)| {
-            result.as_ref().ok().and_then(|r| r.model.as_ref()).is_some_and(|resolved| {
-                self.manifests.iter().find(|m| m.id == id).is_none_or(|model| !known_selection_current(&snapshot, model, resolved))
-            })
+            result
+                .as_ref()
+                .ok()
+                .and_then(|r| r.model.as_ref())
+                .is_some_and(|resolved| {
+                    self.manifests
+                        .iter()
+                        .find(|m| m.id == id)
+                        .is_none_or(|model| !known_selection_current(&snapshot, model, resolved))
+                })
         });
-        let negative_expired = cache.results.iter().any(|(_, result)| result.as_ref().ok().and_then(|r| r.model.as_ref()).is_none())
-            && cache.completed_at.is_none_or(|at| at.elapsed() >= NEGATIVE_DISCOVERY_TTL);
+        let negative_expired = cache.results.iter().any(|(_, result)| {
+            result
+                .as_ref()
+                .ok()
+                .and_then(|r| r.model.as_ref())
+                .is_none()
+        }) && cache
+            .completed_at
+            .is_none_or(|at| at.elapsed() >= NEGATIVE_DISCOVERY_TTL);
         if cache.generation == Some(generation) && !stale && !negative_expired {
             return Ok(false);
         }
@@ -1379,41 +1649,74 @@ impl Transcriber {
         }
         cache.in_flight = Some(generation);
         let revision = cache.revision;
-        let previous = if cache.generation == Some(generation) { cache.results.clone() } else { Vec::new() };
+        let previous = if cache.generation == Some(generation) {
+            cache.results.clone()
+        } else {
+            Vec::new()
+        };
         drop(cache);
         let cache = self.discovery.clone();
         let manifests = self.manifests;
-        let spawned = std::thread::Builder::new().name("model-discovery".into()).spawn(move || {
-            let results = manifests.iter().map(|model| {
-                let file = model_archive(model.id);
-                let manifest = ModelManifest { id: model.id, file: &file, bytes: model.approx_bytes, sha256: model.sha256 };
-                let result = std::panic::catch_unwind(|| {
-                    discover_model(&snapshot, &manifest, previous.iter().find(|(id, _)| id == model.id).map(|(_, result)| result), resolver::resolve)
-                }).unwrap_or_else(|_| Err("model source check failed; reopen Settings to retry".into()));
-                (model.id.to_owned(), result)
-            }).collect();
-            let mut state = cache.lock().unwrap_or_else(|e| e.into_inner());
-            if state.revision == revision {
-                state.publish(&store, generation, results);
-            } else if state.in_flight == Some(generation) {
-                state.in_flight = None;
-            }
-            let mut callbacks = Vec::new();
-            let mut pending = Vec::new();
-            for (tag, callback) in state.waiters.drain(..) {
-                if tag == generation { callbacks.push(callback); } else { pending.push((tag, callback)); }
-            }
-            state.waiters = pending;
-            drop(state);
-            // A dropped UI recipient must not prevent other subscribers from
-            // observing completion or leave discovery marked in flight.
-            for callback in callbacks {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(generation)));
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("model-discovery".into())
+            .spawn(move || {
+                let results = manifests
+                    .iter()
+                    .map(|model| {
+                        let file = model_archive(model.id);
+                        let manifest = ModelManifest {
+                            id: model.id,
+                            file: &file,
+                            bytes: model.approx_bytes,
+                            sha256: model.sha256,
+                        };
+                        let result = std::panic::catch_unwind(|| {
+                            discover_model(
+                                &snapshot,
+                                &manifest,
+                                previous
+                                    .iter()
+                                    .find(|(id, _)| id == model.id)
+                                    .map(|(_, result)| result),
+                                resolver::resolve,
+                            )
+                        })
+                        .unwrap_or_else(|_| {
+                            Err("model source check failed; reopen Settings to retry".into())
+                        });
+                        (model.id.to_owned(), result)
+                    })
+                    .collect();
+                let mut state = cache.lock().unwrap_or_else(|e| e.into_inner());
+                if state.revision == revision {
+                    state.publish(&store, generation, results);
+                } else if state.in_flight == Some(generation) {
+                    state.in_flight = None;
+                }
+                let mut callbacks = Vec::new();
+                let mut pending = Vec::new();
+                for (tag, callback) in state.waiters.drain(..) {
+                    if tag == generation {
+                        callbacks.push(callback);
+                    } else {
+                        pending.push((tag, callback));
+                    }
+                }
+                state.waiters = pending;
+                drop(state);
+                // A dropped UI recipient must not prevent other subscribers from
+                // observing completion or leave discovery marked in flight.
+                for callback in callbacks {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        callback(generation)
+                    }));
+                }
+            });
         if let Err(error) = spawned {
             let mut cache = self.discovery.lock().unwrap_or_else(|e| e.into_inner());
-            if cache.in_flight == Some(generation) { cache.in_flight = None; }
+            if cache.in_flight == Some(generation) {
+                cache.in_flight = None;
+            }
             cache.waiters.retain(|(tag, _)| *tag != generation);
             return Err(format!("could not start model check; retry: {error}"));
         }
@@ -1422,25 +1725,48 @@ impl Transcriber {
 
     /// Cheap metadata-only source view; never authorizes worker model loading.
     pub fn model_source(&self, dirs: &AppDirs, id: &str) -> Result<ModelSourceStatus, String> {
-        let known = self.manifests.iter().find(|model| model.id == id).ok_or_else(|| format!("unknown model {id:?}"))?;
+        let known = self
+            .manifests
+            .iter()
+            .find(|model| model.id == id)
+            .ok_or_else(|| format!("unknown model {id:?}"))?;
         let snapshot = self.location_store(dirs)?.snapshot();
         managed_root(&snapshot)?.boundary()?;
-        let cache = self.discovery.lock().map_err(|_| "discovery lock poisoned")?;
+        let cache = self
+            .discovery
+            .lock()
+            .map_err(|_| "discovery lock poisoned")?;
         if cache.generation == Some(snapshot.generation()) {
             if let Some((_, result)) = cache.results.iter().find(|(key, _)| key == id) {
                 return match result {
                     Ok(resolution) => {
-                        let selected = resolution.model.as_ref().filter(|model| known_selection_current(&snapshot, known, model));
+                        let selected = resolution
+                            .model
+                            .as_ref()
+                            .filter(|model| known_selection_current(&snapshot, known, model));
                         Ok(ModelSourceStatus {
-                            source: selected.map(|m| match m.provenance {
-                                Provenance::HuggingFaceBorrowed => format!("Hugging Face · {}", m.path.display()),
-                                Provenance::Managed => m.path.display().to_string(),
-                            }).unwrap_or_default(),
-                            borrowed: selected.is_some_and(|m| m.provenance == Provenance::HuggingFaceBorrowed),
-                            error: resolution.invalid_candidates.iter().map(|c| format!("{}: {:?}", c.path.display(), c.reason)).collect::<Vec<_>>().join("\n"),
+                            source: selected
+                                .map(|m| match m.provenance {
+                                    Provenance::HuggingFaceBorrowed => {
+                                        format!("Hugging Face · {}", m.path.display())
+                                    }
+                                    Provenance::Managed => m.path.display().to_string(),
+                                })
+                                .unwrap_or_default(),
+                            borrowed: selected
+                                .is_some_and(|m| m.provenance == Provenance::HuggingFaceBorrowed),
+                            error: resolution
+                                .invalid_candidates
+                                .iter()
+                                .map(|c| format!("{}: {:?}", c.path.display(), c.reason))
+                                .collect::<Vec<_>>()
+                                .join("\n"),
                         })
-                    },
-                    Err(error) => Ok(ModelSourceStatus { error: error.clone(), ..Default::default() }),
+                    }
+                    Err(error) => Ok(ModelSourceStatus {
+                        error: error.clone(),
+                        ..Default::default()
+                    }),
                 };
             }
         }
@@ -1491,7 +1817,9 @@ impl Transcriber {
             )
         });
         self.refresh_discovery();
-        let Some((received, total)) = fetched? else { return Ok(()); };
+        let Some((received, total)) = fetched? else {
+            return Ok(());
+        };
         progress(DownloadProgress {
             id: id.to_owned(),
             received,

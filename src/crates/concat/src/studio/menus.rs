@@ -143,7 +143,8 @@ impl Studio {
         let out_dir = project_dir.join("frames");
         let suggested = format!(
             "frame-{}.png",
-            crate::format::frames_timecode_f64(self.playhead, self.timeline().video.rate()).replace(':', ".")
+            crate::format::frames_timecode_f64(self.playhead, self.timeline().video.rate())
+                .replace(':', ".")
         );
         let title = t("lib.saveFrame");
         let family = t("lib.pngImage");

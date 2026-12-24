@@ -38,7 +38,10 @@ impl Studio {
     /// and a newly opened project gets a fresh one in the shared slot
     /// the embedded API reads.
     fn sync_document_bridge(&mut self) {
-        let want = self.session.as_ref().map(|session| session.path().to_owned());
+        let want = self
+            .session
+            .as_ref()
+            .map(|session| session.path().to_owned());
         let current = self
             .host
             .document_bridge
@@ -50,9 +53,8 @@ impl Studio {
         if let Some(old) = self.host.document_bridge.take() {
             old.close();
         }
-        let bridge = want.map(|path| {
-            std::sync::Arc::new(AuthorityBridge::new(path, BridgeLimits::default()))
-        });
+        let bridge = want
+            .map(|path| std::sync::Arc::new(AuthorityBridge::new(path, BridgeLimits::default())));
         match self.host.document_bridge_slot.lock() {
             Ok(mut slot) => *slot = bridge.clone(),
             Err(poisoned) => *poisoned.into_inner() = bridge.clone(),
@@ -85,23 +87,19 @@ impl Studio {
                     .scoped_view(&handle)
                     .map(BridgeReply::Read)
                     .unwrap_or_else(BridgeReply::Refused),
-                BridgeRequest::Prepare {
-                    handle,
-                    submission,
-                } => session
+                BridgeRequest::Prepare { handle, submission } => session
                     .prepare(&handle, submission)
                     .map(BridgeReply::Prepared)
                     .unwrap_or_else(BridgeReply::Refused),
-                BridgeRequest::Submit {
-                    handle,
-                    submission,
-                } => match session.submit(&handle, submission) {
-                    Ok(receipt) => {
-                        changed |= matches!(receipt.status, ReceiptStatus::Committed { .. });
-                        BridgeReply::Receipt(receipt)
+                BridgeRequest::Submit { handle, submission } => {
+                    match session.submit(&handle, submission) {
+                        Ok(receipt) => {
+                            changed |= matches!(receipt.status, ReceiptStatus::Committed { .. });
+                            BridgeReply::Receipt(receipt)
+                        }
+                        Err(error) => BridgeReply::Refused(error),
                     }
-                    Err(error) => BridgeReply::Refused(error),
-                },
+                }
                 BridgeRequest::Operation {
                     handle,
                     operation_id,

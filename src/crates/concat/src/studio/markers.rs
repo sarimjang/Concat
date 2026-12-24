@@ -730,7 +730,10 @@ mod tests {
             "if action != \"save\" && (typing(&app) || shell.studio.borrow().sheet_open()) {"
         ));
         let prefs = crate::prefs::Preferences::default();
-        assert_eq!(crate::keymap::resolve(&prefs, "shift+m"), Some("add-marker"));
+        assert_eq!(
+            crate::keymap::resolve(&prefs, "shift+m"),
+            Some("add-marker")
+        );
         assert_eq!(crate::keymap::resolve(&prefs, "m"), Some("mute"));
         assert!(chapter_command(None, 12.5, "Chapter".into()).is_none());
     }

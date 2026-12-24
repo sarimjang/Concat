@@ -575,8 +575,14 @@ mod tests {
             );
             drop(guard);
         }
-        assert_eq!(panels.status(&dirs).unwrap().models_dir, managed.display().to_string());
-        assert_eq!(headless.transcriber.status(&dirs).unwrap().models_dir, managed.display().to_string());
+        assert_eq!(
+            panels.status(&dirs).unwrap().models_dir,
+            managed.display().to_string()
+        );
+        assert_eq!(
+            headless.transcriber.status(&dirs).unwrap().models_dir,
+            managed.display().to_string()
+        );
         let guard = window.admit(&dirs).unwrap();
         assert!(
             panels

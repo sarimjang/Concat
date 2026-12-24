@@ -18,7 +18,9 @@ impl PreviewTransient {
     }
 
     pub(super) fn take_echo<T>(&mut self, echo: &mut Option<T>) -> (Option<T>, bool) {
-        let Some(echo) = echo.take() else { return (None, false) };
+        let Some(echo) = echo.take() else {
+            return (None, false);
+        };
         (Some(echo), self.changed())
     }
 
@@ -77,8 +79,14 @@ mod tests {
     #[test]
     fn preview_clocks_stay_precise_and_pointer_hover_remains_a_drawing_input() {
         let time = 5000.0 + 1.0 / 30.0;
-        assert_eq!(resolve_preview_time(time, None, None).to_bits(), time.to_bits());
-        assert_eq!(resolve_preview_time(0.0, Some(time), Some(1.0)).to_bits(), time.to_bits());
+        assert_eq!(
+            resolve_preview_time(time, None, None).to_bits(),
+            time.to_bits()
+        );
+        assert_eq!(
+            resolve_preview_time(0.0, Some(time), Some(1.0)).to_bits(),
+            time.to_bits()
+        );
         assert_eq!(resolve_preview_time(time, None, Some(1.25)), 1.25);
     }
 
@@ -105,15 +113,24 @@ mod tests {
     fn live_titles_use_exact_request_dimensions_including_full_snapshot() {
         let root = std::env::temp_dir().join(format!("concat-auto-title-{}", std::process::id()));
         let dirs = concat_host::dirs::AppDirs {
-            config: root.join("config"), data: root.join("data"),
+            config: root.join("config"),
+            data: root.join("data"),
         };
         let titles = concat_host::titles::Titles::new(&dirs);
         let mut editor = concat_project::Editor::new();
-        editor.apply(Command::AddTextClip {
-            above: false, track_id: None, start: 0.0,
-            style: Some(model::TextStyle { content: "Hi".into(), ..Default::default() }),
-            duration: Some(3.0), offset_y: None,
-        }).unwrap();
+        editor
+            .apply(Command::AddTextClip {
+                above: false,
+                track_id: None,
+                start: 0.0,
+                style: Some(model::TextStyle {
+                    content: "Hi".into(),
+                    ..Default::default()
+                }),
+                duration: Some(3.0),
+                offset_y: None,
+            })
+            .unwrap();
         for dimensions in [(640, 360), (960, 540), (1920, 1080)] {
             let live = live_preview_titles(&titles, editor.project(), dimensions);
             let frame = live[0].frame.as_ref().unwrap();
@@ -158,7 +175,9 @@ impl Studio {
                     studio.publish_frame(&app);
                 }
             });
-        }).is_err() {
+        })
+        .is_err()
+        {
             // A stopped event loop cannot display a frame; permit later retry.
             self.preview_transient.drain_refresh();
         }
@@ -228,9 +247,9 @@ impl Studio {
                 let scale = f64::from(shown_w) / f64::from(width);
                 let up = |px: u32| (f64::from(px) / scale).round() as u32;
                 let up_off = |px: i32| (f64::from(px) / scale).round() as i32;
-                for title in live_preview_titles(
-                    &self.host.titles, self.project(), resolved_dimensions,
-                ) {
+                for title in
+                    live_preview_titles(&self.host.titles, self.project(), resolved_dimensions)
+                {
                     self.title_blocks.insert(
                         title.clip_id,
                         (
@@ -539,11 +558,15 @@ impl Studio {
     /// The instant the monitor shows: the pointer's while it crosses the
     /// lanes with the preview axis on, else the playhead's.
     pub(crate) fn preview_cursor_time(&self) -> f64 {
-        self.source.as_ref().map_or(self.playhead, |source| source.time)
+        self.source
+            .as_ref()
+            .map_or(self.playhead, |source| source.time)
     }
 
     pub(crate) fn preview_cursor_duration(&self) -> f64 {
-        self.source.as_ref().map_or_else(|| self.timeline().duration(), |source| source.duration)
+        self.source
+            .as_ref()
+            .map_or_else(|| self.timeline().duration(), |source| source.duration)
     }
 
     pub(crate) fn timecode_context(&self) -> String {
@@ -552,14 +575,21 @@ impl Studio {
             &self.project().active_timeline_id,
             self.timeline().video.rate_num,
             self.timeline().video.rate_den,
-            self.source.as_ref().map(|source| (
-                &source.media_id, &source.card, Arc::as_ptr(&source.clips) as usize,
-            )),
-        )).expect("timecode context serializes")
+            self.source.as_ref().map(|source| {
+                (
+                    &source.media_id,
+                    &source.card,
+                    Arc::as_ptr(&source.clips) as usize,
+                )
+            }),
+        ))
+        .expect("timecode context serializes")
     }
 
     fn seek_preview_f64(&mut self, time: f64) {
-        if !time.is_finite() || self.session.is_none() { return; }
+        if !time.is_finite() || self.session.is_none() {
+            return;
+        }
         self.stop_glide();
         if self.source.is_some() {
             self.source_seek(time);
@@ -588,25 +618,37 @@ impl Studio {
     }
 
     pub fn scrub_preview_timecode(&mut self, origin: &str, context: &str, frames: f32) {
-        if context != self.timecode_context() || !frames.is_finite() { return; }
-        let Ok(origin) = origin.parse::<f64>() else { return; };
+        if context != self.timecode_context() || !frames.is_finite() {
+            return;
+        }
+        let Ok(origin) = origin.parse::<f64>() else {
+            return;
+        };
         let rate = self.timeline().video.rate();
-        if !origin.is_finite() || !rate.is_finite() || rate <= 0.0 { return; }
+        if !origin.is_finite() || !rate.is_finite() || rate <= 0.0 {
+            return;
+        }
         let target = timecode_frame_delta(origin * rate, frames, false);
         self.seek_preview_f64(target.clamp(0.0, self.timecode_frame_limit(rate)) / rate);
     }
 
     pub fn nudge_preview_timecode(&mut self, frames: f32) {
         let rate = self.timeline().video.rate();
-        if !frames.is_finite() || !rate.is_finite() || rate <= 0.0 { return; }
+        if !frames.is_finite() || !rate.is_finite() || rate <= 0.0 {
+            return;
+        }
         let target = timecode_frame_delta(self.preview_cursor_time() * rate, frames, true);
         self.seek_preview_f64(target.clamp(0.0, self.timecode_frame_limit(rate)) / rate);
     }
 
     pub fn step_preview_frames(&mut self, frames: f32) {
-        if !frames.is_finite() { return; }
+        if !frames.is_finite() {
+            return;
+        }
         let rate = self.timeline().video.rate();
-        if !rate.is_finite() || rate <= 0.0 { return; }
+        if !rate.is_finite() || rate <= 0.0 {
+            return;
+        }
         let time = self.preview_cursor_time();
         // Preserve source transport's relative step; the editable timecode
         // field separately uses the existing rounded-frame scrub semantics.
@@ -619,12 +661,20 @@ impl Studio {
     }
 
     pub fn preview_boundary(&mut self, start: bool) {
-        self.seek_preview_f64(if start { 0.0 } else { self.preview_cursor_duration() });
+        self.seek_preview_f64(if start {
+            0.0
+        } else {
+            self.preview_cursor_duration()
+        });
     }
 
     /// The authoritative preview time, before any Slint drawing conversion.
     pub fn preview_time_f64(&self) -> f64 {
-        resolve_preview_time(self.playhead, self.source.as_ref().map(|source| source.time), self.hover)
+        resolve_preview_time(
+            self.playhead,
+            self.source.as_ref().map(|source| source.time),
+            self.hover,
+        )
     }
 
     /// The pointer is over the lanes at `seconds`. Nothing while playing -

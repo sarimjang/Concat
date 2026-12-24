@@ -846,24 +846,33 @@ mod tests {
         ];
         let zh_key = SearchKey::new(Some(Kind::Effect), "馬賽克");
         assert_eq!(
-            Ranking::read(&reply(&[("pixelate", 0.9), (NO_MATCH, 0.1)]), &zh_candidates)
-                .unwrap()
-                .judgement(&zh_key, &zh_candidates)
-                .jev_band,
+            Ranking::read(
+                &reply(&[("pixelate", 0.9), (NO_MATCH, 0.1)]),
+                &zh_candidates
+            )
+            .unwrap()
+            .judgement(&zh_key, &zh_candidates)
+            .jev_band,
             super::super::JevBand::Auto
         );
         assert_eq!(
-            Ranking::read(&reply(&[("vignette", 0.15), (NO_MATCH, 0.05)]), &zh_candidates)
-                .unwrap()
-                .judgement(&zh_key, &zh_candidates)
-                .jev_band,
+            Ranking::read(
+                &reply(&[("vignette", 0.15), (NO_MATCH, 0.05)]),
+                &zh_candidates
+            )
+            .unwrap()
+            .judgement(&zh_key, &zh_candidates)
+            .jev_band,
             super::super::JevBand::Reject
         );
         assert_eq!(
-            Ranking::read(&reply(&[("pixelate", 0.1), (NO_MATCH, 0.15)]), &zh_candidates)
-                .unwrap()
-                .judgement(&zh_key, &zh_candidates)
-                .jev_band,
+            Ranking::read(
+                &reply(&[("pixelate", 0.1), (NO_MATCH, 0.15)]),
+                &zh_candidates
+            )
+            .unwrap()
+            .judgement(&zh_key, &zh_candidates)
+            .jev_band,
             super::super::JevBand::Reject
         );
         // Exhaustive truth tables for both separated rule predicates.
@@ -887,10 +896,7 @@ mod tests {
                 Answer::Choice {
                     choice: choice.to_owned(),
                     confidence: 0.9,
-                    probabilities: probs
-                        .iter()
-                        .map(|(id, p)| ((*id).to_owned(), *p))
-                        .collect(),
+                    probabilities: probs.iter().map(|(id, p)| ((*id).to_owned(), *p)).collect(),
                 },
             )];
             if let Some(yes) = exists {

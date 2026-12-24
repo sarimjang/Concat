@@ -356,7 +356,9 @@ impl RefusalServer {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
                         // macOS may inherit the listener's nonblocking flag.
-                        stream.set_nonblocking(false).expect("blocking accepted socket");
+                        stream
+                            .set_nonblocking(false)
+                            .expect("blocking accepted socket");
                         // Absolute read deadline and bounded writes also
                         // bound cleanup if the client stops midway.
                         stream
@@ -376,11 +378,19 @@ impl RefusalServer {
             }
             served
         });
-        Self { url, stop, worker: Some(worker) }
+        Self {
+            url,
+            stop,
+            worker: Some(worker),
+        }
     }
 
     fn finish(mut self) -> usize {
-        self.worker.take().expect("server worker").join().expect("server finished")
+        self.worker
+            .take()
+            .expect("server worker")
+            .join()
+            .expect("server finished")
     }
 }
 
@@ -396,8 +406,8 @@ impl Drop for RefusalServer {
 #[test]
 // spectra-scenario: jev-mcp-tools / A refused key
 fn a_refused_key_logs_one_sanitized_warning_across_status_replacement_and_recovery() {
-    use concat_host::jev::{status, Disabled, JevState, KeySource};
     use concat_host::jev::Unavailable;
+    use concat_host::jev::{Disabled, JevState, KeySource, status};
 
     const REFUSED: &str = "ts_fake_refusal_log_a_42";
     const REPLACEMENT: &str = "ts_fake_refusal_log_b_42";
@@ -415,36 +425,72 @@ fn a_refused_key_logs_one_sanitized_warning_across_status_replacement_and_recove
         deadline: Duration::from_secs(3),
         ..JevConfig::default()
     };
-    let client = JevClient::new(Some(Secret::new(REFUSED).expect("fake key")), config.clone(), &dirs)
-        .with_endpoint(&server.url)
-        .expect("a loopback endpoint");
+    let client = JevClient::new(
+        Some(Secret::new(REFUSED).expect("fake key")),
+        config.clone(),
+        &dirs,
+    )
+    .with_endpoint(&server.url)
+    .expect("a loopback endpoint");
     let status_with = |key: &str| {
-        secrets::save_jev_key(&dirs, &Secret::new(key).expect("fake key")).expect("saved in scratch");
+        secrets::save_jev_key(&dirs, &Secret::new(key).expect("fake key"))
+            .expect("saved in scratch");
         status(KeySource::Saved, &config, &dirs).state
     };
     assert_eq!(status_with(REFUSED), JevState::Enabled);
     // Keep calls on this test thread: logged() filters by ThreadId.
     assert_eq!(client.ask(&request()), Err(Unavailable::Unauthorized));
     for _ in 0..3 {
-        assert_eq!(status_with(REFUSED), JevState::Disabled { reason: Disabled::KeyRejected });
+        assert_eq!(
+            status_with(REFUSED),
+            JevState::Disabled {
+                reason: Disabled::KeyRejected
+            }
+        );
     }
     assert_eq!(status_with(REPLACEMENT), JevState::Enabled);
-    assert_eq!(status_with(REFUSED), JevState::Disabled { reason: Disabled::KeyRejected });
+    assert_eq!(
+        status_with(REFUSED),
+        JevState::Disabled {
+            reason: Disabled::KeyRejected
+        }
+    );
     assert!(client.ask(&request()).is_ok(), "the original key recovers");
     assert_eq!(status_with(REFUSED), JevState::Enabled);
     assert_eq!(server.finish(), 2, "status never sends a request");
 
     let lines = logged();
     let lines = &lines[before..];
-    for seen in ["refusal-log-capture-positive-control", "try 1: 401", "try 1: 200", "Authorization: ***"] {
-        assert!(lines.iter().any(|line| line.contains(seen)), "missing capture control {seen:?}: {lines:#?}");
+    for seen in [
+        "refusal-log-capture-positive-control",
+        "try 1: 401",
+        "try 1: 200",
+        "Authorization: ***",
+    ] {
+        assert!(
+            lines.iter().any(|line| line.contains(seen)),
+            "missing capture control {seen:?}: {lines:#?}"
+        );
     }
-    let warnings: Vec<_> = lines.iter().filter(|line| line.starts_with("WARN ")).collect();
-    assert_eq!(warnings.len(), 1, "status/replacement/recovery must not repeat the warning: {warnings:#?}");
-    assert!(warnings[0].ends_with(WARNING), "unexpected warning: {warnings:?}");
+    let warnings: Vec<_> = lines
+        .iter()
+        .filter(|line| line.starts_with("WARN "))
+        .collect();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "status/replacement/recovery must not repeat the warning: {warnings:#?}"
+    );
+    assert!(
+        warnings[0].ends_with(WARNING),
+        "unexpected warning: {warnings:?}"
+    );
     for line in lines {
         for secret in [REFUSED, REPLACEMENT, KEY, MARKER, ECHO, body.as_str()] {
-            assert!(!line.contains(secret), "private request/response content reached the log: {line}");
+            assert!(
+                !line.contains(secret),
+                "private request/response content reached the log: {line}"
+            );
         }
     }
 }

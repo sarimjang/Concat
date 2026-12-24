@@ -56,8 +56,11 @@ impl Studio {
         } else if app.get_phone() {
             vec![-1]
         } else {
-            out.seats.iter().filter(|seat| seat.kind == PaneKind::Preview)
-                .map(|seat| seat.index).collect()
+            out.seats
+                .iter()
+                .filter(|seat| seat.kind == PaneKind::Preview)
+                .map(|seat| seat.index)
+                .collect()
         };
         crate::panes::monitor::retain_geometry(preview_ids);
         sync(&models.seats, out.seats);
@@ -182,12 +185,16 @@ impl Studio {
         let duration = self.preview_cursor_duration();
         let rate = self.timeline().video.rate();
         editor.set_preview_timecode(crate::format::frames_timecode_f64(time, rate).into());
-        editor.set_preview_duration_timecode(crate::format::frames_timecode_f64(duration, rate).into());
+        editor.set_preview_duration_timecode(
+            crate::format::frames_timecode_f64(duration, rate).into(),
+        );
         editor.set_preview_timecode_origin(time.to_string().into());
         editor.set_preview_timecode_context(self.timecode_context().into());
         editor.set_preview_at_start((time * rate).round() <= 0.0);
-        editor.set_preview_at_end((self.source.is_some() || self.prefs.playhead_stops_at_end)
-            && (time * rate).round() >= (duration * rate).round());
+        editor.set_preview_at_end(
+            (self.source.is_some() || self.prefs.playhead_stops_at_end)
+                && (time * rate).round() >= (duration * rate).round(),
+        );
     }
 
     /// The accepted picture and its readouts, including the exact cursor time.
@@ -543,9 +550,11 @@ impl Studio {
         sync(
             &models.adjust_params,
             match self.sole_selection().and_then(|id| self.clip(&id)) {
-                Some(clip) if graded(clip.kind) => {
-                    adjust_rows(&clip.video_effects, self.key_point().map(|(_, at)| at), self.key_tolerance(clip))
-                }
+                Some(clip) if graded(clip.kind) => adjust_rows(
+                    &clip.video_effects,
+                    self.key_point().map(|(_, at)| at),
+                    self.key_tolerance(clip),
+                ),
                 _ => Vec::new(),
             },
         );
@@ -554,8 +563,9 @@ impl Studio {
         // keyable at the playhead. Each curve's points go into the model
         // kept for it.
         let clip = self.sole_selection().and_then(|id| self.clip(&id));
-        let (visual_wheels, visual_curves) =
-            clip.map_or_else(Default::default, |clip| chain_grading(&clip.video_effects, self.key_tolerance(clip)));
+        let (visual_wheels, visual_curves) = clip.map_or_else(Default::default, |clip| {
+            chain_grading(&clip.video_effects, self.key_tolerance(clip))
+        });
         let (adjust_wheels, adjust_curves) = match (clip, Catalogue::builtin().get(ADJUST_ID)) {
             (Some(clip), Some(package)) if graded(clip.kind) => grading_rows(
                 package,

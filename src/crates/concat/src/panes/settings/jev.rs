@@ -3,45 +3,100 @@
 //! Key text belongs exclusively to Slint's local draft. Its reset counter must
 //! reset Field's draft/kept/history and reveal state, not merely external value.
 
-use std::sync::Arc;
-use concat_host::jev::desktop::{DesktopControl, DesktopError, DesktopSnapshot, KeyMutation, PolicyMutation};
+use concat_host::jev::desktop::{
+    DesktopControl, DesktopError, DesktopSnapshot, KeyMutation, PolicyMutation,
+};
 use concat_host::secrets::Secret;
 use serde::Serialize;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Presence { Unknown, Absent, Present }
+pub enum Presence {
+    Unknown,
+    Absent,
+    Present,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Problem { Read, InvalidBudget, InvalidKey, PolicyWrite, KeyWrite, Busy }
+pub enum Problem {
+    Read,
+    InvalidBudget,
+    InvalidKey,
+    PolicyWrite,
+    KeyWrite,
+    Busy,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Outcome { Saved, Cleared, Failed(Problem) }
+pub enum Outcome {
+    Saved,
+    Cleared,
+    Failed(Problem),
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Action { Enabled, Budget, SaveKey, ClearKey }
+pub enum Action {
+    Enabled,
+    Budget,
+    SaveKey,
+    ClearKey,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct Operation { pub id: u64, pub epoch: u64, pub generation: u64, pub action: Action }
+pub struct Operation {
+    pub id: u64,
+    pub epoch: u64,
+    pub generation: u64,
+    pub action: Action,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReadStamp { pub epoch: u64, pub generation: u64 }
+pub struct ReadStamp {
+    pub epoch: u64,
+    pub generation: u64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct CheckStamp { pub id: u64, pub epoch: u64, pub generation: u64 }
+pub struct CheckStamp {
+    pub id: u64,
+    pub epoch: u64,
+    pub generation: u64,
+}
 
 /// Closed, payload-free vocabulary: never log server bodies or model names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum CheckOutcome {
-    Success, KeyUnreadable, WorkerFailed, UserDisabled, NoKey, BudgetExceeded,
-    BudgetUnknown, Busy, Offline, UntrustedCertificate, Timeout, Unauthorized,
-    RateLimited, Overloaded, Rejected, ServerError, Malformed,
+    Success,
+    KeyUnreadable,
+    WorkerFailed,
+    UserDisabled,
+    NoKey,
+    BudgetExceeded,
+    BudgetUnknown,
+    Busy,
+    Offline,
+    UntrustedCertificate,
+    Timeout,
+    Unauthorized,
+    RateLimited,
+    Overloaded,
+    Rejected,
+    ServerError,
+    Malformed,
 }
 impl CheckOutcome {
     pub fn from_unavailable(error: concat_host::jev::Unavailable) -> Self {
         use concat_host::jev::Unavailable as U;
         match error {
-            U::UserDisabled => Self::UserDisabled, U::NoKey => Self::NoKey,
-            U::BudgetExceeded { .. } => Self::BudgetExceeded, U::BudgetUnknown => Self::BudgetUnknown,
-            U::Busy => Self::Busy, U::Offline => Self::Offline,
-            U::UntrustedCertificate => Self::UntrustedCertificate, U::Timeout => Self::Timeout,
-            U::Unauthorized => Self::Unauthorized, U::RateLimited => Self::RateLimited,
-            U::Overloaded => Self::Overloaded, U::Rejected { .. } => Self::Rejected,
-            U::ServerError { .. } => Self::ServerError, U::Malformed => Self::Malformed,
+            U::UserDisabled => Self::UserDisabled,
+            U::NoKey => Self::NoKey,
+            U::BudgetExceeded { .. } => Self::BudgetExceeded,
+            U::BudgetUnknown => Self::BudgetUnknown,
+            U::Busy => Self::Busy,
+            U::Offline => Self::Offline,
+            U::UntrustedCertificate => Self::UntrustedCertificate,
+            U::Timeout => Self::Timeout,
+            U::Unauthorized => Self::Unauthorized,
+            U::RateLimited => Self::RateLimited,
+            U::Overloaded => Self::Overloaded,
+            U::Rejected { .. } => Self::Rejected,
+            U::ServerError { .. } => Self::ServerError,
+            U::Malformed => Self::Malformed,
         }
     }
     pub fn translation_key(self) -> &'static str {
@@ -99,18 +154,40 @@ pub enum Event {
     CheckFinished(CheckStamp, CheckOutcome),
 }
 
-pub struct State { view: View, next_id: u64 }
+pub struct State {
+    view: View,
+    next_id: u64,
+}
 impl State {
     pub fn new(snapshot: DesktopSnapshot) -> Self {
-        Self { view: View { open: false, epoch: 0, enabled: snapshot.policy.enabled,
-            budget: snapshot.policy.monthly_budget_usd, budget_draft: snapshot.policy.monthly_budget_usd,
-            key_draft_present: false, presence: Presence::Unknown, usage: None, pending: None,
-            check_pending: None, check_outcome: None,
-            problem: snapshot.error.map(problem), outcome: None, failure_latched: snapshot.failure_latched, draft_reset: 0 }, next_id: 0 }
+        Self {
+            view: View {
+                open: false,
+                epoch: 0,
+                enabled: snapshot.policy.enabled,
+                budget: snapshot.policy.monthly_budget_usd,
+                budget_draft: snapshot.policy.monthly_budget_usd,
+                key_draft_present: false,
+                presence: Presence::Unknown,
+                usage: None,
+                pending: None,
+                check_pending: None,
+                check_outcome: None,
+                problem: snapshot.error.map(problem),
+                outcome: None,
+                failure_latched: snapshot.failure_latched,
+                draft_reset: 0,
+            },
+            next_id: 0,
+        }
     }
-    pub fn view(&self) -> View { self.view.clone() }
+    pub fn view(&self) -> View {
+        self.view.clone()
+    }
     fn check_available(&self) -> bool {
-        self.view.open && !self.view.key_draft_present && self.view.pending.is_none()
+        self.view.open
+            && !self.view.key_draft_present
+            && self.view.pending.is_none()
             && self.view.check_pending.is_none()
     }
     pub fn check_enabled(&self, control: &Arc<DesktopControl>) -> bool {
@@ -120,19 +197,38 @@ impl State {
         // begin_check performs the authoritative, global atomic reservation.
         self.check_available() && control.capture().is_ok()
     }
-    pub fn begin_check(&mut self, control: &Arc<DesktopControl>)
-        -> Option<(CheckStamp, concat_host::jev::desktop::DesktopCapture, concat_host::jev::desktop::DesktopWork)> {
-        if !self.check_available() { return None; }
+    pub fn begin_check(
+        &mut self,
+        control: &Arc<DesktopControl>,
+    ) -> Option<(
+        CheckStamp,
+        concat_host::jev::desktop::DesktopCapture,
+        concat_host::jev::desktop::DesktopWork,
+    )> {
+        if !self.check_available() {
+            return None;
+        }
         let capture = control.capture().ok()?;
         let work = capture.reserve_check().ok()?;
-        self.next_id = self.next_id.checked_add(1).expect("operation identity exhausted");
-        let stamp = CheckStamp { id: self.next_id, epoch: self.view.epoch, generation: capture.generation() };
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .expect("operation identity exhausted");
+        let stamp = CheckStamp {
+            id: self.next_id,
+            epoch: self.view.epoch,
+            generation: capture.generation(),
+        };
         self.view.check_pending = Some(stamp);
         self.view.check_outcome = None;
         Some((stamp, capture, work))
     }
     pub fn open(&mut self, snapshot: DesktopSnapshot) -> ReadStamp {
-        self.view.epoch = self.view.epoch.checked_add(1).expect("sheet epoch exhausted");
+        self.view.epoch = self
+            .view
+            .epoch
+            .checked_add(1)
+            .expect("sheet epoch exhausted");
         self.view.open = true;
         self.sync(snapshot);
         self.view.budget_draft = self.view.budget;
@@ -142,13 +238,20 @@ impl State {
         self.view.problem = snapshot.error.map(problem);
         self.view.outcome = None;
         self.reset_draft();
-        ReadStamp { epoch: self.view.epoch, generation: snapshot.generation }
+        ReadStamp {
+            epoch: self.view.epoch,
+            generation: snapshot.generation,
+        }
     }
     /// Schedule a fresh read after mutation completion without reopening the
     /// sheet or disturbing a new local draft. Execute that read off-thread.
     pub fn read_stamp(&self, snapshot: DesktopSnapshot) -> Option<ReadStamp> {
-        (self.view.open && self.view.pending.is_none() && !snapshot.mutation_pending)
-            .then_some(ReadStamp { epoch: self.view.epoch, generation: snapshot.generation })
+        (self.view.open && self.view.pending.is_none() && !snapshot.mutation_pending).then_some(
+            ReadStamp {
+                epoch: self.view.epoch,
+                generation: snapshot.generation,
+            },
+        )
     }
     pub fn close(&mut self) {
         self.view.open = false;
@@ -159,7 +262,9 @@ impl State {
         // Accepted operations and checks remain owned until completion, even hidden.
     }
     pub fn edit_budget(&mut self, budget: f64) -> Result<(), Problem> {
-        if !budget.is_finite() || budget < 0.0 { return Err(Problem::InvalidBudget); }
+        if !budget.is_finite() || budget < 0.0 {
+            return Err(Problem::InvalidBudget);
+        }
         self.view.budget_draft = budget;
         Ok(())
     }
@@ -171,27 +276,37 @@ impl State {
                 self.view.outcome = None;
             }
             Event::ReadFinished(stamp, result)
-                if self.view.open && stamp.epoch == self.view.epoch
-                    && stamp.generation == snapshot.generation && !snapshot.mutation_pending
-                    && self.view.pending.is_none() => {
+                if self.view.open
+                    && stamp.epoch == self.view.epoch
+                    && stamp.generation == snapshot.generation
+                    && !snapshot.mutation_pending
+                    && self.view.pending.is_none() =>
+            {
                 self.sync(snapshot);
                 // Housekeeping must not erase a newer input/mutation error.
                 let replace_problem = matches!(self.view.problem, None | Some(Problem::Read));
                 match result {
                     Ok(presence) => {
                         self.view.presence = presence;
-                        if replace_problem { self.view.problem = snapshot.error.map(problem); }
+                        if replace_problem {
+                            self.view.problem = snapshot.error.map(problem);
+                        }
                     }
                     Err(_) => {
                         self.view.presence = Presence::Unknown;
-                        if replace_problem { self.view.problem = Some(Problem::Read); }
+                        if replace_problem {
+                            self.view.problem = Some(Problem::Read);
+                        }
                     }
                 }
             }
             Event::UsageFinished(stamp, usage)
-                if self.view.open && stamp.epoch == self.view.epoch
-                    && stamp.generation == snapshot.generation && !snapshot.mutation_pending
-                    && self.view.pending.is_none() => {
+                if self.view.open
+                    && stamp.epoch == self.view.epoch
+                    && stamp.generation == snapshot.generation
+                    && !snapshot.mutation_pending
+                    && self.view.pending.is_none() =>
+            {
                 self.sync(snapshot);
                 self.view.usage = Some(usage);
                 // Usage and key presence are independent housekeeping reads;
@@ -200,61 +315,103 @@ impl State {
             Event::CheckFinished(stamp, outcome) => {
                 // Full identity comparison prevents a forged/late completion from
                 // clearing ownership or replacing a newer result.
-                if self.view.check_pending != Some(stamp) { return; }
+                if self.view.check_pending != Some(stamp) {
+                    return;
+                }
                 self.view.check_pending = None;
-                if self.view.open && stamp.epoch == self.view.epoch
-                    && stamp.generation == snapshot.generation && !snapshot.mutation_pending {
+                if self.view.open
+                    && stamp.epoch == self.view.epoch
+                    && stamp.generation == snapshot.generation
+                    && !snapshot.mutation_pending
+                {
                     self.view.check_outcome = Some(outcome);
                 }
             }
             Event::Finished(op, result) => {
-                let Some(accepted) = self.view.pending.filter(|pending| pending.id == op.id) else { return; };
+                let Some(accepted) = self.view.pending.filter(|pending| pending.id == op.id) else {
+                    return;
+                };
                 self.view.pending = None;
                 self.sync(snapshot);
-                if !self.view.open || accepted.epoch != self.view.epoch
-                    || accepted.generation != snapshot.generation { return; }
+                if !self.view.open
+                    || accepted.epoch != self.view.epoch
+                    || accepted.generation != snapshot.generation
+                {
+                    return;
+                }
                 let key = matches!(accepted.action, Action::SaveKey | Action::ClearKey);
-                if key { self.reset_draft(); }
+                if key {
+                    self.reset_draft();
+                }
                 match result {
                     Ok(()) => {
                         self.view.problem = None;
-                        self.view.outcome = Some(if accepted.action == Action::ClearKey { Outcome::Cleared } else { Outcome::Saved });
-                        if key { self.view.presence = if accepted.action == Action::ClearKey { Presence::Absent } else { Presence::Present }; }
+                        self.view.outcome = Some(if accepted.action == Action::ClearKey {
+                            Outcome::Cleared
+                        } else {
+                            Outcome::Saved
+                        });
+                        if key {
+                            self.view.presence = if accepted.action == Action::ClearKey {
+                                Presence::Absent
+                            } else {
+                                Presence::Present
+                            };
+                        }
                     }
                     Err(error) => {
                         self.view.problem = Some(error);
                         self.view.outcome = Some(Outcome::Failed(error));
-                        if key { self.view.presence = Presence::Unknown; }
+                        if key {
+                            self.view.presence = Presence::Unknown;
+                        }
                     }
                 }
             }
             _ => {}
         }
     }
-    pub fn begin_enabled(&mut self, control: &Arc<DesktopControl>, enabled: bool)
-        -> Result<(Operation, PolicyMutation), Problem> {
+    pub fn begin_enabled(
+        &mut self,
+        control: &Arc<DesktopControl>,
+        enabled: bool,
+    ) -> Result<(Operation, PolicyMutation), Problem> {
         self.available()?;
-        let ticket = control.begin_enabled(enabled).map_err(|error| self.refused(error, control.snapshot()))?;
+        let ticket = control
+            .begin_enabled(enabled)
+            .map_err(|error| self.refused(error, control.snapshot()))?;
         let op = self.accept(Action::Enabled, ticket.generation(), control.snapshot());
         Ok((op, ticket))
     }
-    pub fn begin_budget(&mut self, control: &Arc<DesktopControl>)
-        -> Result<(Operation, PolicyMutation), Problem> {
+    pub fn begin_budget(
+        &mut self,
+        control: &Arc<DesktopControl>,
+    ) -> Result<(Operation, PolicyMutation), Problem> {
         self.available()?;
-        let ticket = control.begin_budget(self.view.budget_draft).map_err(|error| self.refused(error, control.snapshot()))?;
+        let ticket = control
+            .begin_budget(self.view.budget_draft)
+            .map_err(|error| self.refused(error, control.snapshot()))?;
         let op = self.accept(Action::Budget, ticket.generation(), control.snapshot());
         Ok((op, ticket))
     }
-    pub fn begin_clear(&mut self, control: &Arc<DesktopControl>)
-        -> Result<(Operation, KeyMutation), Problem> {
+    pub fn begin_clear(
+        &mut self,
+        control: &Arc<DesktopControl>,
+    ) -> Result<(Operation, KeyMutation), Problem> {
         self.available()?;
-        let ticket = control.begin_key().map_err(|error| self.refused(error, control.snapshot()))?;
+        let ticket = control
+            .begin_key()
+            .map_err(|error| self.refused(error, control.snapshot()))?;
         let op = self.accept(Action::ClearKey, ticket.generation(), control.snapshot());
         self.reset_draft();
         Ok((op, ticket))
     }
     fn available(&self) -> Result<(), Problem> {
-        if self.view.pending.is_some() { Err(Problem::Busy) } else { Ok(()) }
+        if self.view.pending.is_some() {
+            Err(Problem::Busy)
+        } else {
+            Ok(())
+        }
     }
     fn sync(&mut self, snapshot: DesktopSnapshot) {
         self.view.enabled = snapshot.policy.enabled;
@@ -263,11 +420,23 @@ impl State {
     }
     fn reset_draft(&mut self) {
         self.view.key_draft_present = false;
-        self.view.draft_reset = self.view.draft_reset.checked_add(1).expect("draft reset exhausted");
+        self.view.draft_reset = self
+            .view
+            .draft_reset
+            .checked_add(1)
+            .expect("draft reset exhausted");
     }
     fn accept(&mut self, action: Action, generation: u64, snapshot: DesktopSnapshot) -> Operation {
-        self.next_id = self.next_id.checked_add(1).expect("operation identity exhausted");
-        let op = Operation { id: self.next_id, epoch: self.view.epoch, generation, action };
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .expect("operation identity exhausted");
+        let op = Operation {
+            id: self.next_id,
+            epoch: self.view.epoch,
+            generation,
+            action,
+        };
         self.view.pending = Some(op);
         // Mutation invalidates display, not the old worker's reservation.
         self.view.check_outcome = None;
@@ -288,25 +457,33 @@ impl State {
         }
         error
     }
-} 
+}
 
 /// Direct callback boundary, NOT a raw-String SettingsMsg variant. The future
 /// worker owns Secret and KeyMutation; drop on dispatch failure must fail closed.
-pub fn accept_key(state: &mut State, control: &Arc<DesktopControl>, text: &str)
-    -> Result<(Operation, KeyMutation, Secret), Problem> {
+pub fn accept_key(
+    state: &mut State,
+    control: &Arc<DesktopControl>,
+    text: &str,
+) -> Result<(Operation, KeyMutation, Secret), Problem> {
     // Every submission discards local sensitive input, even a refused one;
     // this does not alter an already accepted operation's identity or status.
     state.reset_draft();
     state.available()?;
     // Claim before validation so even rejected explicit key replacement closes
     // admission. Busy refusal must leave the already accepted operation intact.
-    let ticket = control.begin_key().map_err(|error| state.refused(error, control.snapshot()))?;
+    let ticket = control
+        .begin_key()
+        .map_err(|error| state.refused(error, control.snapshot()))?;
     let op = state.accept(Action::SaveKey, ticket.generation(), control.snapshot());
     match Secret::new(text) {
         Ok(secret) => Ok((op, ticket, secret)),
         Err(_) => {
             drop(ticket);
-            state.event(Event::Finished(op, Err(Problem::InvalidKey)), control.snapshot());
+            state.event(
+                Event::Finished(op, Err(Problem::InvalidKey)),
+                control.snapshot(),
+            );
             Err(Problem::InvalidKey)
         }
     }
@@ -314,9 +491,13 @@ pub fn accept_key(state: &mut State, control: &Arc<DesktopControl>, text: &str)
 
 /// Worker adapter contract: arbitrary private callback errors never escape.
 /// Invoke off the UI thread; the callback owns any Secret needed for the write.
-pub fn run_key<E>(ticket: KeyMutation, write: impl FnOnce() -> Result<(), E>)
-    -> Result<(), Problem> {
-    ticket.run(|| write().map_err(|_| DesktopError::KeyWrite)).map_err(|_| Problem::KeyWrite)
+pub fn run_key<E>(
+    ticket: KeyMutation,
+    write: impl FnOnce() -> Result<(), E>,
+) -> Result<(), Problem> {
+    ticket
+        .run(|| write().map_err(|_| DesktopError::KeyWrite))
+        .map_err(|_| Problem::KeyWrite)
 }
 
 /// Stable categories for policy-worker results; never forward error strings.

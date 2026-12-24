@@ -84,10 +84,12 @@ fn sentence_stays_a_claim_and_span_stays_an_observation() {
             && !obs.ui_refs.iter().any(|r| r == sentence)
     }));
     assert!(split.claims().iter().all(|c| c.kind == SourceKind::Claim));
-    assert!(split
-        .observations()
-        .iter()
-        .all(|o| o.kind == SourceKind::Observation));
+    assert!(
+        split
+            .observations()
+            .iter()
+            .all(|o| o.kind == SourceKind::Observation)
+    );
     assert!(split.stats().is_empty());
 }
 

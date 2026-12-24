@@ -129,7 +129,9 @@ pub fn desktop_status(control: &super::DesktopControl, dirs: &AppDirs) -> JevSta
         return status(KeySource::Saved, &config, dirs);
     }
     JevStatus {
-        state: JevState::Disabled { reason: Disabled::UserDisabled },
+        state: JevState::Disabled {
+            reason: Disabled::UserDisabled,
+        },
         key_source: KeySource::Saved,
         model: config.model,
         usage: month_spend(&Ledger::new(dirs), config.monthly_budget_usd).ok(),
@@ -198,7 +200,10 @@ mod tests {
     }
 
     fn policy(enabled: bool, budget: f64) -> super::super::DesktopPolicy {
-        super::super::DesktopPolicy { enabled, monthly_budget_usd: budget }
+        super::super::DesktopPolicy {
+            enabled,
+            monthly_budget_usd: budget,
+        }
     }
 
     #[test]
@@ -227,9 +232,12 @@ mod tests {
             let (folder, dirs) = scratch();
             std::fs::create_dir_all(&dirs.config).unwrap();
             match key {
-                "corrupt" => std::fs::write(dirs.config.join("secrets.json"), "not json ts_secret_value").unwrap(),
+                "corrupt" => {
+                    std::fs::write(dirs.config.join("secrets.json"), "not json ts_secret_value")
+                        .unwrap()
+                }
                 "saved" => save_key(&dirs),
-                _ => {},
+                _ => {}
             }
             used(&dirs, 1_000_000);
             let control = super::super::DesktopControl::load(&dirs);
@@ -246,8 +254,17 @@ mod tests {
             };
             check();
             control.save_policy(policy(true, 0.04)).unwrap();
-            control.mutate_key(|| { check(); Ok(()) }).unwrap();
-            assert!(control.mutate_key(|| Err(super::super::DesktopError::KeyWrite)).is_err());
+            control
+                .mutate_key(|| {
+                    check();
+                    Ok(())
+                })
+                .unwrap();
+            assert!(
+                control
+                    .mutate_key(|| Err(super::super::DesktopError::KeyWrite))
+                    .is_err()
+            );
             check();
         }
     }
@@ -367,9 +384,16 @@ mod tests {
             control.save_policy(policy(true, 1.0)).unwrap();
             let desktop = desktop_status(&control, &dirs);
             assert_eq!(reason(&desktop), expected, "desktop: {case}");
-            assert_eq!(desktop.usage.as_ref().map(|usage| usage.input_tokens), tokens, "desktop: {case}");
+            assert_eq!(
+                desktop.usage.as_ref().map(|usage| usage.input_tokens),
+                tokens,
+                "desktop: {case}"
+            );
             let status = saved(&dirs);
-            assert_eq!(desktop, status, "desktop retains default reason order: {case}");
+            assert_eq!(
+                desktop, status,
+                "desktop retains default reason order: {case}"
+            );
             assert_eq!(reason(&status), expected, "{case}");
             assert_eq!(
                 status.usage.as_ref().map(|usage| usage.input_tokens),

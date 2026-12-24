@@ -100,8 +100,9 @@ impl Scheduler {
     }
 
     pub(super) fn awaiting_full(&self) -> bool {
-        self.context.as_ref().is_some_and(|c|
-            c.quality == QualityPolicy::Auto && !c.moving && c.viewport.is_some())
+        self.context
+            .as_ref()
+            .is_some_and(|c| c.quality == QualityPolicy::Auto && !c.moving && c.viewport.is_some())
             && (!self.full_sent || self.refine.is_some())
     }
 

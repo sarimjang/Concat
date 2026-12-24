@@ -380,11 +380,7 @@ impl AuthorityBridge {
         }
     }
 
-    fn answer(
-        &self,
-        call: Call,
-        serve: &mut impl FnMut(BridgeRequest) -> BridgeReply,
-    ) -> usize {
+    fn answer(&self, call: Call, serve: &mut impl FnMut(BridgeRequest) -> BridgeReply) -> usize {
         let reply = if !call.request.is_control() && self.interaction.is_pending() {
             BridgeReply::Busy
         } else {
@@ -420,9 +416,7 @@ impl AuthorityBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use concat_project::authority::{
-        Authority, AuthorityCommand, Intent, IntentKind,
-    };
+    use concat_project::authority::{Authority, AuthorityCommand, Intent, IntentKind};
 
     fn owner_handle() -> DocumentHandle {
         let authority = Authority::new("doc", 1);
@@ -466,10 +460,13 @@ mod tests {
 
     #[test]
     fn an_interaction_makes_data_busy_but_not_control() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            wait: Duration::from_secs(1),
-            ..BridgeLimits::default()
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                wait: Duration::from_secs(1),
+                ..BridgeLimits::default()
+            },
+        );
         let gate = bridge.interaction();
         let guard = gate.begin();
         let served: Arc<Mutex<Vec<bool>>> = Arc::default();
@@ -509,11 +506,14 @@ mod tests {
 
     #[test]
     fn control_is_admitted_when_every_data_slot_is_full() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            max_data: 1,
-            max_control: 1,
-            wait: Duration::from_millis(20),
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                max_data: 1,
+                max_control: 1,
+                wait: Duration::from_millis(20),
+            },
+        );
         // One data caller waits without a window.
         let data = {
             let bridge = &bridge;
@@ -542,10 +542,13 @@ mod tests {
 
     #[test]
     fn closing_the_window_completes_pending_calls() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            max_data: 2,
-            ..BridgeLimits::default()
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                max_data: 2,
+                ..BridgeLimits::default()
+            },
+        );
         std::thread::scope(|scope| {
             let first = scope.spawn(|| bridge.request(read()));
             let second = scope.spawn(|| bridge.request(read()));
@@ -561,10 +564,13 @@ mod tests {
 
     #[test]
     fn switching_project_completes_pending_calls() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            wait: Duration::from_secs(1),
-            ..BridgeLimits::default()
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                wait: Duration::from_secs(1),
+                ..BridgeLimits::default()
+            },
+        );
         std::thread::scope(|scope| {
             let call = scope.spawn(|| bridge.request(read()));
             wait_queued(&bridge, false);
@@ -575,11 +581,14 @@ mod tests {
 
     #[test]
     fn a_scheduling_failure_is_a_deadline_and_the_slot_is_reclaimed() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            max_data: 1,
-            wait: Duration::from_millis(10),
-            ..BridgeLimits::default()
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                max_data: 1,
+                wait: Duration::from_millis(10),
+                ..BridgeLimits::default()
+            },
+        );
         assert_eq!(bridge.request(read()), BridgeReply::TimedOut);
         assert_eq!(bridge.data.load(Ordering::SeqCst), 1, "still queued");
         // The window eventually drains it; the caller is gone but the slot
@@ -590,10 +599,13 @@ mod tests {
 
     #[test]
     fn the_bridge_does_not_flush_or_commit_a_pending_interaction() {
-        let bridge = AuthorityBridge::new("doc", BridgeLimits {
-            wait: Duration::from_secs(1),
-            ..BridgeLimits::default()
-        });
+        let bridge = AuthorityBridge::new(
+            "doc",
+            BridgeLimits {
+                wait: Duration::from_secs(1),
+                ..BridgeLimits::default()
+            },
+        );
         let gate = bridge.interaction();
         let _guard = gate.begin();
         let mut commands_seen = 0;

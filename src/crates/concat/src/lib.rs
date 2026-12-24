@@ -1457,17 +1457,17 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
             state.clear_marker_focus();
             state.jump_key_handle(handle.as_str(), false);
         }));
-        editor.on_move_key(on_lanes!(|state,
-                                      field: ClipField,
-                                      param: SharedString,
-                                      handle: SharedString,
-                                      delta: f32| {
-            state.clear_marker_focus();
-            state.move_key(field, param.as_str(), handle.as_str(), delta);
-        }));
-        editor.on_remove_key(on_lanes!(|state, field: ClipField, param: SharedString, handle: SharedString| {
-            state.remove_key(field, param.as_str(), handle.as_str());
-        }));
+        editor.on_move_key(on_lanes!(
+            |state, field: ClipField, param: SharedString, handle: SharedString, delta: f32| {
+                state.clear_marker_focus();
+                state.move_key(field, param.as_str(), handle.as_str(), delta);
+            }
+        ));
+        editor.on_remove_key(on_lanes!(
+            |state, field: ClipField, param: SharedString, handle: SharedString| {
+                state.remove_key(field, param.as_str(), handle.as_str());
+            }
+        ));
         editor.on_set_ease(on_lanes!(|state,
                                       field: ClipField,
                                       param: SharedString,
@@ -1479,7 +1479,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
             state.set_key_ease(field, param.as_str(), handle.as_str(), [x1, y1, x2, y2]);
         }));
         editor.on_drag_key(on_lanes!(
-            |state, field: ClipField, param: SharedString, handle: SharedString, delta: f32, value: f32| {
+            |state,
+             field: ClipField,
+             param: SharedString,
+             handle: SharedString,
+             delta: f32,
+             value: f32| {
                 state.clear_marker_focus();
                 state.drag_key(field, param.as_str(), handle.as_str(), delta, value);
             }
@@ -1607,9 +1612,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_preview_timecode_nudged(on_window!(|state, frames: f32| {
         state.nudge_preview_timecode(frames);
     }));
-    editor.on_preview_timecode_scrubbed(on_window!(|state, origin: SharedString, context: SharedString, frames: f32| {
-        state.scrub_preview_timecode(origin.as_str(), context.as_str(), frames);
-    }));
+    editor.on_preview_timecode_scrubbed(on_window!(
+        |state, origin: SharedString, context: SharedString, frames: f32| {
+            state.scrub_preview_timecode(origin.as_str(), context.as_str(), frames);
+        }
+    ));
     editor.on_preview_step_frames(on_window!(|state, frames: f32| {
         state.step_preview_frames(frames);
     }));
@@ -2303,7 +2310,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     app.on_settings_jev_draft_present(on_window!(|state, present: bool| {
         state.handle(Msg::Settings(SettingsMsg::JevEvent(
-            panes::settings::jev::Event::DraftPresent(present))));
+            panes::settings::jev::Event::DraftPresent(present),
+        )));
     }));
     app.on_settings_jev_check(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::JevCheck));

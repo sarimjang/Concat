@@ -374,7 +374,11 @@ fn collect_timeline_losses(
                     .then_some(LossReason::TimelineDropped)
             }
         };
-        let settled = if reason.is_none() { settled_by_id } else { None };
+        let settled = if reason.is_none() {
+            settled_by_id
+        } else {
+            None
+        };
         if let Some(reason) = reason {
             losses.push(make_loss(
                 LossKind::Timeline,

@@ -9,8 +9,8 @@ use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +28,10 @@ pub struct DesktopPolicy {
 
 impl Default for DesktopPolicy {
     fn default() -> Self {
-        Self { enabled: false, monthly_budget_usd: 1.0 }
+        Self {
+            enabled: false,
+            monthly_budget_usd: 1.0,
+        }
     }
 }
 
@@ -54,7 +57,8 @@ pub enum DesktopError {
 impl fmt::Display for DesktopError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if *self == Self::Busy {
-            return f.write_str("Another Jev settings operation is pending; no change was accepted.");
+            return f
+                .write_str("Another Jev settings operation is pending; no change was accepted.");
         }
         if *self == Self::InvalidBudget {
             return f.write_str("Budget must be finite and non-negative; the saved and effective policies are unchanged.");
@@ -110,7 +114,10 @@ impl DesktopControl {
             api_work: super::search::Asking::default(),
             check_taken: AtomicBool::new(false),
             state: Mutex::new(DesktopSnapshot {
-                policy: loaded.unwrap_or(DesktopPolicy { enabled: false, monthly_budget_usd: 0.0 }),
+                policy: loaded.unwrap_or(DesktopPolicy {
+                    enabled: false,
+                    monthly_budget_usd: 0.0,
+                }),
                 generation: 0,
                 mutation_pending: false,
                 failure_latched: error.is_some(),
@@ -122,7 +129,9 @@ impl DesktopControl {
     // The stored policy is the last successfully loaded/saved value; only the
     // snapshot projection masks enablement. No callback runs under this lock.
     fn state(&self) -> MutexGuard<'_, DesktopSnapshot> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Read effective state without waiting on filesystem work.
@@ -149,15 +158,27 @@ impl DesktopControl {
     }
 
     fn begin(&self, failure: DesktopError) -> Result<Mutation<'_>, DesktopError> {
-        let mut state = self.mutation_finished.wait_while(self.state(), |state| state.mutation_pending)
+        let mut state = self
+            .mutation_finished
+            .wait_while(self.state(), |state| state.mutation_pending)
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let generation = Self::claim(&mut state)?;
-        Ok(Mutation { control: self, generation, failure, finished: false })
+        Ok(Mutation {
+            control: self,
+            generation,
+            failure,
+            finished: false,
+        })
     }
 
     // The monotonically increasing generation is also the operation identity.
     // A stale guard may never clear or publish over a newer owner's operation.
-    fn finish_operation(&self, generation: u64, result: Result<(), DesktopError>, policy: Option<DesktopPolicy>) -> Result<(), DesktopError> {
+    fn finish_operation(
+        &self,
+        generation: u64,
+        result: Result<(), DesktopError>,
+        policy: Option<DesktopPolicy>,
+    ) -> Result<(), DesktopError> {
         let mut state = self.state();
         if !state.mutation_pending || state.generation != generation {
             return Err(DesktopError::Busy);
@@ -216,7 +237,9 @@ pub struct PolicyMutation {
 }
 
 /// An accepted credential operation; its callback runs only when consumed.
-pub struct KeyMutation { operation: OwnedMutation }
+pub struct KeyMutation {
+    operation: OwnedMutation,
+}
 
 // Owns no MutexGuard. It can cross threads and keeps the control alive when
 // the settings window closes. Both run() and Drop complete only this identity.
@@ -228,8 +251,14 @@ struct OwnedMutation {
 }
 
 impl OwnedMutation {
-    fn finish(mut self, result: Result<(), DesktopError>, policy: Option<DesktopPolicy>) -> Result<(), DesktopError> {
-        let result = self.control.finish_operation(self.generation, result, policy);
+    fn finish(
+        mut self,
+        result: Result<(), DesktopError>,
+        policy: Option<DesktopPolicy>,
+    ) -> Result<(), DesktopError> {
+        let result = self
+            .control
+            .finish_operation(self.generation, result, policy);
         self.finished = true;
         result
     }
@@ -238,14 +267,18 @@ impl OwnedMutation {
 impl Drop for OwnedMutation {
     fn drop(&mut self) {
         if !self.finished {
-            let _ = self.control.finish_operation(self.generation, Err(self.failure), None);
+            let _ = self
+                .control
+                .finish_operation(self.generation, Err(self.failure), None);
         }
     }
 }
 
 impl PolicyMutation {
     /// The generation invalidated synchronously when this edit was accepted.
-    pub fn generation(&self) -> u64 { self.operation.generation }
+    pub fn generation(&self) -> u64 {
+        self.operation.generation
+    }
 
     /// Persist the accepted edit outside the state lock.
     pub fn run(self) -> Result<(), DesktopError> {
@@ -256,12 +289,16 @@ impl PolicyMutation {
 
 impl KeyMutation {
     /// The generation invalidated synchronously when this operation was accepted.
-    pub fn generation(&self) -> u64 { self.operation.generation }
+    pub fn generation(&self) -> u64 {
+        self.operation.generation
+    }
 
     /// Execute a future caller's private write outside the state lock.
     /// Do not recursively call blocking mutation helpers on this control.
     pub fn run<F>(self, write: F) -> Result<(), DesktopError>
-    where F: FnOnce() -> Result<(), DesktopError> {
+    where
+        F: FnOnce() -> Result<(), DesktopError>,
+    {
         let result = write().map_err(|_| DesktopError::KeyWrite);
         self.operation.finish(result, None)
     }
@@ -272,10 +309,18 @@ impl DesktopControl {
     /// Retain the last loaded/saved budget, not a caller's stale draft.
     pub fn begin_enabled(self: &Arc<Self>, enabled: bool) -> Result<PolicyMutation, DesktopError> {
         let mut state = self.state();
-        let policy = DesktopPolicy { enabled, monthly_budget_usd: state.policy.monthly_budget_usd };
+        let policy = DesktopPolicy {
+            enabled,
+            monthly_budget_usd: state.policy.monthly_budget_usd,
+        };
         let generation = Self::claim(&mut state)?;
         Ok(PolicyMutation {
-            operation: OwnedMutation { control: Arc::clone(self), generation, failure: DesktopError::Write, finished: false },
+            operation: OwnedMutation {
+                control: Arc::clone(self),
+                generation,
+                failure: DesktopError::Write,
+                finished: false,
+            },
             policy,
         })
     }
@@ -292,7 +337,12 @@ impl DesktopControl {
         };
         let generation = Self::claim(&mut state)?;
         Ok(PolicyMutation {
-            operation: OwnedMutation { control: Arc::clone(self), generation, failure: DesktopError::Write, finished: false },
+            operation: OwnedMutation {
+                control: Arc::clone(self),
+                generation,
+                failure: DesktopError::Write,
+                finished: false,
+            },
             policy,
         })
     }
@@ -300,9 +350,14 @@ impl DesktopControl {
     /// Close admission before handing the accepted credential operation to a worker.
     pub fn begin_key(self: &Arc<Self>) -> Result<KeyMutation, DesktopError> {
         let generation = Self::claim(&mut self.state())?;
-        Ok(KeyMutation { operation: OwnedMutation {
-            control: Arc::clone(self), generation, failure: DesktopError::KeyWrite, finished: false,
-        } })
+        Ok(KeyMutation {
+            operation: OwnedMutation {
+                control: Arc::clone(self),
+                generation,
+                failure: DesktopError::KeyWrite,
+                finished: false,
+            },
+        })
     }
 }
 
@@ -339,7 +394,10 @@ pub struct DesktopWork {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Purpose { Search, Check }
+pub(super) enum Purpose {
+    Search,
+    Check,
+}
 
 /// Constructed under the state lock: this marker is the linearization point
 /// allowing one HTTP attempt. It does not promise to recall an admitted send.
@@ -348,7 +406,10 @@ pub(super) struct Admission;
 impl Drop for DesktopWork {
     fn drop(&mut self) {
         if self.purpose == Purpose::Check {
-            self.capture.control.check_taken.store(false, Ordering::Release);
+            self.capture
+                .control
+                .check_taken
+                .store(false, Ordering::Release);
         }
     }
 }
@@ -365,18 +426,29 @@ impl DesktopControl {
         if state.failure_latched {
             policy.enabled = false;
         }
-        Ok(DesktopCapture { control: Arc::clone(self), generation: state.generation, policy })
+        Ok(DesktopCapture {
+            control: Arc::clone(self),
+            generation: state.generation,
+            policy,
+        })
     }
 }
 
 impl DesktopCapture {
     /// The immutable identity captured before loading the credential.
-    pub fn generation(&self) -> u64 { self.generation }
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
     /// Effective policy at capture time, not a refresh of current settings.
-    pub fn policy(&self) -> DesktopPolicy { self.policy }
+    pub fn policy(&self) -> DesktopPolicy {
+        self.policy
+    }
 
     /// Reserve before spawning, once per entire search worker (not per retry).
-    pub fn reserve_search(&self, consumer: SearchConsumer) -> Result<DesktopWork, super::Unavailable> {
+    pub fn reserve_search(
+        &self,
+        consumer: SearchConsumer,
+    ) -> Result<DesktopWork, super::Unavailable> {
         let state = self.control.state();
         self.validate(&state, Purpose::Search)?;
         let pool = match consumer {
@@ -384,7 +456,12 @@ impl DesktopCapture {
             SearchConsumer::Api => &self.control.api_work,
         };
         let place = pool.take().ok_or(super::Unavailable::Busy)?;
-        Ok(DesktopWork { capture: self.clone(), purpose: Purpose::Search, used: AtomicBool::new(false), _place: Some(place) })
+        Ok(DesktopWork {
+            capture: self.clone(),
+            purpose: Purpose::Search,
+            used: AtomicBool::new(false),
+            _place: Some(place),
+        })
     }
 
     /// Called only for an explicit settings action. The owned reservation is
@@ -392,9 +469,16 @@ impl DesktopCapture {
     pub fn reserve_check(&self) -> Result<DesktopWork, super::Unavailable> {
         let state = self.control.state();
         self.validate(&state, Purpose::Check)?;
-        self.control.check_taken.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        self.control
+            .check_taken
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| super::Unavailable::Busy)?;
-        Ok(DesktopWork { capture: self.clone(), purpose: Purpose::Check, used: AtomicBool::new(false), _place: None })
+        Ok(DesktopWork {
+            capture: self.clone(),
+            purpose: Purpose::Check,
+            used: AtomicBool::new(false),
+            _place: None,
+        })
     }
 
     /// Consumers recheck before publishing, even after a successful client call.
@@ -402,8 +486,13 @@ impl DesktopCapture {
         self.validate(&self.control.state(), Purpose::Check)
     }
 
-    fn validate(&self, state: &DesktopSnapshot, purpose: Purpose) -> Result<(), super::Unavailable> {
-        if self.generation != state.generation || state.mutation_pending
+    fn validate(
+        &self,
+        state: &DesktopSnapshot,
+        purpose: Purpose,
+    ) -> Result<(), super::Unavailable> {
+        if self.generation != state.generation
+            || state.mutation_pending
             || state.error == Some(DesktopError::GenerationExhausted)
             || (purpose == Purpose::Search && (!state.policy.enabled || state.failure_latched))
         {
@@ -412,15 +501,21 @@ impl DesktopCapture {
         Ok(())
     }
 
-    pub(super) fn authorize(&self, work: &DesktopWork, purpose: Purpose) -> Result<(), super::Unavailable> {
+    pub(super) fn authorize(
+        &self,
+        work: &DesktopWork,
+        purpose: Purpose,
+    ) -> Result<(), super::Unavailable> {
         let state = self.control.state();
         self.validate(&state, purpose)?;
         if !Arc::ptr_eq(&self.control, &work.capture.control)
-            || self.generation != work.capture.generation || purpose != work.purpose
+            || self.generation != work.capture.generation
+            || purpose != work.purpose
         {
             return Err(disabled_or_busy(&state));
         }
-        work.used.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        work.used
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| disabled_or_busy(&state))?;
         Ok(())
     }
@@ -460,8 +555,14 @@ struct Mutation<'a> {
 }
 
 impl Mutation<'_> {
-    fn finish(mut self, result: Result<(), DesktopError>, policy: Option<DesktopPolicy>) -> Result<(), DesktopError> {
-        let result = self.control.finish_operation(self.generation, result, policy);
+    fn finish(
+        mut self,
+        result: Result<(), DesktopError>,
+        policy: Option<DesktopPolicy>,
+    ) -> Result<(), DesktopError> {
+        let result = self
+            .control
+            .finish_operation(self.generation, result, policy);
         self.finished = true;
         result
     }
@@ -470,7 +571,9 @@ impl Mutation<'_> {
 impl Drop for Mutation<'_> {
     fn drop(&mut self) {
         if !self.finished {
-            let _ = self.control.finish_operation(self.generation, Err(self.failure), None);
+            let _ = self
+                .control
+                .finish_operation(self.generation, Err(self.failure), None);
         }
     }
 }
@@ -486,10 +589,14 @@ fn load_policy(path: &Path) -> Result<DesktopPolicy, DesktopError> {
         Err(_) => return Err(DesktopError::Read),
     };
     // Require an object explicitly: serde's struct visitor also accepts arrays.
-    if !matches!(bytes.iter().find(|byte| !byte.is_ascii_whitespace()), Some(b'{')) {
+    if !matches!(
+        bytes.iter().find(|byte| !byte.is_ascii_whitespace()),
+        Some(b'{')
+    ) {
         return Err(DesktopError::InvalidPolicy);
     }
-    let policy: DesktopPolicy = serde_json::from_slice(&bytes).map_err(|_| DesktopError::InvalidPolicy)?;
+    let policy: DesktopPolicy =
+        serde_json::from_slice(&bytes).map_err(|_| DesktopError::InvalidPolicy)?;
     if !valid_budget(policy.monthly_budget_usd) {
         return Err(DesktopError::InvalidPolicy);
     }
@@ -516,9 +623,13 @@ fn write_policy(path: &Path, policy: DesktopPolicy) -> Result<(), DesktopError> 
     fs::create_dir_all(parent).map_err(|_| DesktopError::Write)?;
     // Bound collision retries; never truncate or clean up a pre-existing file.
     for _ in 0..128 {
-        let sequence = STAGING_SEQUENCE.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        let sequence = STAGING_SEQUENCE
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| DesktopError::Write)?;
-        let staging_path = parent.join(format!("jev-policy.json.{}.{sequence}.part", std::process::id()));
+        let staging_path = parent.join(format!(
+            "jev-policy.json.{}.{sequence}.part",
+            std::process::id()
+        ));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -558,12 +669,18 @@ mod tests {
     }
 
     fn policy(enabled: bool, budget: f64) -> DesktopPolicy {
-        DesktopPolicy { enabled, monthly_budget_usd: budget }
+        DesktopPolicy {
+            enabled,
+            monthly_budget_usd: budget,
+        }
     }
 
     fn seeded(dirs: &AppDirs) -> DesktopControl {
-        fs::write(dirs.config.join("jev-policy.json"),
-            br#"{"enabled":true,"monthlyBudgetUsd":0.04}"#).unwrap();
+        fs::write(
+            dirs.config.join("jev-policy.json"),
+            br#"{"enabled":true,"monthlyBudgetUsd":0.04}"#,
+        )
+        .unwrap();
         DesktopControl::load(dirs)
     }
 
@@ -572,7 +689,11 @@ mod tests {
         let (_root, dirs) = fixture();
         let key = crate::secrets::Secret::new("ts_fake_upgrade_saved_key").unwrap();
         crate::secrets::save_jev_key(&dirs, &key).unwrap();
-        fs::write(dirs.config.join("settings.json"), br#"{"unrelated":"retained"}"#).unwrap();
+        fs::write(
+            dirs.config.join("settings.json"),
+            br#"{"unrelated":"retained"}"#,
+        )
+        .unwrap();
         let secrets_before = fs::read(dirs.config.join("secrets.json")).unwrap();
         let settings_before = fs::read(dirs.config.join("settings.json")).unwrap();
         let control = DesktopControl::load(&dirs);
@@ -580,15 +701,33 @@ mod tests {
         assert_eq!(snapshot.policy, policy(false, 1.0));
         assert_eq!(snapshot.error, None);
         assert!(!snapshot.failure_latched);
-        assert_eq!(fs::read(dirs.config.join("secrets.json")).unwrap(), secrets_before);
-        assert_eq!(fs::read(dirs.config.join("settings.json")).unwrap(), settings_before);
-        assert_eq!(crate::secrets::load_jev_key(&dirs).unwrap().unwrap().expose(), key.expose());
+        assert_eq!(
+            fs::read(dirs.config.join("secrets.json")).unwrap(),
+            secrets_before
+        );
+        assert_eq!(
+            fs::read(dirs.config.join("settings.json")).unwrap(),
+            settings_before
+        );
+        assert_eq!(
+            crate::secrets::load_jev_key(&dirs)
+                .unwrap()
+                .unwrap()
+                .expose(),
+            key.expose()
+        );
         let status = super::super::desktop_status(&control, &dirs);
-        assert_eq!(status.state, super::super::JevState::Disabled {
-            reason: super::super::Disabled::UserDisabled,
-        });
+        assert_eq!(
+            status.state,
+            super::super::JevState::Disabled {
+                reason: super::super::Disabled::UserDisabled,
+            }
+        );
         assert_eq!(status.usage.as_ref().unwrap().budget_usd, 1.0);
-        assert!(!format!("{snapshot:?} {}", serde_json::to_string(&status).unwrap()).contains(key.expose()));
+        assert!(
+            !format!("{snapshot:?} {}", serde_json::to_string(&status).unwrap())
+                .contains(key.expose())
+        );
         // Host projection only: actual GUI/API startup injection is tested by consumers.
         assert!(!dirs.config.join("jev-policy.json").exists());
         // A secrets path that cannot be read as a file must also be irrelevant.
@@ -604,7 +743,10 @@ mod tests {
             (r#"{"enabled":false}"#, policy(false, 1.0)),
             (r#"{"enabled":true}"#, policy(true, 1.0)),
             (r#"{"monthlyBudgetUsd":0.04}"#, policy(false, 0.04)),
-            (r#"{"enabled":true,"monthlyBudgetUsd":0}"#, policy(true, 0.0)),
+            (
+                r#"{"enabled":true,"monthlyBudgetUsd":0}"#,
+                policy(true, 0.0),
+            ),
         ] {
             let (_root, dirs) = fixture();
             fs::write(dirs.config.join("jev-policy.json"), json).unwrap();
@@ -617,12 +759,23 @@ mod tests {
     #[test]
     // spectra-scenario: jev-settings / Corrupt policy is not a default allowance
     fn desktop_default_off_corrupt_policy_is_zero_and_nonsecret() {
-        for json in ["{", "null", "[]", "false", "42", r#""fake-key""#,
-            r#"{"enabled":"fake-key"}"#, r#"{"enabled":null}"#,
-            r#"{"monthlyBudgetUsd":null}"#, r#"{"monthlyBudgetUsd":"0.04"}"#,
-            r#"{"monthlyBudgetUsd":true}"#, r#"{"monthlyBudgetUsd":-1}"#,
-            r#"{"monthlyBudgetUsd":1e999}"#, r#"{"monthlyBudgetUsd":NaN}"#,
-            r#"{"fake-key":"fake-key"}"#] {
+        for json in [
+            "{",
+            "null",
+            "[]",
+            "false",
+            "42",
+            r#""fake-key""#,
+            r#"{"enabled":"fake-key"}"#,
+            r#"{"enabled":null}"#,
+            r#"{"monthlyBudgetUsd":null}"#,
+            r#"{"monthlyBudgetUsd":"0.04"}"#,
+            r#"{"monthlyBudgetUsd":true}"#,
+            r#"{"monthlyBudgetUsd":-1}"#,
+            r#"{"monthlyBudgetUsd":1e999}"#,
+            r#"{"monthlyBudgetUsd":NaN}"#,
+            r#"{"fake-key":"fake-key"}"#,
+        ] {
             let (_root, dirs) = fixture();
             fs::write(dirs.config.join("jev-policy.json"), json).unwrap();
             let state = DesktopControl::load(&dirs).snapshot();
@@ -630,7 +783,10 @@ mod tests {
             assert!(state.failure_latched);
             let error = state.error.expect("corruption must report an error");
             assert!(!format!("{error} {error:?} {state:?}").contains("fake-key"));
-            assert_eq!(fs::read_to_string(dirs.config.join("jev-policy.json")).unwrap(), json);
+            assert_eq!(
+                fs::read_to_string(dirs.config.join("jev-policy.json")).unwrap(),
+                json
+            );
         }
     }
 
@@ -657,9 +813,18 @@ mod tests {
     fn desktop_policy_file_is_owner_only() {
         use std::os::unix::fs::PermissionsExt;
         let (_root, dirs) = fixture();
-        DesktopControl::load(&dirs).save_policy(policy(true, 0.04)).unwrap();
-        let mode = fs::metadata(dirs.config.join("jev-policy.json")).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "consent policy must not depend on a permissive umask");
+        DesktopControl::load(&dirs)
+            .save_policy(policy(true, 0.04))
+            .unwrap();
+        let mode = fs::metadata(dirs.config.join("jev-policy.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "consent policy must not depend on a permissive umask"
+        );
     }
 
     #[test]
@@ -673,13 +838,23 @@ mod tests {
         let control = DesktopControl::load(&dirs);
         for budget in [0.04, 0.0] {
             control.save_policy(policy(true, budget)).unwrap();
-            let value: serde_json::Value = serde_json::from_slice(
-                &fs::read(dirs.config.join("jev-policy.json")).unwrap()).unwrap();
-            assert_eq!(value, serde_json::json!({"enabled": true, "monthlyBudgetUsd": budget}));
-            assert_eq!(DesktopControl::load(&dirs).snapshot().policy, policy(true, budget));
+            let value: serde_json::Value =
+                serde_json::from_slice(&fs::read(dirs.config.join("jev-policy.json")).unwrap())
+                    .unwrap();
+            assert_eq!(
+                value,
+                serde_json::json!({"enabled": true, "monthlyBudgetUsd": budget})
+            );
+            assert_eq!(
+                DesktopControl::load(&dirs).snapshot().policy,
+                policy(true, budget)
+            );
         }
         for name in ["settings.json", "secrets.json", staging.as_str()] {
-            assert_eq!(fs::read(dirs.config.join(name)).unwrap(), b"unrelated sentinel fake-key");
+            assert_eq!(
+                fs::read(dirs.config.join(name)).unwrap(),
+                b"unrelated sentinel fake-key"
+            );
         }
     }
 
@@ -687,13 +862,23 @@ mod tests {
     // spectra-scenario: jev-settings / Budget validation and restart
     fn desktop_invalid_budget_edit_preserves_saved_zero() {
         let (_root, dirs) = fixture();
-        fs::write(dirs.config.join("jev-policy.json"), br#"{"enabled":true,"monthlyBudgetUsd":0}"#).unwrap();
+        fs::write(
+            dirs.config.join("jev-policy.json"),
+            br#"{"enabled":true,"monthlyBudgetUsd":0}"#,
+        )
+        .unwrap();
         let control = DesktopControl::load(&dirs);
         let before = fs::read(dirs.config.join("jev-policy.json")).unwrap();
         for budget in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             assert!(control.save_policy(policy(true, budget)).is_err());
-            assert_eq!(fs::read(dirs.config.join("jev-policy.json")).unwrap(), before);
-            assert_eq!(DesktopControl::load(&dirs).snapshot().policy, policy(true, 0.0));
+            assert_eq!(
+                fs::read(dirs.config.join("jev-policy.json")).unwrap(),
+                before
+            );
+            assert_eq!(
+                DesktopControl::load(&dirs).snapshot().policy,
+                policy(true, 0.0)
+            );
         }
     }
 
@@ -702,7 +887,10 @@ mod tests {
         let (_root, dirs) = fixture();
         let control = seeded(&dirs);
         let generation = control.snapshot().generation;
-        assert_eq!(control.mutate_key(|| Err(DesktopError::KeyWrite)), Err(DesktopError::KeyWrite));
+        assert_eq!(
+            control.mutate_key(|| Err(DesktopError::KeyWrite)),
+            Err(DesktopError::KeyWrite)
+        );
         let failed = control.snapshot();
         assert_eq!(failed.generation, generation + 1);
         assert!(!failed.policy.enabled);
@@ -713,7 +901,10 @@ mod tests {
         assert!(control.snapshot().error.is_some());
         assert!(!control.snapshot().mutation_pending);
         assert!(!control.snapshot().policy.enabled);
-        assert_eq!(DesktopControl::load(&dirs).snapshot().policy, policy(true, 0.04));
+        assert_eq!(
+            DesktopControl::load(&dirs).snapshot().policy,
+            policy(true, 0.04)
+        );
         control.save_policy(policy(true, 0.0)).unwrap();
         assert!(!control.snapshot().failure_latched);
         assert_eq!(control.snapshot().policy, policy(true, 0.0));
@@ -748,13 +939,24 @@ mod tests {
         let before = fs::read(dirs.config.join("jev-policy.json")).unwrap();
         fs::write(dirs.config.join("settings.json"), b"settings sentinel").unwrap();
         let _unsaved_draft = policy(false, 99.0);
-        control.mutate_key(|| {
-            fs::write(dirs.config.join("secrets.json"), b"fake-key-B")
-                .map_err(|_| DesktopError::KeyWrite)
-        }).unwrap();
-        assert_eq!(fs::read(dirs.config.join("secrets.json")).unwrap(), b"fake-key-B");
-        assert_eq!(fs::read(dirs.config.join("jev-policy.json")).unwrap(), before);
-        assert_eq!(fs::read(dirs.config.join("settings.json")).unwrap(), b"settings sentinel");
+        control
+            .mutate_key(|| {
+                fs::write(dirs.config.join("secrets.json"), b"fake-key-B")
+                    .map_err(|_| DesktopError::KeyWrite)
+            })
+            .unwrap();
+        assert_eq!(
+            fs::read(dirs.config.join("secrets.json")).unwrap(),
+            b"fake-key-B"
+        );
+        assert_eq!(
+            fs::read(dirs.config.join("jev-policy.json")).unwrap(),
+            before
+        );
+        assert_eq!(
+            fs::read(dirs.config.join("settings.json")).unwrap(),
+            b"settings sentinel"
+        );
         assert_eq!(control.snapshot().policy, policy(true, 0.04));
         assert_eq!(control.snapshot().generation, 1);
     }
@@ -762,8 +964,11 @@ mod tests {
     #[test]
     fn desktop_duplicate_policy_fields_are_rejected() {
         let (_root, dirs) = fixture();
-        fs::write(dirs.config.join("jev-policy.json"),
-            br#"{"enabled":true,"enabled":false}"#).unwrap();
+        fs::write(
+            dirs.config.join("jev-policy.json"),
+            br#"{"enabled":true,"enabled":false}"#,
+        )
+        .unwrap();
         let state = DesktopControl::load(&dirs).snapshot();
         assert_eq!(state.policy, policy(false, 0.0));
         assert_eq!(state.error, Some(DesktopError::InvalidPolicy));
@@ -811,12 +1016,21 @@ mod tests {
         let control = seeded(&dirs);
         control.state().generation = u64::MAX;
         let mut called = false;
-        assert_eq!(control.mutate_key(|| { called = true; Ok(()) }), Err(DesktopError::GenerationExhausted));
+        assert_eq!(
+            control.mutate_key(|| {
+                called = true;
+                Ok(())
+            }),
+            Err(DesktopError::GenerationExhausted)
+        );
         assert!(!called);
         assert_eq!(control.snapshot().generation, u64::MAX);
         assert!(control.snapshot().failure_latched);
         assert!(!control.snapshot().policy.enabled);
-        assert_eq!(control.save_policy(policy(true, 1.0)), Err(DesktopError::GenerationExhausted));
+        assert_eq!(
+            control.save_policy(policy(true, 1.0)),
+            Err(DesktopError::GenerationExhausted)
+        );
     }
 
     #[test]
@@ -827,15 +1041,24 @@ mod tests {
         let (entered_tx, entered_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
         let first = Arc::clone(&control);
-        let worker = std::thread::spawn(move || first.mutate_key(|| {
-            entered_tx.send(()).unwrap();
-            release_rx.recv_timeout(Duration::from_secs(5)).map_err(|_| DesktopError::KeyWrite)
-        }));
-        entered_rx.recv_timeout(Duration::from_secs(2)).expect("production hook must execute");
+        let worker = std::thread::spawn(move || {
+            first.mutate_key(|| {
+                entered_tx.send(()).unwrap();
+                release_rx
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|_| DesktopError::KeyWrite)
+            })
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("production hook must execute");
         let (snapshot_tx, snapshot_rx) = mpsc::channel();
         let reader = Arc::clone(&control);
-        let reader_thread = std::thread::spawn(move || snapshot_tx.send(reader.snapshot()).unwrap());
-        let pending = snapshot_rx.recv_timeout(Duration::from_secs(2)).expect("snapshot must not wait for disk I/O");
+        let reader_thread =
+            std::thread::spawn(move || snapshot_tx.send(reader.snapshot()).unwrap());
+        let pending = snapshot_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("snapshot must not wait for disk I/O");
         assert_eq!(pending.generation, initial + 1);
         assert!(pending.mutation_pending);
         assert!(!pending.policy.enabled);
@@ -848,11 +1071,19 @@ mod tests {
             second_tx.send(result).unwrap();
         });
         started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(second_rx.recv_timeout(Duration::from_millis(100)), Err(mpsc::RecvTimeoutError::Timeout)),
-            "policy save must serialize behind pending key I/O");
+        assert!(
+            matches!(
+                second_rx.recv_timeout(Duration::from_millis(100)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ),
+            "policy save must serialize behind pending key I/O"
+        );
         release_tx.send(()).unwrap();
         worker.join().unwrap().unwrap();
-        second_rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
+        second_rx
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap();
         second_worker.join().unwrap();
         reader_thread.join().unwrap();
         assert_eq!(control.snapshot().generation, initial + 2);

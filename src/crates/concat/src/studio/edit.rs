@@ -581,7 +581,14 @@ impl Studio {
 
     pub fn echo_clip_mut(&mut self, id: &str) -> Option<&mut Clip> {
         // All visual echo mutation goes through this mutable access boundary.
-        if self.echo.as_ref()?.active().clips.iter().any(|clip| clip.id == id) {
+        if self
+            .echo
+            .as_ref()?
+            .active()
+            .clips
+            .iter()
+            .any(|clip| clip.id == id)
+        {
             self.invalidate_preview();
         }
         self.echo.as_mut()?.active_mut().clip_mut(id)

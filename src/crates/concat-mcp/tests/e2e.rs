@@ -55,7 +55,9 @@ impl Agent {
             command.env(key, value);
         }
         if let Some(path) = log {
-            command.stderr(Stdio::from(std::fs::File::create(path).expect("scratch log")));
+            command.stderr(Stdio::from(
+                std::fs::File::create(path).expect("scratch log"),
+            ));
         }
         let mut child = command.spawn().expect("the MCP server starts");
         let input = child.stdin.take().expect("stdin");
@@ -801,12 +803,13 @@ fn jev_status_reads_the_agents_key_and_leaves_no_trace() {
         let capabilities = version["structuredContent"]["capabilities"].to_string();
         assert!(capabilities.contains("\"jev\""), "{capabilities}");
 
-        let (notes, reply) = agent.ask(
-            "tools/call",
-            json!({"name": "jev_status", "arguments": {}}),
-        );
+        let (notes, reply) =
+            agent.ask("tools/call", json!({"name": "jev_status", "arguments": {}}));
         for message in notes.iter().chain(std::iter::once(&reply)) {
-            assert!(!message.to_string().contains(KEY), "fake key leaked in MCP traffic");
+            assert!(
+                !message.to_string().contains(KEY),
+                "fake key leaked in MCP traffic"
+            );
         }
         let result = reply["result"].clone();
         assert_eq!(result["isError"], false, "status tool must succeed");
@@ -818,9 +821,12 @@ fn jev_status_reads_the_agents_key_and_leaves_no_trace() {
                 assert_eq!(status["state"], "disabled", "{result}");
                 assert_eq!(status["reason"], "no_key", "{result}");
                 let effects = agent.tool("effects_list", json!({"query": "馬賽克"}));
-                assert_eq!(effects["structuredContent"], json!({
-                    "packages": [], "jev": {"state": "fallback", "reason": "no_key"}
-                }));
+                assert_eq!(
+                    effects["structuredContent"],
+                    json!({
+                        "packages": [], "jev": {"state": "fallback", "reason": "no_key"}
+                    })
+                );
                 for block in effects["content"].as_array().expect("MCP search content") {
                     if let Some(text) = block["text"].as_str() {
                         assert!(!text.contains(KEY));
@@ -832,9 +838,15 @@ fn jev_status_reads_the_agents_key_and_leaves_no_trace() {
                 assert!(status.get("reason").is_none(), "{result}");
             }
         }
-        assert!(!result.to_string().contains(KEY), "fake key leaked in MCP result");
+        assert!(
+            !result.to_string().contains(KEY),
+            "fake key leaked in MCP result"
+        );
         assert!(status.is_object(), "structured status must be present");
-        assert!(!status.to_string().contains(KEY), "fake key leaked in structuredContent");
+        assert!(
+            !status.to_string().contains(KEY),
+            "fake key leaked in structuredContent"
+        );
         let content = result["content"].as_array().expect("MCP content");
         assert!(content.iter().any(|block| block["text"].is_string()));
         for block in content {

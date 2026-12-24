@@ -861,7 +861,10 @@ fn older_descriptor_revision_is_described_only_for_every_owner() {
             answer.items[0].bound_roles
         );
         assert!(
-            answer.items[0].block.as_deref().is_some_and(|b| !b.is_empty()),
+            answer.items[0]
+                .block
+                .as_deref()
+                .is_some_and(|b| !b.is_empty()),
             "older {id} says why it cannot bind"
         );
         let listed = discover(&list_query(vec![descriptor]));

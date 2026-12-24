@@ -175,7 +175,9 @@ impl Studio {
     /// untouched clip carries nothing. A wheel's puck and master are knobs
     /// of their own here, `<key>.x`, `<key>.y` and `<key>.m`.
     pub fn adjust_set(&mut self, key: &str, value: f32) {
-        let point = self.key_point().map(|(clip, at)| (at, self.key_tolerance(clip)));
+        let point = self
+            .key_point()
+            .map(|(clip, at)| (at, self.key_tolerance(clip)));
         self.edit_adjust_link(|link, shown| match point {
             // A knob that rides is edited where the playhead is: the value
             // becomes the key there, put on if there was none. Setting the
@@ -564,11 +566,13 @@ impl Studio {
             .iter()
             .filter_map(|(name, default)| {
                 if on {
-                    link.key_at_with_tolerance(name, at, tolerance).map(|_| Command::ClearEffectKey {
-                        clip_id: clip_id.clone(),
-                        entry,
-                        key: name.clone(),
-                        at,
+                    link.key_at_with_tolerance(name, at, tolerance).map(|_| {
+                        Command::ClearEffectKey {
+                            clip_id: clip_id.clone(),
+                            entry,
+                            key: name.clone(),
+                            at,
+                        }
                     })
                 } else {
                     Some(Command::SetEffectKey {
@@ -626,7 +630,8 @@ impl Studio {
             return;
         };
         let tolerance = self.key_tolerance(&clip);
-        let (prev, next) = clip.video_effects[entry].keys_around_with_tolerance(&name, at, tolerance);
+        let (prev, next) =
+            clip.video_effects[entry].keys_around_with_tolerance(&name, at, tolerance);
         let Some(target) = (if delta < 0 { prev } else { next }) else {
             return;
         };
@@ -645,7 +650,9 @@ impl Studio {
     /// the strip is put away while one is running - see `shelves`.
     pub fn library_query(&mut self, shelf: i32, text: &str) {
         if let Some(view) = self.library_at(shelf) {
-            if view.query == text { return; }
+            if view.query == text {
+                return;
+            }
             view.query = text.to_owned();
             self.search_after_pause(shelf as usize);
         }

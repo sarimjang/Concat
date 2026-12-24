@@ -123,8 +123,7 @@ pub fn identity(path: &Path) -> Result<FileIdentity, InvalidReason> {
 fn directory(path: &Path, required: bool) -> Result<Option<PathBuf>, String> {
     let canonical = directory_metadata(path, required)?;
     if let Some(path) = &canonical {
-        std::fs::read_dir(path)
-            .map_err(|e| format!("cannot read root {}: {e}", path.display()))?;
+        std::fs::read_dir(path).map_err(|e| format!("cannot read root {}: {e}", path.display()))?;
     }
     Ok(canonical)
 }
@@ -167,29 +166,51 @@ pub(crate) fn cached_selection_current(
         if let Some(root) = managed {
             let candidate = root.join(manifest.file);
             match std::fs::symlink_metadata(&candidate) {
-                Ok(_) => return Ok(model.provenance == Provenance::Managed
-                    && model.path.starts_with(&root)
-                    && candidate.canonicalize().ok().as_ref() == Some(&model.path)),
+                Ok(_) => {
+                    return Ok(model.provenance == Provenance::Managed
+                        && model.path.starts_with(&root)
+                        && candidate.canonicalize().ok().as_ref() == Some(&model.path));
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(_) => return Ok(false),
             }
         }
-        if model.provenance != Provenance::HuggingFaceBorrowed { return Ok(false); }
-        let Some(hub) = env.hub()? else { return Ok(false); };
-        let Some(hub) = directory_metadata(&hub, false)? else { return Ok(false); };
-        let Some(repo) = directory_metadata(&hub.join(REPO), false)? else { return Ok(false); };
-        if !repo.starts_with(&hub) || !model.path.starts_with(&repo) { return Ok(false); }
-        let Some(snapshots) = directory_metadata(&repo.join("snapshots"), false)? else { return Ok(false); };
-        if !snapshots.starts_with(&repo) { return Ok(false); }
+        if model.provenance != Provenance::HuggingFaceBorrowed {
+            return Ok(false);
+        }
+        let Some(hub) = env.hub()? else {
+            return Ok(false);
+        };
+        let Some(hub) = directory_metadata(&hub, false)? else {
+            return Ok(false);
+        };
+        let Some(repo) = directory_metadata(&hub.join(REPO), false)? else {
+            return Ok(false);
+        };
+        if !repo.starts_with(&hub) || !model.path.starts_with(&repo) {
+            return Ok(false);
+        }
+        let Some(snapshots) = directory_metadata(&repo.join("snapshots"), false)? else {
+            return Ok(false);
+        };
+        if !snapshots.starts_with(&repo) {
+            return Ok(false);
+        }
         // Check only the selected reference and its known ancestors. If it
         // vanished, a worker may find another revision; the UI must not scan.
         let reference = &model.reference_path;
-        let Some(revision) = reference.parent() else { return Ok(false); };
-        Ok(reference.file_name() == Some(std::ffi::OsStr::new(manifest.file))
-            && revision.parent() == Some(snapshots.as_path())
-            && std::fs::symlink_metadata(revision).is_ok_and(|m| m.is_dir())
-            && revision.canonicalize().is_ok_and(|path| path.starts_with(&snapshots))
-            && reference.canonicalize().ok().as_ref() == Some(&model.path))
+        let Some(revision) = reference.parent() else {
+            return Ok(false);
+        };
+        Ok(
+            reference.file_name() == Some(std::ffi::OsStr::new(manifest.file))
+                && revision.parent() == Some(snapshots.as_path())
+                && std::fs::symlink_metadata(revision).is_ok_and(|m| m.is_dir())
+                && revision
+                    .canonicalize()
+                    .is_ok_and(|path| path.starts_with(&snapshots))
+                && reference.canonicalize().ok().as_ref() == Some(&model.path),
+        )
     };
     current().unwrap_or(false)
 }
@@ -381,24 +402,62 @@ mod tests {
             std::fs::remove_file(path).unwrap();
             std::os::unix::fs::symlink(&blob, path).unwrap();
         }
-        let model = resolve(&manifest(), &managed, false, &env).unwrap().model.unwrap();
-        assert!(cached_selection_current(&model, &manifest(), &managed, false, &env));
+        let model = resolve(&manifest(), &managed, false, &env)
+            .unwrap()
+            .model
+            .unwrap();
+        assert!(cached_selection_current(
+            &model,
+            &manifest(),
+            &managed,
+            false,
+            &env
+        ));
         std::fs::rename(&first, first.with_extension("moved")).unwrap();
         assert_eq!(identity(&blob).unwrap(), model.identity);
-        assert!(!cached_selection_current(&model, &manifest(), &managed, false, &env), "UI must not search another revision to repair a lost reference");
-        let model = resolve(&manifest(), &managed, false, &env).unwrap().model.unwrap();
-        assert!(cached_selection_current(&model, &manifest(), &managed, false, &env));
-        assert_eq!(model.reference_path, second.parent().unwrap().canonicalize().unwrap().join(manifest().file));
+        assert!(
+            !cached_selection_current(&model, &manifest(), &managed, false, &env),
+            "UI must not search another revision to repair a lost reference"
+        );
+        let model = resolve(&manifest(), &managed, false, &env)
+            .unwrap()
+            .model
+            .unwrap();
+        assert!(cached_selection_current(
+            &model,
+            &manifest(),
+            &managed,
+            false,
+            &env
+        ));
+        assert_eq!(
+            model.reference_path,
+            second
+                .parent()
+                .unwrap()
+                .canonicalize()
+                .unwrap()
+                .join(manifest().file)
+        );
         let revision = second.parent().unwrap();
         let moved = root.join("moved-revision");
         std::fs::rename(revision, &moved).unwrap();
         std::os::unix::fs::symlink(&moved, revision).unwrap();
         assert_eq!(second.canonicalize().unwrap(), model.path);
-        assert!(!cached_selection_current(&model, &manifest(), &managed, false, &env), "revision directory symlinks must not be admitted");
+        assert!(
+            !cached_selection_current(&model, &manifest(), &managed, false, &env),
+            "revision directory symlinks must not be admitted"
+        );
         std::fs::remove_file(revision).unwrap();
         std::fs::rename(&moved, revision).unwrap();
         std::fs::remove_file(&second).unwrap();
-        assert!(!cached_selection_current(&model, &manifest(), &managed, false, &env));
+        assert!(!cached_selection_current(
+            &model,
+            &manifest(),
+            &managed,
+            false,
+            &env
+        ));
         assert!(blob.exists());
         std::fs::remove_dir_all(root).unwrap();
     }

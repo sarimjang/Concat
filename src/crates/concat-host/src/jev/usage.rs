@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Read-only, credential-independent local usage projection.
-use crate::AppDirs;
 use super::Spend;
+use crate::AppDirs;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct UsageSnapshot {
@@ -13,7 +13,10 @@ impl UsageSnapshot {
     /// A terminal reader failure still has a known UTC month. No file or
     /// credential access is needed to produce this projection.
     pub fn unknown() -> Self {
-        Self { month: super::ledger::month(std::time::SystemTime::now()), spend: None }
+        Self {
+            month: super::ledger::month(std::time::SystemTime::now()),
+            spend: None,
+        }
     }
 }
 
@@ -33,8 +36,8 @@ fn read_usage_at(dirs: &AppDirs, budget: f64, now: std::time::SystemTime) -> Usa
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::ledger::{self, Ledger};
+    use super::*;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     fn fixture_time() -> SystemTime {
@@ -69,7 +72,10 @@ mod tests {
         assert!((spend.usd - 0.042000042).abs() < 1e-12);
         assert_eq!(spend.budget_usd, 7.25);
         assert_eq!(std::fs::read(ledger.file(now)).unwrap(), before);
-        assert_eq!(std::fs::read_to_string(secret_file).unwrap(), "invalid fake credentials file");
+        assert_eq!(
+            std::fs::read_to_string(secret_file).unwrap(),
+            "invalid fake credentials file"
+        );
         assert!(!dirs.config.join("jev-policy.json").exists());
     }
 
@@ -79,7 +85,9 @@ mod tests {
             let root = tempfile::tempdir().unwrap();
             let dirs = AppDirs::under(root.path());
             let now = fixture_time();
-            Ledger::new(&dirs).record(now, "jev-1.14.0", tokens).unwrap();
+            Ledger::new(&dirs)
+                .record(now, "jev-1.14.0", tokens)
+                .unwrap();
             let spend = read_usage_at(&dirs, 1.0, now).spend.unwrap();
             assert_eq!(spend.input_tokens, tokens);
             assert_eq!(spend.usd, expected);
@@ -105,9 +113,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(root.path());
         let control = super::super::DesktopControl::load(&dirs);
-        control.save_policy(super::super::DesktopPolicy {
-            enabled: true, monthly_budget_usd: 7.25,
-        }).unwrap();
+        control
+            .save_policy(super::super::DesktopPolicy {
+                enabled: true,
+                monthly_budget_usd: 7.25,
+            })
+            .unwrap();
         let key = crate::secrets::Secret::new("ts_fake_unknown_usage_key").unwrap();
         crate::secrets::save_jev_key(&dirs, &key).unwrap();
         let before = control.snapshot();
@@ -122,9 +133,19 @@ mod tests {
             assert_eq!(usage.month, ledger::month(now));
             assert_eq!(control.snapshot(), before);
             assert_eq!(control.snapshot().policy.monthly_budget_usd, 7.25);
-            assert_eq!(std::fs::read(dirs.config.join("jev-policy.json")).unwrap(), policy_bytes);
-            assert_eq!(std::fs::read(dirs.config.join("secrets.json")).unwrap(), key_bytes);
-            assert!(!serde_json::to_string(&usage).unwrap().contains(key.expose()));
+            assert_eq!(
+                std::fs::read(dirs.config.join("jev-policy.json")).unwrap(),
+                policy_bytes
+            );
+            assert_eq!(
+                std::fs::read(dirs.config.join("secrets.json")).unwrap(),
+                key_bytes
+            );
+            assert!(
+                !serde_json::to_string(&usage)
+                    .unwrap()
+                    .contains(key.expose())
+            );
         }
         assert!(file.is_dir());
         assert_eq!(std::fs::read_dir(file).unwrap().count(), 0);

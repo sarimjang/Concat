@@ -169,10 +169,11 @@ fn a_preview_is_not_a_verification() {
     }
     for preview in &set.previews {
         assert!(!preview.verified);
-        assert!(set
-            .candidates
-            .iter()
-            .any(|c| c.id == preview.candidate_id && c.covered));
+        assert!(
+            set.candidates
+                .iter()
+                .any(|c| c.id == preview.candidate_id && c.covered)
+        );
     }
     assert!(
         set.candidates.iter().all(|c| !c.verified),

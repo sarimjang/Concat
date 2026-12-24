@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Real compiled widget regression, with no native backend or system clipboard.
 //! Run only through the parent test: its exact-filter child owns Slint's platform.
-use slint::{ComponentHandle, SharedString};
-use slint::platform::{self, Clipboard, Key, Platform, PlatformError, PointerEventButton,
-    WindowAdapter, WindowEvent};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use std::{cell::{Cell, RefCell}, rc::Rc, time::Duration};
+use slint::platform::{
+    self, Clipboard, Key, Platform, PlatformError, PointerEventButton, WindowAdapter, WindowEvent,
+};
+use slint::{ComponentHandle, SharedString};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 slint::slint! {
     import { JevSettings } from "../../../../ui/dialogs/jev-settings.slint";
@@ -100,12 +105,17 @@ struct Memory {
     reads: Cell<usize>,
     writes: Cell<usize>,
 }
-struct IsolatedPlatform { window: Rc<MinimalSoftwareWindow>, memory: Rc<Memory> }
+struct IsolatedPlatform {
+    window: Rc<MinimalSoftwareWindow>,
+    memory: Rc<Memory>,
+}
 impl Platform for IsolatedPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(self.window.clone())
     }
-    fn duration_since_start(&self) -> Duration { Duration::from_millis(self.memory.time.get()) }
+    fn duration_since_start(&self) -> Duration {
+        Duration::from_millis(self.memory.time.get())
+    }
     fn clipboard_text(&self, _: Clipboard) -> Option<String> {
         self.memory.reads.set(self.memory.reads.get() + 1);
         Some(self.memory.clipboard.borrow().clone())
@@ -129,26 +139,45 @@ impl Rig {
         let memory = Rc::new(Memory::default());
         *memory.clipboard.borrow_mut() = SENTINEL.into();
         platform::set_platform(Box::new(IsolatedPlatform {
-            window: window.clone(), memory: memory.clone(),
-        })).expect("install isolated platform before constructing any Slint component");
+            window: window.clone(),
+            memory: memory.clone(),
+        }))
+        .expect("install isolated platform before constructing any Slint component");
         let ui = SecretHarness::new().unwrap();
         let saved = Rc::new(RefCell::new(Vec::new()));
         let draft = Rc::new(Cell::new(false));
-        ui.on_saved({ let saved = saved.clone(); move |s| saved.borrow_mut().push(s.to_string()) });
-        ui.on_draft({ let draft = draft.clone(); move |v| draft.set(v) });
+        ui.on_saved({
+            let saved = saved.clone();
+            move |s| saved.borrow_mut().push(s.to_string())
+        });
+        ui.on_draft({
+            let draft = draft.clone();
+            move |v| draft.set(v)
+        });
         window.set_size(slint::PhysicalSize::new(600, 900));
         ui.show().unwrap(); // MinimalSoftwareWindow only; does not open a native window.
         window.dispatch_event(WindowEvent::WindowActiveChanged(true));
-        let rig = Self { ui, window, memory, saved, draft };
+        let rig = Self {
+            ui,
+            window,
+            memory,
+            saved,
+            draft,
+        };
         rig.ui.set_opened(true);
         rig.settle();
         rig
     }
     fn frame(&self) -> slint::SharedPixelBuffer<slint::Rgb8Pixel> {
         platform::update_timers_and_animations();
-        let mut pixels = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(600, self.ui.get_render_height() as u32);
+        let mut pixels = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(
+            600,
+            self.ui.get_render_height() as u32,
+        );
         self.window.request_redraw();
-        assert!(self.window.draw_if_needed(|renderer| { renderer.render(pixels.make_mut_slice(), 600); }));
+        assert!(self.window.draw_if_needed(|renderer| {
+            renderer.render(pixels.make_mut_slice(), 600);
+        }));
         pixels
     }
     fn settle(&self) {
@@ -167,22 +196,34 @@ impl Rig {
         self.memory.time.set(self.memory.time.get() + 600);
         platform::update_timers_and_animations();
         let position = slint::LogicalPosition::new(x, y);
-        self.window.dispatch_event(WindowEvent::PointerMoved { position });
-        self.window.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
-        self.window.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        self.window
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        self.window.dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        self.window.dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
         self.frame();
     }
     fn key(&self, text: impl Into<SharedString>) {
         let text = text.into();
-        self.window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        self.window.dispatch_event(WindowEvent::KeyReleased { text });
+        self.window
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        self.window
+            .dispatch_event(WindowEvent::KeyReleased { text });
         self.frame();
     }
     fn chord(&self, modifier: Key, key: impl Into<SharedString>) {
         let modifier: SharedString = modifier.into();
-        self.window.dispatch_event(WindowEvent::KeyPressed { text: modifier.clone() });
+        self.window.dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.clone(),
+        });
         self.key(key);
-        self.window.dispatch_event(WindowEvent::KeyReleased { text: modifier });
+        self.window
+            .dispatch_event(WindowEvent::KeyReleased { text: modifier });
     }
     fn input_top(&self) -> f32 {
         // Derive geometry from the real rendered field, not font-dependent header
@@ -198,12 +239,23 @@ impl Rig {
         let mut runs = Vec::new();
         let mut y = 0;
         while y < 900 {
-            if !matches(y) { y += 1; continue; }
+            if !matches(y) {
+                y += 1;
+                continue;
+            }
             let start = y;
-            while y < 900 && matches(y) { y += 1; }
-            if y - start == 34 { runs.push(start); }
+            while y < 900 && matches(y) {
+                y += 1;
+            }
+            if y - start == 34 {
+                runs.push(start);
+            }
         }
-        assert_eq!(runs.len(), 1, "expected one rendered 34px secret field; layout changed");
+        assert_eq!(
+            runs.len(),
+            1,
+            "expected one rendered 34px secret field; layout changed"
+        );
         runs[0] as f32
     }
     fn check_button_y(&self) -> f32 {
@@ -221,12 +273,23 @@ impl Rig {
         let mut runs = Vec::new();
         let mut y = 0;
         while y < 800 {
-            if !matches(y) { y += 1; continue; }
+            if !matches(y) {
+                y += 1;
+                continue;
+            }
             let start = y;
-            while y < 800 && matches(y) { y += 1; }
-            if y - start == 26 { runs.push(start); }
+            while y < 800 && matches(y) {
+                y += 1;
+            }
+            if y - start == 26 {
+                runs.push(start);
+            }
         }
-        assert_eq!(runs.len(), 1, "expected one full-width connection-check button");
+        assert_eq!(
+            runs.len(),
+            1,
+            "expected one full-width connection-check button"
+        );
         runs[0] as f32 + 13.
     }
     fn type_draft(&self, text: &str) -> f32 {
@@ -234,7 +297,10 @@ impl Rig {
         self.click(60., top + 17.);
         self.draft.set(false);
         self.key(text);
-        assert!(self.draft.get(), "pointer must focus the actual password input");
+        assert!(
+            self.draft.get(),
+            "pointer must focus the actual password input"
+        );
         top
     }
     fn save(&self, top: f32, reveal_extra: f32) {
@@ -245,8 +311,16 @@ impl Rig {
     }
     fn clipboard_untouched(&self) {
         assert_eq!(&*self.memory.clipboard.borrow(), SENTINEL);
-        assert_eq!(self.memory.writes.get(), 0, "even writing an empty clipboard is forbidden");
-        assert_eq!(self.memory.reads.get(), 0, "copy/cut must not read a clipboard either");
+        assert_eq!(
+            self.memory.writes.get(),
+            0,
+            "even writing an empty clipboard is forbidden"
+        );
+        assert_eq!(
+            self.memory.reads.get(),
+            0,
+            "copy/cut must not read a clipboard either"
+        );
     }
     fn undo_cannot_restore(&self, replacement: &str) {
         let top = self.input_top();
@@ -254,7 +328,11 @@ impl Rig {
         self.chord(shortcut_modifier(), "z");
         let before = self.saved.borrow().len();
         self.save(top, 0.);
-        assert_eq!(self.saved.borrow().len(), before, "Undo revived a submitted/reset/closed draft");
+        assert_eq!(
+            self.saved.borrow().len(),
+            before,
+            "Undo revived a submitted/reset/closed draft"
+        );
         // Do not select-all: any resurrected bytes would contaminate this payload.
         let top = self.type_draft(replacement);
         self.save(top, 0.);
@@ -284,11 +362,19 @@ fn real_widget_secret_lifecycle() {
         let name = name.split_once("::").unwrap().1; // libtest omits crate name
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture", "--test-threads=1"])
-            .env(CHILD, "1").output().unwrap();
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "isolated widget test failed:\n{stdout}\n{stderr}");
-        assert!(stdout.contains("1 passed;"), "exact filter must execute one test:\n{stdout}");
+        assert!(
+            output.status.success(),
+            "isolated widget test failed:\n{stdout}\n{stderr}"
+        );
+        assert!(
+            stdout.contains("1 passed;"),
+            "exact filter must execute one test:\n{stdout}"
+        );
         return;
     }
     let rig = Rig::new();
@@ -296,7 +382,11 @@ fn real_widget_secret_lifecycle() {
     let check_y = rig.check_button_y();
     let check_offset = check_y - rig.input_top();
     rig.click(300., check_y);
-    assert_eq!(rig.ui.get_checks(), 1, "explicit check button must dispatch");
+    assert_eq!(
+        rig.ui.get_checks(),
+        1,
+        "explicit check button must dispatch"
+    );
     rig.ui.set_check_draft(true);
     rig.settle();
     rig.click(300., rig.input_top() + check_offset);
@@ -305,24 +395,39 @@ fn real_widget_secret_lifecycle() {
     rig.ui.set_busy(true);
     rig.settle();
     rig.click(300., rig.input_top() + check_offset);
-    assert_eq!(rig.ui.get_checks(), 1, "pending mutation must block checking");
+    assert_eq!(
+        rig.ui.get_checks(),
+        1,
+        "pending mutation must block checking"
+    );
     rig.ui.set_busy(false);
     rig.settle();
     // Prove that Copy reaches this very platform's in-memory clipboard for an
     // ordinary editable input; password suppression must not pass because the
     // dispatch/clipboard plumbing is dead. Never access the OS clipboard.
-    assert!(rig.ui.get_content_height() < 850., "clipboard control must not overlap settings");
+    assert!(
+        rig.ui.get_content_height() < 850.,
+        "clipboard control must not overlap settings"
+    );
     rig.click(60., 865.);
     rig.key("fake-normal-copy-control");
     rig.chord(shortcut_modifier(), "a");
     let writes_before_copy = rig.memory.writes.get();
     rig.chord(shortcut_modifier(), "c");
-    assert!(rig.memory.writes.get() > writes_before_copy,
-        "Copy on an ordinary input must call the in-memory platform");
-    assert_eq!(&*rig.memory.clipboard.borrow(), "fake-normal-copy-control",
-        "select-all and Copy must capture the entire ordinary input");
+    assert!(
+        rig.memory.writes.get() > writes_before_copy,
+        "Copy on an ordinary input must call the in-memory platform"
+    );
+    assert_eq!(
+        &*rig.memory.clipboard.borrow(),
+        "fake-normal-copy-control",
+        "select-all and Copy must capture the entire ordinary input"
+    );
     assert!(rig.saved.borrow().is_empty());
-    assert!(!rig.draft.get(), "ordinary control must not emit secret draft callbacks");
+    assert!(
+        !rig.draft.get(),
+        "ordinary control must not emit secret draft callbacks"
+    );
     *rig.memory.clipboard.borrow_mut() = SENTINEL.into();
     rig.memory.reads.set(0);
     rig.memory.writes.set(0);
@@ -330,15 +435,21 @@ fn real_widget_secret_lifecycle() {
     // negative security assertions pass vacuously.
     let top = rig.type_draft("fake-undo-control");
     rig.chord(shortcut_modifier(), "z");
-    assert!(!rig.draft.get(), "Undo must edit this same live input back to empty");
+    assert!(
+        !rig.draft.get(),
+        "Undo must edit this same live input back to empty"
+    );
     rig.save(top, 0.);
     assert!(rig.saved.borrow().is_empty());
     let top = rig.type_draft("fake-selection-control");
     rig.chord(shortcut_modifier(), "a");
     rig.key("selected-replacement");
     rig.save(top, 0.);
-    assert_eq!(&*rig.saved.borrow(), &["selected-replacement".to_string()],
-        "select-all must replace the entire draft");
+    assert_eq!(
+        &*rig.saved.borrow(),
+        &["selected-replacement".to_string()],
+        "select-all must replace the entire draft"
+    );
     // Busy does not discard a separate unsaved key draft, but prevents edits
     // and submission. Re-measure because the budget field becomes plain Text.
     rig.reset();
@@ -350,30 +461,48 @@ fn real_widget_secret_lifecycle() {
     rig.click(60., busy_top + 17.);
     rig.key("must-not-be-inserted");
     rig.save(busy_top, 0.);
-    assert_eq!(rig.saved.borrow().len(), before, "busy Save must not dispatch");
+    assert_eq!(
+        rig.saved.borrow().len(),
+        before,
+        "busy Save must not dispatch"
+    );
     rig.ui.set_busy(false);
     rig.settle();
     rig.save(rig.input_top(), 0.);
     assert_eq!(rig.saved.borrow().len(), before + 1);
-    assert_eq!(rig.saved.borrow().last().unwrap(), "fake-draft-during-policy-write");
+    assert_eq!(
+        rig.saved.borrow().last().unwrap(),
+        "fake-draft-during-policy-write"
+    );
     for revealed in [false, true] {
         rig.reset();
-        let text = if revealed { "fake-revealed-draft" } else { "fake-masked-draft" };
+        let text = if revealed {
+            "fake-revealed-draft"
+        } else {
+            "fake-masked-draft"
+        };
         let top = rig.type_draft(text);
         let height = rig.ui.get_content_height();
         let extra = if revealed {
             rig.click(300., top + 56.); // 34 + 8 + half of reveal Button
             let extra = rig.ui.get_content_height() - height;
-            assert!(extra > 8., "Reveal must actually mount the real nonselectable Text");
+            assert!(
+                extra > 8.,
+                "Reveal must actually mount the real nonselectable Text"
+            );
             extra
-        } else { 0. };
+        } else {
+            0.
+        };
         // Focus/select the editor even while the extra Text is revealed.
         rig.click(60., top + 17.);
         for modifier in [Key::Control, Key::Meta] {
             // Dispatch uses normalized Control for selection. Raw Meta+A is
             // ordinary text input here and would replace the selected draft.
             rig.chord(shortcut_modifier(), "a");
-            for key in ["c", "C", "x", "X"] { rig.chord(modifier.clone(), key); }
+            for key in ["c", "C", "x", "X"] {
+                rig.chord(modifier.clone(), key);
+            }
             rig.chord(modifier, Key::Insert);
         }
         rig.chord(Key::Shift, Key::Delete);
@@ -381,9 +510,17 @@ fn real_widget_secret_lifecycle() {
         if revealed {
             // Attempt selection/copy on the revealed Text itself, not just input.
             let position = slint::LogicalPosition::new(45., top + 82.);
-            rig.window.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
-            rig.window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(500., top + 82.) });
-            rig.window.dispatch_event(WindowEvent::PointerReleased { position: slint::LogicalPosition::new(500., top + 82.), button: PointerEventButton::Left });
+            rig.window.dispatch_event(WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Left,
+            });
+            rig.window.dispatch_event(WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(500., top + 82.),
+            });
+            rig.window.dispatch_event(WindowEvent::PointerReleased {
+                position: slint::LogicalPosition::new(500., top + 82.),
+                button: PointerEventButton::Left,
+            });
             for modifier in [Key::Control, Key::Meta] {
                 rig.chord(modifier.clone(), "c");
                 rig.chord(modifier, "x");
@@ -393,7 +530,11 @@ fn real_widget_secret_lifecycle() {
         let before = rig.saved.borrow().len();
         rig.save(top, extra);
         assert_eq!(rig.saved.borrow().len(), before + 1, "Save click missed");
-        assert_eq!(rig.saved.borrow().last().unwrap(), text, "Cut must not alter the draft");
+        assert_eq!(
+            rig.saved.borrow().last().unwrap(),
+            text,
+            "Cut must not alter the draft"
+        );
         rig.undo_cannot_restore("fresh-after-submit");
     }
     rig.type_draft("fake-before-backend-reset");
@@ -418,42 +559,67 @@ fn composed_private_key_lifecycle(rig: &Rig) {
     use std::{fs, sync::Arc};
     struct Files(AppDirs);
     impl Drop for Files {
-        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0.config); }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0.config);
+        }
     }
     let root = std::env::temp_dir().join(format!("concat-widget-composed-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let files = Files(AppDirs { config: root.clone(), data: root.clone() });
-    fs::write(root.join("secrets.json"), br#"{"jevApiKey":"fake-stored-A","other":"other-sentinel"}"#).unwrap();
+    let files = Files(AppDirs {
+        config: root.clone(),
+        data: root.clone(),
+    });
+    fs::write(
+        root.join("secrets.json"),
+        br#"{"jevApiKey":"fake-stored-A","other":"other-sentinel"}"#,
+    )
+    .unwrap();
     let control = Arc::new(DesktopControl::load(&files.0));
     let state = Rc::new(RefCell::new(State::new(control.snapshot())));
     state.borrow_mut().open(control.snapshot());
     rig.ui.on_draft({
-        let state = state.clone(); let control = control.clone(); let draft = rig.draft.clone();
+        let state = state.clone();
+        let control = control.clone();
+        let draft = rig.draft.clone();
         move |present| {
             draft.set(present);
-            state.borrow_mut().event(Event::DraftPresent(present), control.snapshot());
+            state
+                .borrow_mut()
+                .event(Event::DraftPresent(present), control.snapshot());
         }
     });
     rig.ui.on_saved({
-        let state = state.clone(); let control = control.clone();
-        let dirs = files.0.clone(); let saved = rig.saved.clone();
+        let state = state.clone();
+        let control = control.clone();
+        let dirs = files.0.clone();
+        let saved = rig.saved.clone();
         move |text| {
             saved.borrow_mut().push(text.to_string());
-            let (op, ticket, secret) = jev::accept_key(&mut state.borrow_mut(), &control, text.as_str()).unwrap();
-            let result = jev::run_key(ticket, || concat_host::secrets::save_jev_key(&dirs, &secret));
-            state.borrow_mut().event(Event::Finished(op, result), control.snapshot());
+            let (op, ticket, secret) =
+                jev::accept_key(&mut state.borrow_mut(), &control, text.as_str()).unwrap();
+            let result = jev::run_key(ticket, || {
+                concat_host::secrets::save_jev_key(&dirs, &secret)
+            });
+            state
+                .borrow_mut()
+                .event(Event::Finished(op, result), control.snapshot());
         }
     });
     rig.ui.on_cleared({
-        let state = state.clone(); let control = control.clone(); let dirs = files.0.clone();
+        let state = state.clone();
+        let control = control.clone();
+        let dirs = files.0.clone();
         move || {
             let (op, ticket) = state.borrow_mut().begin_clear(&control).unwrap();
             let result = jev::run_key(ticket, || concat_host::secrets::forget_jev_key(&dirs));
-            state.borrow_mut().event(Event::Finished(op, result), control.snapshot());
+            state
+                .borrow_mut()
+                .event(Event::Finished(op, result), control.snapshot());
         }
     });
     let publish_reset = || {
-        rig.ui.set_reset(i32::try_from(state.borrow().view().draft_reset).unwrap());
+        rig.ui
+            .set_reset(i32::try_from(state.borrow().view().draft_reset).unwrap());
         rig.settle();
     };
     publish_reset();
@@ -465,7 +631,8 @@ fn composed_private_key_lifecycle(rig: &Rig) {
     assert!(extra > 8.);
     rig.save(top, extra);
     publish_reset();
-    let stored: serde_json::Value = serde_json::from_slice(&fs::read(root.join("secrets.json")).unwrap()).unwrap();
+    let stored: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("secrets.json")).unwrap()).unwrap();
     assert_eq!(stored["jevApiKey"], "fake-replacement-B");
     assert_eq!(stored["other"], "other-sentinel");
     let view = state.borrow().view();
@@ -475,7 +642,11 @@ fn composed_private_key_lifecycle(rig: &Rig) {
     let returned = serde_json::to_string(&view).unwrap();
     assert!(!returned.contains("fake-stored-A"));
     assert!(!returned.contains("fake-replacement-B"));
-    assert_eq!(rig.ui.get_content_height(), masked_height, "revealed Text must be removed");
+    assert_eq!(
+        rig.ui.get_content_height(),
+        masked_height,
+        "revealed Text must be removed"
+    );
     rig.undo_cannot_restore("fake-after-composed-save");
 
     let top = rig.type_draft("fake-clear-unsaved");
@@ -487,7 +658,8 @@ fn composed_private_key_lifecycle(rig: &Rig) {
     rig.settle();
     publish_reset();
     assert_eq!(state.borrow().view().outcome, Some(Outcome::Cleared));
-    let stored: serde_json::Value = serde_json::from_slice(&fs::read(root.join("secrets.json")).unwrap()).unwrap();
+    let stored: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("secrets.json")).unwrap()).unwrap();
     assert!(stored.get("jevApiKey").is_none());
     assert_eq!(stored["other"], "other-sentinel");
     assert_eq!(rig.ui.get_content_height(), masked_height);
@@ -522,13 +694,21 @@ fn composed_private_key_lifecycle(rig: &Rig) {
     publish_reset();
     assert_eq!(rig.ui.get_content_height(), masked_height);
     rig.undo_cannot_restore("fake-after-composed-close");
-    assert_eq!(rig.ui.get_checks(), checks, "key actions and close/open must never invoke check");
+    assert_eq!(
+        rig.ui.get_checks(),
+        checks,
+        "key actions and close/open must never invoke check"
+    );
     rig.clipboard_untouched();
     // This does not prove no inference from Studio's query republishing, nor
     // native layout/accessibility. Those require the owning integration layer.
 }
 
-fn project_adapter(rig: &Rig, adapter: &super::Adapter, control: &std::sync::Arc<concat_host::jev::desktop::DesktopControl>) {
+fn project_adapter(
+    rig: &Rig,
+    adapter: &super::Adapter,
+    control: &std::sync::Arc<concat_host::jev::desktop::DesktopControl>,
+) {
     use super::super::jev::Presence;
     let view = adapter.state.view();
     rig.ui.set_opened(view.open);
@@ -541,11 +721,14 @@ fn project_adapter(rig: &Rig, adapter: &super::Adapter, control: &std::sync::Arc
     rig.ui.set_check_status(adapter.check_status().into());
     rig.ui.set_status(adapter.status().into());
     rig.ui.set_budget(adapter.budget_raw.clone().into());
-    rig.ui.set_presence(crate::i18n::t(match view.presence {
-        Presence::Unknown => "settings.jevUnknown",
-        Presence::Absent => "settings.jevAbsent",
-        Presence::Present => "settings.jevPresent",
-    }).into());
+    rig.ui.set_presence(
+        crate::i18n::t(match view.presence {
+            Presence::Unknown => "settings.jevUnknown",
+            Presence::Absent => "settings.jevAbsent",
+            Presence::Present => "settings.jevPresent",
+        })
+        .into(),
+    );
     rig.ui.set_model(adapter.model().into());
     rig.ui.set_usage_month(adapter.usage_month().into());
     rig.ui.set_usage_tokens(adapter.usage_tokens().into());
@@ -558,14 +741,32 @@ fn project_adapter(rig: &Rig, adapter: &super::Adapter, control: &std::sync::Arc
 // inspect them before claiming visible localized wording or glyph coverage.
 fn save_render_evidence(rig: &Rig, adapter: &super::Adapter, locale: &str, stage: &str) {
     use std::io::Write;
-    assert!(rig.ui.get_content_height() <= rig.ui.get_render_height(), "capture must include the complete settings column");
+    assert!(
+        rig.ui.get_content_height() <= rig.ui.get_render_height(),
+        "capture must include the complete settings column"
+    );
     let pixels = rig.frame();
-    assert!(pixels.as_slice().iter().any(|p| p.r != 0 || p.g != 0 || p.b != 0), "software frame must contain rendered content");
-    let folder = std::env::temp_dir().join("jev-render-evidence")
-        .join(std::process::id().to_string()).join(locale);
+    assert!(
+        pixels
+            .as_slice()
+            .iter()
+            .any(|p| p.r != 0 || p.g != 0 || p.b != 0),
+        "software frame must contain rendered content"
+    );
+    let folder = std::env::temp_dir()
+        .join("jev-render-evidence")
+        .join(std::process::id().to_string())
+        .join(locale);
     std::fs::create_dir_all(&folder).unwrap();
-    let mut image = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{stage}.ppm"))).unwrap());
-    write!(image, "P6\n600 {}\n255\n", rig.ui.get_render_height() as u32).unwrap();
+    let mut image = std::io::BufWriter::new(
+        std::fs::File::create(folder.join(format!("{stage}.ppm"))).unwrap(),
+    );
+    write!(
+        image,
+        "P6\n600 {}\n255\n",
+        rig.ui.get_render_height() as u32
+    )
+    .unwrap();
     image.write_all(pixels.as_bytes()).unwrap();
     image.flush().unwrap();
     let metadata = serde_json::json!({
@@ -577,24 +778,46 @@ fn save_render_evidence(rig: &Rig, adapter: &super::Adapter, locale: &str, stage
         "heartbeat": rig.ui.get_heartbeats(), "contentHeight": rig.ui.get_content_height(),
         "scope": "real software-rendered JevSettings; text visibility requires image inspection; no native/Studio routing claim"
     });
-    std::fs::write(folder.join(format!("{stage}.json")), serde_json::to_vec_pretty(&metadata).unwrap()).unwrap();
+    std::fs::write(
+        folder.join(format!("{stage}.json")),
+        serde_json::to_vec_pretty(&metadata).unwrap(),
+    )
+    .unwrap();
 }
 
 fn rendered_adapter_evidence(rig: &Rig) {
-    use super::super::jev::{self, Event, Outcome, Problem, CheckOutcome};
-    use concat_host::{AppDirs, jev::desktop::{DesktopControl, DesktopPolicy}};
-    use std::{fs, io::{Read, Write}, net::TcpListener, sync::{Arc, mpsc}};
+    use super::super::jev::{self, CheckOutcome, Event, Outcome, Problem};
+    use concat_host::{
+        AppDirs,
+        jev::desktop::{DesktopControl, DesktopPolicy},
+    };
+    use std::{
+        fs,
+        io::{Read, Write},
+        net::TcpListener,
+        sync::{Arc, mpsc},
+    };
     let _language = crate::i18n::language_lock();
     // The earlier composed fixture has been removed. Projection/reset must
     // not call back into its captured State or storage paths.
     rig.ui.on_draft(|_| {});
-    rig.ui.on_saved(|_| panic!("render projection must not submit a key"));
-    rig.ui.on_cleared(|| panic!("render projection must not clear a key"));
+    rig.ui
+        .on_saved(|_| panic!("render projection must not submit a key"));
+    rig.ui
+        .on_cleared(|| panic!("render projection must not clear a key"));
     struct Files(AppDirs);
-    impl Drop for Files { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0.config); } }
-    let root = std::env::temp_dir().join(format!("concat-jev-render-fixture-{}", std::process::id()));
+    impl Drop for Files {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0.config);
+        }
+    }
+    let root =
+        std::env::temp_dir().join(format!("concat-jev-render-fixture-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let files = Files(AppDirs { config: root.clone(), data: root });
+    let files = Files(AppDirs {
+        config: root.clone(),
+        data: root,
+    });
     let words = rig.ui.global::<I18n>();
     words.on_lookup(|_, key| crate::i18n::t(&key).into());
     words.on_lookup1(|_, key, a| crate::i18n::tf(&key, &[&a]).into());
@@ -607,15 +830,28 @@ fn rendered_adapter_evidence(rig: &Rig) {
         crate::i18n::select(locale, &files.0);
         words.set_lang(locale.into());
         let control = Arc::new(DesktopControl::load(&files.0));
-        control.save_policy(DesktopPolicy { enabled: false, monthly_budget_usd: 7.0 }).unwrap();
+        control
+            .save_policy(DesktopPolicy {
+                enabled: false,
+                monthly_budget_usd: 7.0,
+            })
+            .unwrap();
         let mut adapter = super::Adapter::new(&control);
         adapter.state.open(control.snapshot()); // no native delivery bridge
         fs::write(files.0.config.join("secrets.json"), b"[]").unwrap();
-        let (op, ticket, secret) = jev::accept_key(&mut adapter.state, &control, "ts_fake_render_never_publish").unwrap();
-        let result = jev::run_key(ticket, || concat_host::secrets::save_jev_key(&files.0, &secret));
+        let (op, ticket, secret) =
+            jev::accept_key(&mut adapter.state, &control, "ts_fake_render_never_publish").unwrap();
+        let result = jev::run_key(ticket, || {
+            concat_host::secrets::save_jev_key(&files.0, &secret)
+        });
         assert_eq!(result, Err(Problem::KeyWrite));
-        adapter.state.event(Event::Finished(op, result), control.snapshot());
-        assert_eq!(adapter.state.view().outcome, Some(Outcome::Failed(Problem::KeyWrite)));
+        adapter
+            .state
+            .event(Event::Finished(op, result), control.snapshot());
+        assert_eq!(
+            adapter.state.view().outcome,
+            Some(Outcome::Failed(Problem::KeyWrite))
+        );
         assert!(adapter.state.view().failure_latched);
         assert!(!adapter.status().contains("ts_fake_render"));
         assert!(!adapter.status().contains("secrets.json"));
@@ -625,8 +861,13 @@ fn rendered_adapter_evidence(rig: &Rig) {
         let (op, ticket) = adapter.state.begin_clear(&control).unwrap();
         let result = jev::run_key(ticket, || concat_host::secrets::forget_jev_key(&files.0));
         assert_eq!(result, Err(Problem::KeyWrite));
-        adapter.state.event(Event::Finished(op, result), control.snapshot());
-        assert_eq!(fs::read(files.0.config.join("secrets.json")).unwrap(), b"[]");
+        adapter
+            .state
+            .event(Event::Finished(op, result), control.snapshot());
+        assert_eq!(
+            fs::read(files.0.config.join("secrets.json")).unwrap(),
+            b"[]"
+        );
         assert!(adapter.state.view().failure_latched);
         project_adapter(rig, &adapter, &control);
         save_render_evidence(rig, &adapter, locale, "clear-error-restart");
@@ -637,7 +878,9 @@ fn rendered_adapter_evidence(rig: &Rig) {
         let usage = concat_host::jev::read_usage(&files.0, 7.0);
         assert!(usage.spend.is_none());
         let stamp = adapter.state.read_stamp(control.snapshot()).unwrap();
-        adapter.state.event(Event::UsageFinished(stamp, usage), control.snapshot());
+        adapter
+            .state
+            .event(Event::UsageFinished(stamp, usage), control.snapshot());
         assert_eq!(adapter.usage_budget(), "7");
         assert_eq!(adapter.usage_tokens(), adapter.usage_cost());
         assert_ne!(adapter.usage_tokens(), "0");
@@ -647,7 +890,11 @@ fn rendered_adapter_evidence(rig: &Rig) {
 
         // A real explicit check uses a fake saved key and loopback override;
         // never call Adapter::check, whose endpoint is production-only.
-        fs::write(files.0.config.join("secrets.json"), br#"{"jevApiKey":"ts_fake_render_check"}"#).unwrap();
+        fs::write(
+            files.0.config.join("secrets.json"),
+            br#"{"jevApiKey":"ts_fake_render_check"}"#,
+        )
+        .unwrap();
         let before = control.snapshot();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -655,40 +902,66 @@ fn rendered_adapter_evidence(rig: &Rig) {
         let (release_tx, release_rx) = mpsc::channel();
         listener.set_nonblocking(true).unwrap();
         let server = std::thread::spawn(move || {
-          for (status, body) in [("200 OK", r#"{"models":[]}"#),
-              ("401 Unauthorized", r#"{"error":"ts_fake_render_check"}"#)] {
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            let mut socket = loop {
-                match listener.accept() {
-                    Ok((socket, _)) => break socket,
-                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        assert!(std::time::Instant::now() < deadline, "explicit check must connect to loopback");
-                        std::thread::yield_now();
+            for (status, body) in [
+                ("200 OK", r#"{"models":[]}"#),
+                ("401 Unauthorized", r#"{"error":"ts_fake_render_check"}"#),
+            ] {
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                let mut socket = loop {
+                    match listener.accept() {
+                        Ok((socket, _)) => break socket,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(
+                                std::time::Instant::now() < deadline,
+                                "explicit check must connect to loopback"
+                            );
+                            std::thread::yield_now();
+                        }
+                        Err(error) => panic!("loopback accept failed: {:?}", error.kind()),
                     }
-                    Err(error) => panic!("loopback accept failed: {:?}", error.kind()),
+                };
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0];
+                while !request.ends_with(b"\r\n\r\n") {
+                    assert_eq!(socket.read(&mut byte).unwrap(), 1);
+                    request.push(byte[0]);
                 }
-            };
-            socket.set_nonblocking(false).unwrap();
-            socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-            socket.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
-            let mut request = Vec::new(); let mut byte = [0];
-            while !request.ends_with(b"\r\n\r\n") {
-                assert_eq!(socket.read(&mut byte).unwrap(), 1);
-                request.push(byte[0]);
+                assert!(request.starts_with(b"GET /v1/models HTTP/1.1\r\n"));
+                admitted_tx.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(30)).unwrap();
+                write!(
+                    socket,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                )
+                .unwrap();
+                socket.write_all(body.as_bytes()).unwrap();
             }
-            assert!(request.starts_with(b"GET /v1/models HTTP/1.1\r\n"));
-            admitted_tx.send(()).unwrap();
-            release_rx.recv_timeout(Duration::from_secs(30)).unwrap();
-            write!(socket, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
-            socket.write_all(body.as_bytes()).unwrap();
-          }
         });
         let (stamp, capture, work) = adapter.state.begin_check(&control).unwrap();
         let (done_tx, done_rx) = mpsc::channel();
         let dirs = files.0.clone();
-        super::check::dispatch(work, move |work| super::check::run(&dirs, capture, work, Some(&format!("http://{address}"))),
-            move |result, work| { done_tx.send((result, work)).unwrap(); },
-            |job| std::thread::Builder::new().spawn(job).map(|_| ()).map_err(|_| ())).unwrap();
+        super::check::dispatch(
+            work,
+            move |work| super::check::run(&dirs, capture, work, Some(&format!("http://{address}"))),
+            move |result, work| {
+                done_tx.send((result, work)).unwrap();
+            },
+            |job| {
+                std::thread::Builder::new()
+                    .spawn(job)
+                    .map(|_| ())
+                    .map_err(|_| ())
+            },
+        )
+        .unwrap();
         admitted_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         project_adapter(rig, &adapter, &control);
         let heartbeat = rig.ui.get_heartbeats();
@@ -696,18 +969,29 @@ fn rendered_adapter_evidence(rig: &Rig) {
             rig.memory.time.set(rig.memory.time.get() + 20);
             rig.frame();
         }
-        assert!(rig.ui.get_heartbeats() > heartbeat, "real UI Timer advances while HTTP response is held");
+        assert!(
+            rig.ui.get_heartbeats() > heartbeat,
+            "real UI Timer advances while HTTP response is held"
+        );
         assert!(matches!(done_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
         assert_eq!(adapter.state.view().check_pending, Some(stamp));
         save_render_evidence(rig, &adapter, locale, "checking-held-responsive");
         release_tx.send(()).unwrap();
         let (outcome, work) = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(outcome, CheckOutcome::Success);
-        adapter.state.event(Event::CheckFinished(stamp, outcome), control.snapshot());
-        assert_eq!(adapter.state.view().check_outcome, Some(CheckOutcome::Success));
+        adapter
+            .state
+            .event(Event::CheckFinished(stamp, outcome), control.snapshot());
+        assert_eq!(
+            adapter.state.view().check_outcome,
+            Some(CheckOutcome::Success)
+        );
         assert_eq!(control.snapshot(), before);
         assert!(!adapter.state.view().enabled);
-        assert!(ledger.is_dir(), "unbudgeted check must not repair or record usage");
+        assert!(
+            ledger.is_dir(),
+            "unbudgeted check must not repair or record usage"
+        );
         project_adapter(rig, &adapter, &control);
         save_render_evidence(rig, &adapter, locale, "check-success-still-off");
         drop(work);
@@ -715,7 +999,8 @@ fn rendered_adapter_evidence(rig: &Rig) {
         let (stamp, capture, work) = adapter.state.begin_check(&control).unwrap();
         let dirs = files.0.clone();
         let rejected = std::thread::spawn(move || {
-            let outcome = super::check::run(&dirs, capture, &work, Some(&format!("http://{address}")));
+            let outcome =
+                super::check::run(&dirs, capture, &work, Some(&format!("http://{address}")));
             (outcome, work)
         });
         admitted_rx.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -723,7 +1008,9 @@ fn rendered_adapter_evidence(rig: &Rig) {
         let (outcome, work) = rejected.join().unwrap();
         server.join().unwrap();
         assert_eq!(outcome, CheckOutcome::Unauthorized);
-        adapter.state.event(Event::CheckFinished(stamp, outcome), control.snapshot());
+        adapter
+            .state
+            .event(Event::CheckFinished(stamp, outcome), control.snapshot());
         assert!(!adapter.check_status().contains("ts_fake_render_check"));
         project_adapter(rig, &adapter, &control);
         save_render_evidence(rig, &adapter, locale, "check-failure");

@@ -475,7 +475,10 @@ fn active_timeline_fallback_key_does_not_collide_with_a_dropped_timeline() {
     assert_eq!(fallback.kind, LossKind::Timeline);
     assert!(!fallback.kept_text, "no source record to preserve");
     assert_eq!(fallback.raw, None);
-    assert_eq!(fallback.next, LossReason::ActiveTimelineFallback.next_step());
+    assert_eq!(
+        fallback.next,
+        LossReason::ActiveTimelineFallback.next_step()
+    );
     let dropped = imported
         .losses
         .iter()
@@ -493,7 +496,12 @@ fn active_timeline_fallback_key_does_not_collide_with_a_dropped_timeline() {
     let total = keys.len();
     keys.sort_unstable();
     keys.dedup();
-    assert_eq!(keys.len(), total, "stable keys unique: {:?}", imported.losses);
+    assert_eq!(
+        keys.len(),
+        total,
+        "stable keys unique: {:?}",
+        imported.losses
+    );
 }
 
 #[test]

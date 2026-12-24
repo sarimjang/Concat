@@ -37,8 +37,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use concat_api::request_identity::{Delegation, PresentedCredential};
 use concat_api::Request;
+use concat_api::request_identity::{Delegation, PresentedCredential};
 use concat_api::rpc::{Call, Id, Message};
 use concat_api::{ApiError, Done, ErrorCode, Reply, Response};
 use serde_json::Value;
@@ -1124,7 +1124,6 @@ mod tests {
         );
     }
 
-
     /// Takes the reply for `id` from `pending` if it already landed,
     /// else reads until it does, keeping every other reply in
     /// `pending` - replies land out of order on this channel.
@@ -1150,8 +1149,16 @@ mod tests {
 
         let scratch = tempfile::tempdir().expect("scratch");
         let location = scratch.path().to_string_lossy().into_owned();
-        let info = concat_host::projects::create(&location, "AuthBridge", 1920, 1080, 30, 1, [0, 0, 0, 255])
-            .expect("project");
+        let info = concat_host::projects::create(
+            &location,
+            "AuthBridge",
+            1920,
+            1080,
+            30,
+            1,
+            [0, 0, 0, 255],
+        )
+        .expect("project");
         let path = info.path.clone();
 
         // The window's one session. The clip is added through the wire's
@@ -1166,9 +1173,15 @@ mod tests {
         let concat_api::Request::EditApply { command, .. } = add else {
             panic!("edit.apply");
         };
-        let clip = session.apply(*command).expect("adds a clip").created_id.expect("an id");
+        let clip = session
+            .apply(*command)
+            .expect("adds a clip")
+            .created_id
+            .expect("an id");
         let owner = session.attach(Principal::Owner).expect("owner");
-        session.grant_task(&owner, "task-1").expect("grants the task");
+        session
+            .grant_task(&owner, "task-1")
+            .expect("grants the task");
         let base = session.document_revision();
         let session = Arc::new(Mutex::new(session));
 
@@ -1243,11 +1256,10 @@ mod tests {
                                 handle,
                                 target,
                                 operation_id,
-                            } => {
-                                held.undo_receipt(&handle, &target, &operation_id)
-                                    .map(BridgeReply::Receipt)
-                                    .unwrap_or_else(BridgeReply::Refused)
-                            }
+                            } => held
+                                .undo_receipt(&handle, &target, &operation_id)
+                                .map(BridgeReply::Receipt)
+                                .unwrap_or_else(BridgeReply::Refused),
                         }
                     };
                     let served = if control_lane {
@@ -1391,7 +1403,10 @@ mod tests {
         }
         for id in 10..=17 {
             let reply = take_reply(&mut auth, &mut pending, id);
-            assert_eq!(reply["error"]["data"]["code"], "refused", "prepare {id}: {reply}");
+            assert_eq!(
+                reply["error"]["data"]["code"], "refused",
+                "prepare {id}: {reply}"
+            );
             assert!(
                 reply["error"]["message"]
                     .as_str()

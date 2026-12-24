@@ -608,7 +608,13 @@ impl Studio {
                 let playhead = self.playhead;
                 if let Some(clip) = self.echo_clip_mut(clip) {
                     let at = place_in(clip, playhead);
-                    write_keyable(clip, model::KeyProperty::Scale, next.clamp(0.05, 8.0), at, fps);
+                    write_keyable(
+                        clip,
+                        model::KeyProperty::Scale,
+                        next.clamp(0.05, 8.0),
+                        at,
+                        fps,
+                    );
                 }
             }
             Gesture::StageStretch {

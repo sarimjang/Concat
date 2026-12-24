@@ -43,20 +43,35 @@ pub fn frames_timecode_f64(seconds: f64, rate: f64) -> String {
     } as u64;
     let nominal = rate.round().max(1.0) as u64;
     let whole = frames / nominal;
-    format!("{:02}:{:02}:{:02}:{:02}", whole / 3600, (whole / 60) % 60, whole % 60, frames % nominal)
+    format!(
+        "{:02}:{:02}:{:02}:{:02}",
+        whole / 3600,
+        (whole / 60) % 60,
+        whole % 60,
+        frames % nominal
+    )
 }
 
 /// Parse a typed NDF frame position directly to precise seconds.
 /// Short forms count from the right; invalid input never becomes a seek to zero.
 pub fn parse_frames_timecode_f64(text: &str, rate: f64) -> Option<f64> {
-    if text.len() > 128 || !rate.is_finite() || rate <= 0.0 { return None; }
-    let parts = text.split(':').map(|part| part.trim().parse::<f64>().ok())
+    if text.len() > 128 || !rate.is_finite() || rate <= 0.0 {
+        return None;
+    }
+    let parts = text
+        .split(':')
+        .map(|part| part.trim().parse::<f64>().ok())
         .collect::<Option<Vec<_>>>()?;
     if parts.is_empty() || parts.len() > 4 || parts.iter().any(|v| !v.is_finite() || *v < 0.0) {
         return None;
     }
-    let seconds = parts.iter().rev().skip(1).enumerate()
-        .map(|(i, value)| value * 60_f64.powi(i as i32)).sum::<f64>();
+    let seconds = parts
+        .iter()
+        .rev()
+        .skip(1)
+        .enumerate()
+        .map(|(i, value)| value * 60_f64.powi(i as i32))
+        .sum::<f64>();
     let frames = (seconds * rate.round().max(1.0) + parts.last()?).round();
     let time = frames / rate;
     (frames.is_finite() && time.is_finite()).then_some(time)
@@ -71,7 +86,10 @@ mod precise_timecode_tests {
         assert_eq!(frames_timecode_f64(time, 30.0), "01:23:20:01");
         assert_eq!(parse_frames_timecode_f64("01:23:20:01", 30.0), Some(time));
         assert_eq!(frames_timecode_f64(5000.0, 30.0), "01:23:20:00");
-        assert_eq!(frames_timecode_f64(1.0 / 30.0 - 0.000001, 30.0), "00:00:00:00");
+        assert_eq!(
+            frames_timecode_f64(1.0 / 30.0 - 0.000001, 30.0),
+            "00:00:00:00"
+        );
     }
     #[test]
     fn precise_ndf_uses_actual_rate_and_rejects_invalid_text() {

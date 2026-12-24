@@ -136,7 +136,8 @@ impl Hub {
                         if !waiting.gate.allows(EntryPoint::Event, at, None) {
                             return true;
                         }
-                        if event.is_artifact() && !event_artifact_allowed(&waiting.gate, &event, at) {
+                        if event.is_artifact() && !event_artifact_allowed(&waiting.gate, &event, at)
+                        {
                             return false;
                         }
                         !(waiting.subscriber)(&event)
@@ -177,8 +178,7 @@ impl Hub {
                     // A document request with a window bridge behind it
                     // is answered from the window, on its own thread, so
                     // it holds up no later cancel, revoke or lookup.
-                    let Some((request, respond)) = api.document_later(request, respond)
-                    else {
+                    let Some((request, respond)) = api.document_later(request, respond) else {
                         continue;
                     };
                     let task = Task { request, respond };
@@ -383,8 +383,10 @@ mod tests {
         use concat_host::identity::{HmacVerifier, ServerKey};
 
         let verifier = HmacVerifier::new(ServerKey::from_bytes([7u8; 32]));
-        let source =
-            crate::identity::IdentitySource::delegating(Arc::new(verifier.clone()), IdentityLimits::default());
+        let source = crate::identity::IdentitySource::delegating(
+            Arc::new(verifier.clone()),
+            IdentityLimits::default(),
+        );
         let at = now();
         let mut delegation = Delegation {
             version: 1,
@@ -429,7 +431,13 @@ mod tests {
         let refused = gate_delivery(&gate, &["/proj".to_owned()], written("/proj/out.png"));
         let text = serde_json::to_string(&refused).expect("serialises");
         assert!(
-            matches!(refused, Response::Error(ApiError { code: ErrorCode::Unauthorized, .. })),
+            matches!(
+                refused,
+                Response::Error(ApiError {
+                    code: ErrorCode::Unauthorized,
+                    ..
+                })
+            ),
             "{text}"
         );
         assert!(!text.contains("/proj"), "no path leaks: {text}");
@@ -439,7 +447,13 @@ mod tests {
         let refused = gate_delivery(&gate, &["/proj".to_owned()], written("/proj/out.png"));
         let text = serde_json::to_string(&refused).expect("serialises");
         assert!(
-            matches!(refused, Response::Error(ApiError { code: ErrorCode::Unauthorized, .. })),
+            matches!(
+                refused,
+                Response::Error(ApiError {
+                    code: ErrorCode::Unauthorized,
+                    ..
+                })
+            ),
             "{text}"
         );
         assert!(!text.contains("/proj"), "no path leaks: {text}");
@@ -454,7 +468,11 @@ mod tests {
         // A non-artifact reply needs no Artifact entry.
         let (gate, _source) = delegated_gate(&[EntryPoint::Read], &["/proj"]);
         assert!(matches!(
-            gate_delivery(&gate, &["/proj".to_owned()], Response::Result(Reply::Done(concat_api::Done {}))),
+            gate_delivery(
+                &gate,
+                &["/proj".to_owned()],
+                Response::Result(Reply::Done(concat_api::Done {}))
+            ),
             Response::Result(Reply::Done(_))
         ));
 
@@ -465,10 +483,19 @@ mod tests {
         let refused = gate_delivery(&gate, &["/proj".to_owned()], written("/proj/out.png"));
         let text = serde_json::to_string(&refused).expect("serialises");
         assert!(
-            matches!(refused, Response::Error(ApiError { code: ErrorCode::Unauthorized, .. })),
+            matches!(
+                refused,
+                Response::Error(ApiError {
+                    code: ErrorCode::Unauthorized,
+                    ..
+                })
+            ),
             "{text}"
         );
-        assert!(!text.contains("/proj"), "no path leaks after revoke: {text}");
+        assert!(
+            !text.contains("/proj"),
+            "no path leaks after revoke: {text}"
+        );
     }
 
     #[test]
@@ -491,9 +518,12 @@ mod tests {
         let seen_delegate: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
         let seen = Arc::clone(&seen_delegate);
         let delegate_sub: Subscriber = Arc::new(move |event| {
-            seen.lock()
-                .expect("seen")
-                .push(serde_json::to_value(event).expect("event")["event"].as_str().unwrap_or("?").to_owned());
+            seen.lock().expect("seen").push(
+                serde_json::to_value(event).expect("event")["event"]
+                    .as_str()
+                    .unwrap_or("?")
+                    .to_owned(),
+            );
             true
         });
         hub.subscribe_as(gate, Arc::clone(&delegate_sub));
@@ -501,9 +531,12 @@ mod tests {
         let seen_owner: Arc<StdMutex<Vec<String>>> = Arc::new(StdMutex::new(Vec::new()));
         let seen = Arc::clone(&seen_owner);
         let owner_sub: Subscriber = Arc::new(move |event| {
-            seen.lock()
-                .expect("seen")
-                .push(serde_json::to_value(event).expect("event")["event"].as_str().unwrap_or("?").to_owned());
+            seen.lock().expect("seen").push(
+                serde_json::to_value(event).expect("event")["event"]
+                    .as_str()
+                    .unwrap_or("?")
+                    .to_owned(),
+            );
             true
         });
         hub.subscribe(owner_sub);
@@ -535,7 +568,10 @@ mod tests {
             "the finished file's event is artifact-gated: {delegate_events:?}"
         );
         let owner_events = seen_owner.lock().expect("seen").clone();
-        assert!(owner_events.contains(&"export.done".to_owned()), "{owner_events:?}");
+        assert!(
+            owner_events.contains(&"export.done".to_owned()),
+            "{owner_events:?}"
+        );
 
         hub.close();
         thread.join().expect("the API's thread");
@@ -563,7 +599,11 @@ mod tests {
         .expect("edit request");
         assert!(matches!(hub.call(edit), Response::Result(_)));
 
-        let output = scratch.path().join("frame.png").to_string_lossy().into_owned();
+        let output = scratch
+            .path()
+            .join("frame.png")
+            .to_string_lossy()
+            .into_owned();
         let preview: Request = serde_json::from_value(serde_json::json!({
             "method": "preview.frame",
             "path": path.clone(),
@@ -585,14 +625,17 @@ mod tests {
         let refused = hub.call_as(gate, preview);
         let text = serde_json::to_string(&refused).expect("serialises");
         assert!(
-            matches!(refused, Response::Error(ApiError { code: ErrorCode::Unauthorized, .. })),
+            matches!(
+                refused,
+                Response::Error(ApiError {
+                    code: ErrorCode::Unauthorized,
+                    ..
+                })
+            ),
             "{text}"
         );
         assert!(!text.contains(&path), "no project path leaks: {text}");
-        assert!(
-            !text.contains("frame.png"),
-            "no output path leaks: {text}"
-        );
+        assert!(!text.contains("frame.png"), "no output path leaks: {text}");
 
         hub.close();
         thread.join().expect("the API's thread");

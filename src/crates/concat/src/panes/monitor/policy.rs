@@ -81,8 +81,7 @@ pub(super) fn resolve_preview(
     Some(ResolvedPreview {
         width: side(output.0),
         height: side(output.1),
-        is_full: (side(output.0), side(output.1))
-            == (output.0.max(2) & !1, output.1.max(2) & !1),
+        is_full: (side(output.0), side(output.1)) == (output.0.max(2) & !1, output.1.max(2) & !1),
     })
 }
 
@@ -95,8 +94,13 @@ mod tests {
     #[test]
     // spectra-scenario: preview-rendering / Full plays originals
     fn tiny_half_is_physically_full() {
-        let size = resolve_preview(QualityPolicy::Half, (2, 2), None,
-            PreviewPhase::MovingOrInteracting).unwrap();
+        let size = resolve_preview(
+            QualityPolicy::Half,
+            (2, 2),
+            None,
+            PreviewPhase::MovingOrInteracting,
+        )
+        .unwrap();
         assert!(size.is_full, "equal physical Full must not use a proxy");
     }
     #[test]
@@ -104,9 +108,17 @@ mod tests {
     // spectra-scenario: preview-rendering / Default preferences never read proxies
     // spectra-scenario: preview-rendering / Full plays originals
     fn proxies_require_motion_preference_and_reduced_pixels() {
-        for policy in [QualityPolicy::Full, QualityPolicy::Half, QualityPolicy::Auto] {
-            for phase in [PreviewPhase::MovingOrInteracting, PreviewPhase::StablePausedFull] {
-                let size = resolve_preview(policy, (1920, 1080), viewport(640., 360.), phase).unwrap();
+        for policy in [
+            QualityPolicy::Full,
+            QualityPolicy::Half,
+            QualityPolicy::Auto,
+        ] {
+            for phase in [
+                PreviewPhase::MovingOrInteracting,
+                PreviewPhase::StablePausedFull,
+            ] {
+                let size =
+                    resolve_preview(policy, (1920, 1080), viewport(640., 360.), phase).unwrap();
                 assert!(!size.proxy_eligible(false, true));
                 assert!(!size.proxy_eligible(true, false));
                 assert_eq!(size.proxy_eligible(true, true), !size.is_full);
@@ -155,8 +167,10 @@ mod tests {
                 )
                 .unwrap();
                 assert_eq!((got.width, got.height), (side(output.0), side(output.1)));
-                assert_eq!(got.is_full, (got.width, got.height)
-                    == (output.0.max(2) & !1, output.1.max(2) & !1));
+                assert_eq!(
+                    got.is_full,
+                    (got.width, got.height) == (output.0.max(2) & !1, output.1.max(2) & !1)
+                );
             }
         }
         let got = resolve_preview(
@@ -212,8 +226,10 @@ mod tests {
                 };
                 let side = |v| ((f64::from(v) * scale).round() as u32).max(2) & !1;
                 assert_eq!((got.width, got.height), (side(output.0), side(output.1)));
-                assert_eq!(got.is_full, (got.width, got.height)
-                    == (output.0.max(2) & !1, output.1.max(2) & !1));
+                assert_eq!(
+                    got.is_full,
+                    (got.width, got.height) == (output.0.max(2) & !1, output.1.max(2) & !1)
+                );
             }
         }
         let got = resolve_preview(

@@ -95,7 +95,10 @@ pub enum SettingsMsg {
     ModelChooseFile(String),
     ModelFolderChoose(bool),
     ModelFolderReset(bool),
-    ModelFolderChosen { transcription: bool, path: std::path::PathBuf },
+    ModelFolderChosen {
+        transcription: bool,
+        path: std::path::PathBuf,
+    },
     ModelDiscoveryFinished(u64),
     ModelChosen {
         id: String,
@@ -248,9 +251,15 @@ fn apply_folder_selection(
     transcription: bool,
     choice: Option<Option<std::path::PathBuf>>,
 ) -> Result<Option<u64>, String> {
-    let Some(path) = choice else { return Ok(None); };
+    let Some(path) = choice else {
+        return Ok(None);
+    };
     let mut locations = store.snapshot().locations().clone();
-    if transcription { locations.transcription = path; } else { locations.tts = path; }
+    if transcription {
+        locations.transcription = path;
+    } else {
+        locations.tts = path;
+    }
     store.apply(locations).map(Some)
 }
 
@@ -376,7 +385,9 @@ impl Sheet for JobDownloads<'_> {
 
 impl SettingsPane {
     fn open_jev(&mut self, studio: &Studio) {
-        let adapter = self.jev.get_or_insert_with(|| jev_ui::Adapter::new(&studio.host.jev_desktop));
+        let adapter = self
+            .jev
+            .get_or_insert_with(|| jev_ui::Adapter::new(&studio.host.jev_desktop));
         adapter.open(&studio.host.jev_desktop, studio.host.dirs.clone());
     }
     /// Applies one message. The studio is the rest of the window; while
@@ -384,19 +395,29 @@ impl SettingsPane {
     pub fn update(&mut self, msg: SettingsMsg, studio: &mut Studio) {
         match msg {
             SettingsMsg::JevEnabled(value) => {
-                if let Some(adapter) = &mut self.jev { adapter.enabled(&studio.host.jev_desktop, value); }
+                if let Some(adapter) = &mut self.jev {
+                    adapter.enabled(&studio.host.jev_desktop, value);
+                }
             }
             SettingsMsg::JevCheck => {
-                if let Some(adapter) = &mut self.jev { adapter.check(&studio.host.jev_desktop, studio.host.dirs.clone()); }
+                if let Some(adapter) = &mut self.jev {
+                    adapter.check(&studio.host.jev_desktop, studio.host.dirs.clone());
+                }
             }
             SettingsMsg::JevClear => {
-                if let Some(adapter) = &mut self.jev { adapter.clear(&studio.host.jev_desktop, studio.host.dirs.clone()); }
+                if let Some(adapter) = &mut self.jev {
+                    adapter.clear(&studio.host.jev_desktop, studio.host.dirs.clone());
+                }
             }
             SettingsMsg::JevEvent(event) => {
                 if let Some(adapter) = &mut self.jev {
                     let finished = adapter.completion_matches(&event);
-                    adapter.state.event(event, studio.host.jev_desktop.snapshot());
-                    if finished { adapter.read(&studio.host.jev_desktop, studio.host.dirs.clone()); }
+                    adapter
+                        .state
+                        .event(event, studio.host.jev_desktop.snapshot());
+                    if finished {
+                        adapter.read(&studio.host.jev_desktop, studio.host.dirs.clone());
+                    }
                 }
             }
             SettingsMsg::Restore => {
@@ -424,7 +445,9 @@ impl SettingsPane {
                 self.discover(studio);
                 self.refresh(studio);
                 self.open = true;
-                if self.tab == 8 { self.open_jev(studio); }
+                if self.tab == 8 {
+                    self.open_jev(studio);
+                }
             }
             SettingsMsg::Close => {
                 // A row left listening when the sheet goes would take
@@ -432,14 +455,20 @@ impl SettingsPane {
                 // with the sheet.
                 self.capturing = None;
                 self.open = false;
-                if let Some(adapter) = &mut self.jev { adapter.state.close(); }
+                if let Some(adapter) = &mut self.jev {
+                    adapter.state.close();
+                }
             }
             SettingsMsg::PageChanged(index) => {
                 if self.tab == 8 && index != 8 {
-                    if let Some(adapter) = &mut self.jev { adapter.state.close(); }
+                    if let Some(adapter) = &mut self.jev {
+                        adapter.state.close();
+                    }
                 }
                 self.tab = index;
-                if index == 8 { self.open_jev(studio); }
+                if index == 8 {
+                    self.open_jev(studio);
+                }
                 // The Version page looks for the releases the first time it
                 // is opened in a run, so it has something to say and to list
                 // without a press; the button looks again.
@@ -596,19 +625,38 @@ impl SettingsPane {
             }
             SettingsMsg::ModelFolderChoose(transcription) => {
                 let title = t("settings.modelFolder");
-                let current = if transcription { self.transcriber_model_dir.clone() } else { self.speech_model_dir.clone() };
+                let current = if transcription {
+                    self.transcriber_model_dir.clone()
+                } else {
+                    self.speech_model_dir.clone()
+                };
                 crate::host::after_dialog(
                     move || platform::pick_folder(&title, &current),
-                    move |studio, _, _, path| studio.handle(Msg::Settings(SettingsMsg::ModelFolderChosen { transcription, path })),
+                    move |studio, _, _, path| {
+                        studio.handle(Msg::Settings(SettingsMsg::ModelFolderChosen {
+                            transcription,
+                            path,
+                        }))
+                    },
                 );
             }
-            SettingsMsg::ModelFolderReset(transcription) => self.apply_folder(studio, transcription, Some(None)),
-            SettingsMsg::ModelFolderChosen { transcription, path } => {
+            SettingsMsg::ModelFolderReset(transcription) => {
+                self.apply_folder(studio, transcription, Some(None))
+            }
+            SettingsMsg::ModelFolderChosen {
+                transcription,
+                path,
+            } => {
                 let choice = (!path.as_os_str().is_empty()).then_some(Some(path));
                 self.apply_folder(studio, transcription, choice);
             }
             SettingsMsg::ModelDiscoveryFinished(generation) => {
-                if studio.host.transcriber.location_store(&studio.host.dirs).is_ok_and(|s| s.is_current(generation)) {
+                if studio
+                    .host
+                    .transcriber
+                    .location_store(&studio.host.dirs)
+                    .is_ok_and(|s| s.is_current(generation))
+                {
                     self.locations_checking = false;
                     self.refresh(studio);
                 }
@@ -658,7 +706,14 @@ impl SettingsPane {
                 total,
                 unpacking,
             } => {
-                if !studio.host.transcriber.location_store(&studio.host.dirs).is_ok_and(|s| s.is_current(generation)) { return; }
+                if !studio
+                    .host
+                    .transcriber
+                    .location_store(&studio.host.dirs)
+                    .is_ok_and(|s| s.is_current(generation))
+                {
+                    return;
+                }
                 // Out of the pane while it asks the sheet, which needs the pane.
                 let fetches = std::mem::take(&mut self.fetches);
                 fetches.progress(
@@ -676,8 +731,19 @@ impl SettingsPane {
                     }
                 }
             }
-            SettingsMsg::ModelFinished { generation, id, result } => {
-                if !studio.host.transcriber.location_store(&studio.host.dirs).is_ok_and(|s| s.is_current(generation)) { return; }
+            SettingsMsg::ModelFinished {
+                generation,
+                id,
+                result,
+            } => {
+                if !studio
+                    .host
+                    .transcriber
+                    .location_store(&studio.host.dirs)
+                    .is_ok_and(|s| s.is_current(generation))
+                {
+                    return;
+                }
                 self.fetches.finished(&id, &result);
                 // The host's account of a failed fetch, when it was the
                 // network or the file and not a cancel or the disk.
@@ -793,18 +859,37 @@ impl SettingsPane {
     }
 
     fn discover(&mut self, studio: &Studio) {
-        if self.locations_checking { return; }
-        match studio.host.transcriber.discover(&studio.host.dirs, |generation| {
-            on_ui(move |studio, _, _| studio.handle(Msg::Settings(SettingsMsg::ModelDiscoveryFinished(generation))));
-        }) {
+        if self.locations_checking {
+            return;
+        }
+        match studio
+            .host
+            .transcriber
+            .discover(&studio.host.dirs, |generation| {
+                on_ui(move |studio, _, _| {
+                    studio.handle(Msg::Settings(SettingsMsg::ModelDiscoveryFinished(
+                        generation,
+                    )))
+                });
+            }) {
             Ok(checking) => self.locations_checking = checking,
             Err(error) => self.locations_error = error,
         }
     }
 
-    fn apply_folder(&mut self, studio: &mut Studio, transcription: bool, choice: Option<Option<std::path::PathBuf>>) {
-        if choice.is_none() { return; }
-        let result = studio.host.transcriber.location_store(&studio.host.dirs)
+    fn apply_folder(
+        &mut self,
+        studio: &mut Studio,
+        transcription: bool,
+        choice: Option<Option<std::path::PathBuf>>,
+    ) {
+        if choice.is_none() {
+            return;
+        }
+        let result = studio
+            .host
+            .transcriber
+            .location_store(&studio.host.dirs)
             .and_then(|store| apply_folder_selection(&store, transcription, choice));
         match result {
             Ok(None) => {}
@@ -982,8 +1067,8 @@ impl SettingsPane {
                     // Preserve Api::new's desktop decoding preference while
                     // sharing the host's exact directories with its policy.
                     concat_media::set_hardware_decode(true);
-                    let mut api =
-                        concat_api::Api::with_dirs(dirs.clone(), events).with_bridge_slot(document_bridge);
+                    let mut api = concat_api::Api::with_dirs(dirs.clone(), events)
+                        .with_bridge_slot(document_bridge);
                     // This binding supplies both shared policy and Saved-only
                     // credentials; do not also select the legacy key route.
                     api.use_jev_desktop(jev_desktop.clone());
@@ -1032,13 +1117,23 @@ impl SettingsPane {
     /// The two model lists, from what is on disk. A download in flight
     /// keeps its progress across the rebuild.
     fn refresh(&mut self, studio: &mut Studio) {
-        if self.open { self.discover(studio); }
+        if self.open {
+            self.discover(studio);
+        }
         let dirs = &studio.host.dirs;
         match studio.host.transcriber.location_store(dirs) {
             Ok(store) => {
                 let snapshot = store.snapshot();
-                self.transcriber_model_dir = snapshot.locations().transcription_root(dirs).map(|p| p.display().to_string()).unwrap_or_default();
-                self.speech_model_dir = snapshot.locations().tts_root(dirs).map(|p| p.display().to_string()).unwrap_or_default();
+                self.transcriber_model_dir = snapshot
+                    .locations()
+                    .transcription_root(dirs)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                self.speech_model_dir = snapshot
+                    .locations()
+                    .tts_root(dirs)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
             }
             Err(error) => self.locations_error = error,
         }
@@ -1074,8 +1169,17 @@ impl SettingsPane {
                         name: model.label.clone(),
                         note: model.blurb.clone(),
                         megabytes: model.size_bytes as f32 / 1_000_000.0,
-                        source: studio.host.transcriber.model_source(dirs, &model.id).map(|s| s.source).unwrap_or_default(),
-                        borrowed: studio.host.transcriber.model_source(dirs, &model.id).is_ok_and(|s| s.borrowed),
+                        source: studio
+                            .host
+                            .transcriber
+                            .model_source(dirs, &model.id)
+                            .map(|s| s.source)
+                            .unwrap_or_default(),
+                        borrowed: studio
+                            .host
+                            .transcriber
+                            .model_source(dirs, &model.id)
+                            .is_ok_and(|s| s.borrowed),
                         accuracy: transcriber_accuracy(&model.id),
                         installed: model.downloaded,
                         active: chosen_transcriber.as_deref() == Some(model.id.as_str()),
@@ -1088,7 +1192,9 @@ impl SettingsPane {
         }
         for model in &self.transcribers {
             if let Ok(source) = studio.host.transcriber.model_source(dirs, &model.id) {
-                if !source.error.is_empty() { self.locations_error = source.error; }
+                if !source.error.is_empty() {
+                    self.locations_error = source.error;
+                }
             }
         }
         let speech_status = studio.host.speech.status(dirs);
@@ -1163,7 +1269,10 @@ impl SettingsPane {
         } else {
             speech.location_store(&dirs)
         };
-        let generation = store.as_ref().map(|s| s.snapshot().generation()).unwrap_or(0);
+        let generation = store
+            .as_ref()
+            .map(|s| s.snapshot().generation())
+            .unwrap_or(0);
         let admission = match store.and_then(|store| store.admit()) {
             Ok(lease) => lease,
             Err(error) => {
@@ -1199,7 +1308,11 @@ impl SettingsPane {
                 (generation, id, result)
             },
             |studio, _, _, (generation, id, result)| {
-                studio.handle(Msg::Settings(SettingsMsg::ModelFinished { generation, id, result }));
+                studio.handle(Msg::Settings(SettingsMsg::ModelFinished {
+                    generation,
+                    id,
+                    result,
+                }));
             },
         );
     }
@@ -1218,29 +1331,81 @@ impl SettingsPane {
     pub fn data(&self, studio: &Studio) -> SettingsData {
         SettingsData {
             jev_enabled: self.jev.as_ref().is_some_and(|a| a.state.view().enabled),
-            jev_model: self.jev.as_ref().map_or_else(String::new, |a| a.model()).into(),
-            jev_usage_month: self.jev.as_ref().map_or_else(String::new, |a| a.usage_month()).into(),
-            jev_usage_tokens: self.jev.as_ref().map_or_else(String::new, |a| a.usage_tokens()).into(),
-            jev_usage_cost: self.jev.as_ref().map_or_else(String::new, |a| a.usage_cost()).into(),
-            jev_usage_budget: self.jev.as_ref().map_or_else(String::new, |a| a.usage_budget()).into(),
-            jev_busy: self.jev.as_ref().is_some_and(|a| a.state.view().pending.is_some()),
-            jev_check_enabled: self.jev.as_ref().is_some_and(|a| a.check_enabled(&studio.host.jev_desktop)),
-            jev_check_draft: self.jev.as_ref().is_some_and(|a| a.state.view().key_draft_present),
-            jev_check_status: self.jev.as_ref().map_or_else(String::new, |a| a.check_status()).into(),
-            jev_restart: self.jev.as_ref().is_some_and(|a| a.state.view().failure_latched),
-            jev_reset: self.jev.as_ref().map_or(0, |a| a.state.view().draft_reset as i32),
-            jev_budget: self.jev.as_ref().map_or_else(String::new, |a| a.budget_raw.clone()).into(),
-            jev_status: self.jev.as_ref().map_or_else(String::new, |a| a.status()).into(),
-            jev_presence: self.jev.as_ref().map_or_else(String::new, |a| match a.state.view().presence {
-                jev::Presence::Unknown => t("settings.jevUnknown"),
-                jev::Presence::Absent => t("settings.jevAbsent"),
-                jev::Presence::Present => t("settings.jevPresent"),
-            }).into(),
+            jev_model: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.model())
+                .into(),
+            jev_usage_month: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.usage_month())
+                .into(),
+            jev_usage_tokens: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.usage_tokens())
+                .into(),
+            jev_usage_cost: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.usage_cost())
+                .into(),
+            jev_usage_budget: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.usage_budget())
+                .into(),
+            jev_busy: self
+                .jev
+                .as_ref()
+                .is_some_and(|a| a.state.view().pending.is_some()),
+            jev_check_enabled: self
+                .jev
+                .as_ref()
+                .is_some_and(|a| a.check_enabled(&studio.host.jev_desktop)),
+            jev_check_draft: self
+                .jev
+                .as_ref()
+                .is_some_and(|a| a.state.view().key_draft_present),
+            jev_check_status: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.check_status())
+                .into(),
+            jev_restart: self
+                .jev
+                .as_ref()
+                .is_some_and(|a| a.state.view().failure_latched),
+            jev_reset: self
+                .jev
+                .as_ref()
+                .map_or(0, |a| a.state.view().draft_reset as i32),
+            jev_budget: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.budget_raw.clone())
+                .into(),
+            jev_status: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| a.status())
+                .into(),
+            jev_presence: self
+                .jev
+                .as_ref()
+                .map_or_else(String::new, |a| match a.state.view().presence {
+                    jev::Presence::Unknown => t("settings.jevUnknown"),
+                    jev::Presence::Absent => t("settings.jevAbsent"),
+                    jev::Presence::Present => t("settings.jevPresent"),
+                })
+                .into(),
             open: self.open,
             transcriber_model_dir: self.transcriber_model_dir.as_str().into(),
             speech_model_dir: self.speech_model_dir.as_str().into(),
             locations_checking: self.locations_checking,
-            locations_error: self.locations_error.as_str().into(),            tab: self.tab,
+            locations_error: self.locations_error.as_str().into(),
+            tab: self.tab,
             // The keymap's rows as the page draws them: the chord each
             // action is on now, and whether that moved from the one it
             // ships on — which is the row's cue to offer its reset.
@@ -1457,17 +1622,27 @@ mod tests {
     #[test]
     // spectra-scenario: model-location / Cancel and reset
     fn folder_selection_cancel_busy_failure_and_independent_reset() {
-        use concat_speech::locations::{ModelLocations, resolver::EnvironmentRoots, store::ModelStore};
-        let root = std::env::temp_dir().join(format!("concat-settings-folders-{}", std::process::id()));
+        use concat_speech::locations::{
+            ModelLocations, resolver::EnvironmentRoots, store::ModelStore,
+        };
+        let root =
+            std::env::temp_dir().join(format!("concat-settings-folders-{}", std::process::id()));
         let chosen = root.join("chosen");
         std::fs::create_dir_all(&chosen).unwrap();
-        let dirs = concat_host::AppDirs { config: root.join("config"), data: root.join("data") };
+        let dirs = concat_host::AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
         let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
         assert_eq!(apply_folder_selection(&store, true, None).unwrap(), None);
         assert!(!dirs.config.exists());
         assert_eq!(store.snapshot().generation(), 0);
         let lease = store.admit().unwrap();
-        assert!(apply_folder_selection(&store, true, Some(Some(chosen.clone()))).unwrap_err().contains("busy"));
+        assert!(
+            apply_folder_selection(&store, true, Some(Some(chosen.clone())))
+                .unwrap_err()
+                .contains("busy")
+        );
         assert_eq!(store.snapshot().generation(), 0);
         assert!(!dirs.config.exists());
         drop(lease);
@@ -1478,13 +1653,25 @@ mod tests {
         assert_eq!(store.snapshot().generation(), 0);
         assert_eq!(std::fs::read(&dirs.config).unwrap(), b"not a directory");
         std::fs::remove_file(&dirs.config).unwrap();
-        assert_eq!(apply_folder_selection(&store, true, Some(Some(chosen.clone()))).unwrap(), Some(1));
-        assert_eq!(apply_folder_selection(&store, false, Some(Some(chosen.clone()))).unwrap(), Some(2));
-        assert_eq!(apply_folder_selection(&store, true, Some(None)).unwrap(), Some(3));
+        assert_eq!(
+            apply_folder_selection(&store, true, Some(Some(chosen.clone()))).unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            apply_folder_selection(&store, false, Some(Some(chosen.clone()))).unwrap(),
+            Some(2)
+        );
+        assert_eq!(
+            apply_folder_selection(&store, true, Some(None)).unwrap(),
+            Some(3)
+        );
         assert_eq!(store.snapshot().locations().transcription, None);
         assert_eq!(store.snapshot().locations().tts, Some(chosen.clone()));
         assert!(chosen.is_dir());
-        assert_eq!(ModelLocations::load(&dirs).unwrap(), store.snapshot().locations().clone());
+        assert_eq!(
+            ModelLocations::load(&dirs).unwrap(),
+            store.snapshot().locations().clone()
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1492,10 +1679,18 @@ mod tests {
     // spectra-scenario: model-location / Borrowed deletion and escaped paths
     fn borrowed_row_is_selectable_but_marks_removal_forbidden() {
         let model = ModelState {
-            id: "tiny.en".into(), name: "Tiny".into(), note: String::new(),
-            source: "Hugging Face · /synthetic/model.bin".into(), borrowed: true,
-            megabytes: 1.0, accuracy: 2, installed: true, active: true,
-            fetched: None, unpacking: false, failure: None,
+            id: "tiny.en".into(),
+            name: "Tiny".into(),
+            note: String::new(),
+            source: "Hugging Face · /synthetic/model.bin".into(),
+            borrowed: true,
+            megabytes: 1.0,
+            accuracy: 2,
+            installed: true,
+            active: true,
+            fetched: None,
+            unpacking: false,
+            failure: None,
         };
         let row = model.row();
         assert!(row.borrowed && row.installed && row.active);

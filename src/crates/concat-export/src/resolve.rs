@@ -659,7 +659,9 @@ pub(crate) fn quantise_at(seconds: f64, rate: FrameRate, origin: f64) -> Rationa
 mod tests {
     use super::*;
     use concat_project::model::{Clip, ClipKind as ProjectClipKind, SpeedPoint};
-    use concat_project::source_map::{quantise_video_time, quantise_video_time_at, video_source_at};
+    use concat_project::source_map::{
+        quantise_video_time, quantise_video_time_at, video_source_at,
+    };
 
     fn project_video_clip(
         id: &str,
@@ -718,7 +720,17 @@ mod tests {
     // spectra-scenario: time-mapping / Shared video frame-grid quantisation matches export and resists non-finite inputs
     fn export_quantise_delegates_to_project_source_map() {
         for rate in [FrameRate::THIRTY, FrameRate::NTSC_30] {
-            for t in [0.0, 0.01, 1.001, 2.01, 29.0 / 30.0, -3.0, f64::NAN, f64::INFINITY, 1e300] {
+            for t in [
+                0.0,
+                0.01,
+                1.001,
+                2.01,
+                29.0 / 30.0,
+                -3.0,
+                f64::NAN,
+                f64::INFINITY,
+                1e300,
+            ] {
                 assert_eq!(quantise(t, rate), quantise_video_time(t, rate));
                 assert_eq!(
                     quantise_at(t, rate, 0.02),
@@ -734,8 +746,26 @@ mod tests {
     fn build_timeline_and_plan_frame_match_video_source_at_on_empirical_cases() {
         let cases = [
             ("constant", 2.01, 1.01, 0.0, 2.0, None, 2.5, 300_i64),
-            ("up", 0.0, 1.01, 0.0, 2.0, Some(vec![(0.0, 1.0), (1.0, 3.0)]), 29.0 / 30.0, 570),
-            ("down", 0.0, 1.01, 0.0, 8.05, Some(vec![(0.0, 16.0), (1.0, 0.1)]), 29.0 / 30.0, 2411),
+            (
+                "up",
+                0.0,
+                1.01,
+                0.0,
+                2.0,
+                Some(vec![(0.0, 1.0), (1.0, 3.0)]),
+                29.0 / 30.0,
+                570,
+            ),
+            (
+                "down",
+                0.0,
+                1.01,
+                0.0,
+                8.05,
+                Some(vec![(0.0, 16.0), (1.0, 0.1)]),
+                29.0 / 30.0,
+                2411,
+            ),
             ("inpoint", 0.0, 1.0, 0.01, 1.0, None, 0.5, 150),
         ];
         for (name, start, dur, src_start, speed, curve, at, expected_id_300fps) in cases {
@@ -754,8 +784,22 @@ mod tests {
         // Aligned controls agree identically with export, video_source_at, and microsecond engine_clip.
         let aligned = [
             ("ctrl_constant", 2.0, 1.0, 2.0, None, 2.5),
-            ("ctrl_up", 0.0, 1.0, 2.0, Some(vec![(0.0, 1.0), (1.0, 3.0)]), 29.0 / 30.0),
-            ("ctrl_down", 0.0, 1.0, 8.05, Some(vec![(0.0, 16.0), (1.0, 0.1)]), 29.0 / 30.0),
+            (
+                "ctrl_up",
+                0.0,
+                1.0,
+                2.0,
+                Some(vec![(0.0, 1.0), (1.0, 3.0)]),
+                29.0 / 30.0,
+            ),
+            (
+                "ctrl_down",
+                0.0,
+                1.0,
+                8.05,
+                Some(vec![(0.0, 16.0), (1.0, 0.1)]),
+                29.0 / 30.0,
+            ),
         ];
         for (name, start, dur, speed, curve, at) in aligned {
             let p_clip = project_video_clip(name, start, dur, 0.0, speed, curve);

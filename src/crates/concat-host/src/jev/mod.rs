@@ -36,10 +36,10 @@ use ledger::Ledger;
 mod band;
 pub mod desktop;
 #[cfg(test)]
+mod desktop_generation_tests;
+#[cfg(test)]
 pub(crate) mod fake;
 mod ledger;
-#[cfg(test)]
-mod desktop_generation_tests;
 pub mod search;
 mod status;
 mod usage;
@@ -104,21 +104,36 @@ pub struct JevClient {
 
 #[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DesktopHookPoint { BeforeSlot, BeforeAttempt, AfterAdmission, BeforeRetry, AfterResponse }
+enum DesktopHookPoint {
+    BeforeSlot,
+    BeforeAttempt,
+    AfterAdmission,
+    BeforeRetry,
+    AfterResponse,
+}
 
 #[cfg(test)]
-static HTTP_OBSERVERS: std::sync::OnceLock<Mutex<std::collections::HashMap<std::path::PathBuf, std::sync::Weak<std::sync::atomic::AtomicUsize>>>> = std::sync::OnceLock::new();
+static HTTP_OBSERVERS: std::sync::OnceLock<
+    Mutex<
+        std::collections::HashMap<
+            std::path::PathBuf,
+            std::sync::Weak<std::sync::atomic::AtomicUsize>,
+        >,
+    >,
+> = std::sync::OnceLock::new();
 
 /// Test-only observation keyed to an isolated data directory, including clients
 /// constructed on background threads. Expired observers cannot affect peers.
 #[cfg(test)]
 fn observe_http(dirs: &AppDirs) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
     let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    HTTP_OBSERVERS.get_or_init(Default::default).lock().unwrap()
+    HTTP_OBSERVERS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
         .insert(dirs.data.clone(), std::sync::Arc::downgrade(&count));
     count
 }
-
 
 /// A client is shared between threads: features call it from their own.
 const _: () = {
@@ -152,7 +167,11 @@ impl JevClient {
             desktop_hook: None,
             #[cfg(test)]
             http_observer: HTTP_OBSERVERS.get().and_then(|observers| {
-                observers.lock().unwrap().get(&dirs.data).and_then(std::sync::Weak::upgrade)
+                observers
+                    .lock()
+                    .unwrap()
+                    .get(&dirs.data)
+                    .and_then(std::sync::Weak::upgrade)
             }),
         }
     }
@@ -168,7 +187,11 @@ impl JevClient {
     }
 
     /// Borrow the worker's reservation; retain ownership through publication.
-    pub fn ask_with_work(&self, request: &JevRequest, work: &desktop::DesktopWork) -> Result<JevReply, Unavailable> {
+    pub fn ask_with_work(
+        &self,
+        request: &JevRequest,
+        work: &desktop::DesktopWork,
+    ) -> Result<JevReply, Unavailable> {
         let capture = self.desktop.as_ref().ok_or(Unavailable::Busy)?;
         capture.authorize(work, desktop::Purpose::Search)?;
         let result = self.ask_inner(request);
@@ -189,7 +212,9 @@ impl JevClient {
 
     #[cfg(test)]
     fn hook(&self, point: DesktopHookPoint) {
-        if let Some(hook) = &self.desktop_hook { hook(point); }
+        if let Some(hook) = &self.desktop_hook {
+            hook(point);
+        }
     }
 
     /// The client calling `url` in place of TypeSafe: for a test's
@@ -367,7 +392,11 @@ impl JevClient {
             #[cfg(test)]
             self.hook(DesktopHookPoint::BeforeAttempt);
             let _admission = if let Some(capture) = &self.desktop {
-                let purpose = if method == "GET" { desktop::Purpose::Check } else { desktop::Purpose::Search };
+                let purpose = if method == "GET" {
+                    desktop::Purpose::Check
+                } else {
+                    desktop::Purpose::Search
+                };
                 Some(capture.admit(purpose)?)
             } else {
                 None

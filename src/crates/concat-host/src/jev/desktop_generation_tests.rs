@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 //! Task 1.3 production-API RED contracts; all credentials and endpoints are fake.
-use super::*;
 use super::desktop::{DesktopCapture, DesktopControl, DesktopPolicy, SearchConsumer};
 use super::fake::{Fake, Reply, Untouched};
 use super::wire::tests::search;
-use std::sync::{Arc, mpsc};
+use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 fn fixture(enabled: bool) -> (tempfile::TempDir, AppDirs, Arc<DesktopControl>) {
     let root = tempfile::tempdir().unwrap();
@@ -18,17 +18,29 @@ fn fixture(enabled: bool) -> (tempfile::TempDir, AppDirs, Arc<DesktopControl>) {
 }
 
 fn set(control: &DesktopControl, enabled: bool) {
-    control.save_policy(DesktopPolicy { enabled, monthly_budget_usd: 0.04 }).unwrap();
+    control
+        .save_policy(DesktopPolicy {
+            enabled,
+            monthly_budget_usd: 0.04,
+        })
+        .unwrap();
 }
 
 fn client(dirs: &AppDirs, url: &str, capture: DesktopCapture) -> JevClient {
     // Capture is a caller argument: it necessarily precedes credential loading.
-    JevClient::new(Some(Secret::new("ts_fake_generation_key").unwrap()), JevConfig {
-        max_in_flight: 1,
-        read_timeout: Duration::from_secs(3),
-        queue_wait: Duration::from_secs(3),
-        ..JevConfig::default()
-    }, dirs).with_endpoint(url).unwrap().with_desktop(capture)
+    JevClient::new(
+        Some(Secret::new("ts_fake_generation_key").unwrap()),
+        JevConfig {
+            max_in_flight: 1,
+            read_timeout: Duration::from_secs(3),
+            queue_wait: Duration::from_secs(3),
+            ..JevConfig::default()
+        },
+        dirs,
+    )
+    .with_endpoint(url)
+    .unwrap()
+    .with_desktop(capture)
 }
 
 fn answer() -> String {
@@ -40,7 +52,8 @@ fn answer() -> String {
             "exists":{"type":"noul","noul":0.97}
         },
         "usage":{"input_tokens":2563,"output_tokens":0}
-    }).to_string()
+    })
+    .to_string()
 }
 
 /// A one-shot boundary latch, not a sleep-based ordering assertion.
@@ -52,14 +65,19 @@ fn gate(client: &mut JevClient, point: DesktopHookPoint) -> (mpsc::Receiver<()>,
     client.desktop_hook = Some(Arc::new(move |at| {
         if at == point && first.swap(false, Ordering::SeqCst) {
             entered_tx.send(()).unwrap();
-            release_rx.lock().unwrap().recv_timeout(Duration::from_secs(10)).unwrap();
+            release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap();
         }
     }));
     (entered_rx, release_tx)
 }
 
 fn entered(rx: &mpsc::Receiver<()>) {
-    rx.recv_timeout(Duration::from_secs(5)).expect("worker reached controlled boundary");
+    rx.recv_timeout(Duration::from_secs(5))
+        .expect("worker reached controlled boundary");
 }
 
 #[test]
@@ -83,12 +101,23 @@ fn desktop_generation_admission_update_before_send_is_zero_http() {
     // Budget preflight deliberately opens an appendable ledger before HTTP.
     // An empty file is not a billed record; check bytes, not file existence.
     let entries: Vec<_> = std::fs::read_dir(dirs.data.join("jev-usage"))
-        .unwrap().map(|entry| entry.unwrap().path()).collect();
-    assert!(!entries.is_empty(), "budget preflight exercised ledger preparation");
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert!(
+        !entries.is_empty(),
+        "budget preflight exercised ledger preparation"
+    );
     for path in entries {
-        assert!(std::fs::read(path).unwrap().is_empty(), "unadmitted work must append no usage record");
+        assert!(
+            std::fs::read(path).unwrap().is_empty(),
+            "unadmitted work must append no usage record"
+        );
     }
-    assert!(!port.connected(), "invalidated attempt must never open a socket");
+    assert!(
+        !port.connected(),
+        "invalidated attempt must never open a socket"
+    );
     assert_eq!(result.unwrap_err().reason(), "user_disabled");
 }
 
@@ -110,11 +139,18 @@ fn desktop_generation_admission_winner_bills_but_discards_old_reply() {
     set(&control, false);
     release.send(()).unwrap();
     let (result, spend) = worker.join().unwrap();
-    assert_eq!(fake.received().len(), 1, "already admitted attempt may finish");
+    assert_eq!(
+        fake.received().len(),
+        1,
+        "already admitted attempt may finish"
+    );
     assert_eq!(spend.input_tokens, 2563, "obsolete success still bills");
     assert!((spend.usd - 2563.0 * 0.000000042).abs() < 1e-12);
     let persisted = super::usage::read_usage(&dirs, 0.04).spend.unwrap();
-    assert_eq!(persisted.input_tokens, 2563, "a fresh local reader sees obsolete billing");
+    assert_eq!(
+        persisted.input_tokens, 2563,
+        "a fresh local reader sees obsolete billing"
+    );
     assert_eq!(persisted.usd, spend.usd);
     assert_eq!(result.unwrap_err().reason(), "user_disabled");
     // Err prevents a reply escaping this client; actual cache/publication is consumer-owned.
@@ -148,7 +184,10 @@ fn desktop_generation_admission_held_response_rotation_is_busy() {
 // supplies real fallback publication for the same stale-admission refusal.
 fn desktop_generation_admission_retry_rechecks_after_controlled_backoff() {
     let (_root, dirs, control) = fixture(true);
-    let fake = Fake::answering(vec![Reply::status(429, "{}").header("Retry-After", "1"), Reply::ok(answer())]);
+    let fake = Fake::answering(vec![
+        Reply::status(429, "{}").header("Retry-After", "1"),
+        Reply::ok(answer()),
+    ]);
     let ticket = control.capture().unwrap();
     let work = ticket.reserve_search(SearchConsumer::Gui).unwrap();
     let mut client = client(&dirs, &fake.url, ticket);
@@ -160,8 +199,15 @@ fn desktop_generation_admission_retry_rechecks_after_controlled_backoff() {
     let released = Instant::now();
     release.send(()).unwrap();
     let result = worker.join().unwrap();
-    assert!(released.elapsed() >= Duration::from_secs(1), "the selected nonzero backoff must run");
-    assert_eq!(fake.received().len(), 1, "no second HTTP attempt after rotation");
+    assert!(
+        released.elapsed() >= Duration::from_secs(1),
+        "the selected nonzero backoff must run"
+    );
+    assert_eq!(
+        fake.received().len(),
+        1,
+        "no second HTTP attempt after rotation"
+    );
     assert_eq!(result.unwrap_err().reason(), "busy");
 }
 
@@ -185,7 +231,10 @@ fn desktop_generation_admission_queued_check_invalidated_while_off() {
     // mutex proves the worker released it into the real Condvar wait.
     let waiting = made.slots.taken.lock().unwrap();
     assert_eq!(*waiting, 1);
-    assert!(!worker.is_finished(), "check remains queued behind the held slot");
+    assert!(
+        !worker.is_finished(),
+        "check remains queued behind the held slot"
+    );
     control.mutate_key(|| Ok(())).unwrap();
     drop(waiting);
     drop(occupied);
@@ -202,19 +251,38 @@ fn readonly_status_and_unknown_usage_emit_no_http_with_positive_observer_control
     let (_root, dirs, control) = fixture(false);
     let observed = super::observe_http(&dirs);
     let fake = Fake::answering(vec![Reply::ok(r#"{"models":[{"name":"jev-1.14.0"}]}"#)]);
-    let probe = JevClient::new(Some(Secret::new("fake-observer-control").unwrap()), JevConfig::default(), &dirs)
-        .with_endpoint(&fake.url).unwrap();
+    let probe = JevClient::new(
+        Some(Secret::new("fake-observer-control").unwrap()),
+        JevConfig::default(),
+        &dirs,
+    )
+    .with_endpoint(&fake.url)
+    .unwrap();
     assert!(probe.check().is_ok());
-    assert_eq!(observed.swap(0, Ordering::SeqCst), 1, "observer must see real HTTP");
+    assert_eq!(
+        observed.swap(0, Ordering::SeqCst),
+        1,
+        "observer must see real HTTP"
+    );
     assert_eq!(fake.received().len(), 1);
 
     // Missing saved key, off and pending status: all use the real status reader.
     let off = super::status::desktop_status(&control, &dirs);
-    assert_eq!(off.state, JevState::Disabled { reason: Disabled::UserDisabled });
+    assert_eq!(
+        off.state,
+        JevState::Disabled {
+            reason: Disabled::UserDisabled
+        }
+    );
     assert_eq!(off.usage.unwrap().input_tokens, 0);
     let pending = control.begin_enabled(true).unwrap();
     let status = super::status::desktop_status(&control, &dirs);
-    assert_eq!(status.state, JevState::Disabled { reason: Disabled::UserDisabled });
+    assert_eq!(
+        status.state,
+        JevState::Disabled {
+            reason: Disabled::UserDisabled
+        }
+    );
     assert_eq!(status.key_source, KeySource::Saved);
     assert_eq!(status.usage.unwrap().input_tokens, 0);
     drop(pending);
@@ -225,22 +293,33 @@ fn readonly_status_and_unknown_usage_emit_no_http_with_positive_observer_control
     let usage = super::usage::read_usage(&dirs, before.policy.monthly_budget_usd);
     assert!(usage.spend.is_none());
     assert_eq!(control.snapshot(), before);
-    assert_eq!(observed.load(Ordering::SeqCst), 0, "readonly projections must never attempt HTTP");
+    assert_eq!(
+        observed.load(Ordering::SeqCst),
+        0,
+        "readonly projections must never attempt HTTP"
+    );
 }
 
 #[test]
 fn desktop_generation_admission_work_caps_survive_rotation_and_release_only_owned_place() {
     let (_root, _dirs, control) = fixture(true);
     let capture = control.capture().unwrap();
-    let mut gui: Vec<_> = (0..4).map(|_| capture.reserve_search(SearchConsumer::Gui).unwrap()).collect();
-    let api: Vec<_> = (0..4).map(|_| capture.reserve_search(SearchConsumer::Api).unwrap()).collect();
+    let mut gui: Vec<_> = (0..4)
+        .map(|_| capture.reserve_search(SearchConsumer::Gui).unwrap())
+        .collect();
+    let api: Vec<_> = (0..4)
+        .map(|_| capture.reserve_search(SearchConsumer::Api).unwrap())
+        .collect();
     let check = capture.reserve_check().unwrap();
     for _ in 0..6 {
         control.mutate_key(|| Ok(())).unwrap();
         let fresh = control.capture().unwrap();
         assert!(fresh.reserve_search(SearchConsumer::Gui).is_err());
         assert!(fresh.reserve_search(SearchConsumer::Api).is_err());
-        assert!(fresh.reserve_check().is_err(), "reopened sheet cannot start a second check");
+        assert!(
+            fresh.reserve_check().is_err(),
+            "reopened sheet cannot start a second check"
+        );
     }
     let fresh = control.capture().unwrap();
     drop(gui.pop());
@@ -248,7 +327,10 @@ fn desktop_generation_admission_work_caps_survive_rotation_and_release_only_owne
     assert!(fresh.reserve_search(SearchConsumer::Gui).is_err());
     drop(gui.pop());
     let replacement_two = fresh.reserve_search(SearchConsumer::Gui).unwrap();
-    assert!(fresh.reserve_search(SearchConsumer::Gui).is_err(), "old completion frees only one old place");
+    assert!(
+        fresh.reserve_search(SearchConsumer::Gui).is_err(),
+        "old completion frees only one old place"
+    );
     assert!(fresh.reserve_search(SearchConsumer::Api).is_err());
     drop((gui, api, replacement, replacement_two, check));
     assert!(fresh.reserve_check().is_ok());
@@ -278,16 +360,21 @@ fn desktop_generation_admission_capture_unavailable_during_key_io() {
     let cloned = Arc::clone(&control);
     let (at_tx, at_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let worker = std::thread::spawn(move || cloned.mutate_key(|| {
-        at_tx.send(()).unwrap();
-        release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        Ok(())
-    }));
+    let worker = std::thread::spawn(move || {
+        cloned.mutate_key(|| {
+            at_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            Ok(())
+        })
+    });
     entered(&at_rx);
     let captured = control.capture();
     release_tx.send(()).unwrap();
     worker.join().unwrap().unwrap();
-    assert!(captured.is_err(), "never pair a partially replaced key with a fresh ticket");
+    assert!(
+        captured.is_err(),
+        "never pair a partially replaced key with a fresh ticket"
+    );
 }
 
 #[test]
@@ -299,9 +386,15 @@ fn desktop_generation_admission_explicit_check_only_and_headless_unchanged() {
     ]);
     let ticket = control.capture().unwrap();
     let made = client(&dirs, &fake.url, ticket.clone());
-    assert!(made.check_with_work(&ticket.reserve_check().unwrap()).is_ok());
+    assert!(
+        made.check_with_work(&ticket.reserve_check().unwrap())
+            .is_ok()
+    );
     assert_eq!(fake.received().len(), 1);
-    assert!(made.check().is_err(), "bound check needs an explicit owned authority");
+    assert!(
+        made.check().is_err(),
+        "bound check needs an explicit owned authority"
+    );
     assert_eq!(fake.received().len(), 1);
 }
 
@@ -309,8 +402,13 @@ fn desktop_generation_admission_explicit_check_only_and_headless_unchanged() {
 fn desktop_generation_admission_headless_unbound_ignores_policy() {
     let (_root, dirs, _control) = fixture(false);
     let fake = Fake::answering(vec![Reply::ok(r#"{"models":[{"name":"jev-1.14.0"}]}"#)]);
-    let headless = JevClient::new(Some(Secret::new("ts_fake_headless").unwrap()), JevConfig::default(), &dirs)
-        .with_endpoint(&fake.url).unwrap();
+    let headless = JevClient::new(
+        Some(Secret::new("ts_fake_headless").unwrap()),
+        JevConfig::default(),
+        &dirs,
+    )
+    .with_endpoint(&fake.url)
+    .unwrap();
     assert!(headless.check().is_ok());
     assert_eq!(headless.config.monthly_budget_usd, 1.0);
 }
@@ -341,9 +439,17 @@ fn desktop_generation_admission_other_control_permit_is_refused() {
 fn desktop_generation_admission_api_pool_is_four() {
     let (_root, _dirs, control) = fixture(true);
     let ticket = control.capture().unwrap();
-    let _held: Vec<_> = (0..4).map(|_| ticket.reserve_search(SearchConsumer::Api).unwrap()).collect();
+    let _held: Vec<_> = (0..4)
+        .map(|_| ticket.reserve_search(SearchConsumer::Api).unwrap())
+        .collect();
     control.mutate_key(|| Ok(())).unwrap();
-    assert!(control.capture().unwrap().reserve_search(SearchConsumer::Api).is_err());
+    assert!(
+        control
+            .capture()
+            .unwrap()
+            .reserve_search(SearchConsumer::Api)
+            .is_err()
+    );
 }
 
 #[test]
@@ -357,12 +463,18 @@ fn desktop_generation_admission_check_pool_is_one() {
 #[test]
 fn desktop_generation_admission_work_authority_is_single_use() {
     let (_root, dirs, control) = fixture(false);
-    let fake = Fake::answering(vec![Reply::ok(r#"{"models":[]}"#), Reply::ok(r#"{"models":[]}"#)]);
+    let fake = Fake::answering(vec![
+        Reply::ok(r#"{"models":[]}"#),
+        Reply::ok(r#"{"models":[]}"#),
+    ]);
     let ticket = control.capture().unwrap();
     let work = ticket.reserve_check().unwrap();
     let made = client(&dirs, &fake.url, ticket);
     assert!(made.check_with_work(&work).is_ok());
-    assert!(made.check_with_work(&work).is_err(), "one user action cannot authorize another check");
+    assert!(
+        made.check_with_work(&work).is_err(),
+        "one user action cannot authorize another check"
+    );
     assert_eq!(fake.received().len(), 1);
 }
 
@@ -393,8 +505,13 @@ fn desktop_generation_admission_unbound_client_rejects_work() {
     let capture = control.capture().unwrap();
     let check = capture.reserve_check().unwrap();
     let search_work = capture.reserve_search(SearchConsumer::Gui).unwrap();
-    let made = JevClient::new(Some(Secret::new("ts_fake_headless").unwrap()), JevConfig::default(), &dirs)
-        .with_endpoint(&fake.url).unwrap();
+    let made = JevClient::new(
+        Some(Secret::new("ts_fake_headless").unwrap()),
+        JevConfig::default(),
+        &dirs,
+    )
+    .with_endpoint(&fake.url)
+    .unwrap();
     assert!(made.check_with_work(&check).is_err());
     assert!(made.ask_with_work(&search(), &search_work).is_err());
     assert_eq!(fake.connections(), 0);
@@ -409,18 +526,22 @@ fn desktop_generation_admission_borrowed_authority_is_atomic() {
     let work = Arc::new(capture.reserve_check().unwrap());
     let made = Arc::new(client(&dirs, &fake.url, capture));
     let start = Arc::new(std::sync::Barrier::new(3));
-    let workers: Vec<_> = (0..2).map(|_| {
-        let made = Arc::clone(&made);
-        let work = Arc::clone(&work);
-        let start = Arc::clone(&start);
-        std::thread::spawn(move || {
-            start.wait();
-            made.check_with_work(&work)
+    let workers: Vec<_> = (0..2)
+        .map(|_| {
+            let made = Arc::clone(&made);
+            let work = Arc::clone(&work);
+            let start = Arc::clone(&start);
+            std::thread::spawn(move || {
+                start.wait();
+                made.check_with_work(&work)
+            })
         })
-    }).collect();
+        .collect();
     start.wait();
-    let successes = workers.into_iter()
-        .map(|worker| usize::from(worker.join().unwrap().is_ok())).sum::<usize>();
+    let successes = workers
+        .into_iter()
+        .map(|worker| usize::from(worker.join().unwrap().is_ok()))
+        .sum::<usize>();
     assert_eq!(successes, 1);
     assert_eq!(fake.received().len(), 1);
 }
@@ -445,7 +566,10 @@ fn desktop_generation_admission_worker_retains_check_until_publication_finishes(
     let blocked = control.capture().unwrap().reserve_check().is_err();
     release_tx.send(()).unwrap();
     worker.join().unwrap();
-    assert!(blocked, "HTTP completion does not release the enclosing worker's place");
+    assert!(
+        blocked,
+        "HTTP completion does not release the enclosing worker's place"
+    );
     assert!(control.capture().unwrap().reserve_check().is_ok());
 }
 
@@ -466,22 +590,40 @@ fn desktop_generation_admission_rebinding_cannot_refresh_old_client() {
 #[test]
 fn desktop_generation_admission_capture_exposes_effective_failure_disable() {
     let (_root, dirs, control) = fixture(true);
-    assert!(control.mutate_key(|| Err(super::desktop::DesktopError::KeyWrite)).is_err());
+    assert!(
+        control
+            .mutate_key(|| Err(super::desktop::DesktopError::KeyWrite))
+            .is_err()
+    );
     let ticket = control.capture().unwrap();
-    assert!(!ticket.policy().enabled, "capture must expose effective consent, not retained saved true");
+    assert!(
+        !ticket.policy().enabled,
+        "capture must expose effective consent, not retained saved true"
+    );
     assert!(ticket.reserve_search(SearchConsumer::Gui).is_err());
     let work = ticket.reserve_check().unwrap();
     let fake = Fake::answering(vec![Reply::ok(r#"{"models":[]}"#)]);
     let made = client(&dirs, &fake.url, ticket);
-    assert!(made.check_with_work(&work).is_ok(), "explicit check remains allowed");
-    assert!(control.snapshot().failure_latched, "check cannot restore consent");
+    assert!(
+        made.check_with_work(&work).is_ok(),
+        "explicit check remains allowed"
+    );
+    assert!(
+        control.snapshot().failure_latched,
+        "check cannot restore consent"
+    );
 }
 
 #[test]
 fn desktop_generation_admission_binding_uses_captured_budget_not_later_policy() {
     let (_root, dirs, control) = fixture(true);
     let ticket = control.capture().unwrap();
-    control.save_policy(DesktopPolicy { enabled: true, monthly_budget_usd: 9.0 }).unwrap();
+    control
+        .save_policy(DesktopPolicy {
+            enabled: true,
+            monthly_budget_usd: 9.0,
+        })
+        .unwrap();
     let port = Untouched::new();
     let made = client(&dirs, &port.url, ticket.clone());
     assert_eq!(ticket.policy().monthly_budget_usd, 0.04);

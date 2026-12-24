@@ -212,7 +212,11 @@ fn end_to_end_real_video_tracks_applies_to_video_and_layer_with_98_percent_cover
     };
     let status = wait_track(&mut api, &started.job);
     assert_eq!(status.state, MaskTrackState::Finished);
-    assert!(status.lost_at.is_none(), "unexpected loss: {:?}", status.lost_reason);
+    assert!(
+        status.lost_at.is_none(),
+        "unexpected loss: {:?}",
+        status.lost_reason
+    );
     assert_eq!(status.raw_samples, 30);
     assert!(
         status.simplified_count < 10,
@@ -257,8 +261,14 @@ fn end_to_end_real_video_tracks_applies_to_video_and_layer_with_98_percent_cover
     let short = f64::from(w.min(h));
     let mask_w = mask.width * short;
     let mask_h = mask.height * short;
-    assert!((mask_w - ww).abs() < 1e-6, "mask width oversized: {mask_w} vs {ww}");
-    assert!((mask_h - wh).abs() < 1e-6, "mask height oversized: {mask_h} vs {wh}");
+    assert!(
+        (mask_w - ww).abs() < 1e-6,
+        "mask width oversized: {mask_w} vs {ww}"
+    );
+    assert!(
+        (mask_h - wh).abs() < 1e-6,
+        "mask height oversized: {mask_h} vs {wh}"
+    );
 
     for (i, truth) in truths.iter().enumerate() {
         let at = (i as f64 / 30.0) / clip.duration;
@@ -310,12 +320,7 @@ fn end_to_end_real_video_tracks_applies_to_video_and_layer_with_98_percent_cover
         Response::Result(Reply::View(view)) => {
             let layer = view.project.active().clip(&layer_clip_id).expect("layer");
             assert!(layer.mask.is_some());
-            assert!(
-                layer
-                    .keys
-                    .iter()
-                    .any(|k| k.property == KeyProperty::MaskX)
-            );
+            assert!(layer.keys.iter().any(|k| k.property == KeyProperty::MaskX));
         }
         Response::Error(err) => panic!("applyMaskTrack on layer failed: {err}"),
         Response::Result(_) => panic!("unexpected layer apply reply"),

@@ -3,36 +3,65 @@
 
 use super::*;
 use concat_host::{dirs::AppDirs, jev::desktop::DesktopPolicy};
-use std::{path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 const Q: &str = "馬賽克";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // No Slint initialization, native Studio services, HOME or real credentials.
-struct Fixture { root: PathBuf, control: Arc<DesktopControl> }
+struct Fixture {
+    root: PathBuf,
+    control: Arc<DesktopControl>,
+}
 impl Fixture {
     fn new(enabled: bool) -> Self {
-        let root = std::env::temp_dir().join(format!("concat-shelf-red-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!(
+            "concat-shelf-red-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir(&root).unwrap();
         let control = Arc::new(DesktopControl::load(&AppDirs::under(&root)));
-        if enabled { control.save_policy(policy(true, 1.0)).unwrap(); }
+        if enabled {
+            control.save_policy(policy(true, 1.0)).unwrap();
+        }
         Self { root, control }
     }
-    fn state(&self) -> State { State::new(Arc::clone(&self.control)) }
+    fn state(&self) -> State {
+        State::new(Arc::clone(&self.control))
+    }
 }
 impl Drop for Fixture {
-    fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.root); }
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
 }
 fn policy(enabled: bool, budget: f64) -> DesktopPolicy {
-    DesktopPolicy { enabled, monthly_budget_usd: budget }
+    DesktopPolicy {
+        enabled,
+        monthly_budget_usd: budget,
+    }
 }
 fn ranking(id: &str) -> Ranking {
-    Ranking { model: "jev-1.14.0".into(), ranked: vec![(id.into(), 0.99)], no_match: 0.01 }
+    Ranking {
+        model: "jev-1.14.0".into(),
+        ranked: vec![(id.into(), 0.99)],
+        no_match: 0.01,
+    }
 }
 fn start(state: &mut State, query: &str) -> Request {
-    let pause = state.edited(Kind::Effect, query, false).expect("enabled edit grants intent");
+    let pause = state
+        .edited(Kind::Effect, query, false)
+        .expect("enabled edit grants intent");
     let mut requests = state.ready(pause);
-    assert_eq!(requests.len(), 1, "one eligible edit must start exactly one request");
+    assert_eq!(
+        requests.len(),
+        1,
+        "one eligible edit must start exactly one request"
+    );
     requests.pop().unwrap()
 }
 fn seed(state: &mut State) {
@@ -45,7 +74,10 @@ fn seed(state: &mut State) {
 fn desktop_default_off_has_no_gui_intent_or_ranking() {
     let fixture = Fixture::new(false);
     let mut state = fixture.state();
-    assert!(!state.version().enabled, "shelf stamp must carry effective permission");
+    assert!(
+        !state.version().enabled,
+        "shelf stamp must carry effective permission"
+    );
     assert!(state.edited(Kind::Effect, Q, false).is_none());
     assert!(state.ranking(Kind::Effect, Q).is_none());
 }
@@ -63,10 +95,23 @@ fn desktop_cache_invalidation_held_ranking_hidden_without_query_or_publish() {
             _ => fixture.control.save_policy(policy(true, 0.04)).unwrap(),
         }
         // In particular no edited(), ready() or explicit sync before this read.
-        assert!(state.ranking(Kind::Effect, Q).is_none(), "mutation {mutation}: stale ranking leaked");
-        assert_ne!(before, state.version(), "mutation must invalidate shelf stamp");
-        assert_eq!(state.version().generation, fixture.control.snapshot().generation);
-        assert_eq!(state.version().enabled, fixture.control.snapshot().policy.enabled);
+        assert!(
+            state.ranking(Kind::Effect, Q).is_none(),
+            "mutation {mutation}: stale ranking leaked"
+        );
+        assert_ne!(
+            before,
+            state.version(),
+            "mutation must invalidate shelf stamp"
+        );
+        assert_eq!(
+            state.version().generation,
+            fixture.control.snapshot().generation
+        );
+        assert_eq!(
+            state.version().enabled,
+            fixture.control.snapshot().policy.enabled
+        );
     }
 }
 
@@ -76,16 +121,22 @@ fn desktop_stamp_distinguishes_pending_and_completed_same_generation() {
     let state = fixture.state();
     let before = state.version();
     let mut pending = before;
-    fixture.control.mutate_key(|| {
-        pending = state.version();
-        assert!(!pending.enabled);
-        assert_ne!(pending, before);
-        Ok(())
-    }).unwrap();
+    fixture
+        .control
+        .mutate_key(|| {
+            pending = state.version();
+            assert!(!pending.enabled);
+            assert_ne!(pending, before);
+            Ok(())
+        })
+        .unwrap();
     let after = state.version();
     assert_eq!(after.generation, pending.generation);
     assert!(after.enabled);
-    assert_ne!(after, pending, "effective flag changes without a second generation increment");
+    assert_ne!(
+        after, pending,
+        "effective flag changes without a second generation increment"
+    );
 }
 
 #[test]
@@ -98,13 +149,20 @@ fn desktop_old_completion_cannot_publish_or_remove_new_same_query() {
     assert_ne!(old.capture.generation(), new.capture.generation());
     let before = state.version();
     assert!(!state.complete(&old, Ok(ranking("obsolete"))));
-    assert_eq!(state.version(), before, "stale completion must not trigger publication");
+    assert_eq!(
+        state.version(),
+        before,
+        "stale completion must not trigger publication"
+    );
     assert!(state.ranking(Kind::Effect, Q).is_none());
     assert!(state.complete(&new, Ok(ranking("replacement"))));
     let after = state.version();
     assert!(!state.complete(&old, Err(Unavailable::Busy)));
     assert_eq!(state.version(), after);
-    assert_eq!(state.ranking(Kind::Effect, Q).unwrap().picks(), vec!["replacement"]);
+    assert_eq!(
+        state.ranking(Kind::Effect, Q).unwrap().picks(),
+        vec!["replacement"]
+    );
 }
 
 #[test]
@@ -115,7 +173,10 @@ fn desktop_disabled_then_enabled_does_not_replay_old_text() {
     fixture.control.save_policy(policy(false, 1.0)).unwrap();
     fixture.control.save_policy(policy(true, 1.0)).unwrap();
     assert!(state.ready(old_pause).is_empty(), "enabling is not an edit");
-    assert_eq!(start(&mut state, "馬賽克效果").capture.generation(), fixture.control.snapshot().generation);
+    assert_eq!(
+        start(&mut state, "馬賽克效果").capture.generation(),
+        fixture.control.snapshot().generation
+    );
 }
 
 #[test]
@@ -124,11 +185,17 @@ fn desktop_edit_during_mutation_does_not_grant_intent_after_completion() {
     let mut state = fixture.state();
     let old_pause = state.edited(Kind::Effect, Q, false).unwrap();
     let mut during = None;
-    fixture.control.mutate_key(|| {
-        during = state.edited(Kind::Effect, "馬賽克效果", false);
-        Ok(())
-    }).unwrap();
-    assert!(during.is_none(), "mutation-time edits cannot confer future permission");
+    fixture
+        .control
+        .mutate_key(|| {
+            during = state.edited(Kind::Effect, "馬賽克效果", false);
+            Ok(())
+        })
+        .unwrap();
+    assert!(
+        during.is_none(),
+        "mutation-time edits cannot confer future permission"
+    );
     assert!(state.ready(old_pause).is_empty());
     start(&mut state, "馬賽克效果新");
 }
@@ -143,7 +210,10 @@ fn desktop_publish_tab_enter_without_edit_never_grants_intent_in_any_tab() {
             pauses.push(state.edited(kind, Q, false).unwrap());
         }
         match mutation {
-            0 => { fixture.control.save_policy(policy(false, 1.0)).unwrap(); fixture.control.save_policy(policy(true, 1.0)).unwrap(); }
+            0 => {
+                fixture.control.save_policy(policy(false, 1.0)).unwrap();
+                fixture.control.save_policy(policy(true, 1.0)).unwrap();
+            }
             1 | 2 => fixture.control.mutate_key(|| Ok(())).unwrap(),
             _ => fixture.control.save_policy(policy(true, 0.04)).unwrap(),
         }
@@ -153,11 +223,18 @@ fn desktop_publish_tab_enter_without_edit_never_grants_intent_in_any_tab() {
             let _ = state.version();
         }
         for pause in pauses {
-            assert!(state.ready(pause).is_empty(), "mutation {mutation}: an old tab intent survived");
+            assert!(
+                state.ready(pause).is_empty(),
+                "mutation {mutation}: an old tab intent survived"
+            );
         }
         let pause = state.edited(Kind::Effect, "馬賽克效果", false).unwrap();
         let requests = state.ready(pause);
-        assert_eq!(requests.len(), 1, "fresh edit must not replay the other three tabs");
+        assert_eq!(
+            requests.len(),
+            1,
+            "fresh edit must not replay the other three tabs"
+        );
         assert_eq!(requests[0].key.kind, Some(Kind::Effect));
     }
 }
@@ -170,7 +247,10 @@ fn desktop_stale_debounce_cannot_send_fresh_intent_early() {
     fixture.control.mutate_key(|| Ok(())).unwrap();
     let fresh = state.edited(Kind::Effect, "馬賽克效果", false).unwrap();
     assert_ne!(old, fresh);
-    assert!(state.ready(old).is_empty(), "already queued timer must not steal new edit's 400ms pause");
+    assert!(
+        state.ready(old).is_empty(),
+        "already queued timer must not steal new edit's 400ms pause"
+    );
     assert_eq!(state.ready(fresh).len(), 1);
 }
 
@@ -194,16 +274,28 @@ fn desktop_four_gui_slots_survive_generations_and_publication() {
         fixture.control.mutate_key(|| Ok(())).unwrap();
     }
     let capture = fixture.control.capture().unwrap();
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)));
+    assert!(matches!(
+        capture.reserve_search(SearchConsumer::Gui),
+        Err(Unavailable::Busy)
+    ));
     let pause = state.edited(Kind::Effect, "新查詢", false).unwrap();
     assert!(state.ready(pause).is_empty());
     let old = held.remove(0);
     assert!(!state.complete(&old, Ok(ranking("old"))));
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)), "publication still owns work");
+    assert!(
+        matches!(
+            capture.reserve_search(SearchConsumer::Gui),
+            Err(Unavailable::Busy)
+        ),
+        "publication still owns work"
+    );
     drop(old);
     let request = start(&mut state, "最新查詢");
     assert_eq!(request.capture.generation(), capture.generation());
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)));
+    assert!(matches!(
+        capture.reserve_search(SearchConsumer::Gui),
+        Err(Unavailable::Busy)
+    ));
     drop(request);
     assert!(capture.reserve_search(SearchConsumer::Gui).is_ok());
 }
@@ -214,15 +306,23 @@ fn desktop_shared_control_invalidates_gui_and_api_capture_without_resetting_pool
     let mut gui = fixture.state();
     seed(&mut gui);
     let api_capture = fixture.control.capture().unwrap();
-    let api_work: Vec<_> = (0..4).map(|_| api_capture.reserve_search(SearchConsumer::Api).unwrap()).collect();
+    let api_work: Vec<_> = (0..4)
+        .map(|_| api_capture.reserve_search(SearchConsumer::Api).unwrap())
+        .collect();
     let gui_request = start(&mut gui, "音訊效果");
     fixture.control.save_policy(policy(true, 0.04)).unwrap();
     assert!(api_capture.ensure_current().is_err());
     assert!(gui.ranking(Kind::Effect, Q).is_none());
     assert!(!gui.complete(&gui_request, Ok(ranking("old"))));
     let fresh = fixture.control.capture().unwrap();
-    assert!(matches!(fresh.reserve_search(SearchConsumer::Api), Err(Unavailable::Busy)));
-    assert!(fresh.reserve_search(SearchConsumer::Gui).is_ok(), "API and GUI pools stay independent");
+    assert!(matches!(
+        fresh.reserve_search(SearchConsumer::Api),
+        Err(Unavailable::Busy)
+    ));
+    assert!(
+        fresh.reserve_search(SearchConsumer::Gui).is_ok(),
+        "API and GUI pools stay independent"
+    );
     drop(api_work);
     assert!(fresh.reserve_search(SearchConsumer::Api).is_ok());
 }
@@ -273,11 +373,14 @@ fn desktop_held_ranking_is_hidden_while_mutation_io_is_pending() {
     let fixture = Fixture::new(true);
     let mut state = fixture.state();
     seed(&mut state);
-    fixture.control.mutate_key(|| {
-        assert!(state.ranking(Kind::Effect, Q).is_none());
-        assert!(!state.version().enabled);
-        Ok(())
-    }).unwrap();
+    fixture
+        .control
+        .mutate_key(|| {
+            assert!(state.ranking(Kind::Effect, Q).is_none());
+            assert!(!state.version().enabled);
+            Ok(())
+        })
+        .unwrap();
     assert!(state.ranking(Kind::Effect, Q).is_none());
 }
 
@@ -293,6 +396,9 @@ fn desktop_current_ranking_changes_stamp_and_is_only_requested_once() {
     let before = state.version();
     assert!(state.complete(&request, Ok(ranking("concat.pixelate"))));
     assert_ne!(before, state.version());
-    assert_eq!(state.ranking(Kind::Effect, Q).unwrap().picks(), vec!["concat.pixelate"]);
+    assert_eq!(
+        state.ranking(Kind::Effect, Q).unwrap().picks(),
+        vec!["concat.pixelate"]
+    );
     assert!(state.ready(pause).is_empty());
 }

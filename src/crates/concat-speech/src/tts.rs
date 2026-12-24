@@ -535,7 +535,10 @@ impl Speech {
     pub fn status(&self, dirs: &AppDirs) -> Result<TtsStatus, String> {
         let snapshot = self.location_store(dirs)?.snapshot();
         let dir = snapshot.locations().tts_root(dirs)?;
-        if KNOWN_MODELS.iter().any(|model| offered(model.id) && family_of(model.id) != Family::System) {
+        if KNOWN_MODELS
+            .iter()
+            .any(|model| offered(model.id) && family_of(model.id) != Family::System)
+        {
             managed_root(&snapshot)?.boundary()?;
         }
         Ok(TtsStatus {
@@ -1431,23 +1434,67 @@ mod tests {
     #[cfg(feature = "chatterbox")]
     #[test]
     fn selected_root_errors_are_not_missing_bundles() {
-        let root = std::env::temp_dir().join(format!("concat-tts-root-status-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("concat-tts-root-status-{}", std::process::id()));
         let chosen = root.join("chosen");
         std::fs::create_dir_all(&chosen).unwrap();
-        let dirs = AppDirs { config: root.join("config"), data: root.join("data") };
-        let defaults = Speech::with_store(ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap());
-        assert!(defaults.status(&dirs).unwrap().models.iter().all(|m| !m.downloaded));
-        assert!(!dirs.data.exists(), "status must not create absent default roots");
-        crate::locations::ModelLocations { transcription: None, tts: Some(chosen.clone()) }.save(&dirs).unwrap();
+        let dirs = AppDirs {
+            config: root.join("config"),
+            data: root.join("data"),
+        };
+        let defaults =
+            Speech::with_store(ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap());
+        assert!(
+            defaults
+                .status(&dirs)
+                .unwrap()
+                .models
+                .iter()
+                .all(|m| !m.downloaded)
+        );
+        assert!(
+            !dirs.data.exists(),
+            "status must not create absent default roots"
+        );
+        crate::locations::ModelLocations {
+            transcription: None,
+            tts: Some(chosen.clone()),
+        }
+        .save(&dirs)
+        .unwrap();
         let store = ModelStore::new(dirs.clone(), EnvironmentRoots::default()).unwrap();
         let speech = Speech::with_store(store);
-        let request = SpeakRequest { model_id: "chatterbox-turbo-q8".into(), voice: CHATTERBOX_VOICES[0].0, reference: None, text: "hello".into(), speed: 1.0, project: String::new() };
-        assert!(speech.status(&dirs).unwrap().models.iter().all(|m| !m.downloaded));
-        assert!(speech.speak(&dirs, &request, |_| {}).unwrap_err().contains("not downloaded"));
+        let request = SpeakRequest {
+            model_id: "chatterbox-turbo-q8".into(),
+            voice: CHATTERBOX_VOICES[0].0,
+            reference: None,
+            text: "hello".into(),
+            speed: 1.0,
+            project: String::new(),
+        };
+        assert!(
+            speech
+                .status(&dirs)
+                .unwrap()
+                .models
+                .iter()
+                .all(|m| !m.downloaded)
+        );
+        assert!(
+            speech
+                .speak(&dirs, &request, |_| {})
+                .unwrap_err()
+                .contains("not downloaded")
+        );
         std::fs::remove_dir(&chosen).unwrap();
         for replaced in [false, true] {
-            if replaced { std::fs::write(&chosen, b"file").unwrap(); }
-            assert!(speech.status(&dirs).is_err(), "invalid selected root must be reported");
+            if replaced {
+                std::fs::write(&chosen, b"file").unwrap();
+            }
+            assert!(
+                speech.status(&dirs).is_err(),
+                "invalid selected root must be reported"
+            );
             let error = speech.speak(&dirs, &request, |_| {}).unwrap_err();
             assert!(!error.contains("not downloaded"), "{error}");
         }

@@ -162,7 +162,9 @@ impl RegionTracker {
     /// Creates a new tracker initialized with `seed` in `media-source` pixels.
     pub fn new(seed: RegionRect, config: TrackConfig) -> Result<Self, String> {
         if !seed.is_valid() {
-            return Err("seed rectangle must have finite coordinates with x0 < x1 and y0 < y1".to_owned());
+            return Err(
+                "seed rectangle must have finite coordinates with x0 < x1 and y0 < y1".to_owned(),
+            );
         }
         Ok(Self {
             config,
@@ -563,9 +565,7 @@ fn roi_corners(
     let roi_w = rx1 - rx0;
     let roi_h = ry1 - ry0;
     let target_cells = (max_new + taken.len()).max(1);
-    let cell = (((roi_w * roi_h) as f64 / target_cells as f64)
-        .sqrt()
-        .ceil() as usize)
+    let cell = (((roi_w * roi_h) as f64 / target_cells as f64).sqrt().ceil() as usize)
         .max(config.corner_cell.max(1));
     let columns = roi_w.div_ceil(cell).max(1);
     let rows = roi_h.div_ceil(cell).max(1);
@@ -610,7 +610,10 @@ fn roi_corners(
     };
     let mut room = vec![per_cell; columns * rows];
     for &(tx, ty) in taken {
-        if (tx as usize) >= rx0 && (tx as usize) < rx1 && (ty as usize) >= ry0 && (ty as usize) < ry1
+        if (tx as usize) >= rx0
+            && (tx as usize) < rx1
+            && (ty as usize) >= ry0
+            && (ty as usize) < ry1
         {
             let cx = (tx as usize - rx0) / cell;
             let cy = (ty as usize - ry0) / cell;
@@ -679,8 +682,7 @@ fn roi_box5(values: &[f32], sw: usize, sh: usize) -> Vec<f32> {
     for sy in 1..sh - 1 {
         let row = &values[sy * sw..(sy + 1) * sw];
         for sx in 3..sw - 3 {
-            across[sy * sw + sx] =
-                row[sx - 2] + row[sx - 1] + row[sx] + row[sx + 1] + row[sx + 2];
+            across[sy * sw + sx] = row[sx - 2] + row[sx - 1] + row[sx] + row[sx + 1] + row[sx + 2];
         }
     }
     let mut out = vec![0.0f32; sw * sh];
@@ -740,9 +742,12 @@ mod tests {
         // Subtle static background grid.
         for y in 0..height {
             for x in 0..width {
-                let bg = 36.0
-                    + if x % 32 == 0 || y % 32 == 0 { 18.0 } else { 0.0 }
-                    + ((x / 16 + y / 16) % 2) as f32 * 8.0;
+                let bg =
+                    36.0 + if x % 32 == 0 || y % 32 == 0 {
+                        18.0
+                    } else {
+                        0.0
+                    } + ((x / 16 + y / 16) % 2) as f32 * 8.0;
                 data[y * width + x] = bg;
             }
         }
@@ -767,7 +772,11 @@ mod tests {
                 } else {
                     // Distinct textured grid inside the window.
                     let cell = ((lx / 12) + (ly / 12)) % 2;
-                    let stripe = if lx % 12 < 3 || ly % 12 < 3 { 40.0 } else { 0.0 };
+                    let stripe = if lx % 12 < 3 || ly % 12 < 3 {
+                        40.0
+                    } else {
+                        0.0
+                    };
                     let wave = (((lx as f32) * 0.35).sin() * ((ly as f32) * 0.35).cos()) * 45.0;
                     (if cell == 0 { 170.0 } else { 95.0 } + stripe + wave).clamp(0.0, 255.0)
                 };
@@ -897,17 +906,31 @@ mod tests {
                 },
             ));
             let frame = render_scene(w, h, tx, ty, ww, wh, false);
-            assert!(matches!(tracker.push_gray(t, frame), StepOutcome::Tracked(_)));
+            assert!(matches!(
+                tracker.push_gray(t, frame),
+                StepOutcome::Tracked(_)
+            ));
         }
         let tol = default_tolerance_px(seed);
         let keys = simplify_trajectory(tracker.samples(), tol);
-        assert_eq!(keys.len(), 2, "constant velocity drag should simplify to 2 endpoints, got {}", keys.len());
+        assert_eq!(
+            keys.len(),
+            2,
+            "constant velocity drag should simplify to 2 endpoints, got {}",
+            keys.len()
+        );
         for (t, truth) in truths {
             let interp = interpolate_rect(&keys, t).expect("interpolated rect");
             let cov = interp.coverage_of(truth);
             assert!(cov >= 0.98, "t={t:.3} coverage {cov:.4} < 0.98");
-            assert!((interp.width() - ww).abs() < 1e-9, "width must not be oversized");
-            assert!((interp.height() - wh).abs() < 1e-9, "height must not be oversized");
+            assert!(
+                (interp.width() - ww).abs() < 1e-9,
+                "width must not be oversized"
+            );
+            assert!(
+                (interp.height() - wh).abs() < 1e-9,
+                "height must not be oversized"
+            );
         }
     }
 
@@ -942,7 +965,10 @@ mod tests {
                 },
             ));
             let frame = render_scene(w, h, tx, ty, ww, wh, false);
-            assert!(matches!(tracker.push_gray(t, frame), StepOutcome::Tracked(_)));
+            assert!(matches!(
+                tracker.push_gray(t, frame),
+                StepOutcome::Tracked(_)
+            ));
         }
         let tol = default_tolerance_px(seed);
         let keys = simplify_trajectory(tracker.samples(), tol);
@@ -956,7 +982,10 @@ mod tests {
             let cov = interp.coverage_of(truth);
             assert!(cov >= 0.98, "t={t:.3} coverage {cov:.4} < 0.98");
             assert!((interp.width() - ww).abs() < 1e-6, "width must stay 200 px");
-            assert!((interp.height() - wh).abs() < 1e-6, "height must stay 120 px");
+            assert!(
+                (interp.height() - wh).abs() < 1e-6,
+                "height must stay 120 px"
+            );
         }
     }
 

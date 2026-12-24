@@ -34,7 +34,11 @@ use crate::i18n::{t, tf};
 use crate::panes::Msg;
 use crate::studio::Studio;
 
-fn frame_spec(token: &RequestToken, video: &concat_project::model::VideoSettings, proxies: bool) -> FrameSpec {
+fn frame_spec(
+    token: &RequestToken,
+    video: &concat_project::model::VideoSettings,
+    proxies: bool,
+) -> FrameSpec {
     FrameSpec {
         time: token.time,
         width: token.size.width,
@@ -136,12 +140,19 @@ const SCRUB_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 fn normalize_geometry(width: f64, height: f64, scale: f64) -> Option<PhysicalViewport> {
     let width = width * scale;
     let height = height * scale;
-    (scale.is_finite() && scale > 0. && width.is_finite() && height.is_finite()
-        && width > 0. && height > 0.)
+    (scale.is_finite()
+        && scale > 0.
+        && width.is_finite()
+        && height.is_finite()
+        && width > 0.
+        && height > 0.)
         .then_some(PhysicalViewport { width, height })
 }
 
-fn viewport_for_quality(quality: usize, viewport: Option<PhysicalViewport>) -> Option<PhysicalViewport> {
+fn viewport_for_quality(
+    quality: usize,
+    viewport: Option<PhysicalViewport>,
+) -> Option<PhysicalViewport> {
     (quality == 3).then_some(viewport).flatten()
 }
 
@@ -156,18 +167,28 @@ impl Geometry {
     // Drop removed/kind-changed slots before Slint updates the seat model.
     fn retain(&mut self, ids: impl IntoIterator<Item = i32>) -> bool {
         let active = ids.into_iter().collect();
-        if self.active == active { return false; }
+        if self.active == active {
+            return false;
+        }
         self.active = active;
         self.logical.retain(|id, _| self.active.contains(id));
         self.queue()
     }
     fn offer(&mut self, id: i32, width: f64, height: f64) -> bool {
-        if !self.active.contains(&id) { return false; }
+        if !self.active.contains(&id) {
+            return false;
+        }
         let logical = normalize_geometry(width, height, 1.);
-        if self.logical.get(&id).copied() == logical { return false; }
+        if self.logical.get(&id).copied() == logical {
+            return false;
+        }
         match logical {
-            Some(well) => { self.logical.insert(id, well); }
-            None => { self.logical.remove(&id); }
+            Some(well) => {
+                self.logical.insert(id, well);
+            }
+            None => {
+                self.logical.remove(&id);
+            }
         }
         self.queue()
     }
@@ -178,10 +199,14 @@ impl Geometry {
         self.queued = false;
         // Shared-image smoothness: fit ALL visible valid wells, independent
         // of callback order. Hidden/invalid wells do not constrain others.
-        self.logical.values().copied().reduce(|a, b| PhysicalViewport {
-            width: a.width.min(b.width),
-            height: a.height.min(b.height),
-        }).and_then(|v| normalize_geometry(v.width, v.height, scale))
+        self.logical
+            .values()
+            .copied()
+            .reduce(|a, b| PhysicalViewport {
+                width: a.width.min(b.width),
+                height: a.height.min(b.height),
+            })
+            .and_then(|v| normalize_geometry(v.width, v.height, scale))
     }
 }
 thread_local! {
@@ -210,14 +235,23 @@ pub(crate) fn retain_geometry(ids: impl IntoIterator<Item = i32>) {
 }
 
 fn dispatch_geometry(queue: bool) {
-    if !queue { return; }
+    if !queue {
+        return;
+    }
     let _ = slint::invoke_from_event_loop(|| {
         use slint::ComponentHandle;
         crate::host::Shell::with(|shell, app| {
-            let physical = GEOMETRY.with(|state| state.borrow_mut().take(f64::from(app.window().scale_factor())));
-            shell.studio.borrow_mut().handle(Msg::Monitor(MonitorMsg::GeometryChanged(
-                physical.map(|v| (v.width, v.height)),
-            )));
+            let physical = GEOMETRY.with(|state| {
+                state
+                    .borrow_mut()
+                    .take(f64::from(app.window().scale_factor()))
+            });
+            shell
+                .studio
+                .borrow_mut()
+                .handle(Msg::Monitor(MonitorMsg::GeometryChanged(
+                    physical.map(|v| (v.width, v.height)),
+                )));
             shell.studio.borrow().publish_frame(&app);
         });
     });
@@ -248,10 +282,14 @@ impl Displayed {
         };
         let prefix = if self.policy == Some(QualityPolicy::Auto) {
             format!("{} · ", t("previewPane.auto"))
-        } else { String::new() };
+        } else {
+            String::new()
+        };
         let suffix = if self.refining(pending) {
             format!(" · {}", t("previewPane.refining"))
-        } else { String::new() };
+        } else {
+            String::new()
+        };
         format!("{prefix}{w} × {h}{suffix}")
     }
 }
@@ -343,7 +381,9 @@ impl MonitorPane {
         match msg {
             MonitorMsg::GeometryChanged(size) => {
                 let viewport = size.and_then(|(w, h)| normalize_geometry(w, h, 1.));
-                if self.physical_viewport == viewport { return; }
+                if self.physical_viewport == viewport {
+                    return;
+                }
                 self.physical_viewport = viewport;
                 // Manual modes are independent of geometry, including epochs.
                 if self.quality_of(studio.project()) == 3 {
@@ -440,7 +480,10 @@ impl MonitorPane {
                 .as_ref()
                 .map(|clips| Arc::as_ptr(clips) as usize),
             quality: QualityPolicy::from_index(self.quality_of(studio.project())),
-            viewport: viewport_for_quality(self.quality_of(studio.project()), self.physical_viewport),
+            viewport: viewport_for_quality(
+                self.quality_of(studio.project()),
+                self.physical_viewport,
+            ),
             output: studio.output_size(),
             moving,
         };
@@ -485,7 +528,13 @@ impl MonitorPane {
     }
 
     /// Puts a worker's frame on the monitor, or says once why it could not.
-    fn show(&mut self, result: Result<Picture, String>, spec: FrameSpec, token: RequestToken, studio: &mut Studio) {
+    fn show(
+        &mut self,
+        result: Result<Picture, String>,
+        spec: FrameSpec,
+        token: RequestToken,
+        studio: &mut Studio,
+    ) {
         let picture = match result {
             // Drawn here and not on the worker: this is the event loop,
             // the one thread the window's renderer submits from, and a
@@ -510,9 +559,11 @@ impl MonitorPane {
         match picture {
             Ok(image) => {
                 let size = image.size();
-                self.displayed.accept(Some((size.width, size.height)),
+                self.displayed.accept(
+                    Some((size.width, size.height)),
                     QualityPolicy::from_index(self.quality_of(studio.project())),
-                    token.size.is_full && !token.nearest);
+                    token.size.is_full && !token.nearest,
+                );
                 self.image = image;
             }
             Err(error) => {
@@ -586,7 +637,11 @@ impl MonitorPane {
             self.arm_deadline();
             return;
         };
-        let spec = frame_spec(&token, &studio.project().active().video, studio.prefs.proxies);
+        let spec = frame_spec(
+            &token,
+            &studio.project().active().video,
+            studio.prefs.proxies,
+        );
         if !studio.playing {
             self.cadence.report(studio.project().active().video.rate());
         }
@@ -643,14 +698,24 @@ mod tests {
     #[test]
     fn precise_key_time_reaches_the_actual_frame_spec_unchanged() {
         let project = Project::new();
-        let size = policy::resolve_preview(QualityPolicy::Full, (320, 180), None,
-            policy::PreviewPhase::MovingOrInteracting).unwrap();
+        let size = policy::resolve_preview(
+            QualityPolicy::Full,
+            (320, 180),
+            None,
+            policy::PreviewPhase::MovingOrInteracting,
+        )
+        .unwrap();
         for fps in [30.0, 30000.0 / 1001.0] {
             let time = (0.5 + 1.0 / (fps * 10000.0)) * 10000.0;
             for moving in [false, true] {
                 let token = RequestToken {
-                    context_epoch: 1, sequence: 1, lane: Lane::Main,
-                    time, size, moving, nearest: false,
+                    context_epoch: 1,
+                    sequence: 1,
+                    lane: Lane::Main,
+                    time,
+                    size,
+                    moving,
+                    nearest: false,
                 };
                 let spec = frame_spec(&token, &project.active().video, false);
                 assert_eq!(spec.time.to_bits(), time.to_bits());
@@ -668,8 +733,13 @@ mod tests {
             for (id, (width, height)) in wells.into_iter().enumerate() {
                 geometry.offer(id as i32, width, height);
             }
-            let size = policy::resolve_preview(QualityPolicy::Auto, (1920, 1080),
-                geometry.take(1.), policy::PreviewPhase::MovingOrInteracting).unwrap();
+            let size = policy::resolve_preview(
+                QualityPolicy::Auto,
+                (1920, 1080),
+                geometry.take(1.),
+                policy::PreviewPhase::MovingOrInteracting,
+            )
+            .unwrap();
             assert_eq!((size.width, size.height), (640, 360));
         }
     }
@@ -682,10 +752,19 @@ mod tests {
                 let mut geometry = Geometry::default();
                 geometry.retain([0, 1]);
                 let mut reports = [(0, 1280., 720.), (1, invalid, invalid)];
-                if reverse { reports.reverse(); }
-                for (id, w, h) in reports { geometry.offer(id, w, h); }
-                let size = policy::resolve_preview(QualityPolicy::Auto, (1920, 1080),
-                    geometry.take(1.), policy::PreviewPhase::MovingOrInteracting).unwrap();
+                if reverse {
+                    reports.reverse();
+                }
+                for (id, w, h) in reports {
+                    geometry.offer(id, w, h);
+                }
+                let size = policy::resolve_preview(
+                    QualityPolicy::Auto,
+                    (1920, 1080),
+                    geometry.take(1.),
+                    policy::PreviewPhase::MovingOrInteracting,
+                )
+                .unwrap();
                 assert_eq!((size.width, size.height), (960, 540));
             }
         }
@@ -698,12 +777,22 @@ mod tests {
         geometry.offer(0, 1280., 720.);
         geometry.offer(2, 640., 360.);
         assert_eq!(geometry.take(1.), normalize_geometry(640., 360., 1.));
-        assert!(!geometry.retain([2, 0]), "ordering alone does not invalidate geometry");
+        assert!(
+            !geometry.retain([2, 0]),
+            "ordering alone does not invalidate geometry"
+        );
         assert!(geometry.retain([0]));
-        assert!(!geometry.offer(2, 100., 100.), "removed/kind-changed slot is inactive");
+        assert!(
+            !geometry.offer(2, 100., 100.),
+            "removed/kind-changed slot is inactive"
+        );
         assert_eq!(geometry.take(1.), normalize_geometry(1280., 720., 1.));
         geometry.retain([0, 2]);
-        assert_eq!(geometry.take(1.), normalize_geometry(1280., 720., 1.), "readded slot has no stale well");
+        assert_eq!(
+            geometry.take(1.),
+            normalize_geometry(1280., 720., 1.),
+            "readded slot has no stale well"
+        );
         geometry.offer(2, 800., 450.);
         assert_eq!(geometry.take(1.), normalize_geometry(800., 450., 1.));
         geometry.retain([]);
@@ -711,7 +800,11 @@ mod tests {
         assert!(!geometry.offer(2, 640., 360.));
         assert_eq!(geometry.take(2.), None);
         geometry.retain([2]);
-        assert_eq!(geometry.take(1.), None, "closed project wells cannot revive");
+        assert_eq!(
+            geometry.take(1.),
+            None,
+            "closed project wells cannot revive"
+        );
         geometry.offer(2, 900., 500.);
         assert_eq!(geometry.take(1.), normalize_geometry(900., 500., 1.));
     }
@@ -722,11 +815,18 @@ mod tests {
         assert!(geometry.retain([0, 1]));
         assert!(!geometry.offer(0, 1280., 360.));
         assert!(!geometry.offer(1, 640., 720.));
-        assert!(!geometry.queue(), "resize and scale events share one pending dispatch");
+        assert!(
+            !geometry.queue(),
+            "resize and scale events share one pending dispatch"
+        );
         assert_eq!(geometry.take(2.), normalize_geometry(640., 360., 2.));
         assert!(geometry.queue());
         assert!(!geometry.queue());
-        assert_eq!(geometry.take(2.), normalize_geometry(640., 360., 2.), "resampling does not compound DPR");
+        assert_eq!(
+            geometry.take(2.),
+            normalize_geometry(640., 360., 2.),
+            "resampling does not compound DPR"
+        );
         assert!(geometry.retain([-1]));
         assert!(!geometry.offer(0, 1., 1.));
         assert!(!geometry.offer(-1, 400., 300.));
@@ -743,14 +843,38 @@ mod tests {
         geometry.take(1.);
         assert!(geometry.offer(0, 640., 360.));
         assert!(!geometry.offer(0, 800., 450.));
-        assert_eq!(geometry.take(2.), Some(PhysicalViewport { width: 1600., height: 900. }));
+        assert_eq!(
+            geometry.take(2.),
+            Some(PhysicalViewport {
+                width: 1600.,
+                height: 900.
+            })
+        );
         assert!(!geometry.offer(0, 800., 450.));
-        assert!(geometry.queue(), "scale changes resample unchanged logical geometry");
-        assert_eq!(geometry.take(1.), Some(PhysicalViewport { width: 800., height: 450. }));
+        assert!(
+            geometry.queue(),
+            "scale changes resample unchanged logical geometry"
+        );
+        assert_eq!(
+            geometry.take(1.),
+            Some(PhysicalViewport {
+                width: 800.,
+                height: 450.
+            })
+        );
         assert!(geometry.offer(0, 0., 0.));
         assert_eq!(geometry.take(2.), None, "hidden wells defer Auto");
-        assert!(!geometry.offer(0, -1., f64::NAN), "invalid notifications deduplicate");
-        assert_eq!(normalize_geometry(640., 360., 2.), Some(PhysicalViewport { width: 1280., height: 720. }));
+        assert!(
+            !geometry.offer(0, -1., f64::NAN),
+            "invalid notifications deduplicate"
+        );
+        assert_eq!(
+            normalize_geometry(640., 360., 2.),
+            Some(PhysicalViewport {
+                width: 1280.,
+                height: 720.
+            })
+        );
         for value in [0., -1., f64::NAN, f64::INFINITY] {
             assert_eq!(normalize_geometry(value, 360., 2.), None);
             assert_eq!(normalize_geometry(640., value, 2.), None);
@@ -763,12 +887,24 @@ mod tests {
     // spectra-scenario: preview-rendering / 1080p timeline at explicit Half
     fn manual_geometry_is_absent_from_request_identity_and_sizing() {
         for quality in 0..3 {
-            for geometry in [None, normalize_geometry(640., 360., 2.), normalize_geometry(800., 600., 1.)] {
+            for geometry in [
+                None,
+                normalize_geometry(640., 360., 2.),
+                normalize_geometry(800., 600., 1.),
+            ] {
                 let viewport = viewport_for_quality(quality, geometry);
                 assert_eq!(viewport, None);
-                let size = policy::resolve_preview(QualityPolicy::from_index(quality),
-                    (1920, 1080), viewport, policy::PreviewPhase::MovingOrInteracting).unwrap();
-                assert_eq!((size.width, size.height), MonitorPane::frame_size(quality, (1920, 1080)));
+                let size = policy::resolve_preview(
+                    QualityPolicy::from_index(quality),
+                    (1920, 1080),
+                    viewport,
+                    policy::PreviewPhase::MovingOrInteracting,
+                )
+                .unwrap();
+                assert_eq!(
+                    (size.width, size.height),
+                    MonitorPane::frame_size(quality, (1920, 1080))
+                );
             }
         }
     }
@@ -798,9 +934,16 @@ mod tests {
         use std::time::Duration;
         let mut scheduler = Scheduler::default();
         let mut context = ContextKey {
-            project: 1, timeline: "test".into(), revision: 0, transient: 0,
-            paint_target: None, source: None, quality: QualityPolicy::Auto,
-            viewport: normalize_geometry(640., 360., 2.), output: (1920, 1080), moving: false,
+            project: 1,
+            timeline: "test".into(),
+            revision: 0,
+            transient: 0,
+            paint_target: None,
+            source: None,
+            quality: QualityPolicy::Auto,
+            viewport: normalize_geometry(640., 360., 2.),
+            output: (1920, 1080),
+            moving: false,
         };
         let mut displayed = Displayed::default();
         scheduler.observe(context.clone(), 0., false, Duration::ZERO, true);
@@ -815,11 +958,19 @@ mod tests {
         if scheduler.complete(full, true, true) {
             displayed.accept(Some((1920, 1080)), QualityPolicy::Auto, true);
         }
-        assert_eq!(displayed.size, Some((960, 540)), "stale full cannot relabel the picture");
+        assert_eq!(
+            displayed.size,
+            Some((960, 540)),
+            "stale full cannot relabel the picture"
+        );
         let failed = scheduler.pump(Duration::from_millis(302)).unwrap();
         assert!(scheduler.complete(failed, true, false));
         displayed.accept(None, QualityPolicy::Auto, true);
-        assert_eq!(displayed.size, Some((960, 540)), "failed conversion leaves the badge intact");
+        assert_eq!(
+            displayed.size,
+            Some((960, 540)),
+            "failed conversion leaves the badge intact"
+        );
     }
 
     #[test]

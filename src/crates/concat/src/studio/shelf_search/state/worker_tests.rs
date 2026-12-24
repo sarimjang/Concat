@@ -2,8 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
 use super::*;
-use std::{io::{Read, Write}, net::{TcpListener, TcpStream}, thread, time::Duration};
-use concat_host::secrets::{save_jev_key, Secret};
+use concat_host::secrets::{Secret, save_jev_key};
+use std::{
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    thread,
+    time::Duration,
+};
 
 /// Bounded socket reads; cleanup connections unblock accept even on a worker
 /// failure. Only fake credentials and an OS-assigned loopback port are used.
@@ -12,7 +17,14 @@ fn server(count: usize) -> (String, thread::JoinHandle<Vec<String>>) {
     (url, worker)
 }
 
-fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec<String>>, Arc<std::sync::atomic::AtomicUsize>) {
+fn scripted_server(
+    count: usize,
+    retry: bool,
+) -> (
+    String,
+    thread::JoinHandle<Vec<String>>,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
     let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let observed = Arc::clone(&requests);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -26,7 +38,9 @@ fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec
                 match listener.accept() {
                     Ok((socket, _)) => break socket,
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                        if std::time::Instant::now() >= deadline { return received; }
+                        if std::time::Instant::now() >= deadline {
+                            return received;
+                        }
                         thread::sleep(Duration::from_millis(5));
                     }
                     Err(_) => return received,
@@ -35,8 +49,12 @@ fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec
             // macOS accept() inherits the listener's nonblocking flag; a
             // read timeout alone does not make fragmented request reads wait.
             socket.set_nonblocking(false).unwrap();
-            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            socket.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
             let mut bytes = Vec::new();
             let mut chunk = [0u8; 4096];
             loop {
@@ -44,26 +62,46 @@ fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec
                     Ok(n) => n,
                     Err(error) => panic!("loopback request read failed: {:?}", error.kind()),
                 };
-                if n == 0 { break; }
+                if n == 0 {
+                    break;
+                }
                 bytes.extend_from_slice(&chunk[..n]);
                 if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
                     let headers = String::from_utf8_lossy(&bytes[..end]);
-                    let size: usize = headers.lines().find_map(|line| {
-                        let (name, value) = line.split_once(':')?;
-                        name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok()).flatten()
-                    }).unwrap_or(0);
-                    if bytes.len() >= end + 4 + size { break; }
+                    let size: usize = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse().ok())
+                                .flatten()
+                        })
+                        .unwrap_or(0);
+                    if bytes.len() >= end + 4 + size {
+                        break;
+                    }
                 }
             }
-            if bytes.is_empty() { continue; }
+            if bytes.is_empty() {
+                continue;
+            }
             let body_start = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
             let asked: serde_json::Value = serde_json::from_slice(&bytes[body_start..]).unwrap();
             let options = asked["questions"]["best"]["criteria"].as_object().unwrap();
             assert!(options.contains_key("pixelate"));
-            let probabilities: serde_json::Map<String, serde_json::Value> = options.keys().map(|id| {
-                let value = if id == "pixelate" { 0.99 } else if id == "no_match" { 0.01 } else { 0.0 };
-                (id.clone(), serde_json::json!(value))
-            }).collect();
+            let probabilities: serde_json::Map<String, serde_json::Value> = options
+                .keys()
+                .map(|id| {
+                    let value = if id == "pixelate" {
+                        0.99
+                    } else if id == "no_match" {
+                        0.01
+                    } else {
+                        0.0
+                    };
+                    (id.clone(), serde_json::json!(value))
+                })
+                .collect();
             received.push(String::from_utf8(bytes).unwrap());
             observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if retry && received.len() % 2 == 1 {
@@ -75,8 +113,13 @@ fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec
                 "answers":{"best":{"type":"choice","choice":"pixelate","confidence":0.99,
                     "probabilities":probabilities}, "exists":{"type":"noul","noul":0.97}},
                 "usage":{"input_tokens":10,"output_tokens":0}
-            }).to_string();
-            let response = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
+            })
+            .to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
             respond(&mut socket, response.as_bytes());
         }
         received
@@ -86,7 +129,9 @@ fn scripted_server(count: usize, retry: bool) -> (String, thread::JoinHandle<Vec
 
 // A bounded blocking socket must finish writing the fixture response.
 fn respond(socket: &mut TcpStream, response: &[u8]) {
-    socket.write_all(response).expect("write loopback fixture response");
+    socket
+        .write_all(response)
+        .expect("write loopback fixture response");
 }
 
 // Diagnostics are deliberately limited to stable reason codes. Never format
@@ -125,29 +170,50 @@ struct Consumers {
 
 impl Consumers {
     fn new(retry: bool) -> Self {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("concat-consumers-{}-{nonce}", std::process::id()));
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("concat-consumers-{}-{nonce}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let dirs = AppDirs::under(&root);
         let control = Arc::new(DesktopControl::load(&dirs));
-        control.save_policy(concat_host::jev::desktop::DesktopPolicy { enabled: true, monthly_budget_usd: 1.0 }).unwrap();
+        control
+            .save_policy(concat_host::jev::desktop::DesktopPolicy {
+                enabled: true,
+                monthly_budget_usd: 1.0,
+            })
+            .unwrap();
         save_jev_key(&dirs, &Secret::new(KEY_A).unwrap()).unwrap();
         let gui = State::new(Arc::clone(&control));
         let api = concat_api::Api::with_dirs(dirs.clone(), Arc::new(|_| {}));
         // Leave the legacy default environment source untouched: desktop
         // binding alone must select the saved credential.
         let (url, server, count) = scripted_server(32, retry);
-        let mut fixture = Self { root, dirs, control, gui, api, url, server: Some(server), count };
+        let mut fixture = Self {
+            root,
+            dirs,
+            control,
+            gui,
+            api,
+            url,
+            server: Some(server),
+            count,
+        };
         fixture.api.ask_jev_at(&fixture.url).unwrap();
         fixture.api.use_jev_desktop(Arc::clone(&fixture.control));
         fixture
     }
 
-    fn count(&self) -> usize { self.count.load(std::sync::atomic::Ordering::SeqCst) }
+    fn count(&self) -> usize {
+        self.count.load(std::sync::atomic::Ordering::SeqCst)
+    }
 
     fn api(&mut self) -> String {
         api_reason(self.api.dispatch(concat_api::Request::CatalogueList {
-            kind: Some("effect".into()), query: Some(QUERY.into()),
+            kind: Some("effect".into()),
+            query: Some(QUERY.into()),
         }))
     }
 
@@ -159,8 +225,14 @@ impl Consumers {
             assert_ne!(caller, thread::current().id());
             let answer = run_worker(&request, &dirs, Some(&endpoint));
             (request, answer)
-        }).join().unwrap();
-        let reason = answer.as_ref().err().map_or("ranked", |error| error.reason()).to_owned();
+        })
+        .join()
+        .unwrap();
+        let reason = answer
+            .as_ref()
+            .err()
+            .map_or("ranked", |error| error.reason())
+            .to_owned();
         self.gui.complete(&request, answer);
         (request, reason)
     }
@@ -176,7 +248,12 @@ impl Consumers {
 
     fn policy(&mut self, enabled: bool, budget: f64) {
         let before = self.gui.version();
-        self.control.save_policy(concat_host::jev::desktop::DesktopPolicy { enabled, monthly_budget_usd: budget }).unwrap();
+        self.control
+            .save_policy(concat_host::jev::desktop::DesktopPolicy {
+                enabled,
+                monthly_budget_usd: budget,
+            })
+            .unwrap();
         self.invalidated(before);
     }
 
@@ -185,19 +262,32 @@ impl Consumers {
         assert_ne!(before, self.gui.version());
         self.gui.view(Kind::Effect, QUERY, false);
         let pause = PauseId(self.gui.pause);
-        assert!(self.gui.ready(pause).is_empty(), "mutation/view must not replay old intent");
+        assert!(
+            self.gui.ready(pause).is_empty(),
+            "mutation/view must not replay old intent"
+        );
     }
 
     fn finish(&mut self, expected_keys: &[&str]) {
         unblock(&self.url, 32);
         let received = self.server.take().unwrap().join().unwrap();
-        assert_eq!(received.len(), expected_keys.len(), "no duplicate or unexpected HTTP attempts");
+        assert_eq!(
+            received.len(),
+            expected_keys.len(),
+            "no duplicate or unexpected HTTP attempts"
+        );
         for (request, key) in received.iter().zip(expected_keys) {
             let headers = request.split("\r\n\r\n").next().unwrap();
-            let correct = headers.lines().any(|line| line.split_once(':').is_some_and(|(name, value)| {
-                name.eq_ignore_ascii_case("authorization") && value.trim() == format!("Bearer {key}")
-            }));
-            assert!(correct, "request must authenticate with its expected saved-key generation");
+            let correct = headers.lines().any(|line| {
+                line.split_once(':').is_some_and(|(name, value)| {
+                    name.eq_ignore_ascii_case("authorization")
+                        && value.trim() == format!("Bearer {key}")
+                })
+            });
+            assert!(
+                correct,
+                "request must authenticate with its expected saved-key generation"
+            );
         }
     }
 }
@@ -227,28 +317,60 @@ struct ShelfRow {
 
 // Exercise the real shelf builder without loading images or a Slint platform.
 // Every builtin card is preseeded so package_art cannot take its I/O branch.
-fn rebuilt_shelves(query: &str, ranking: Option<&Ranking>)
-    -> (Vec<slint::SharedString>, Vec<ShelfRow>) {
-    let art = std::cell::RefCell::new(Catalogue::builtin().of_kind(Kind::Effect)
-        .map(|package| (package.id().to_owned(), slint::Image::default()))
-        .collect::<HashMap<_, _>>());
-    let view = crate::studio::LibraryView { query: query.into(), ..Default::default() };
-    let (groups, entries) = crate::studio::shelves(Kind::Effect, &view, &[], &art, &HashMap::new(), |_| true, ranking);
-    let rows = entries.into_iter().map(|row| {
-        let size = row.art.size();
-        assert_eq!((size.width, size.height), (0, 0), "fixture must use cached empty art");
-        ShelfRow { id: row.id, name: row.name, description: row.description,
-            category: row.category, group: row.group, favourite: row.favourite,
-            art_size: (size.width, size.height) }
-    }).collect();
+fn rebuilt_shelves(
+    query: &str,
+    ranking: Option<&Ranking>,
+) -> (Vec<slint::SharedString>, Vec<ShelfRow>) {
+    let art = std::cell::RefCell::new(
+        Catalogue::builtin()
+            .of_kind(Kind::Effect)
+            .map(|package| (package.id().to_owned(), slint::Image::default()))
+            .collect::<HashMap<_, _>>(),
+    );
+    let view = crate::studio::LibraryView {
+        query: query.into(),
+        ..Default::default()
+    };
+    let (groups, entries) = crate::studio::shelves(
+        Kind::Effect,
+        &view,
+        &[],
+        &art,
+        &HashMap::new(),
+        |_| true,
+        ranking,
+    );
+    let rows = entries
+        .into_iter()
+        .map(|row| {
+            let size = row.art.size();
+            assert_eq!(
+                (size.width, size.height),
+                (0, 0),
+                "fixture must use cached empty art"
+            );
+            ShelfRow {
+                id: row.id,
+                name: row.name,
+                description: row.description,
+                category: row.category,
+                group: row.group,
+                favourite: row.favourite,
+                art_size: (size.width, size.height),
+            }
+        })
+        .collect();
     (groups, rows)
 }
 
 fn rebuilt_stamp(query: &str, searches: Version) -> crate::studio::ShelfStamp {
     crate::studio::ShelfStamp {
-        catalogue: 0, cards: 0, lang: "en".into(),
+        catalogue: 0,
+        cards: 0,
+        lang: "en".into(),
         views: vec![(query.into(), -1, false, String::new())],
-        favourites: Vec::new(), searches,
+        favourites: Vec::new(),
+        searches,
     }
 }
 
@@ -257,16 +379,29 @@ fn rebuilt_stamp(query: &str, searches: Version) -> crate::studio::ShelfStamp {
 fn actual_unranked_shelves_equal_substring_rows_without_http() {
     let mut f = Consumers::new(false);
     let (groups, all) = rebuilt_shelves("", None);
-    assert!(!all.is_empty(), "positive control: real catalogue rows are built");
+    assert!(
+        !all.is_empty(),
+        "positive control: real catalogue rows are built"
+    );
     for query in ["", "blur", QUERY] {
         assert!(f.gui.ranking(Kind::Effect, query).is_none());
         let actual = rebuilt_shelves(query, f.gui.ranking(Kind::Effect, query));
-        let expected: Vec<_> = all.iter().filter(|entry| query.is_empty()
-            || search::substring(query, entry.name.as_str(), entry.description.as_str()))
-            .cloned().collect();
-        if query == "blur" { assert!(!expected.is_empty(), "exercise nonempty substring output"); }
+        let expected: Vec<_> = all
+            .iter()
+            .filter(|entry| {
+                query.is_empty()
+                    || search::substring(query, entry.name.as_str(), entry.description.as_str())
+            })
+            .cloned()
+            .collect();
+        if query == "blur" {
+            assert!(!expected.is_empty(), "exercise nonempty substring output");
+        }
         assert_eq!(actual.0, groups, "queries preserve all category labels");
-        assert_eq!(actual.1, expected, "all row fields and ordering equal local substring filtering");
+        assert_eq!(
+            actual.1, expected,
+            "all row fields and ordering equal local substring filtering"
+        );
     }
     assert_eq!(f.count(), 0, "shelf reads must not dispatch HTTP");
     f.finish(&[]);
@@ -286,21 +421,40 @@ fn actual_ranked_shelf_rebuild_and_disable_use_real_worker_answer() {
     let (request, answer) = thread::spawn(move || {
         let answer = run_worker(&request, &dirs, Some(&endpoint));
         (request, answer)
-    }).join().unwrap();
+    })
+    .join()
+    .unwrap();
     let ranking = answer.expect("real GUI worker must produce a ranking");
     assert!(f.gui.complete(&request, Ok(ranking.clone())));
     let ranked_stamp = rebuilt_stamp(QUERY, f.gui.version());
-    assert!(ranked_stamp != before, "actual shelf stamp changes on publication");
+    assert!(
+        ranked_stamp != before,
+        "actual shelf stamp changes on publication"
+    );
     let picks = ranking.picks();
     assert!(!picks.is_empty());
     let rebuilt = rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY));
     assert_eq!(rebuilt.0, baseline.0);
     assert_eq!(rebuilt.1.first().unwrap().id.as_str(), "concat.pixelate");
-    assert_eq!(rebuilt.1.iter().take(picks.len()).map(|row| row.id.as_str()).collect::<Vec<_>>(), picks);
-    assert_ne!(rebuilt.1, baseline.1, "ranking must actually change rebuilt rows");
+    assert_eq!(
+        rebuilt
+            .1
+            .iter()
+            .take(picks.len())
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        picks
+    );
+    assert_ne!(
+        rebuilt.1, baseline.1,
+        "ranking must actually change rebuilt rows"
+    );
     assert_eq!(f.count(), 1);
     for _ in 0..3 {
-        assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), rebuilt);
+        assert_eq!(
+            rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+            rebuilt
+        );
     }
     assert_eq!(f.count(), 1, "rebuilding shelves is read-only");
 
@@ -314,19 +468,34 @@ fn actual_ranked_shelf_rebuild_and_disable_use_real_worker_answer() {
     let (late, late_answer) = thread::spawn(move || {
         let answer = run_worker(&late, &dirs, Some(&endpoint));
         (late, answer)
-    }).join().unwrap();
+    })
+    .join()
+    .unwrap();
     assert!(late_answer.is_ok());
     assert!(f.gui.ranking(Kind::Effect, QUERY).is_some());
     f.policy(false, 1.0);
     let disabled = rebuilt_stamp(QUERY, f.gui.version());
     assert!(disabled != ranked_stamp);
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
     assert!(!f.gui.complete(&late, late_answer));
     assert!(!f.gui.complete(&request, Ok(ranking)));
     assert!(rebuilt_stamp(QUERY, f.gui.version()) == disabled);
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
-    assert_eq!(rebuilt_shelves(&late_query, f.gui.ranking(Kind::Effect, &late_query)), rebuilt_shelves(&late_query, None));
-    assert_eq!(f.count(), 2, "disabling, publication and shelf reads cannot send");
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
+    assert_eq!(
+        rebuilt_shelves(&late_query, f.gui.ranking(Kind::Effect, &late_query)),
+        rebuilt_shelves(&late_query, None)
+    );
+    assert_eq!(
+        f.count(),
+        2,
+        "disabling, publication and shelf reads cannot send"
+    );
     f.finish(&[KEY_A, KEY_A]);
     // Real shelf rows and ShelfStamp are covered, not native event routing or
     // Studio::publish's widget-model assignment.
@@ -356,36 +525,70 @@ fn desktop_actual_consumers_policy_reenable_replace_budget_and_clear() {
     assert_eq!(f.count(), 4, "reenable must replace both cached rankings");
 
     let before = f.gui.version();
-    f.control.mutate_key(|| save_jev_key(&f.dirs, &Secret::new(KEY_B).unwrap())
-        .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap();
+    f.control
+        .mutate_key(|| {
+            save_jev_key(&f.dirs, &Secret::new(KEY_B).unwrap())
+                .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+        })
+        .unwrap();
     f.invalidated(before);
     assert_eq!(f.gui().1, "ranked");
     assert_eq!(f.api(), "ranked");
     assert_eq!(f.count(), 6, "same query must use replacement clients");
 
     let baseline = rebuilt_shelves(QUERY, None);
-    assert_ne!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1, baseline.1);
+    assert_ne!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1,
+        baseline.1
+    );
     f.policy(true, 0.0);
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
     assert_eq!(f.gui().1, "budget_exceeded");
     assert_eq!(f.api(), "budget_exceeded");
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
-    assert_eq!(f.count(), 6, "budget-zero consumers and shelf rebuilds send no HTTP");
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
+    assert_eq!(
+        f.count(),
+        6,
+        "budget-zero consumers and shelf rebuilds send no HTTP"
+    );
 
     f.policy(true, 1.0);
     assert_eq!(f.gui().1, "ranked");
     assert_eq!(f.api(), "ranked");
     assert_eq!(f.count(), 8);
-    assert_ne!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1, baseline.1);
+    assert_ne!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1,
+        baseline.1
+    );
     let before = f.gui.version();
-    f.control.mutate_key(|| concat_host::secrets::forget_jev_key(&f.dirs)
-        .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap();
+    f.control
+        .mutate_key(|| {
+            concat_host::secrets::forget_jev_key(&f.dirs)
+                .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+        })
+        .unwrap();
     f.invalidated(before);
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
     assert_eq!(f.gui().1, "no_key");
     assert_eq!(f.api(), "no_key");
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
-    assert_eq!(f.count(), 8, "cleared consumers and shelf rebuilds send no HTTP");
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
+    assert_eq!(
+        f.count(),
+        8,
+        "cleared consumers and shelf rebuilds send no HTTP"
+    );
     f.finish(&[KEY_A, KEY_A, KEY_A, KEY_A, KEY_B, KEY_B, KEY_B, KEY_B]);
 }
 
@@ -395,12 +598,24 @@ fn actual_shelves_put_real_picks_before_nonempty_substring_tail() {
     // Choose a catalogue name with a small, nonempty local result set which
     // excludes the server's Pixelate pick. Avoid hardcoding incidental names.
     let candidates = search::candidates(Catalogue::builtin(), Some(Kind::Effect));
-    let query = candidates.iter().map(|candidate| candidate.name.to_lowercase()).find(|query| {
-        let (_, rows) = rebuilt_shelves(query, None);
-        !rows.is_empty() && rows.iter().all(|row| row.id.as_str() != "concat.pixelate")
-            && search::wants_jev(query, candidates.iter().filter(|candidate|
-                search::substring(query, &candidate.name, &candidate.description)).count())
-    }).expect("catalogue must contain an eligible non-Pixelate local match");
+    let query = candidates
+        .iter()
+        .map(|candidate| candidate.name.to_lowercase())
+        .find(|query| {
+            let (_, rows) = rebuilt_shelves(query, None);
+            !rows.is_empty()
+                && rows.iter().all(|row| row.id.as_str() != "concat.pixelate")
+                && search::wants_jev(
+                    query,
+                    candidates
+                        .iter()
+                        .filter(|candidate| {
+                            search::substring(query, &candidate.name, &candidate.description)
+                        })
+                        .count(),
+                )
+        })
+        .expect("catalogue must contain an eligible non-Pixelate local match");
     let baseline = rebuilt_shelves(&query, None);
     let pause = f.gui.edited(Kind::Effect, &query, false).unwrap();
     let request = f.gui.ready(pause).pop().unwrap();
@@ -408,11 +623,29 @@ fn actual_shelves_put_real_picks_before_nonempty_substring_tail() {
     let ranking = f.gui.ranking(Kind::Effect, &query).unwrap();
     let picks = ranking.picks();
     let actual = rebuilt_shelves(&query, Some(ranking));
-    let mut expected = picks.iter().map(|pick| (*pick).to_owned()).collect::<Vec<_>>();
-    expected.extend(baseline.1.iter().filter(|row| !picks.contains(&row.id.as_str()))
-        .map(|row| row.id.to_string()));
-    assert!(expected.len() > picks.len(), "nonempty unranked tail is essential");
-    assert_eq!(actual.1.iter().map(|row| row.id.to_string()).collect::<Vec<_>>(), expected);
+    let mut expected = picks
+        .iter()
+        .map(|pick| (*pick).to_owned())
+        .collect::<Vec<_>>();
+    expected.extend(
+        baseline
+            .1
+            .iter()
+            .filter(|row| !picks.contains(&row.id.as_str()))
+            .map(|row| row.id.to_string()),
+    );
+    assert!(
+        expected.len() > picks.len(),
+        "nonempty unranked tail is essential"
+    );
+    assert_eq!(
+        actual
+            .1
+            .iter()
+            .map(|row| row.id.to_string())
+            .collect::<Vec<_>>(),
+        expected
+    );
     assert_eq!(actual.0, baseline.0);
     assert_eq!(f.count(), 1, "actual shelf construction does not send HTTP");
     f.finish(&[KEY_A]);
@@ -426,14 +659,22 @@ fn failed_private_write_invalidates_both_actual_consumers_and_shelves() {
     assert_eq!(reason, "ranked");
     assert_eq!(f.api(), "ranked");
     let baseline = rebuilt_shelves(QUERY, None);
-    assert_ne!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1, baseline.1);
+    assert_ne!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)).1,
+        baseline.1
+    );
     let before = f.gui.version();
     let generation = f.control.snapshot().generation;
     let policy = std::fs::read(f.dirs.config.join("jev-policy.json")).unwrap();
     std::fs::write(f.dirs.config.join("secrets.json"), b"[]").unwrap();
     let raw_key = "ts_fake_failed_replacement_do_not_publish";
-    let error = f.control.mutate_key(|| save_jev_key(&f.dirs, &Secret::new(raw_key).unwrap())
-        .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap_err();
+    let error = f
+        .control
+        .mutate_key(|| {
+            save_jev_key(&f.dirs, &Secret::new(raw_key).unwrap())
+                .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+        })
+        .unwrap_err();
     assert_eq!(error, concat_host::jev::desktop::DesktopError::KeyWrite);
     let snapshot = f.control.snapshot();
     assert!(snapshot.generation > generation);
@@ -441,27 +682,54 @@ fn failed_private_write_invalidates_both_actual_consumers_and_shelves() {
     assert!(!snapshot.policy.enabled);
     assert_ne!(f.gui.version(), before);
     assert!(f.gui.ranking(Kind::Effect, QUERY).is_none());
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
-    assert_eq!(f.worker(old).1, "user_disabled", "old GUI client cannot bypass failure latch");
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
+    assert_eq!(
+        f.worker(old).1,
+        "user_disabled",
+        "old GUI client cannot bypass failure latch"
+    );
     assert!(f.gui.edited(Kind::Effect, QUERY, false).is_none());
     let reply = match f.api.dispatch(concat_api::Request::CatalogueList {
-        kind: Some("effect".into()), query: Some(QUERY.into()),
+        kind: Some("effect".into()),
+        query: Some(QUERY.into()),
     }) {
-        concat_api::Response::Result(reply @ concat_api::Reply::Search(_)) => serde_json::to_value(reply).unwrap(),
+        concat_api::Response::Result(reply @ concat_api::Reply::Search(_)) => {
+            serde_json::to_value(reply).unwrap()
+        }
         _ => panic!("expected sanitized fallback reply"),
     };
     assert_eq!(reply["jev"]["state"], "fallback");
     assert_eq!(reply["jev"]["reason"], "user_disabled");
     assert_eq!(reply["packages"], serde_json::json!([]));
-    for returned in [reply.to_string(), format!("{error:?}"), format!("{snapshot:?}")] {
+    for returned in [
+        reply.to_string(),
+        format!("{error:?}"),
+        format!("{snapshot:?}"),
+    ] {
         assert!(!returned.contains(raw_key));
         assert!(!returned.contains(KEY_A));
         assert!(!returned.contains("secrets.json"));
     }
-    assert_eq!(std::fs::read(f.dirs.config.join("secrets.json")).unwrap(), b"[]");
-    assert_eq!(std::fs::read(f.dirs.config.join("jev-policy.json")).unwrap(), policy);
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), baseline);
-    assert_eq!(f.count(), 2, "failed mutation, fallback, and rebuild cannot send HTTP");
+    assert_eq!(
+        std::fs::read(f.dirs.config.join("secrets.json")).unwrap(),
+        b"[]"
+    );
+    assert_eq!(
+        std::fs::read(f.dirs.config.join("jev-policy.json")).unwrap(),
+        policy
+    );
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        baseline
+    );
+    assert_eq!(
+        f.count(),
+        2,
+        "failed mutation, fallback, and rebuild cannot send HTTP"
+    );
     f.finish(&[KEY_A, KEY_A]);
 }
 
@@ -477,10 +745,15 @@ fn missing_policy_reload_keeps_key_and_defaults_both_actual_consumers_off() {
     assert!(!snapshot.policy.enabled);
     assert_eq!(snapshot.policy.monthly_budget_usd, 1.0);
     assert!(f.gui.edited(Kind::Effect, QUERY, false).is_none());
-    assert_eq!(rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)), rebuilt_shelves(QUERY, None));
+    assert_eq!(
+        rebuilt_shelves(QUERY, f.gui.ranking(Kind::Effect, QUERY)),
+        rebuilt_shelves(QUERY, None)
+    );
     assert_eq!(f.api(), "user_disabled");
     let status = match f.api.dispatch(concat_api::Request::JevStatus) {
-        concat_api::Response::Result(reply @ concat_api::Reply::JevStatus(_)) => serde_json::to_value(reply).unwrap(),
+        concat_api::Response::Result(reply @ concat_api::Reply::JevStatus(_)) => {
+            serde_json::to_value(reply).unwrap()
+        }
         _ => panic!("expected desktop status"),
     };
     assert_eq!(status["state"], "disabled");
@@ -488,7 +761,10 @@ fn missing_policy_reload_keeps_key_and_defaults_both_actual_consumers_off() {
     assert_eq!(status["keySource"], "saved");
     assert_eq!(status["usage"]["budgetUsd"], 1.0);
     assert!(!status.to_string().contains(KEY_A));
-    assert_eq!(std::fs::read(f.dirs.config.join("secrets.json")).unwrap(), secrets);
+    assert_eq!(
+        std::fs::read(f.dirs.config.join("secrets.json")).unwrap(),
+        secrets
+    );
     assert!(!f.dirs.config.join("jev-policy.json").exists());
     assert_eq!(f.count(), 0);
     f.finish(&[]);
@@ -546,7 +822,9 @@ impl HeldServer {
         let worker = thread::spawn(move || {
             let mut workers = Vec::new();
             while let Ok((mut socket, _)) = listener.accept() {
-                if stopping.load(Ordering::SeqCst) { break; }
+                if stopping.load(Ordering::SeqCst) {
+                    break;
+                }
                 let sent = sent.clone();
                 let count = Arc::clone(&count);
                 let (release, released) = mpsc::channel();
@@ -591,13 +869,23 @@ impl HeldServer {
                     let _ = socket.write_all(response.as_bytes());
                 }));
             }
-            for worker in workers { worker.join().unwrap(); }
+            for worker in workers {
+                worker.join().unwrap();
+            }
         });
-        Self { url, arrived, releases, stop, worker: Some(worker) }
+        Self {
+            url,
+            arrived,
+            releases,
+            stop,
+            worker: Some(worker),
+        }
     }
 
     fn release(&self) {
-        for release in self.releases.lock().unwrap().drain(..) { let _ = release.send(()); }
+        for release in self.releases.lock().unwrap().drain(..) {
+            let _ = release.send(());
+        }
     }
 }
 
@@ -606,7 +894,9 @@ impl Drop for HeldServer {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         self.release();
         unblock(&self.url, 1);
-        if let Some(worker) = self.worker.take() { let _ = worker.join(); }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
     }
 }
 
@@ -617,8 +907,12 @@ struct HeldGuiWorkers {
 
 impl Drop for HeldGuiWorkers {
     fn drop(&mut self) {
-        for release in self.releases.lock().unwrap().drain(..) { let _ = release.send(()); }
-        for worker in self.workers.drain(..) { let _ = worker.join(); }
+        for release in self.releases.lock().unwrap().drain(..) {
+            let _ = release.send(());
+        }
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
     }
 }
 
@@ -636,10 +930,17 @@ fn desktop_actual_eight_held_workers_keep_per_consumer_slots_across_generations(
     let held = HeldServer::new(Arc::clone(&f.count));
     f.url = held.url.clone();
     f.api.ask_jev_at(&f.url).unwrap();
-    let mut gui_workers = HeldGuiWorkers { workers: Vec::new(), releases: Arc::clone(&held.releases) };
+    let mut gui_workers = HeldGuiWorkers {
+        workers: Vec::new(),
+        releases: Arc::clone(&held.releases),
+    };
     let mut api_answers = Vec::new();
     for index in 0..4 {
-        let query = if index == 0 { QUERY.to_owned() } else { format!("{QUERY}{index}") };
+        let query = if index == 0 {
+            QUERY.to_owned()
+        } else {
+            format!("{QUERY}{index}")
+        };
         let pause = f.gui.edited(Kind::Effect, &query, false).unwrap();
         let request = f.gui.ready(pause).pop().unwrap();
         let dirs = f.dirs.clone();
@@ -649,36 +950,79 @@ fn desktop_actual_eight_held_workers_keep_per_consumer_slots_across_generations(
             (request, answer)
         }));
         let (sent, received) = mpsc::channel();
-        assert!(f.api.search_later(concat_api::Request::CatalogueList {
-            kind: Some("effect".into()), query: Some(query),
-        }, Box::new(move |response| { let _ = sent.send(api_reason(response)); })).is_none());
+        assert!(
+            f.api
+                .search_later(
+                    concat_api::Request::CatalogueList {
+                        kind: Some("effect".into()),
+                        query: Some(query),
+                    },
+                    Box::new(move |response| {
+                        let _ = sent.send(api_reason(response));
+                    })
+                )
+                .is_none()
+        );
         api_answers.push(received);
     }
-    for _ in 0..8 { held.arrived.recv_timeout(Duration::from_secs(5)).expect("eight actual HTTP requests must arrive"); }
+    for _ in 0..8 {
+        held.arrived
+            .recv_timeout(Duration::from_secs(5))
+            .expect("eight actual HTTP requests must arrive");
+    }
     assert_eq!(f.count(), 8);
     for generation in 0..3 {
         f.policy(true, 1.0);
         let key = if generation % 2 == 0 { KEY_B } else { KEY_A };
-        f.control.mutate_key(|| save_jev_key(&f.dirs, &Secret::new(key).unwrap())
-            .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap();
+        f.control
+            .mutate_key(|| {
+                save_jev_key(&f.dirs, &Secret::new(key).unwrap())
+                    .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+            })
+            .unwrap();
         let pause = f.gui.edited(Kind::Effect, QUERY, false).unwrap();
-        assert!(f.gui.ready(pause).is_empty(), "GUI's four old reservations survive rotation");
-        assert_eq!(f.api(), "busy", "API's four old reservations survive rotation");
+        assert!(
+            f.gui.ready(pause).is_empty(),
+            "GUI's four old reservations survive rotation"
+        );
+        assert_eq!(
+            f.api(),
+            "busy",
+            "API's four old reservations survive rotation"
+        );
         assert_eq!(f.count(), 8, "fresh generations must not reach the wire");
-        assert!(gui_workers.workers.iter().all(|worker| !worker.is_finished()), "HTTP workers must still be held, not timed out");
+        assert!(
+            gui_workers
+                .workers
+                .iter()
+                .all(|worker| !worker.is_finished()),
+            "HTTP workers must still be held, not timed out"
+        );
         for answer in &api_answers {
-            assert!(matches!(answer.try_recv(), Err(mpsc::TryRecvError::Empty)), "old API work remains held");
+            assert!(
+                matches!(answer.try_recv(), Err(mpsc::TryRecvError::Empty)),
+                "old API work remains held"
+            );
         }
     }
     held.release();
     for worker in gui_workers.workers.drain(..) {
         let (request, answer) = worker.join().unwrap();
-        assert!(!f.gui.complete(&request, answer), "obsolete GUI completion cannot publish");
+        assert!(
+            !f.gui.complete(&request, answer),
+            "obsolete GUI completion cannot publish"
+        );
         assert!(f.gui.ranking(Kind::Effect, &request.key.query).is_none());
     }
     for answer in api_answers {
         assert_eq!(answer.recv_timeout(Duration::from_secs(5)).unwrap(), "busy");
-        assert!(matches!(answer.recv_timeout(Duration::from_secs(5)), Err(mpsc::RecvTimeoutError::Disconnected)), "exactly one API completion");
+        assert!(
+            matches!(
+                answer.recv_timeout(Duration::from_secs(5)),
+                Err(mpsc::RecvTimeoutError::Disconnected)
+            ),
+            "exactly one API completion"
+        );
     }
     assert_eq!(f.gui().1, "ranked");
     // API callbacks precede the final reservation drop by a few instructions.
@@ -686,12 +1030,21 @@ fn desktop_actual_eight_held_workers_keep_per_consumer_slots_across_generations(
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
         let reason = f.api();
-        if reason == "ranked" { break; }
+        if reason == "ranked" {
+            break;
+        }
         assert_eq!(reason, "busy");
-        assert!(std::time::Instant::now() < deadline, "API reservations must eventually release");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "API reservations must eventually release"
+        );
         thread::yield_now();
     }
-    assert_eq!(f.count(), 10, "one new-generation wire request per consumer");
+    assert_eq!(
+        f.count(),
+        10,
+        "one new-generation wire request per consumer"
+    );
     assert_eq!(f.api(), "ranked");
     assert_eq!(f.count(), 10, "new API ranking is cached");
 }
@@ -708,28 +1061,61 @@ fn completed_real_worker_cannot_publish_after_rotation_or_release_its_slot_early
     let (old, answer) = thread::spawn(move || {
         let answer = run_worker(&old, &dirs, Some(&endpoint));
         (old, answer)
-    }).join().unwrap();
-    assert!(answer.is_ok(), "real old-generation response must finish before rotation");
+    })
+    .join()
+    .unwrap();
+    assert!(
+        answer.is_ok(),
+        "real old-generation response must finish before rotation"
+    );
     assert_eq!(f.count(), 1);
-    assert!(f.gui.ranking(Kind::Effect, QUERY).is_none(), "not published yet");
-    f.control.mutate_key(|| save_jev_key(&f.dirs, &Secret::new(KEY_B).unwrap())
-        .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap();
+    assert!(
+        f.gui.ranking(Kind::Effect, QUERY).is_none(),
+        "not published yet"
+    );
+    f.control
+        .mutate_key(|| {
+            save_jev_key(&f.dirs, &Secret::new(KEY_B).unwrap())
+                .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+        })
+        .unwrap();
     let pause = f.gui.edited(Kind::Effect, QUERY, false).unwrap();
     let fresh = f.gui.ready(pause).pop().unwrap();
     assert_ne!(fresh.identity, old.identity);
     let capture = f.control.capture().unwrap();
     let held_a = capture.reserve_search(SearchConsumer::Gui).unwrap();
     let held_b = capture.reserve_search(SearchConsumer::Gui).unwrap();
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)), "completed worker retains fourth slot until publication ownership drops");
+    assert!(
+        matches!(
+            capture.reserve_search(SearchConsumer::Gui),
+            Err(Unavailable::Busy)
+        ),
+        "completed worker retains fourth slot until publication ownership drops"
+    );
     let version = f.gui.version();
     assert!(!f.gui.complete(&old, answer));
     assert_eq!(f.gui.version(), version);
-    assert_eq!(f.gui.pending.get(&fresh.key), Some(&fresh.identity), "old publication must not remove current same-query waiter");
+    assert_eq!(
+        f.gui.pending.get(&fresh.key),
+        Some(&fresh.identity),
+        "old publication must not remove current same-query waiter"
+    );
     assert!(f.gui.ranking(Kind::Effect, QUERY).is_none());
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)), "complete borrows ownership; it cannot free the retained request");
+    assert!(
+        matches!(
+            capture.reserve_search(SearchConsumer::Gui),
+            Err(Unavailable::Busy)
+        ),
+        "complete borrows ownership; it cannot free the retained request"
+    );
     drop(old);
-    let released = capture.reserve_search(SearchConsumer::Gui).expect("dropping old request releases exactly its slot");
-    assert!(matches!(capture.reserve_search(SearchConsumer::Gui), Err(Unavailable::Busy)));
+    let released = capture
+        .reserve_search(SearchConsumer::Gui)
+        .expect("dropping old request releases exactly its slot");
+    assert!(matches!(
+        capture.reserve_search(SearchConsumer::Gui),
+        Err(Unavailable::Busy)
+    ));
     drop((released, held_a, held_b));
     let (fresh, reason) = f.worker(fresh);
     assert_eq!(reason, "ranked");
@@ -749,7 +1135,11 @@ fn desktop_actual_consumers_nonzero_budget_denies_recorded_million_tokens() {
     let month = client.spend().unwrap().month;
     let folder = f.dirs.data.join("jev-usage");
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join(format!("{month}.tsv")), "0\tjev-1.14.0\t1000000\n").unwrap();
+    std::fs::write(
+        folder.join(format!("{month}.tsv")),
+        "0\tjev-1.14.0\t1000000\n",
+    )
+    .unwrap();
     f.policy(true, 0.04);
     assert_eq!(f.gui().1, "budget_exceeded");
     assert_eq!(f.api(), "budget_exceeded");
@@ -774,17 +1164,32 @@ impl Drop for OriginalCleanup {
 
 #[test]
 fn desktop_actual_worker_and_window_api_share_policy_and_saved_key_generation() {
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    let root = std::env::temp_dir().join(format!("concat-shelf-worker-{}-{nonce}", std::process::id()));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "concat-shelf-worker-{}-{nonce}",
+        std::process::id()
+    ));
     std::fs::create_dir(&root).unwrap();
     let dirs = AppDirs::under(&root);
     let control = Arc::new(DesktopControl::load(&dirs));
-    control.save_policy(concat_host::jev::desktop::DesktopPolicy { enabled: true, monthly_budget_usd: 1.0 }).unwrap();
+    control
+        .save_policy(concat_host::jev::desktop::DesktopPolicy {
+            enabled: true,
+            monthly_budget_usd: 1.0,
+        })
+        .unwrap();
     save_jev_key(&dirs, &Secret::new("ts_fake_gui_worker_A").unwrap()).unwrap();
     let mut gui = State::new(Arc::clone(&control));
     let mut api = concat_api::Api::with_dirs(dirs.clone(), Arc::new(|_| {}));
     let (url, server) = server(4);
-    let mut cleanup = OriginalCleanup { root: root.clone(), url: url.clone(), server: Some(server) };
+    let mut cleanup = OriginalCleanup {
+        root: root.clone(),
+        url: url.clone(),
+        server: Some(server),
+    };
     api.ask_jev_at(&url).unwrap();
     api.use_jev_desktop(Arc::clone(&control));
 
@@ -792,8 +1197,12 @@ fn desktop_actual_worker_and_window_api_share_policy_and_saved_key_generation() 
     let mut reasons = Vec::new();
     for key in ["ts_fake_gui_worker_A", "ts_fake_gui_worker_B"] {
         if key.ends_with('B') {
-            control.mutate_key(|| save_jev_key(&dirs, &Secret::new(key).unwrap())
-                .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)).unwrap();
+            control
+                .mutate_key(|| {
+                    save_jev_key(&dirs, &Secret::new(key).unwrap())
+                        .map_err(|_| concat_host::jev::desktop::DesktopError::KeyWrite)
+                })
+                .unwrap();
             assert!(gui.ranking(Kind::Effect, "馬賽克").is_none());
         }
         let pause = gui.edited(Kind::Effect, "馬賽克", false).unwrap();
@@ -805,13 +1214,22 @@ fn desktop_actual_worker_and_window_api_share_policy_and_saved_key_generation() 
             assert_ne!(thread::current().id(), caller_thread);
             let answer = run_worker(&request, &worker_dirs, Some(&endpoint));
             (request, answer)
-        }).join().unwrap();
+        })
+        .join()
+        .unwrap();
         let success = answer.is_ok();
-        reasons.push(answer.as_ref().err().map_or("ranked", |error| error.reason()).to_owned());
+        reasons.push(
+            answer
+                .as_ref()
+                .err()
+                .map_or("ranked", |error| error.reason())
+                .to_owned(),
+        );
         gui.complete(&request, answer);
         answers.push(success);
         let response = api.dispatch(concat_api::Request::CatalogueList {
-            kind: Some("effect".into()), query: Some("馬賽克".into()),
+            kind: Some("effect".into()),
+            query: Some("馬賽克".into()),
         });
         let reason = api_reason(response);
         answers.push(reason == "ranked");
@@ -821,17 +1239,39 @@ fn desktop_actual_worker_and_window_api_share_policy_and_saved_key_generation() 
     // accept thread. The extra sockets never contain credentials or payloads.
     unblock(&url, 4);
     let received = cleanup.server.take().unwrap().join().unwrap();
-    control.save_policy(concat_host::jev::desktop::DesktopPolicy { enabled: false, monthly_budget_usd: 1.0 }).unwrap();
+    control
+        .save_policy(concat_host::jev::desktop::DesktopPolicy {
+            enabled: false,
+            monthly_budget_usd: 1.0,
+        })
+        .unwrap();
     assert!(gui.ranking(Kind::Effect, "馬賽克").is_none());
-    let response = api.dispatch(concat_api::Request::CatalogueList { kind: Some("effect".into()), query: Some("馬賽克".into()) });
+    let response = api.dispatch(concat_api::Request::CatalogueList {
+        kind: Some("effect".into()),
+        query: Some("馬賽克".into()),
+    });
     let disabled = match response {
-        concat_api::Response::Result(reply @ concat_api::Reply::Search(_)) => serde_json::to_value(reply).unwrap()["jev"]["reason"] == "user_disabled",
+        concat_api::Response::Result(reply @ concat_api::Reply::Search(_)) => {
+            serde_json::to_value(reply).unwrap()["jev"]["reason"] == "user_disabled"
+        }
         _ => false,
     };
     let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(answers, vec![true; 4], "both real consumers must rank in both generations; stable reasons: {reasons:?}");
+    assert_eq!(
+        answers,
+        vec![true; 4],
+        "both real consumers must rank in both generations; stable reasons: {reasons:?}"
+    );
     assert_eq!(received.len(), 4, "one request per consumer per generation");
-    assert!(received[..2].iter().all(|r| r.contains("ts_fake_gui_worker_A")));
-    assert!(received[2..].iter().all(|r| r.contains("ts_fake_gui_worker_B")));
+    assert!(
+        received[..2]
+            .iter()
+            .all(|r| r.contains("ts_fake_gui_worker_A"))
+    );
+    assert!(
+        received[2..]
+            .iter()
+            .all(|r| r.contains("ts_fake_gui_worker_B"))
+    );
     assert!(disabled, "API policy gate must precede its held ranking");
 }

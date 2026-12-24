@@ -801,46 +801,45 @@ fn answer(discovery: &Discovery) -> Result<Answer, Refusal> {
                     reason: "camera actor cannot move under a camera lock".into(),
                 });
             }
-            let (block, bound_roles) = if descriptor_revision(descriptor.version)
-                == DescriptorRevision::DescribeOnly
-            {
-                (
-                    Some(format!(
-                        "revision {} describes only and cannot bind a new intent in this build",
-                        descriptor.version
-                    )),
-                    Vec::new(),
-                )
-            } else if descriptor.block.is_some() {
-                (descriptor.block.clone(), Vec::new())
-            } else {
-                let mut bound = Vec::new();
-                if let Some(actor) = actor {
-                    bound.push(BoundRole {
-                        role: RoleKind::Actor,
-                        key: actor.key.clone(),
-                    });
-                }
-                if let Some(reference) = reference {
-                    bound.push(BoundRole {
-                        role: RoleKind::Reference,
-                        key: reference.key.clone(),
-                    });
-                }
-                for key in &preserved_keys {
-                    bound.push(BoundRole {
-                        role: RoleKind::Preserved,
-                        key: key.clone(),
-                    });
-                }
-                if let Some(target) = target {
-                    bound.push(BoundRole {
-                        role: RoleKind::Target,
-                        key: target.key.clone(),
-                    });
-                }
-                (None, bound)
-            };
+            let (block, bound_roles) =
+                if descriptor_revision(descriptor.version) == DescriptorRevision::DescribeOnly {
+                    (
+                        Some(format!(
+                            "revision {} describes only and cannot bind a new intent in this build",
+                            descriptor.version
+                        )),
+                        Vec::new(),
+                    )
+                } else if descriptor.block.is_some() {
+                    (descriptor.block.clone(), Vec::new())
+                } else {
+                    let mut bound = Vec::new();
+                    if let Some(actor) = actor {
+                        bound.push(BoundRole {
+                            role: RoleKind::Actor,
+                            key: actor.key.clone(),
+                        });
+                    }
+                    if let Some(reference) = reference {
+                        bound.push(BoundRole {
+                            role: RoleKind::Reference,
+                            key: reference.key.clone(),
+                        });
+                    }
+                    for key in &preserved_keys {
+                        bound.push(BoundRole {
+                            role: RoleKind::Preserved,
+                            key: key.clone(),
+                        });
+                    }
+                    if let Some(target) = target {
+                        bound.push(BoundRole {
+                            role: RoleKind::Target,
+                            key: target.key.clone(),
+                        });
+                    }
+                    (None, bound)
+                };
             vec![make_item(descriptor, discovery.detail, block, bound_roles)]
         }
     };

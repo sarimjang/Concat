@@ -95,9 +95,13 @@ impl Studio {
             }
             let text = clip.text.get_or_insert_with(TextStyle::default);
             match field {
-                ClipField::Scale => {
-                    write_keyable(clip, model::KeyProperty::Scale, value.clamp(0.05, 8.0), at, fps)
-                }
+                ClipField::Scale => write_keyable(
+                    clip,
+                    model::KeyProperty::Scale,
+                    value.clamp(0.05, 8.0),
+                    at,
+                    fps,
+                ),
                 ClipField::AudioTrack => {
                     // The first row is the file's default and is stored as such,
                     // so a clip on the first track saves as every clip did before
@@ -128,9 +132,13 @@ impl Studio {
                     at,
                     fps,
                 ),
-                ClipField::Opacity => {
-                    write_keyable(clip, model::KeyProperty::Opacity, value.clamp(0.0, 1.0), at, fps)
-                }
+                ClipField::Opacity => write_keyable(
+                    clip,
+                    model::KeyProperty::Opacity,
+                    value.clamp(0.0, 1.0),
+                    at,
+                    fps,
+                ),
                 ClipField::CutoutFeather => {
                     clip.cutout.get_or_insert_with(model::Cutout::auto).feather =
                         value.clamp(0.0, model::MAX_FEATHER);
@@ -189,7 +197,13 @@ impl Studio {
                 | ClipField::MaskRoundness
                 | ClipField::MaskFeather => {
                     if let Some(property) = Self::key_property_of(field) {
-                        write_keyable(clip, property, model::ClipMask::clamp(property, value), at, fps);
+                        write_keyable(
+                            clip,
+                            property,
+                            model::ClipMask::clamp(property, value),
+                            at,
+                            fps,
+                        );
                     }
                 }
                 ClipField::Volume => {
