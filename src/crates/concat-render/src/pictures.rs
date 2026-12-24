@@ -15,7 +15,7 @@ use concat_core::picture::{
     Budget, PIXEL_BYTES, PicturePlan, ROW_ALIGN, Refusal, Schedule, Step, row_bytes,
 };
 
-use crate::gpu::{DEVICE_WAIT, Opened, WORK};
+use crate::gpu::{DEVICE_WAIT, Opened, WORK, buffers_failed_since};
 
 const _: () = assert!(ROW_ALIGN == wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64);
 
@@ -321,7 +321,11 @@ impl PictureRenderer {
                 canvases.insert(draw.canvas, self.canvas(size));
             }
             let mut pass = match open.take() {
-                Some((canvas, pass)) if canvas == draw.canvas && draw.opens.is_none() => pass,
+                Some((canvas, pass))
+                    if canvas == draw.canvas && draw.opens.is_none() && !draw.new_pass =>
+                {
+                    pass
+                }
                 before => {
                     drop(before);
                     let canvas = &canvases[&draw.canvas];
@@ -480,6 +484,13 @@ fn caught<T>(
     work: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     let before = uncaught.load(Ordering::Relaxed);
+    // Metal can abort one of the submission's command buffers - a pass it
+    // takes for hung - while wgpu still reports the submission done: the
+    // seal in `arrived` is written by the last buffer, so it cannot see
+    // an earlier pass that never landed (picture-output-v1 §7). The
+    // patched wgpu-hal counts those buffers; a count that moved under
+    // this plan means the frame is not what was asked for.
+    let failed_before = wgpu_hal::failed_command_buffers();
     let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let made = work();
@@ -490,6 +501,9 @@ fn caught<T>(
     }
     if uncaught.load(Ordering::Relaxed) != before {
         return Err("the device reported an error meanwhile".to_owned());
+    }
+    if buffers_failed_since(failed_before) {
+        return Err("a command buffer failed while drawing".to_owned());
     }
     made
 }

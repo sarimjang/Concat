@@ -2425,3 +2425,94 @@ fn a_background_is_wiped_with_its_picture() {
         "the edge is the picture's"
     );
 }
+
+// The patched wgpu-hal counts failed command buffers before the fence
+// is published (patches/README.md); adding one to the count stands in
+// for Metal aborting a buffer, without hanging the GPU. The count is
+// process-wide, so these must not run beside other GPU tests in one
+// process: `cargo test -- --test-threads=1` (nextest is one test per
+// process and needs no such care). The in-flight path is injected
+// between `submit` taking its snapshot and `collect` comparing it.
+// The synchronous and combined paths take their snapshot inside the
+// call and read back through `wait`, so their tests arm
+// `INJECT_FAILED_BUFFER`: the next `wait` adds one and clears itself,
+// which lands after the snapshot and before the comparison, exactly
+// once, on the paths' own readback wait. Each such test also asserts
+// the switch was consumed, and a drop guard disarms it if the call
+// panics before any wait, so nothing stays armed behind it.
+
+#[test]
+fn a_failed_command_buffer_spoils_a_frame_in_flight() {
+    let Some(mut gpu) = gpu() else { return };
+    let frame_plan = plan(8, 8, vec![layer(solid(8, 8, [255, 0, 0, 255]))]);
+    assert!(gpu.submit(&frame_plan), "the frame goes on its way");
+    // After the snapshot `submit` took, before the wait that compares it.
+    wgpu_hal::FAILED_COMMAND_BUFFERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let drawn = gpu.collect().expect("the frame comes back refused");
+    assert!(gpu.lost(), "the compositor is lost");
+    let crate::Drawn::Rgba(frame) = drawn else {
+        panic!("an RGBA frame, refused");
+    };
+    assert_eq!(
+        frame.pixel(0, 0),
+        Some([0, 0, 0, 255]),
+        "black, not the red that was drawn"
+    );
+}
+
+/// Disarms `INJECT_FAILED_BUFFER` when dropped, consumed or not.
+struct DisarmInject;
+
+impl Drop for DisarmInject {
+    fn drop(&mut self) {
+        INJECT_FAILED_BUFFER.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn arm_injection() -> DisarmInject {
+    INJECT_FAILED_BUFFER.store(true, std::sync::atomic::Ordering::Relaxed);
+    DisarmInject
+}
+
+#[test]
+fn a_failed_command_buffer_spoils_a_synchronous_frame() {
+    let Some(mut gpu) = gpu() else { return };
+    let frame_plan = plan(8, 8, vec![layer(solid(8, 8, [255, 0, 0, 255]))]);
+    let _guard = arm_injection();
+    let frame = gpu.render(&frame_plan);
+    assert!(
+        !INJECT_FAILED_BUFFER.swap(false, std::sync::atomic::Ordering::Relaxed),
+        "the injection was consumed by the render's readback wait"
+    );
+    assert!(gpu.lost(), "the compositor is lost");
+    assert_eq!(
+        frame.pixel(0, 0),
+        Some([0, 0, 0, 255]),
+        "black, not the red that was drawn"
+    );
+}
+
+#[test]
+fn a_failed_command_buffer_spoils_a_combined_frame() {
+    let Some(mut gpu) = gpu() else { return };
+    let manifest = concat_effects::Manifest::parse(
+        "format = 2\n[effect]\nid = \"test.dissolve\"\nname = \"Dissolve\"\nkind = \"transition\"\n[transition]\nentry = \"effect.wgsl\"\n",
+    )
+    .expect("a manifest");
+    let shader = concat_effects::TransitionShader::compile(
+        &manifest,
+        "fn transition(uv: vec2<f32>, progress: f32) -> vec4<f32> { return mix(from_at(uv), to_at(uv), progress); }",
+    )
+    .expect("compiles");
+    let pass = shader.pass(&Default::default(), &[], 0.5, None);
+    let red = solid(4, 4, [255, 0, 0, 255]);
+    let blue = solid(4, 4, [0, 0, 255, 255]);
+    let _guard = arm_injection();
+    let combined = gpu.combine(4, 4, 0.0, &red, &blue, &pass);
+    assert!(
+        !INJECT_FAILED_BUFFER.swap(false, std::sync::atomic::Ordering::Relaxed),
+        "the injection was consumed by the combine's readback wait"
+    );
+    assert!(combined.is_none(), "no combined frame is handed on");
+    assert!(gpu.lost(), "the compositor is lost");
+}

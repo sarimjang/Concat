@@ -170,6 +170,8 @@ pub struct Draw {
     pub ink: [f64; 4],
     /// Where it lands.
     pub cover: Cover,
+    /// Begin a new pass for this draw, keeping what is already there.
+    pub new_pass: bool,
 }
 
 /// What each row of the buffer a frame is read back through is a multiple of
@@ -201,6 +203,30 @@ const MOST_TAKEN: u32 = 128;
 /// How much of what [`Budget::reads`] counts is sent off at once. A system
 /// takes a device that is at one piece of work for seconds for hung.
 const MOST_AT_ONCE: u64 = 1 << 28;
+
+/// The most one pass may read for one 32x32 tile, in the billing above:
+/// per-px reads times `min(1024, boxed)` a layer, summed over a pass
+/// (picture-output-v1 section 7). Past it a pass ends and another begins;
+/// a layer past it alone is cut into 16 or 8 px blocks, at most 16 passes.
+///
+/// Cutting multiplies passes (128 layers at 16 passes each, plus the
+/// source canvas's own pass, are 2,049),
+/// so section 7 also caps how many passes are sent off at once:
+/// [`MOST_PASSES`]. Draws are counted there; uploads are not yet,
+/// because there is no `Upload` step (see `MOST_PASSES`).
+const MOST_IN_TILE: u64 = 1 << 21;
+
+/// How many passes are sent off at once at most (picture-output-v1
+/// section 7). wgpu makes about two command buffers of a pass and
+/// gives up on a device with 4,096 unsent, so 1,024 passes (about
+/// 2,048 buffers) stay under that.
+///
+/// Not counted yet: there is no `Upload` step. When the picture side
+/// adds one, it must count like a pass here, finishing first when
+/// the count is already at the limit (`passes >= MOST_PASSES` for
+/// one more) -- not the `==` check the 7B-1 upload used, which only
+/// holds while nothing can run the count past the limit unseen.
+const MOST_PASSES: usize = 1024;
 
 impl Placement {
     /// Where it already is.
@@ -557,13 +583,17 @@ impl PicturePlan {
                 while from != to {
                     let next = [0, 1].map(|axis| from[axis].div_ceil(MOST_TAKEN).max(to[axis]));
                     let on = store.take(next);
-                    store.draw(Box::new(Draw {
-                        canvas: on,
-                        opens: Some(next),
-                        source,
-                        ink: [1.0; 4],
-                        cover: Cover::whole(from, next),
-                    }));
+                    store.draw(
+                        Box::new(Draw {
+                            canvas: on,
+                            opens: Some(next),
+                            source,
+                            ink: [1.0; 4],
+                            cover: Cover::whole(from, next),
+                            new_pass: false,
+                        }),
+                        from.map(f64::from),
+                    );
                     if let Some((before, size)) = between.replace((on, next)) {
                         store.give(before, size);
                     }
@@ -573,13 +603,22 @@ impl PicturePlan {
             let size = self.pictures[at].size;
             let opens = canvas[at].is_none().then_some(size);
             let on = *canvas[at].get_or_insert_with(|| store.take(size));
-            store.draw(Box::new(Draw {
-                canvas: on,
-                opens,
-                source,
-                ink: layer.ink(),
-                cover: *cover,
-            }));
+            let read_from = match (of, cover.through) {
+                (_, Some(through)) => through.map(f64::from),
+                (Some(of), None) => self.pictures[of].size.map(f64::from),
+                (None, None) => [0.0; 2],
+            };
+            store.draw(
+                Box::new(Draw {
+                    canvas: on,
+                    opens,
+                    source,
+                    ink: layer.ink(),
+                    cover: *cover,
+                    new_pass: false,
+                }),
+                read_from,
+            );
             if let Some((between, size)) = between {
                 store.give(between, size);
             }
@@ -651,6 +690,11 @@ struct Store {
     /// [`Step::Finish`].
     read: u128,
     reads: u64,
+    /// The canvas of the pass being built, and what it bills one tile.
+    pass_canvas: Option<usize>,
+    pass_tile: u64,
+    /// How many passes were opened since the last [`Step::Finish`].
+    passes: usize,
 }
 
 impl Store {
@@ -686,14 +730,142 @@ impl Store {
         self.spare.entry(size).or_default().push(canvas);
     }
 
-    fn draw(&mut self, draw: Box<Draw>) {
+    /// Emits one layer, cut into blocks in passes where a tile would be
+    /// read past [`MOST_IN_TILE`] in one pass. The layer is counted once,
+    /// however it is cut, and no `Finish` is added for the cutting itself:
+    /// the only finishes are the reads above and the pass cap below.
+    fn draw(&mut self, mut draw: Box<Draw>, source_size: [f64; 2]) {
         let reads = draw.cover.reads;
         if self.reads > 0 && self.reads.saturating_add(reads) > MOST_AT_ONCE {
             self.finish();
         }
+        let each = draw
+            .cover
+            .reading
+            .map_or(0, |reading| reading.each(source_size));
+        let [x0, y0, x1, y1] = draw.cover.pixels;
+        let boxed = u64::from(x1 - x0) * u64::from(y1 - y0);
+        let bound = each.saturating_mul(boxed.min(1024));
+        // How many passes this layer opens, by the renderer's own rule
+        // (`concat-render` reuses the open pass only on the same canvas
+        // with no `opens` and no `new_pass`; a `Finish` leaves none open):
+        // a cut layer opens one per non-empty group of blocks, its first
+        // block of each group being marked `new_pass`; any other layer
+        // opens one unless it joins the pass being built, which is when
+        // it is on that pass's canvas, opens nothing, and its bound fits
+        // the tile already read in that pass.
+        let joins = self.pass_canvas == Some(draw.canvas)
+            && draw.opens.is_none()
+            && (bound == 0 || self.pass_tile.saturating_add(bound) <= MOST_IN_TILE);
+        let groups = (bound > MOST_IN_TILE).then(|| Self::tile_groups(draw.cover.pixels, each));
+        let more = match &groups {
+            Some((_, groups)) => groups.iter().filter(|group| !group.is_empty()).count(),
+            None if joins => 0,
+            None => 1,
+        };
+        if self.passes + more > MOST_PASSES {
+            self.finish();
+        }
+        self.passes += more;
+        // Counted only now, after either finish above: a finish starts
+        // the reads count anew, and this layer belongs to the new send-off.
         self.reads = self.reads.saturating_add(reads);
         self.read += u128::from(reads);
+        if let Some((block, groups)) = groups {
+            self.cut(*draw, each, boxed, block, groups);
+            return;
+        }
+        let canvas = draw.canvas;
+        if bound == 0 {
+            if self.pass_canvas != Some(canvas) || draw.opens.is_some() {
+                self.pass_canvas = Some(canvas);
+                self.pass_tile = 0;
+            }
+        } else if self.pass_canvas == Some(canvas) && draw.opens.is_none() {
+            if self.pass_tile + bound > MOST_IN_TILE {
+                draw.new_pass = true;
+                self.pass_tile = bound;
+            } else {
+                self.pass_tile += bound;
+            }
+        } else {
+            self.pass_canvas = Some(canvas);
+            self.pass_tile = bound;
+        }
         self.steps.push(Step::Draw(draw));
+    }
+
+    /// The blocks of a cover past the tile bound, grouped by pass: the
+    /// k-th group is the k-th block of every 32x32 tile the cover meets,
+    /// empty groups included. Returns the block side with the groups, so
+    /// [`Store::draw`] can count the passes a cut layer opens and hand
+    /// the groups straight to [`Store::cut`].
+    fn tile_groups(pixels: [u32; 4], each: u64) -> (u32, Vec<Vec<[u32; 4]>>) {
+        let block: u32 = if each.saturating_mul(16 * 16) <= MOST_IN_TILE {
+            16
+        } else {
+            8
+        };
+        let per_row = 32 / block;
+        let [x0, y0, x1, y1] = pixels;
+        let mut grouped: Vec<Vec<[u32; 4]>> = vec![Vec::new(); (per_row * per_row) as usize];
+        let mut tile_y = y0 / 32 * 32;
+        while tile_y < y1 {
+            let mut tile_x = x0 / 32 * 32;
+            while tile_x < x1 {
+                for by in 0..per_row {
+                    for bx in 0..per_row {
+                        let rect = [
+                            (tile_x + bx * block).max(x0),
+                            (tile_y + by * block).max(y0),
+                            (tile_x + bx * block + block).min(x1),
+                            (tile_y + by * block + block).min(y1),
+                        ];
+                        if rect[0] < rect[2] && rect[1] < rect[3] {
+                            grouped[(by * per_row + bx) as usize].push(rect);
+                        }
+                    }
+                }
+                tile_x += 32;
+            }
+            tile_y += 32;
+        }
+        (block, grouped)
+    }
+
+    /// Emits a layer past the tile bound alone as blocks of 16 or 8 px:
+    /// the largest that fits, in at most 16 passes, the k-th pass drawing
+    /// the k-th block of every tile it meets. Blocks do not overlap and
+    /// together are the cover; their billing adds up to the layer's.
+    /// 8 always fits: a px reads at most 129 x 129 (the `MOST_TAKEN` bound
+    /// on `Reading::each`), and 129^2 x 64 is under the tile bound.
+    fn cut(&mut self, draw: Draw, each: u64, boxed: u64, block: u32, grouped: Vec<Vec<[u32; 4]>>) {
+        let mut flat: Vec<([u32; 4], bool)> = Vec::new();
+        for group in &grouped {
+            for (at, rect) in group.iter().enumerate() {
+                flat.push((*rect, at == 0));
+            }
+        }
+        let texture = draw.cover.reads.saturating_sub(boxed);
+        let (total, last) = (draw.cover.reads, flat.len() - 1);
+        let (mut given, canvas) = (0u64, draw.canvas);
+        for (at, (rect, group_start)) in flat.into_iter().enumerate() {
+            let mut part = draw.clone();
+            part.cover.pixels = rect;
+            let inside = u64::from(rect[2] - rect[0]) * u64::from(rect[3] - rect[1]);
+            part.cover.reads = if at == last {
+                total - given
+            } else {
+                let reads = inside + texture * inside / boxed;
+                given += reads;
+                reads
+            };
+            part.opens = if at == 0 { draw.opens } else { None };
+            part.new_pass = group_start;
+            self.steps.push(Step::Draw(Box::new(part)));
+        }
+        self.pass_canvas = Some(canvas);
+        self.pass_tile = each * u64::from(block) * u64::from(block);
     }
 
     fn finish(&mut self) {
@@ -705,6 +877,9 @@ impl Store {
         self.steps.push(Step::Finish(spare));
         self.held = self.live;
         self.reads = 0;
+        self.pass_canvas = None;
+        self.pass_tile = 0;
+        self.passes = 0;
     }
 }
 

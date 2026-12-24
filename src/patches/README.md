@@ -5,6 +5,54 @@ workspace's `[patch.crates-io]`. Each is the published version the
 `Cargo.lock` names, so an upgrade is: copy the new version in, re-apply
 the change, and read it again.
 
+## wgpu-hal 30.0.1
+
+Metal can abort a command buffer it takes for hung and wgpu still reports
+the submission completed (wgpu#9545, still open in 31.0.1): only the last
+buffer of a submission reaches the fence, and its completion says nothing
+about the passes before it, so a renderer can hand back a wrong frame as
+done. Two changes, both marked `Concat:` in the source:
+
+- `lib.rs`: `FAILED_COMMAND_BUFFERS`, a process-wide count, and
+  `failed_command_buffers()` to read it. The count is never moved on other
+  backends, and the copy changes no behaviour anywhere else.
+- `metal/mod.rs`, `Queue::submit`: in the fence's own completion block
+  -- the one that publishes the submission's fence value -- every
+  command buffer of the submission is checked and each one that is not
+  `Completed` adds one to the count, before the value is published.
+  Each buffer is counted once, by the submit that carried it.
+
+On top of this, `concat-render` compares the count around what it draws
+(`pictures.rs` refuses the plan; `gpu.rs` marks the compositor lost, so
+the export path draws the frame again on a fresh device).
+
+What this guarantees, and what it does not. The count is process-wide
+because wgpu exposes no per-device read. For a caller that waits for
+its submission's fence and only then reads the count -- which is what
+every `concat-render` path that checks does -- every buffer of that
+submission, the last one included, has been counted before the fence
+released it; a buffer of that submission that Metal aborted is in the
+count by then. The count says nothing about submissions nobody waits
+for, and a failure on another device in the same process (the window's
+renderer, say) moves it too: that can refuse a frame it did not spoil
+and retire a renderer that was not hurt, which costs a redraw on a new
+device. Checking a buffer that is not `Completed` rather than only
+`Error` errs the same way: by fence time the submission's buffers are
+terminal on an in-order queue, and any that is not counts as failed.
+Readers that never wait on the fence get no such ordering, and none is
+claimed. One more exception: a wait that runs out `DEVICE_WAIT`. wgpu
+then disregards the timeout result and checks the buffer's `status()`;
+if a buffer has reached a terminal state, wgpu can report the wait
+done before the fence block above has run and counted a failure.
+That path is outside the guarantee.
+Across submissions, one frame drawn over several submits (uploads and
+effects submit separately in `gpu.rs`; `pictures.rs` waits on every
+submit and is unaffected) has its earlier submissions counted in time
+only if Metal calls different buffers' completion handlers in
+completion order, which the headers do not promise. An upgrade is:
+copy the new version in, re-apply the two changes, and read
+`Queue::submit` and the fence again.
+
 ## i-slint-renderer-skia 1.18.1
 
 Text on a 1x Windows screen read soft and grey (jub0t/concat#278). Three

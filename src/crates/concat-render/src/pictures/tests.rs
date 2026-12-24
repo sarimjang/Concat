@@ -1472,6 +1472,25 @@ fn work_the_device_never_did_is_a_failure() {
     assert!(gpu.arrived().is_err());
 }
 
+// The patched wgpu-hal counts failed command buffers here before the
+// fence is published (patches/README.md); adding one inside the work
+// stands in for Metal aborting a buffer, without hanging the GPU.
+// The count is process-wide, so this must not run beside other GPU
+// tests in one process: `cargo test -- --test-threads=1` (nextest is
+// one test per process and needs no such care).
+#[test]
+fn a_failed_command_buffer_is_refused() {
+    let Some(gpu) = gpu() else { return };
+    let refused = caught(&gpu.device, &gpu.uncaught, || {
+        wgpu_hal::FAILED_COMMAND_BUFFERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok::<(), String>(())
+    });
+    assert_eq!(
+        refused,
+        Err("a command buffer failed while drawing".to_owned())
+    );
+}
+
 /// How far a card has come and how strong it is `t` seconds after its start,
 /// both from 0 to 1: a cubic bezier through (.65, 0) and (.35, 1), and a line.
 fn come_in(t: f64) -> [f64; 2] {

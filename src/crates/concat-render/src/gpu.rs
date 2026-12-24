@@ -295,6 +295,33 @@ const WORK_FALLBACK: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// frame a software adapter draws at 8K.
 pub const DEVICE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Whether a Metal command buffer has failed in this process since
+/// `before` was read from [`wgpu_hal::failed_command_buffers`]. The
+/// patched wgpu-hal counts a submission's failed buffers before it
+/// publishes the submission's fence value (see `patches/README.md`), so
+/// a caller that has waited for its submission and then asks this sees
+/// every failure in it -- except a wait that timed out on
+/// [`DEVICE_WAIT`], where wgpu disregards the timeout result, checks
+/// the buffer's status, and can report the wait done (on a terminal
+/// buffer) before the count lands; and across several submissions of
+/// one frame, earlier failures are counted in time only if Metal runs
+/// the submissions' completion handlers in completion order, which
+/// its headers do not promise (`pictures.rs` waits on every submit,
+/// so it is unaffected). The count is process-wide: another device's
+/// failure can move it too, which over-refuses, never passes a frame.
+pub(crate) fn buffers_failed_since(before: u64) -> bool {
+    wgpu_hal::failed_command_buffers() != before
+}
+
+/// Test-only: when set, the next [`WgpuCompositor::wait`] adds one to
+/// the failed-buffer count before polling, and clears itself. Lets a
+/// test inject a failed buffer between a path's snapshot and its
+/// comparison without hanging the GPU. Armed only inside the injection
+/// tests in `gpu/tests.rs`, which must run one at a time per process.
+#[cfg(test)]
+pub(crate) static INJECT_FAILED_BUFFER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// The instance flags every device Concat opens is made with: wgpu's
 /// defaults less indirect-call validation, which builds a compute pipeline
 /// as each device opens to check indirect draws Concat never makes. On an
@@ -1611,6 +1638,19 @@ impl WgpuCompositor {
         self.dead
     }
 
+    /// The refusal every path that draws shares: a command buffer
+    /// failed since `before` was read, so this compositor is lost and
+    /// the frame being drawn under it is not handed on as drawn. True
+    /// when it refused. Callers log their own line first.
+    fn refuse_buffer_failed(&mut self, before: u64) -> bool {
+        if buffers_failed_since(before) {
+            self.dead = true;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Waits until the device has done everything asked of it so far: how
     /// a timing knows that a texture [`WgpuCompositor::render_texture`]
     /// handed back is drawn, without reading it back. False when the
@@ -1622,6 +1662,14 @@ impl WgpuCompositor {
     /// Waits for everything submitted so far, for at most [`DEVICE_WAIT`]:
     /// every wait the compositor makes, so none of them can hang an export.
     fn wait(&self) -> Result<(), wgpu::PollError> {
+        // Test injection (see `gpu/tests.rs`): the next wait adds one to
+        // the failed-buffer count first, standing in for Metal aborting
+        // a buffer. Both readback paths wait here after taking their
+        // snapshot, so the added failure lands between the two.
+        #[cfg(test)]
+        if INJECT_FAILED_BUFFER.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            wgpu_hal::FAILED_COMMAND_BUFFERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: None,
@@ -3742,6 +3790,10 @@ impl WgpuCompositor {
         // The same scopes as `render`'s, over the same calls: what the
         // device says went wrong with this frame is this frame's.
         let uncaught = self.uncaught.load(std::sync::atomic::Ordering::Relaxed);
+        // The command buffers are not done yet, so this is only the count
+        // to compare at `collect_oldest`, once the wait has happened: a
+        // buffer Metal aborted still leaves wgpu reporting completion.
+        let failed_buffers = wgpu_hal::failed_command_buffers();
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (draws, vertices) = self.prepare(plan);
@@ -3817,6 +3869,7 @@ impl WgpuCompositor {
             submission,
             mapped,
             failed,
+            failed_buffers,
         });
         true
     }
@@ -3831,6 +3884,7 @@ impl WgpuCompositor {
             submission,
             mapped,
             failed,
+            failed_buffers,
         } = readback;
         let black = || crate::Drawn::Rgba(Frame::black(shape.width, shape.height));
         if self.dead || failed {
@@ -3846,6 +3900,14 @@ impl WgpuCompositor {
                 "GPU readback: the device did not finish the frame within {DEVICE_WAIT:?}: {error}"
             );
             self.dead = true;
+            return Some(black());
+        }
+        // The wait says the submission finished; it does not say every
+        // command buffer in it did. One Metal aborted on the way - a pass
+        // it took for hung - leaves this frame short of what was drawn,
+        // and the count is the only place that is recorded.
+        if self.refuse_buffer_failed(failed_buffers) {
+            log::error!("GPU readback: a command buffer failed while drawing this frame");
             return Some(black());
         }
         match mapped.try_recv() {
@@ -4048,6 +4110,9 @@ struct Readback {
     mapped: std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
     /// The device reported an error while it was drawn.
     failed: bool,
+    /// Failed Metal command buffers in this process when the frame was
+    /// submitted; see `collect_oldest`.
+    failed_buffers: u64,
 }
 
 /// A plan's canvas colour as the working space holds it: each eight-bit
@@ -4083,6 +4148,7 @@ impl Compositor for WgpuCompositor {
         // passes' own scopes inside still catch what they catch first, and
         // what a scope misses still reaches the handler, which counts it.
         let uncaught = self.uncaught.load(std::sync::atomic::Ordering::Relaxed);
+        let failed_buffers = wgpu_hal::failed_command_buffers();
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (draws, vertices) = self.prepare(plan);
@@ -4102,6 +4168,13 @@ impl Compositor for WgpuCompositor {
         if self.uncaught.load(std::sync::atomic::Ordering::Relaxed) != uncaught {
             log::error!(
                 "GPU composite at {:.3}s was drawn while the device reported an error",
+                plan.time.as_f64()
+            );
+            failed = true;
+        }
+        if self.refuse_buffer_failed(failed_buffers) {
+            log::error!(
+                "GPU composite at {:.3}s was drawn while a command buffer failed",
                 plan.time.as_f64()
             );
             failed = true;
@@ -4149,6 +4222,11 @@ impl Compositor for WgpuCompositor {
         if self.dead {
             return None;
         }
+        // Taken before anything in here submits, and compared after the
+        // readback's wait, like every other path that draws: a buffer
+        // Metal aborted on the way still leaves the wait reporting
+        // completion, and the transition would be handed on as drawn.
+        let failed_buffers = wgpu_hal::failed_command_buffers();
         // The two pictures, uploaded into the working space as any frame
         // is, so the shader reads what the device-kept path hands it.
         self.used.values_mut().for_each(|used| *used = 0);
@@ -4201,6 +4279,10 @@ impl Compositor for WgpuCompositor {
         }
         self.queue.submit([encoder.finish()]);
         let frame = self.read_back();
+        if self.refuse_buffer_failed(failed_buffers) {
+            log::error!("GPU transition: a command buffer failed while combining");
+            return None;
+        }
         if frame.is_none() {
             self.dead = true;
         }
