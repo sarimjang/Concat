@@ -157,6 +157,21 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | M4 `TypeStyleV1` / `PaintStyleV1` / `TextLayout` / `TextModifier` | 新trusted registry值型別／derived layout／通用unit transform值；資源仍FontRef，時間仍modulePhase | 不新增浮動stylesheet authority、不改M1 node-v1或Project requiredFeatures字串集合 |
 | `moduleTime` / `moduleContentSpan` / `modulePhase` / `moduleTimeMap` | 模組內容秒數／有限內容區間／其正規化比例／呼叫端時間到內容時間的顯式正向映射；M2新版定義求值、M3接既有linkage | 不重定義timelineTime/sourceTime/clipFraction；不把播放時長直接當內容span；不默示reverse/freeze/音訊/補幀 |
 
+### a8. 社群剪輯（2026-12-15，規劃登記）
+
+- `editingProfile`：平台、發布面、受眾、目標與規則版本。平台公開規定、創作假設、帳號觀察分列，不推定推薦權重。
+- `evidenceAnchor`：綁定不可變輸入版本、來源或合成取樣、時間域與覆蓋範圍的證據定位。`editPlan` 是附理由與前提的候選編輯，不是已套用的命令。
+- `releaseIdentity`：剪輯快照、輸出設定及成品內容身份；另連到實際發布紀錄，不以名稱或暫時的 session revision 代替。`metricWindow` 包含發布後觀察區間、指標定義、分母及資料來源，缺值非零。
+- `beatMap`：音源 `sourceTime` 拍點與信心，非固定 BPM、`timelineTime` 或 `modulePhase`。`track-matte` 取另一畫面的 alpha 或亮度，與 a4 的 `shape-mask`、`cutout-matte`、`layer-mask` 分開。
+
+- Threads First：`metricObservation` 帶帳號、貼文、範圍、指標定義、取樣時間、來源與缺值狀態。`formatEvidence` 區分題材需求、貼文互動與可追溯的影片證據。兩者都不是逐秒留存。
+
+- 專業剪輯：`editingRule` 是可追溯的條件、例外及衝突處理規則；`editorialReview` 是綁版本與時間位置的專業判斷，不能替代技術驗片或成效樣本。`operationEvent` 區分已授權紀錄、手動標記及片源推測，不授予錄製權。
+
+- 能力內化：`editingRecipe` 是依能力與證據展開的有版本宣告，不是可執行外部程式、M1 元件登錄或寫入權。`revisionIntent` 綁定父版本、修改範圍與保留項，不是 session revision 或長期偏好。介面身份、操作事件、視覺引導及隱私遮蔽各自判定。
+
+- 專業創作語言：`creativeIntent` 是綁定詞義版本、動作者、參照、時間與保留項的分鏡要求，不是觀測或授權。`variantSet` 是含預算與例外狀態的候選集合，不是已套用專案、發行版或輸出佇列。
+
 ## b. Capability 負責表
 
 **規則（MUST）**：
@@ -192,12 +207,36 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 | asset-search | 新（已 archive，2026-11-02；現況：效果目錄的 UI 搜尋框與 `catalogue.list` / `effects_list` 的 `query`，在查詢含非 ASCII 字元或子字串命中少於 3 個時，經 Jev 一個 Choice 排序該分頁候選；沒有 key、離線、逾時、預算用完或 panic 時退回子字串結果；UI 防抖 400 ms、背景執行緒、(kind, query) 快取，`ShelfStamp` 含搜尋版本；問 Jev 的搜尋 API 與 UI 各最多 4 個，超過回 fallback／busy；範本與音效素材清單無 Jev 搜尋） | ① **asset-search**（已 archive；含 UI 效果目錄搜尋框與新增的 `catalogue.list` / `effects_list` `query` 參數）→ ② **search-name-first**（已 archive；只限子字串結果的順序）→ ③ **jev-settings**（只限桌面搜尋開關／預算接線、金鑰與設定更動的快取／進行中結果失效）→ ④ **jev-band-rules**（只限搜尋的詞彙證據與第二訊號；不自行改共用分流公式／門檻） | — |
 | mcp-tool-surface | 新（現況：`tools/list` 每個工具的 schema 由 API 的 schema 切出並展開；`edit_apply` 帶整套編輯詞彙，2026-11-06 實測全清單 187,808 bytes） | **mcp-tool-budget**（已 archive，2026-11-06） | — |
 
+| project-durability | 新（現況：存檔有原子寫入與同進程排序，但無讀回比對、無上一版備份；開啟時 settle 會靜默丟資料） | **durable-project-save** | project-ownership（沿用跨進程鎖，不改其語意） |
+| edit-plans | 新（規劃：唯讀分鏡與候選計畫，輸出不含時間軸寫入） | **director-edit-plan** | editing-strategies、social-diagnostics、video-evidence、editing-recipes、fine-cut-candidates、editing-rules、editing-profiles |
+| alternate-edits | 新（規劃：核准一版的隔離剪輯與輸出，失敗版保留） | **alternate-edit-versions** | edit-plans、release-identities、render-diagnostics、editing-recipes、fine-cut-candidates、project-ownership |
+| beat-cuts | 新（規劃：拍點到剪點與動態提示，沿用 B1／S1／E2） | **beat-cut-mapping** | beat-maps、video-evidence、fine-cut-candidates、editing-strategies |
+| editorial-reviews | 新（規劃：專業品質審查，與 Q1 技術檢查分離） | **editorial-quality-review** | editing-strategies、social-diagnostics、video-evidence、editing-rules、render-diagnostics |
+| continuity-candidates | 新（規劃：跨鏡視覺連續候選） | **visual-continuity-planning** | creative-intents、video-evidence、time-mapping、clip-mask |
+| design-constraints | 新（規劃：跨角色與多比例版面的相容條件） | **scene-role-constraints** | creative-intents、editing-strategies、creation-typography（選用）、lighting-scenes（選用） |
+| mix-proposals | 新（規劃：語音優先的混音候選，不套用） | **audio-direction-planning** | editing-rules、video-evidence、render-diagnostics、sound-layers、editing-strategies |
+| operation-cues | 新（規劃：由可觀測操作產生教學提示，不代推） | **tutorial-operation-cues** | video-evidence、editing-strategies、social-diagnostics、edit-plans |
+| ui-targets | 新（規劃：介面目標的穩定身份與可見區間） | **ui-target-identity** | video-evidence、time-mapping、mask-tracking（選用）、ocr-redaction（選用） |
+| soundtrack-assets | 新（規劃：本機程序化配樂，輸出可重製素材） | **procedural-soundtrack** | editing-strategies、mix-proposals（下游） |
+| bounded-repairs | 新（規劃：驗片後最多一次確定性修復與重驗） | **repair-and-reverify** | render-diagnostics、alternate-edits、editorial-reviews、editing-rules |
+| camera-candidates | 新（規劃：鎖鏡、推近、平移等構圖候選，不提交） | **virtual-camera-planning** | ui-targets、editing-strategies、continuity-candidates、reference-style-profiles、clip-mask |
+| revision-intents | 新（規劃：局部修改的語義差異與保留範圍） | **scoped-creative-revisions** | edit-plans、alternate-edits、release-identities、creative-intents |
+| edit-stage-comparisons | 新（規劃：多階段剪輯與版本品質比較） | **stage-comparison** | alternate-edits、render-diagnostics、editorial-reviews、fine-cut-candidates、release-identities |
+| reference-style-profiles | 新（規劃：參考影片的風格特徵，需授權素材） | **reference-style-analysis** | video-evidence、editing-strategies、beat-maps、render-diagnostics |
+| variant-sets | 新（規劃：有界批次候選與代表預覽） | **bounded-creative-variants** | design-constraints、revision-intents、composition-evaluation（M2 合法快取）、alternate-edits |
+| data-governance | 新（規劃：撤銷、刪除、保留與不得再命中） | **local-data-governance** | project-ownership、release-identities、video-evidence、variant-sets |
+| evidence-splits | 新（規劃：文字主張、影片觀測、平台統計分流） | **topic-evidence-routing** | video-evidence、editing-strategies、social-diagnostics、reference-style-profiles |
+| import-records | 新（規劃：匯入遺失的具名紀錄與原文保留） | **import-loss-records** | project-durability、video-evidence |
+| experiment-plans | 新（規劃：先登記假設與比較條件才可談成效） | **pre-registered-experiments** | release-identities, editing-strategies, social-diagnostics |
+| metric-history | 新（規劃：AK 歷史的缺值、來源與校正） | **ak-history-corrections** | release-identities、experiment-plans |
+| creative-discovery | 新（規劃：代理的精簡能力查詢與首次使用成本） | **agent-creative-discovery** | creative-intents、editing-recipes、mcp-tool-surface、module-authoring（選用）、variant-sets（選用）、motion-arrangements（選用）、continuity-candidates（選用） |
+| request-identity | 新（規劃：transport 已認證 principal 與 delegation） | **transport-principal** | project-ownership、mcp-tool-surface、document-authority |
 ### b1. 新模組化創作能力（planning-only 登記）
 
 | Capability | Owner序列（apply/交接仍需前者archive） |
 |---|---|
 | document-authority | shared-document-authority |
-| creation-modules | creation-module-kernel → module-instance-lifecycle → creation-typography-style（只限新typed文字/style能力） |
+| creation-modules | creation-module-kernel → composition-visual-runtime（只限 surfaceRef 參數及其 compositionItem 輸出宣告，見 A-20261222-surface-parameter.md）→ module-instance-lifecycle → creation-typography-style（只限新typed文字/style能力） |
 | composition-evaluation | composition-visual-runtime → module-instance-lifecycle（只限timeline instance接線）→ creation-typography-style（只限文字/style evaluation） |
 | module-authoring | creation-module-kernel（definition/draft/schema）→ composition-visual-runtime（preview/diagnostics）→ module-instance-lifecycle（instance lifecycle/GUI）→ creation-typography-style（typed文字/style authoring） |
 | creation-typography | creation-typography-style |
@@ -210,6 +249,12 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 **非同步規則**：Jev 是網路呼叫，MUST NOT 在 UI 同步路徑內呼叫。以效果庫為例，`shelves()` 每次 UI 同步都會執行（由 `ShelfStamp` 把關，concat/src/studio/keyframes.rs:1517-1536）。流程應為：子字串比對先產生候選 → 防抖後非同步呼叫 Jev → 結果以 `(kind, query)` 為鍵快取 → `shelves()` 只讀快取；`ShelfStamp` MUST 加入 Jev 結果版本，結果到達時畫面才會重新同步。
 
 ---
+
+### b2. 社群剪輯能力（owner 登記）
+
+S0、S1、B1、E0 依 §h 第一輪 B 建立正式 change。RC1、E2、Q1 分別依 §h 的單案 B 授權建案。S2、S5a、S3、CL1 依 §h 的授權建案。S0、S1、B1、E0、RC1、E2、Q1、S2、S5a、S3 均已歸檔。其餘列仍為規劃登記；工作包登記本身不表示已建案、實作或交接。
+
+§c「社群剪輯」、「Threads First」、「專業剪輯」、「能力內化」與「專業創作語言」五表兼作本節 owner 表：每列 Owns 為一個新能力，唯一 owner 為同列 Change。References 不取得既有能力的修改權；若需改 M 系列、舊遮罩、命令、時序或輸出契約，先申請相應 owner 交接。八項驗收增補沿用 b1 原 owner，不另立重複能力。
 
 ## c. Change 清單
 
@@ -275,7 +320,7 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 |---|---|---|---|
 | shared-document-authority（M0） | document-authority | project-ownership、clip-timing、keyframes、mcp-tool-surface | 不移除ProjectLock、不改legacy project.open、不啟動worker/model、不做module引擎 |
 | creation-module-kernel（M1） | creation-modules；module-authoring的definition/draft/schema子集 | document-authority、mcp-tool-surface、templates | M0 archive；不提前宣稱preview/instances/文字動畫 |
-| composition-visual-runtime（M2） | composition-evaluation；module-authoring的preview/diagnostics子集 | creation-modules、document-authority、preview-rendering、export-pipeline、clip-timing、time-mapping、keyframes、clip-mask、effect-layers、mcp-tool-surface | M1 archive；含核可的完整視覺模組固定/曲線/父子時間映射，不改非模組既有時間政策、不做光流/快門blur/音訊保音高/reverse/freeze/任意code執行 |
+| composition-visual-runtime（M2） | composition-evaluation；module-authoring的preview/diagnostics子集；creation-modules限surfaceRef參數及其compositionItem輸出宣告（2026-12-22） | document-authority、preview-rendering、export-pipeline、clip-timing、time-mapping、keyframes、clip-mask、effect-layers、mcp-tool-surface | M1 archive；含核可的完整視覺模組固定/曲線/父子時間映射，不改非模組既有時間政策、不做光流/快門blur/音訊保音高/reverse/freeze/任意code執行 |
 | module-instance-lifecycle（M3） | creation-modules；composition-evaluation限timeline接線；module-authoring限instance/GUI；templates限module/retained-feature bundle；clip-timing限versioned module-main/retained clips；export-pipeline限feature sample extent/shared endpoint | document-authority、project-ownership、preview-rendering、export-pipeline、clip-timing、time-mapping、keyframes、clip-mask、effect-layers、chapter-overlays（僅consume既有Video/Image cap之typed timing adapter）、mcp-tool-surface | M1/M2 archive；版本/compatibility gate先通過；模組須沿既有linkage/retime保證跟隨，不增加因module而拒絕/略過的例外；不破壞舊template/FillSlot語意 |
 | creation-typography-style（M4） | creation-typography；creation-modules/composition-evaluation/module-authoring限文字/style擴充 | document-authority、templates、preview-rendering、export-pipeline、keyframes、clip-mask、mcp-tool-surface | M3 archive；不以codepoint切圖冒充shaping、不自動生成/下載素材 |
 | optional-agent-execution（M5） | agent-execution | document-authority、creation-modules、composition-evaluation、module-authoring、project-ownership、export-queue、mcp-tool-surface | M0/M3 archive；executor信任/egress另核可；非多人共同編輯；不讓游標取代真執行 |
@@ -288,6 +333,117 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ---
 
+### 社群剪輯（concat-31r，2026-12-15 登記）
+
+[家族登記、前置與反證條件](families/social-editing/README.md)｜[M1–M4 驗收增補](families/modular-creation/amendments/A-social-editing-acceptance.md)。本表保留名稱與責任範圍，正式建案範圍見 §b2，不沿用 e9 的提案或同步例外。若開放 MCP，該列另共同 References `mcp-tool-surface`。
+
+| ID | Change | Owns | References |
+|---|---|---|---|
+| S0 | social-editing-profile | editing-profiles | — |
+| S1 | video-evidence-index | video-evidence | transcription、media-frames、preview-rendering、time-mapping、clip-timing |
+| S2 | social-edit-diagnostics | social-diagnostics | editing-profiles、video-evidence、editing-rules（選用） |
+| S5a | edit-release-identity | release-identities | editing-profiles、export-pipeline |
+| S3 | editing-strategies | editing-strategies | editing-profiles、social-diagnostics、video-evidence、format-evidence（選用）、editing-rules（選用）、reference-style-profiles（選用） |
+| S4a | director-edit-plan | edit-plans | editing-strategies、video-evidence、time-mapping、clip-timing、format-evidence（選用）、fine-cut-candidates（選用）、mix-proposals（選用） |
+| Q1 | render-quality-checks | render-diagnostics | video-evidence、preview-rendering、export-pipeline |
+| B1 | audio-beat-map | beat-maps | time-mapping |
+| S5b | release-metric-import | release-metrics | release-identities、editing-profiles、ak-import（選用）、threads-observations（選用） |
+| S4b | alternate-edit-versions | alternate-edits | edit-plans、release-identities、render-diagnostics、project-ownership、clip-timing、export-queue |
+| B2 | beat-alignment-plan | beat-alignment | beat-maps、video-evidence、time-mapping、clip-timing、keyframes |
+| S7 | edit-experiment-plan | edit-experiments | edit-plans、release-identities、editing-profiles |
+| Q2 | bounded-render-repair | render-repair | render-diagnostics、alternate-edits、release-identities |
+| S6 | editing-outcome-review | outcome-reviews | release-metrics、editing-profiles、edit-experiments（選用）、format-evidence（選用）、editorial-reviews（選用） |
+| X1 | social-motion-integration | social-motion-binding | alternate-edits、beat-alignment、creation-modules、composition-evaluation、module-authoring、templates、release-identities、operation-cues（選用） |
+| G1 | geometric-mask-composition | geometric-masks | creation-modules、composition-evaluation、module-authoring、clip-mask |
+| G2 | track-matte-composition | track-mattes | creation-modules、composition-evaluation、module-authoring、clip-mask、effect-layers |
+
+### Threads First（concat-31r，規劃登記）
+
+[工作包、直接前置、資料契約與實測界線](families/social-editing/threads-first.md)。P0 是調查，登記的是能力矩陣的責任歸屬，不代表已有產品介面。只驗證自有 Threads 帳號；P5、P7 延後，未授權存取帳號、排程或發布。沿用 §e、g，不延伸 e9；若開放 MCP 另共同 References `mcp-tool-surface`。
+
+| ID | Change | Owns | References |
+|---|---|---|---|
+| P0 | threads-capability-audit | threads-capabilities | — |
+| P8 | social-data-governance | social-data-policy | threads-capabilities |
+| P9 | ak-tracker-import | ak-import | social-data-policy、threads-capabilities |
+| P1 | threads-read-authorization | threads-read-access | social-data-policy、threads-capabilities |
+| P2 | threads-read-connector | social-read-adapter | threads-read-access、threads-capabilities、social-data-policy |
+| P3 | threads-post-import | threads-posts | social-read-adapter、social-data-policy |
+| P4 | threads-insight-snapshots | threads-observations | threads-posts、social-read-adapter、social-data-policy |
+| P6 | threads-reply-demand | reply-demand | threads-posts、social-read-adapter、social-data-policy |
+| P10 | cross-format-evidence | format-evidence | social-data-policy、ak-import（選用）、threads-posts（選用）、threads-observations（選用）、reply-demand（選用） |
+| P5 | retention-evidence-mapping | retention-alignment | release-identities、release-metrics、video-evidence、time-mapping |
+| P7 | threads-publishing | threads-publish-access | release-identities、social-data-policy、social-read-adapter |
+
+### 專業剪輯（concat-31r，規劃登記）
+
+[工作包、驗收、能力去重與來源](families/social-editing/editing-expertise.md)。只登記七個 owner；E10 併 E0，其餘增補沿用原 owner。References 不等於硬前置，不解凍 `sound-layers`、不建立第二套時間映射、提交或修復流程。仍須 §e、g 同步決策；§e9 不延伸，若開放 MCP 另共同 References `mcp-tool-surface`。
+
+| ID | Change | Owns | References |
+|---|---|---|---|
+| E0 | editing-knowledge-rules | editing-rules | — |
+| E2 | fine-cut-planning | fine-cut-candidates | editing-rules、video-evidence、time-mapping、clip-timing、editing-profiles（本次限制）、editing-recipes（唯讀候選） |
+| E6 | audio-direction-planning | mix-proposals | editing-rules、video-evidence、sound-layers、beat-maps（選用）、operation-cues（選用）、render-diagnostics（選用） |
+| E8 | reference-style-analysis | reference-style-profiles | video-evidence、beat-maps、time-mapping |
+| E9 | editorial-quality-review | editorial-reviews | editing-rules、video-evidence、render-diagnostics |
+| E12 | edit-stage-comparison | edit-stage-comparisons | alternate-edits、fine-cut-candidates、editorial-reviews、release-identities、mix-proposals（選用） |
+| E14 | tutorial-operation-cues | operation-cues | video-evidence、time-mapping、clip-timing、clip-mask |
+
+### 能力內化（concat-31r，2026-12-16 規劃登記）
+
+[R2–R19 研究移交、直接前置、既有驗收及非目標](families/social-editing/capability-internalization.md)。以下只保留新責任；References 非硬依賴，不轉移既有 owner。V1/V2 等 A6；既有 capability 若需變更另申請範圍與交接，不改 M1–M4 快照、`sound-layers` 凍結或 D-12。遵守 §e、g，不延伸 e9，開放 MCP 時共同 References `mcp-tool-surface`。
+
+| ID | Change | Owns | References |
+|---|---|---|---|
+| C1 | ui-target-identity | ui-targets | video-evidence、time-mapping、clip-mask、mask-tracking、ocr-redaction |
+| D1 | virtual-camera-planning | camera-candidates | ui-targets、editing-strategies、time-mapping、clip-mask、keyframes |
+| V1 | lighting-scene-composition | lighting-scenes | creation-modules、composition-evaluation、module-authoring、effect-layers、preview-rendering、export-pipeline |
+| V2 | focus-cue-composition | focus-cues | creation-modules、composition-evaluation、module-authoring、ui-targets、operation-cues、lighting-scenes（選用）、camera-candidates（選用） |
+| RC1 | executable-editing-recipes | editing-recipes | editing-rules、video-evidence、editing-profiles（本次限制）、clip-timing（唯讀命令能力）、creation-modules（選用）、module-authoring（選用） |
+| RV1 | scoped-creative-revisions | revision-intents | editing-profiles、release-identities、edit-plans、time-mapping、editing-recipes（選用） |
+| AU1 | procedural-soundtrack | soundtrack-assets | editing-strategies、sound-layers（唯讀）、beat-maps（選用） |
+
+既有 owner 的選用交接：S1、E14 可引用 `ui-targets`；E0 只保留配方識別與版本，S4a 可引用 `editing-recipes`、`camera-candidates`、`revision-intents`；E6 可引用 `soundtrack-assets`；S4b 仍是唯一獲准套用路徑，X1 整合 `lighting-scenes`、`focus-cues` 及 `camera-candidates`。這些引用不構成反向前置，首輪可用固定資料，跨案驗收則須直接接真實輸出。
+
+### 專業創作語言（concat-31r，2026-12-17 規劃登記）
+
+[工作包、直接前置、既有驗收增補與 MVP](families/social-editing/creative-language.md)。只登記以下六項新責任。References 不等於 blocks 或修改權；不搬移既有規則、配方、素材權限、樣式、快取、提交或驗片責任。公開介面須另審，遵守 §e、g，不延用 e9。
+
+| ID | Change | Owns | References |
+|---|---|---|---|
+| CL1 | creative-intent-vocabulary | creative-intents | editing-rules（選用） |
+| MC1 | group-motion-planning | motion-arrangements | creative-intents、creation-modules、composition-evaluation、module-authoring |
+| VC1 | visual-continuity-planning | continuity-candidates | creative-intents、video-evidence、time-mapping、clip-mask |
+| DS1 | scene-role-constraints | design-constraints | creative-intents、editing-strategies、creation-typography（選用）、lighting-scenes（選用） |
+| BC1 | bounded-creative-variants | variant-sets | design-constraints、revision-intents、edit-plans、release-identities、composition-evaluation（選用）、preview-rendering（選用） |
+| AC1 | agent-creative-discovery | creative-discovery | creative-intents、editing-recipes、mcp-tool-surface、module-authoring（選用）、variant-sets（選用）、motion-arrangements（選用）、continuity-candidates（選用） |
+
+選用交接：E8 可用 `creative-intents` 的概念鍵描述觀測；S4a 可引用 `creative-intents`、`continuity-candidates`、`design-constraints`；X1 可消費 `motion-arrangements` 與 `design-constraints`；RV1、E12、S4b 可對照 `variant-sets` 中的個別候選，不依賴 BC1 即可完成原案。M0–M5 保留原 owner 序列。
+
+| 37 | **durable-project-save** | 2 | project-durability | project-ownership（沿用鎖，不改語意） | concat-1x4、concat-w6k | 本輪 g1 豁免（user 2026-12-17）；U1＋U2 分析見吸收清單 | 不改專案格式版本、MCP／API、時間映射或 settle 的合法拒絕；不引入新依賴 |
+| 38 | **director-edit-plan** | 2 | edit-plans | editing-strategies、social-diagnostics、video-evidence、editing-recipes、fine-cut-candidates、editing-rules、editing-profiles | concat-31r.14 | 本輪 g1 豁免（user 2026-12-18「S4a go」）；S3 已歸檔 | 不改 S2／S3 規則、不寫時間軸、不建隔離版、不預覽或輸出、不跑 Q1、不改 MCP／API 熱點、不新增依賴 |
+| 39 | **alternate-edit-versions** | 2 | alternate-edits | edit-plans、release-identities、render-diagnostics、editing-recipes、fine-cut-candidates、project-ownership | concat-31r.18 | 本輪 g1 豁免（user 2026-12-18 指示續做 S4b）；S4a、S5a、Q1 已歸檔 | 不改 Q1 門檻、不發布、不改 MCP／API 熱點、不新增依賴、不支援 GUI 即時提交任意命令 |
+| 40 | **beat-cut-mapping** | 2 | beat-cuts | beat-maps、video-evidence、fine-cut-candidates、editing-strategies | concat-31r.19 | 本輪 g1 豁免（user 2026-12-18 同意）；B1、S1、S3 已歸檔 | 不改 B1 偵測規則、不改 E2 veto、不改幀格或時間映射、不新增 MCP／API 工具、不新增依賴 |
+| 41 | **editorial-quality-review** | 2 | editorial-reviews | editing-strategies、social-diagnostics、video-evidence、editing-rules、render-diagnostics | concat-31r.41 | 本輪 g1 豁免（user 2026-12-18 同意） | 不改 Q1 技術門檻、不自我核准、不改 MCP／API 熱點、不新增依賴 |
+| 42 | **visual-continuity-planning** | 2 | continuity-candidates | creative-intents、video-evidence、time-mapping、clip-mask | concat-31r.53 | 本輪 g1 豁免（user 2026-12-18 同意）；CL1 已歸檔 | 不決定敘事、不重做 E2 語音邊界、不由幾何推眼動、不改幀格或時間映射 |
+| 43 | **scene-role-constraints** | 2 | design-constraints | creative-intents、editing-strategies、creation-typography（選用）、lighting-scenes（選用） | concat-31r.54 | 本輪 g1 豁免（user 2026-12-18 同意）；CL1、S3 已歸檔 | 不建立第二套風格儲存、字型、排版或鏡頭服務；不改 MCP／API 熱點；不新增依賴 |
+| 44 | **audio-direction-planning** | 2 | mix-proposals | editing-rules、video-evidence、render-diagnostics、sound-layers、editing-strategies | concat-31r.39 | 本輪 g1 豁免（user 2026-12-18 同意） | 不改 Q1 量測門檻、不合成音樂（AU1）、不改音色或 MCP／API、不新增依賴 |
+| 45 | **tutorial-operation-cues** | 2 | operation-cues | video-evidence、editing-strategies、social-diagnostics、edit-plans | concat-31r.43 | 本輪 g1 豁免（user 2026-12-19 同意）；S1、S3 已歸檔 | 不改 S1 觀測、不改 S3 策略、不改 MCP／API 熱點、不新增依賴 |
+| 46 | **ui-target-identity** | 2 | ui-targets | video-evidence、time-mapping、mask-tracking（選用）、ocr-redaction（選用） | concat-31r.44 | 本輪 g1 豁免（user 2026-12-19 同意）；S1 已歸檔 | 不做 OCR 或新模型、不改 S1 觀測、不改 MCP／API 熱點、不新增依賴 |
+| 47 | **procedural-soundtrack** | 2 | soundtrack-assets | editing-strategies、mix-proposals（下游） | concat-31r.50 | 本輪 g1 豁免（user 2026-12-19 同意）；S3、E6 已歸檔 | 不解凍 sound-layers、不改 MCP／API 熱點、不新增依賴、不連網 |
+| 48 | **repair-and-reverify** | 2 | bounded-repairs | render-diagnostics、alternate-edits、editorial-reviews、editing-rules | concat-31r.21 | 本輪 g1 豁免（user 2026-12-19 同意）；Q1、S4b、E9 已歸檔 | 不改 Q1 門檻、不改 S4b 核准、不發布、不改 MCP／API 熱點、不新增依賴 |
+| 49 | **virtual-camera-planning** | 2 | camera-candidates | ui-targets、editing-strategies、continuity-candidates、reference-style-profiles、clip-mask | concat-31r.45 | 本輪 g1 豁免（user 2026-12-19 同意）；C1、S3、VC1 已歸檔 | 不改 C1 定位、不改 S3 策略、不改 VC1 匹配、不改 MCP／API 熱點、不新增依賴、不假造 3D 或真環拍 |
+| 50 | **scoped-creative-revisions** | 2 | revision-intents | edit-plans、alternate-edits、release-identities、creative-intents | concat-31r.49 | 本輪 g1 豁免（user 2026-12-19 同意）；S4a、S4b、S5a、CL1 已歸檔 | 不改 S4b 核准、不改 M2 求值、不改 MCP／API 熱點、不新增依賴 |
+| 51 | **stage-comparison** | 2 | edit-stage-comparisons | alternate-edits、render-diagnostics、editorial-reviews、fine-cut-candidates、release-identities | concat-31r.42 | 本輪 g1 豁免（user 2026-12-19 同意）；S4b、E2、E9 已歸檔 | 不改 Q1 門檻、不改 E9 判定、不改 MCP／API 熱點、不新增依賴、不合併成單一分數 |
+| 52 | **reference-style-analysis** | 2 | reference-style-profiles | video-evidence、editing-strategies、beat-maps、render-diagnostics | concat-31r.40 | 本輪 g1 豁免（user 2026-12-19 同意）；S1、B1、S3 已歸檔 | 不改 S1 觀測、不改 S3 策略、不複製參考時間軸、不宣稱受眾偏好、不改 MCP／API 熱點、不新增依賴 |
+| 53 | **bounded-creative-variants** | 4 | variant-sets | design-constraints、revision-intents、composition-evaluation（M2 合法快取）、alternate-edits | concat-31r.55 | 本輪 g1 豁免（user 2026-12-19 同意）；DS1、RV1 已歸檔 | 不改 M2 求值、不改 S4b 核准、不提交專案、不啟外部服務、不批次輸出、不改 MCP／API 熱點、不新增依賴 |
+| 54 | **local-data-governance** | 2 | data-governance | project-ownership、release-identities、video-evidence、variant-sets | concat-31r.27 | 本輪 g1 豁免（user 2026-12-19 同意）；P0 研究文件已完成 | 不改 project-ownership 的鎖語意、不改 S5a 身份、不改 MCP／API 熱點、不新增依賴、不刪本機成品 |
+| 55 | **topic-evidence-routing** | 2 | evidence-splits | video-evidence、editing-strategies、social-diagnostics、reference-style-profiles | concat-31r.34 | 本輪 g1 豁免（user 2026-12-19 同意）；S2、S3、E8 已歸檔 | 不改 S1 觀測、不改 S3 策略、不改 MCP／API 熱點、不新增依賴、不以文字代替實測 |
+| 56 | **import-loss-records** | 2 | import-records | project-durability（沿用開啟副本與存檔協定）、video-evidence | concat-v0p | 本輪 g1 豁免（user 2026-12-19 同意）；durable-project-save 已歸檔 | 不改專案格式版本、不改 settle 的合法拒絕、不改 MCP／API 熱點、不新增依賴、不把 note 只留在 log |
+| 57 | **pre-registered-experiments** | 2 | experiment-plans | release-identities、editing-strategies、social-diagnostics | concat-31r.20 | 本輪 g1 豁免（user 2026-12-19 同意）；P0 研究完成 | 不改 S5a 身份、不改 S2/S3、不改 MCP／API 熱點、不新增依賴、不操作帳號 |
+| 58 | **ak-history-corrections** | 2 | metric-history | release-identities、experiment-plans | concat-31r.28 | 本輪 g1 豁免（user 2026-12-19 同意）；P0、S7 已歸檔 | 不改 AK 原始檔、不改 S5a 身份、不改 MCP／API 熱點、不新增依賴、不連網 |
+| 59 | **agent-creative-discovery** | 2 | creative-discovery | creative-intents、editing-recipes、mcp-tool-surface、module-authoring（選用）、variant-sets（選用）、motion-arrangements（選用）、continuity-candidates（選用） | concat-31r.56 | 本輪 g1 豁免（user 2026-12-19 同意）；CL1、RC1、VC1、E8、BC1 已歸檔 | 不改 MCP 工具預算、不改既有工具語義、不改 S4b 核准、不改 MCP／API 熱點語意、不新增依賴、不要求另一個模型 |
+| 60 | **transport-principal** | 2 | request-identity | project-ownership、mcp-tool-surface、document-authority | concat-0k2 | 本輪 g1 豁免（user 2026-12-19 同意）；M0 進行中 | 不改 M0 prepared diff 語義、不改 GUI、不改工具預算、不改 MCP／API 熱點語意、不新增依賴 |
 ## d. Waves
 
 **W0（前置，非 change）**：quick-fix 會改到 baseline requirement，必須在該 capability 的 owner change propose **之前**完成並同步 spec（規則見 e3）。否則 change 的 delta 會以過時的 baseline 為基準。
@@ -430,6 +586,28 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 
 ## 變更紀錄
 
+- 2026-12-17：使用者同意 B＋雙軌。CL1（`concat-31r.51`）單案依本機 `93584702` 加已整合成果開發，§g1 提案前同步 **WAIVED**。上游已取回至 `6c13a304`，只另做隔離遷移研究（`concat-ddt`），未整合。CL1 限離線詞義及角色消歧，保留 §e、TDD、獨立審查與交接門檻。不改 D-8、幀格或對外契約，不解凍 M0–M5。
+- 2026-12-17：CL1 完成並歸檔（`2026-12-17-creative-intent-vocabulary`），新增 `creative-intents` 2 條需求。純語義、唯讀；未接命令、MCP、權限或時間映射。
+
+- 2026-12-17：使用者核准 S3、B1 歸檔交接。`2026-12-17-editing-strategies`、`2026-12-17-audio-beat-map` 各套用一次，分別新增 3、6 條需求。M0 僅評估，仍暫存。CL1 的 §g1 決策獨立於歷次同步豁免。
+
+- 2026-12-17：使用者核准專業創作語言四角色研究、架構與本機規劃整合。登記 CL1、MC1、VC1、DS1、BC1、AC1 與九項下游驗收；不授權新 proposal、實作、解除暫存、歸檔、同步或發布。
+
+- 2026-12-17：S2、S5a 已獲准歸檔關單，各套用兩條新增需求，引用無遺失。使用者另核准 S3（`concat-31r.13`）單案依本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作與測試；§g1 提案前同步 **WAIVED**，未同步。直接引用 S1，經 S2 重新驗證；保留 §e、隔離、TDD 及獨立審查。只比較合成案例，不寫入時間軸、不操作帳號、不發布、不提交推送、不解凍 M0–M5。
+- 2026-12-17：使用者核准 S2（`concat-31r.11`）、S5a（`concat-31r.12`）依本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作與測試，兩案 §g1 提案前同步 **WAIVED**，未同步。保留 §e、隔離、TDD 與獨立審查。純本機合成資料，不授權帳號操作、發布、寫入時間軸、提交、推送或解凍 M0–M5。
+- 2026-12-17：I2 前置交接。S0、RC1、E2、Q1 分別歸檔為 `2026-12-17-social-editing-profile`、`2026-12-17-executable-editing-recipes`、`2026-12-17-fine-cut-planning`、`2026-12-17-render-quality-checks`。各套用一次，新增 14 條需求；未變更幀格、時間軸或交付權限，非 I2 整體驗收。
+- 2026-12-17：使用者續准方案 B，限 Q1（`concat-31r.15`）依本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作及測試；§g1 提案前同步 **WAIVED**，未同步。唯讀診斷與本機合成素材，保留 §e、TDD、獨立審查。不改幀格、不接觸私人影音、不授權交付、提交、推送或解凍 M0–M5。
+- 2026-12-17：使用者續准方案 B，限 E2（`concat-31r.38`）依本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作與測試；§g1 提案前同步 **WAIVED**，未同步。只讀取本次限制及配方，不修改其契約或硬依賴，保留 §e、TDD、獨立審查。不寫入時間軸、不提交、推送、解凍 M0–M5 或改幀格政策。
+- 2026-12-17：S1、E0 以 `2026-12-17-video-evidence-index`、`2026-12-17-editing-knowledge-rules` 歸檔交接。使用者同意方案 B，限 RC1（`concat-31r.48`）基於本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作及測試；§g1 提案前同步 **WAIVED**，未同步。保留 §e、TDD 與獨立審查。只展開宣告式候選，不授權寫入時間軸、提交、遠端操作或解凍 M0–M5。
+- 2026-12-16：`concat-31r.44`–`.50` 登記能力內化七項與 15 項既有驗收增補。R2–R19 為研究證據，不增加同步豁免、解凍或實作授權。
+- 2026-12-16：使用者選 B，本輪 `concat-31r` 的 S0、S1、B1、E0 依本機 `93584702cdde32da9c85698a786191c74b996437` 提案、實作與測試，§g1 提案前上游同步 **WAIVED**，未執行同步。保留 §e 的 ownership、drift、審查、測試與依賴交接；不涉及共用熱點，不延用 §e9、不解凍 M0–M5，不授權遠端操作或自動套用剪輯。
+
+- 2026-12-15：`concat-31r.37`–`.43` 登記專業剪輯七項、17 項既有驗收增補與 15 個研究來源。沿用原有依賴與凍結範圍。
+
+- 2026-12-15：`concat-31r.26`–`.36` 登記 Threads First；增補 S0、S1、S2、S3、S4a、S5a、S5b、S6、S7，不以平台登入阻擋本機剪輯。
+
+- 2026-12-15：`concat-31r` 登記社群剪輯 17 個工作包、依賴與八項模組驗收增補。沒有新同步豁免、實作、帳號存取或發布授權；不覆寫已審快照。
+
 - 2026-11-24：user 拍板 concat-e0w 採 **D-13 (`1 + 2A + 3`)** 進行 `#35 jev-band-rules`（Owns `asset-search` ④）：在 `concat-host/src/jev/search.rs` 分離 `candidate_rule(winner_matches, other_matches)` 與 `no_match_rule(any_matches, ascii)`，0 筆子字串命中不再視為反證而改判 `Unsure`（他項候選有子字串命中始為 `No`）；明定非 ASCII 0 命中誠實維持 `Unsure→review`，不把同次呼叫的 Noul `exists` 當獨立規則訊號，亦不改共用 `BandThresholds` 與 `0.2 / 0.5` 門檻、不發真實 API 請求。
 
 - 2026-11-23：user 拍板 concat-egy.3.15 採 **D-12 `(c-1)`** 雙域方案：保留 `engine_clip` 與 `audio_pieces` 的微秒／原始時間給音訊、轉錄、波形、`linked_retime` 與 `timeline.mapSourceTime`，並將影片幀格量化抽出至 `concat_project::source_map` 與 `concat-export` 共用，讓 GUI 影片讀幀（`source_at_playhead`、`freeze_still`）依活動時間軸 `FrameRate` 對齊輸出畫格；暫不擴張 `timeline.mapSourceTime` RPC/MCP 參數。新增 `#36 video-grid-time-mapping`（Owns `time-mapping` ⑥）；沿用 2026-11-15 g1 同步豁免與無 commit/push/auto-archive 限制。
@@ -485,3 +663,101 @@ Jev MUST NOT 接收需要數值精度的判斷：座標、時間換算、計數�
 - 2026-11-12：新增 #28 mac-quit-asks（concat-egy.2.16），export-queue 的第 ② 個 owner：Mac 的 ⌘Q、Dock 結束、登出也先問輸出（依 docs/research/2026-11-12-macos-quit-hook.md 方案 A）。
 - 2026-11-12：新增 #29 transitions-follow-cut（concat-egy.18），clip-timing 的第 ④ 個 owner：linkage 開啟時跨剪點的轉場依中心跟著剪點走（user 2026-11-12 決定）。
 - 2026-11-12：新增 #30 mask-min-widen（concat-egy.6.9），clip-mask 的第 ④ 個 owner：太小的打碼框以原中心放大到 MIN_SIZE，edit 回覆的 `notes` 說明（user 2026-11-12 決定）。
+
+- 2026-12-17：使用者同意「U1＋U2 合成一個 Tier 2 變更」，並確認 §g1 單案豁免（沿用本機基準，提案前不同步上游）。登記 `project-durability` 與 owner `durable-project-save`；U4 僅設計。不改 D-8、格式版本或對外契約。
+
+- 2026-12-18：使用者「S4a go」核准 S4a（`concat-31r.14`）建案與實作，§g1 提案前同步單案 **WAIVED**（沿用本機基準）。登記 `edit-plans` 與 owner `director-edit-plan`；不改 S2／S3 規則、MCP／API 或時間映射。
+
+- 2026-12-18：`director-edit-plan` 歸檔（`2026-12-18-director-edit-plan`），新增 `edit-plans` 5 條需求；11/11 情境有測試。主樹 concat-project 532 通過。
+
+- 2026-12-18：使用者指示續做 S4b（`concat-31r.18`），§g1 提案前同步單案 **WAIVED**（沿用本機基準）。登記 `alternate-edits` 與 owner `alternate-edit-versions`；隔離版、核准一版、Q1 阻擋、失敗版保留。不改 Q1 門檻、D-8 或對外契約。
+
+- 2026-12-18：`alternate-edit-versions` 歸檔（`2026-12-18-alternate-edit-versions`），新增 `alternate-edits` 5 條需求；7/7 情境有測試。主樹 concat-project 540 通過。
+
+- 2026-12-18：使用者同意先做 B2。§g1 提案前同步單案 **WAIVED**（沿用本機基準）。登記 `beat-cuts` 與 owner `beat-cut-mapping`；P0（`concat-31r.26`）同時交由 t1gq 整理為研究文件。不改 B1／E2 規則、幀格或對外契約。
+
+- 2026-12-18：`beat-cut-mapping` 歸檔（`2026-12-18-beat-cut-mapping`），新增 `beat-cuts` 5 條需求；8/8 情境有測試。主樹 concat-project 559 通過。
+
+- 2026-12-18：使用者同意開始 E9 與 VC1。§g1 單案 **WAIVED**（本機基準）。登記 `editorial-reviews`（owner `editorial-quality-review`）與 `continuity-candidates`（owner `visual-continuity-planning`）；不改 Q1 門檻、敘事或時間映射。
+
+- 2026-12-18：`visual-continuity-planning` 歸檔（`2026-12-18-visual-continuity-planning`），新增 `continuity-candidates` 4 條需求；8/8 情境有測試。主樹 concat-project 571 通過。後續見 `concat-fqm`。
+
+- 2026-12-18：`editorial-quality-review` 歸檔（`2026-12-18-editorial-quality-review`），新增 `editorial-reviews` 4 條需求；7/7 情境有測試。主樹 concat-project 578 通過。非阻擋發現見 `concat-7rt`。
+
+- 2026-12-18：使用者同意開始 DS1。§g1 單案 **WAIVED**（本機基準）。登記 `design-constraints`（owner `scene-role-constraints`）；不改 S3 策略、M4 文字或鏡頭服務。
+
+- 2026-12-18：使用者同意後續工作。§g1 單案 **WAIVED**（本機基準）。登記 `mix-proposals`（owner `audio-direction-planning`）；不改 Q1 量測、不合成音樂。
+
+- 2026-12-18：`scene-role-constraints` 歸檔（`2026-12-18-scene-role-constraints`），新增 `design-constraints` 5 條需求；6/6 情境有測試。主樹 concat-project 591 通過。
+
+- 2026-12-19：`audio-direction-planning` 歸檔（`2026-12-19-audio-direction-planning`），新增 `mix-proposals` 5 條需求；9/9 情境有測試。主樹 concat-project 606 通過。
+
+- 2026-12-19：使用者同意依序做 E14／C1／AU1 並指定代理模型。§g1 單案 **WAIVED**（本機基準）。登記 `operation-cues`（owner `tutorial-operation-cues`）；不改 S1 觀測或 S3 策略。
+
+- 2026-12-19：`tutorial-operation-cues` 歸檔（`2026-12-19-tutorial-operation-cues`），新增 `operation-cues` 5 條需求；6/6 情境有測試。主樹 concat-project 620 通過。
+
+- 2026-12-19：使用者同意依序做 C1。§g1 單案 **WAIVED**（本機基準）。登記 `ui-targets`（owner `ui-target-identity`）；不改 S1 觀測或 OCR 規則。
+
+- 2026-12-19：`ui-target-identity` 歸檔（`2026-12-19-ui-target-identity`），新增 `ui-targets` 5 條需求；6/6 情境有測試。主樹 concat-project 628 通過。
+
+- 2026-12-19：使用者同意依序做 AU1。§g1 單案 **WAIVED**（本機基準）。登記 `soundtrack-assets`（owner `procedural-soundtrack`）；不解凍 sound-layers。
+
+- 2026-12-19：`procedural-soundtrack` 歸檔（`2026-12-19-procedural-soundtrack`），新增 `soundtrack-assets` 4 條需求；6/6 情境有測試。主樹 concat-project 636 通過。
+
+- 2026-12-19：使用者同意依序建案。§g1 單案 **WAIVED**（本機基準）。登記 `bounded-repairs`（owner `repair-and-reverify`）；不改 Q1 門檻或 S4b 核准。
+
+- 2026-12-19：`repair-and-reverify` 歸檔（`2026-12-19-repair-and-reverify`），新增 `bounded-repairs` 5 條需求；7/7 情境有測試。主樹 concat-project 647 通過。
+
+- 2026-12-19：使用者同意依序建案。§g1 單案 **WAIVED**（本機基準）。登記 `camera-candidates`（owner `virtual-camera-planning`）；不改 C1／S3／VC1。
+
+- 2026-12-19：`virtual-camera-planning` 歸檔（`2026-12-19-virtual-camera-planning`），新增 `camera-candidates` 5 條需求；9/9 情境有測試。主樹 concat-project 660 通過。
+
+- 2026-12-19：使用者同意依序建案。§g1 單案 **WAIVED**（本機基準）。登記 `revision-intents`（owner `scoped-creative-revisions`）；不改 S4b 核准或 M2 求值。
+
+- 2026-12-19：`scoped-creative-revisions` 歸檔（`2026-12-19-scoped-creative-revisions`），新增 `revision-intents` 5 條需求；8/8 情境有測試。主樹 concat-project 673 通過。
+
+- 2026-12-19：使用者同意下一批。§g1 單案 **WAIVED**（本機基準）。登記 `edit-stage-comparisons`（owner `stage-comparison`）；不改 Q1 或 E9 判定。
+
+- 2026-12-19：`stage-comparison` 歸檔（`2026-12-19-stage-comparison`），新增 `edit-stage-comparisons` 4 條需求；6/6 情境有測試。主樹 concat-project 682 通過。
+
+- 2026-12-19：使用者同意下一批。§g1 單案 **WAIVED**（本機基準）。登記 `reference-style-profiles`（owner `reference-style-analysis`）；不改 S1／S3，不複製參考時間軸。
+
+- 2026-12-19：`reference-style-analysis` 歸檔（`2026-12-19-reference-style-analysis`），新增 `reference-style-profiles` 5 條需求；6/6 情境有測試。主樹 concat-project 700 通過。
+
+- 2026-12-19：使用者同意下一批。§g1 單案 **WAIVED**（本機基準）。登記 `variant-sets`（owner `bounded-creative-variants`）；不改 M2、S4b 或對外契約。
+
+- 2026-12-19：`bounded-creative-variants` 歸檔（`2026-12-19-bounded-creative-variants`），新增 `variant-sets` 5 條需求；7/7 情境有測試。主樹 concat-project 710 通過。
+
+- 2026-12-19：使用者同意 P8 建案。§g1 單案 **WAIVED**（本機基準）。登記 `data-governance`（owner `local-data-governance`）；撤銷與刪除分開，不改鎖或身份語意。
+
+- 2026-12-19：`local-data-governance` 歸檔（`2026-12-19-local-data-governance`），新增 `data-governance` 5 條需求；6/6 情境有測試。主樹 concat-project 721 通過。
+
+- 2026-12-19：使用者同意 P10 建案。§g1 單案 **WAIVED**（本機基準）。登記 `evidence-splits`（owner `topic-evidence-routing`）；不改 S1／S3。
+
+- 2026-12-19：`topic-evidence-routing` 歸檔（`2026-12-20-topic-evidence-routing`），新增 `evidence-splits` 4 條需求；5/5 情境有測試。主樹 concat-project 733 通過。
+
+- 2026-12-19：使用者同意 U3 建案。§g1 單案 **WAIVED**（本機基準）。登記 `import-records`（owner `import-loss-records`）；補齊匯入遺失紀錄，不改格式版本。
+
+- 2026-12-20：`import-loss-records` 歸檔（`2026-12-20-import-loss-records`），新增 `import-records` 6 條需求；6/6 情境有測試。主樹 concat-project 745 通過。
+
+- 2026-12-19：使用者同意 S7 建案。§g1 單案 **WAIVED**（本機基準）。登記 `experiment-plans`（owner `pre-registered-experiments`）；不改身份或診斷。
+
+- 2026-12-20：`pre-registered-experiments` 歸檔（`2026-12-20-pre-registered-experiments`），新增 `experiment-plans` 4 條需求；7/7 情境有測試。主樹 concat-project 755 通過。
+
+- 2026-12-19：使用者同意 P9 建案。§g1 單案 **WAIVED**（本機基準）。登記 `metric-history`（owner `ak-history-corrections`）；不改 AK 原始檔或身份。
+
+- 2026-12-20：`ak-history-corrections` 歸檔（`2026-12-20-ak-history-corrections`），新增 `metric-history` 6 條需求；8/8 情境有測試。主樹 concat-project 766 通過。
+
+- 2026-12-20：`release-metric-import` 歸檔（`2026-12-20-release-metric-import`），新增 `release-metrics` 7 條需求；9/9 情境有測試。主樹 concat-project 782 通過。
+
+- 2026-12-19：使用者同意 AC1 建案。§g1 單案 **WAIVED**（本機基準）。登記 `creative-discovery`（owner `agent-creative-discovery`）；不改工具清單預算或既有語義。
+
+- 2026-12-20：`agent-creative-discovery` 歸檔（`2026-12-20-agent-creative-discovery`），新增 `creative-discovery` 5 條需求；7/7 情境有測試。主樹 concat-project 805 通過。
+
+- 2026-12-20：`editing-outcome-review` 歸檔（`2026-12-20-editing-outcome-review`），新增 `outcome-reviews` 7 條需求；8/8 情境有測試。主樹 concat-project 829 通過。
+
+- 2026-12-19：使用者要求把 transport principal 寫成完整變更並做 Threat Model。§g1 單案 **WAIVED**（本機基準）。登記 `request-identity`（owner `transport-principal`）；不改 M0 prepared diff、GUI 或工具預算。
+
+- 2026-12-22：`creation-module-kernel` 歸檔（`2026-12-22-creation-module-kernel`），新增 creation-modules 與 module-authoring 需求。主樹四 crate 1,532 passed；MCP tools/list 139,910 bytes。
+
+- 2026-12-22：user 同意續作 M2，並同意兩項範圍：不實作歷史 pure-time-v1 evaluator；`creation-modules` 追加 `surfaceRef` 參數（amendment `A-20261222-surface-parameter.md`，fresh critic 兩輪後 READY WITH EDITS，修訂已納入）。`composition-visual-runtime` 因此取得 `creation-modules` 的有限 owner。

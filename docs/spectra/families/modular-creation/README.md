@@ -13,6 +13,12 @@
 
 合計 **79 項實作工作全未勾選**。各階段三份候選、parent整合、critic與修訂/gates位於planning/；hash manifests位於reviewed/。
 
+## 後續驗收登記
+
+2026-12-15：[社群剪輯家族](../social-editing/README.md) 的 [A1–A8 驗收增補](amendments/A-social-editing-acceptance.md) 對應 M1–M4 各兩項原任務。恢復相關 change 時一併核對；未改寫 reviewed 快照、CLI 暫存內容或上列進度。
+
+2026-12-17：[創作語言的下游消費者](../social-editing/creative-language.md#工作包) MC1 等待 A4（M2 完整交接）；實例重開、動態文字另等 A6、A8。沿用原有節點、求值、權限及樣式責任，不修改 contract-v3、暫存內容、79 項任務或 A1–A8 的依賴。
+
 ## 閱讀與授權
 
 - 現行共用基準：[contract-v3.md](contract-v3.md)；owner/例外以[BOUNDARIES](../../BOUNDARIES.md)為準。
