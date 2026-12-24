@@ -21,19 +21,53 @@
 //! document model needs serde, and concat-core's zero-dependency rule is worth
 //! more than the adjacency.
 
+pub mod alternate_edits;
+pub mod beat_map;
+pub mod bounded_repairs;
+pub mod beat_cuts;
+pub mod continuity_candidates;
+pub mod creative_discovery;
 pub mod capcut;
 pub mod chapter_overlay;
 pub mod commands;
+pub mod design_constraints;
 pub mod doc;
+pub mod edit_plans;
+pub mod editorial_reviews;
+pub mod editing_profile;
+pub mod editing_recipes;
+pub mod editing_rules;
+pub mod editing_strategies;
 pub mod editor;
+pub mod fine_cut;
+pub mod import_records;
+pub mod mix_proposals;
 pub mod mask_rect;
 pub mod model;
 pub mod notes;
+pub mod operation_cues;
 pub mod placement;
+pub mod release_identity;
+pub mod render_checks;
 pub mod runs;
+pub mod social_diagnostics;
 pub mod source_map;
 pub mod speed;
 pub mod srt;
+pub mod video_evidence;
+pub mod ui_targets;
+pub mod soundtrack_assets;
+pub mod camera_candidates;
+pub mod revision_intents;
+pub mod stage_comparisons;
+pub mod reference_style;
+pub mod variant_sets;
+pub mod data_governance;
+pub mod evidence_splits;
+pub mod experiment_plans;
+pub mod metric_history;
+pub mod release_metrics;
+pub mod outcome_reviews;
 
 pub use commands::{
     Command, CommandError, Outcome, PlayheadSide, consolidation_clips, delete_to_playhead,
