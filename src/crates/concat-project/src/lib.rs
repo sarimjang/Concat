@@ -22,6 +22,7 @@
 //! more than the adjacency.
 
 pub mod alternate_edits;
+pub mod authority;
 pub mod beat_map;
 pub mod bounded_repairs;
 pub mod beat_cuts;
@@ -48,6 +49,7 @@ pub mod notes;
 pub mod operation_cues;
 pub mod placement;
 pub mod release_identity;
+pub mod request_identity;
 pub mod render_checks;
 pub mod runs;
 pub mod social_diagnostics;
@@ -68,6 +70,8 @@ pub mod experiment_plans;
 pub mod metric_history;
 pub mod release_metrics;
 pub mod outcome_reviews;
+pub mod modules;
+pub mod visual_runtime;
 
 pub use commands::{
     Command, CommandError, Outcome, PlayheadSide, consolidation_clips, delete_to_playhead,
@@ -3173,6 +3177,21 @@ mod tests {
         assert_eq!(clips[1].start, 4.0);
     }
 
+    /// A split names its clips: one the timeline does not have is refused
+    /// by name, not silently skipped.
+    #[test]
+    fn splitting_an_unknown_clip_is_refused_by_name() {
+        let (mut editor, _, _) = fixture();
+        let before = editor.project().clone();
+        let refused = editor.apply(Command::SplitClips {
+            clip_ids: vec!["ghost".to_owned()],
+            time: 4.0,
+        });
+        let error = refused.expect_err("an unknown clip is refused");
+        assert!(error.to_string().contains("ghost"), "{error}");
+        assert_eq!(editor.project(), &before, "nothing changed");
+    }
+
     /// Every command's result goes through `Clip::tidy`: a key set past the
     /// field's range comes out clamped, the way the field itself would.
     #[test]
@@ -5917,11 +5936,22 @@ mod tests {
         assert!((link.value_at("exposure", 0.5, 0.0)).abs() < 1e-9);
         assert_eq!(link.params_at(0.25).get("exposure").copied(), Some(-0.5));
         let tolerance = crate::model::KeyTolerance::new(
-            editor.project().active().clip(&clip_id).expect("clip").duration,
+            editor
+                .project()
+                .active()
+                .clip(&clip_id)
+                .expect("clip")
+                .duration,
             editor.project().active().video.rate(),
         );
-        assert_eq!(link.keys_around_with_tolerance("exposure", 0.5, tolerance), (Some(0.0), Some(1.0)));
-        assert!(link.key_at_with_tolerance("exposure", 1.0, tolerance).is_some());
+        assert_eq!(
+            link.keys_around_with_tolerance("exposure", 0.5, tolerance),
+            (Some(0.0), Some(1.0))
+        );
+        assert!(
+            link.key_at_with_tolerance("exposure", 1.0, tolerance)
+                .is_some()
+        );
 
         let document = editor.to_document(&settings());
         let restored = Editor::from_document(&document).expect("loads");
@@ -6163,6 +6193,53 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&Command::AddTrack { bottom: false }).expect("writes"),
             r#"{"op":"addTrack"}"#
+        );
+    }
+
+    /// A new lane is named like the starter lanes (T1-T4), and a track is
+    /// matched by its exact id: the lower-case spelling of T5 is not T5.
+    #[test]
+    fn a_new_lane_is_named_like_the_starter_lanes_and_matched_exactly() {
+        let mut editor = Editor::new();
+        let starter: Vec<String> = editor
+            .project()
+            .active()
+            .tracks
+            .iter()
+            .map(|track| track.id.clone())
+            .collect();
+        assert_eq!(starter, ["T1", "T2", "T3", "T4"]);
+        let added = editor
+            .apply(Command::AddTrack { bottom: false })
+            .expect("adds")
+            .created_id
+            .expect("an id");
+        assert_eq!(added, "T5");
+        assert!(
+            !editor
+                .project()
+                .active()
+                .tracks
+                .iter()
+                .any(|track| track.id == "t5"),
+            "no lower-case twin"
+        );
+        let outcome = editor
+            .apply(Command::SetTrackFlag {
+                track_id: "t5".to_owned(),
+                flag: TrackFlag::Muted,
+                value: true,
+            })
+            .expect("applies");
+        assert!(!outcome.applied, "t5 is not T5");
+        assert!(
+            !editor
+                .project()
+                .active()
+                .tracks
+                .last()
+                .expect("the new lane")
+                .muted
         );
     }
 

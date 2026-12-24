@@ -112,7 +112,12 @@ pub struct MaskTrackStatus {
 /// Decoded frame source for mask tracking; production uses `concat_host::frames::each`,
 /// while tests can inject synthetic frames without invoking ffmpeg.
 pub(crate) trait FrameFeeder: Send + Sync {
-    fn probe_video(&self, path: &str, item_duration: Option<f64>, item_size: Option<(u32, u32)>) -> Result<ProbedVideo, String>;
+    fn probe_video(
+        &self,
+        path: &str,
+        item_duration: Option<f64>,
+        item_size: Option<(u32, u32)>,
+    ) -> Result<ProbedVideo, String>;
     fn each_frame(
         &self,
         path: &str,
@@ -265,7 +270,13 @@ impl Api {
             ));
         }
         let MaskRect { x0, y0, x1, y1 } = ask.seed_rect;
-        if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite() && x0 < x1 && y0 < y1) {
+        if !(x0.is_finite()
+            && y0.is_finite()
+            && x1.is_finite()
+            && y1.is_finite()
+            && x0 < x1
+            && y0 < y1)
+        {
             return Err(ApiError::invalid(
                 "seedRect must have finite coordinates with x0 < x1 and y0 < y1",
             ));
@@ -279,10 +290,7 @@ impl Api {
         }
 
         let item_size = item.width.zip(item.height);
-        let output_size = (
-            project.active().video.width,
-            project.active().video.height,
-        );
+        let output_size = (project.active().video.width, project.active().video.height);
         let probed = self
             .mask_tracks
             .feeder
@@ -569,27 +577,37 @@ fn run_worker(
 
     let mut read = 0u32;
     let mut decode_err: Option<String> = None;
-    let open_res = feeder.each_frame(&media_path, native, size, range, &times, &mut |time_us, item| {
-        if cancel.load(Ordering::Relaxed) {
-            return false;
-        }
-        read += 1;
-        if let Ok(mut guard) = slot.lock()
-            && let Some(job) = guard.as_mut()
-        {
-            job.read = read;
-        }
-        match item {
-            Ok((_pts_us, frame)) => {
-                let source_time = frames::seconds(time_us);
-                matches!(tracker.push_frame(source_time, frame), StepOutcome::Tracked(_))
+    let open_res = feeder.each_frame(
+        &media_path,
+        native,
+        size,
+        range,
+        &times,
+        &mut |time_us, item| {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
             }
-            Err(err) => {
-                decode_err = Some(err);
-                false
+            read += 1;
+            if let Ok(mut guard) = slot.lock()
+                && let Some(job) = guard.as_mut()
+            {
+                job.read = read;
             }
-        }
-    });
+            match item {
+                Ok((_pts_us, frame)) => {
+                    let source_time = frames::seconds(time_us);
+                    matches!(
+                        tracker.push_frame(source_time, frame),
+                        StepOutcome::Tracked(_)
+                    )
+                }
+                Err(err) => {
+                    decode_err = Some(err);
+                    false
+                }
+            }
+        },
+    );
 
     if let Ok(mut guard) = slot.lock()
         && let Some(job) = guard.as_mut()
@@ -801,7 +819,12 @@ mod tests {
             occlude_from: None,
             barrier: None,
         });
-        assert!(api.version().capabilities.iter().any(|c| c == "mask-tracking"));
+        assert!(
+            api.version()
+                .capabilities
+                .iter()
+                .any(|c| c == "mask-tracking")
+        );
 
         let doc_before = api.session(&path).expect("session").project().clone();
         let started = match api.dispatch(Request::MaskTrackStart {

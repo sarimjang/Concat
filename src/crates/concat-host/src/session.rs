@@ -11,11 +11,39 @@
 //! Saving reuses `projects::save`'s temp-file-and-rename, so the document on
 //! disk is written by exactly one code path.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use concat_project::authority::{
+    Authority, AuthorityError, AuthorityId, DocumentHandle, EntryPoint, Epoch, PreparedView,
+    Principal, Receipt, RevokeOutcome, ScopeGrant, ScopedView, Submission,
+};
 use concat_project::model::VideoSettings;
 use concat_project::{Command, DocumentSettings, Editor, Project};
 use serde::Serialize;
 
 use crate::projects;
+
+/// Distinguishes live documents in one process. It is not a secret.
+static NEXT_AUTHORITY: AtomicU64 = AtomicU64::new(1);
+
+fn fresh_authority_id() -> String {
+    format!(
+        "document-{}-{}",
+        std::process::id(),
+        NEXT_AUTHORITY.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// A value a restarted process is very unlikely to repeat: wall-clock
+/// nanoseconds mixed with the process id. Epoch identity is not a secret;
+/// it only has to keep two lives of a document apart.
+fn fresh_epoch() -> u64 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64)
+        .unwrap_or(0);
+    nanos ^ (u64::from(std::process::id()) << 32)
+}
 
 /// One open project: its folder, its settings and its undo history.
 pub struct Session {
@@ -35,6 +63,12 @@ pub struct Session {
     revision: u64,
     /// `revision` when the session was opened or last saved.
     saved: u64,
+    /// The M0 document authority: stable identity, epoch, prepared work,
+    /// receipts and grants.
+    authority: Authority,
+    /// The public revision every persistent change advances. Separate from
+    /// `revision`, which only decides whether the document is unsaved.
+    document_revision: u64,
 }
 
 /// What every mutating call returns: the authoritative state plus history
@@ -89,6 +123,16 @@ impl Session {
     /// every timeline's own frame with it, and those win, because that is
     /// where an edited frame was saved.
     pub fn open(path: &str, settings: DocumentSettings) -> Result<Session, String> {
+        Session::open_with_epoch(path, settings, fresh_epoch())
+    }
+
+    /// [`Session::open`] with an epoch the caller persisted: a restart must
+    /// take a new one, never reuse an old prepared operation's.
+    pub fn open_with_epoch(
+        path: &str,
+        settings: DocumentSettings,
+        epoch: u64,
+    ) -> Result<Session, String> {
         let editor = match projects::read_document(path) {
             Ok(Some(document)) => match Editor::from_document(&document) {
                 Some(editor) => editor,
@@ -148,6 +192,8 @@ impl Session {
             retired,
             revision: 0,
             saved: 0,
+            authority: Authority::new(fresh_authority_id(), epoch),
+            document_revision: 0,
         })
     }
 
@@ -163,6 +209,25 @@ impl Session {
                 rate_den: info.rate_den,
                 canvas: info.canvas,
             },
+        )
+    }
+
+    /// [`Session::open_info`] with a persisted epoch.
+    pub fn open_info_with_epoch(
+        info: &projects::ProjectInfo,
+        epoch: u64,
+    ) -> Result<Session, String> {
+        Session::open_with_epoch(
+            &info.path,
+            DocumentSettings {
+                name: info.name.clone(),
+                width: info.width,
+                height: info.height,
+                rate_num: info.rate_num,
+                rate_den: info.rate_den,
+                canvas: info.canvas,
+            },
+            epoch,
         )
     }
 
@@ -273,7 +338,10 @@ impl Session {
             .editor
             .apply_within(gesture, command)
             .map_err(|error| error.to_string())?;
-        self.revision += 1;
+        if outcome.applied {
+            self.revision += 1;
+            self.document_revision += 1;
+        }
         let mut view = self.view_with(outcome.created_id);
         view.notes = concat_project::notes::take();
         Ok(view)
@@ -289,6 +357,7 @@ impl Session {
     pub fn undo(&mut self) -> EditorView {
         if self.editor.undo() {
             self.revision += 1;
+            self.document_revision += 1;
         }
         self.view()
     }
@@ -297,6 +366,7 @@ impl Session {
     pub fn redo(&mut self) -> EditorView {
         if self.editor.redo() {
             self.revision += 1;
+            self.document_revision += 1;
         }
         self.view()
     }
@@ -309,8 +379,10 @@ impl Session {
     pub fn prepare_save(&mut self, name: Option<&str>) -> (String, serde_json::Value) {
         if let Some(name) = name {
             let trimmed = name.trim();
-            if !trimmed.is_empty() {
+            if !trimmed.is_empty() && self.settings.name != trimmed {
                 self.settings.name = trimmed.to_owned();
+                self.revision += 1;
+                self.document_revision += 1;
             }
         }
         (self.path.clone(), self.editor.to_document(&self.settings))
@@ -318,10 +390,9 @@ impl Session {
 
     /// Writes the session's document to its project folder.
     pub fn save(&mut self, name: Option<&str>) -> Result<(), String> {
-        let revision = self.revision;
         let (path, document) = self.prepare_save(name);
         projects::save(&path, &document)?;
-        self.saved = revision;
+        self.saved = self.revision;
         Ok(())
     }
 
@@ -336,6 +407,145 @@ impl Session {
     /// The document as it would be saved.
     pub fn document(&self) -> serde_json::Value {
         self.editor.to_document(&self.settings)
+    }
+
+    /// The public revision: every persistent change, and nothing transient.
+    pub fn document_revision(&self) -> u64 {
+        self.document_revision
+    }
+
+    /// The live document authority.
+    pub fn authority(&self) -> &Authority {
+        &self.authority
+    }
+
+    /// The stable identity of this live document.
+    pub fn authority_id(&self) -> &AuthorityId {
+        self.authority.id()
+    }
+
+    /// The epoch of this life of the document.
+    pub fn epoch(&self) -> Epoch {
+        self.authority.epoch()
+    }
+
+    /// Attaches an authenticated principal. The transport is responsible for
+    /// deciding which principal a connection is; this never reads one from a
+    /// request payload.
+    pub fn attach(
+        &self,
+        principal: concat_project::authority::Principal,
+    ) -> Result<DocumentHandle, AuthorityError> {
+        self.authority.attach(principal)
+    }
+
+    /// Issues a principal grant. Owner only.
+    pub fn grant(
+        &mut self,
+        issuer: &DocumentHandle,
+        principal: Principal,
+        scope: ScopeGrant,
+    ) -> Result<(), AuthorityError> {
+        self.authority.grant(issuer, principal, scope)
+    }
+
+    /// Registers a task authorization. Owner only.
+    pub fn grant_task(
+        &mut self,
+        issuer: &DocumentHandle,
+        task_id: &str,
+    ) -> Result<(), AuthorityError> {
+        self.authority.grant_task(issuer, task_id)
+    }
+
+    /// Whether one entry - a document call, a search, an event or an
+    /// artifact - is open to this handle.
+    pub fn authorize_entry(
+        &self,
+        handle: &DocumentHandle,
+        entry: EntryPoint,
+    ) -> Result<(), AuthorityError> {
+        self.authority.authorize_entry(handle, entry)
+    }
+
+    /// Reads only what a handle may reach, never the whole `EditorView`.
+    pub fn scoped_view(&self, handle: &DocumentHandle) -> Result<ScopedView, AuthorityError> {
+        self.authority
+            .scoped_view(handle, &self.editor, self.document_revision)
+    }
+
+    /// Prepares a submission against the live document.
+    pub fn prepare(
+        &mut self,
+        handle: &DocumentHandle,
+        submission: Submission,
+    ) -> Result<PreparedView, AuthorityError> {
+        self.authority
+            .prepare(&self.editor, self.document_revision, handle, submission)
+    }
+
+    /// Submits an operation, keeping the private unsaved counter in step
+    /// with the public revision.
+    pub fn submit(
+        &mut self,
+        handle: &DocumentHandle,
+        submission: Submission,
+    ) -> Result<Receipt, AuthorityError> {
+        let before = self.document_revision;
+        let receipt = self.authority.submit(
+            &mut self.editor,
+            &mut self.document_revision,
+            handle,
+            submission,
+        )?;
+        self.revision += self.document_revision - before;
+        Ok(receipt)
+    }
+
+    /// Reads one own-operation outcome.
+    pub fn operation(
+        &self,
+        handle: &DocumentHandle,
+        operation_id: &str,
+    ) -> Result<Option<Receipt>, AuthorityError> {
+        self.authority.operation(handle, operation_id)
+    }
+
+    /// Cancels one operation.
+    pub fn cancel(
+        &mut self,
+        handle: &DocumentHandle,
+        operation_id: &str,
+    ) -> Result<Option<Receipt>, AuthorityError> {
+        self.authority.cancel(handle, operation_id)
+    }
+
+    /// Revokes a task authorization.
+    pub fn revoke_task(
+        &mut self,
+        handle: &DocumentHandle,
+        task_id: &str,
+    ) -> Result<RevokeOutcome, AuthorityError> {
+        self.authority.revoke_task(handle, task_id)
+    }
+
+    /// Undoes one top receipt as its own operation.
+    pub fn undo_receipt(
+        &mut self,
+        handle: &DocumentHandle,
+        target: &Receipt,
+        operation_id: &str,
+    ) -> Result<Receipt, AuthorityError> {
+        let before = self.document_revision;
+        let receipt = self.authority.undo_receipt(
+            &mut self.editor,
+            &mut self.document_revision,
+            handle,
+            target,
+            operation_id,
+        )?;
+        self.revision += self.document_revision - before;
+        Ok(receipt)
     }
 
     /// The active timeline flattened for rendering. This is what export and
@@ -510,5 +720,155 @@ mod tests {
         let opened = Session::open(&scratch.to_string_lossy(), settings());
         assert!(opened.is_err(), "a half document is not an empty project");
         let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn public_revision_covers_every_persistent_change_and_nothing_transient() {
+        use concat_project::model::VideoSettings;
+
+        let (mut session, _scratch) = saved_session();
+        assert_eq!(session.document_revision(), 0, "just opened");
+        session.apply(title()).expect("applies");
+        assert_eq!(session.document_revision(), 1);
+        session
+            .apply(Command::AddTimeline)
+            .expect("adds a timeline");
+        assert_eq!(session.document_revision(), 2);
+        let first = session.project().timelines[0].id.clone();
+        session
+            .apply(Command::SelectTimeline { timeline_id: first })
+            .expect("selects");
+        assert_eq!(
+            session.document_revision(),
+            3,
+            "active timeline counts once"
+        );
+        session
+            .set_video(VideoSettings {
+                width: 1280,
+                height: 720,
+                ..session.video()
+            })
+            .expect("sets the frame");
+        assert_eq!(session.document_revision(), 4);
+        session.undo();
+        assert_eq!(session.document_revision(), 5);
+        session.redo();
+        assert_eq!(session.document_revision(), 6);
+        let before = session.document_revision();
+        session.save(None).expect("saves");
+        assert_eq!(session.document_revision(), before, "saving is not an edit");
+        session.save(Some("Test")).expect("the same name");
+        assert_eq!(
+            session.document_revision(),
+            before,
+            "the same name is no rename"
+        );
+        session.save(Some("Renamed")).expect("renames and saves");
+        assert_eq!(
+            session.document_revision(),
+            before + 1,
+            "a rename is an edit"
+        );
+        assert!(!session.unsaved(), "the rename was saved");
+        session.end_gesture();
+        assert_eq!(
+            session.document_revision(),
+            before + 1,
+            "a gesture end is not an edit"
+        );
+        session
+            .apply(Command::UpdateClip {
+                clip_id: "missing".into(),
+                patch: Default::default(),
+            })
+            .expect("tolerated no-op");
+        assert_eq!(
+            session.document_revision(),
+            before + 1,
+            "a tolerated no-op is not an edit"
+        );
+    }
+
+    #[test]
+    fn a_handle_is_bound_to_its_own_live_document() {
+        use concat_project::authority::{
+            AuthorityCommand, Intent, IntentKind, Principal, Submission,
+        };
+
+        let (mut session, _scratch) = saved_session();
+        let owner = session.attach(Principal::Owner).expect("owner attaches");
+        let clip = session
+            .apply(title())
+            .expect("applies")
+            .created_id
+            .expect("an id");
+        let base = session.document_revision();
+        let submission = Submission {
+            session_epoch: session.epoch().0,
+            base_revision: base,
+            operation_id: "1".into(),
+            intent: Intent {
+                kind: IntentKind::Edit,
+                semantic_target: "document".into(),
+                task_id: None,
+                base_revision: base,
+                commands: vec![AuthorityCommand::SetOpacity {
+                    clip_id: clip,
+                    opacity: 0.5,
+                }],
+                dependencies: Vec::new(),
+            },
+            payload_digest: None,
+            prepared: None,
+        };
+        let receipt = session.submit(&owner, submission.clone()).expect("commits");
+        assert_eq!(session.document_revision(), base + 1);
+        assert_eq!(
+            session.operation(&owner, "1").expect("reads"),
+            Some(receipt.clone())
+        );
+        assert_eq!(
+            session.submit(&owner, submission).expect("retry"),
+            receipt,
+            "a retry returns the original receipt"
+        );
+        assert_eq!(
+            session.document_revision(),
+            base + 1,
+            "and does not edit again"
+        );
+
+        let (other, _scratch) = saved_session();
+        let foreign = other.attach(Principal::Owner).expect("attaches");
+        assert!(
+            session.operation(&foreign, "1").is_err(),
+            "another live document's handle"
+        );
+    }
+
+    #[test]
+    fn delivery_entries_are_denied_at_the_session_too() {
+        let (mut session, _scratch) = saved_session();
+        let owner = session.attach(Principal::Owner).expect("owner attaches");
+        session
+            .grant(
+                &owner,
+                Principal::Delegated("w1".to_owned()),
+                ScopeGrant::over(["c1".to_owned()]),
+            )
+            .expect("grants");
+        let delegate = session
+            .attach(Principal::Delegated("w1".to_owned()))
+            .expect("attaches");
+        for entry in [EntryPoint::Search, EntryPoint::Event, EntryPoint::Artifact] {
+            assert_eq!(
+                session.authorize_entry(&delegate, entry),
+                Err(AuthorityError::Unauthorized),
+                "{entry:?}"
+            );
+        }
+        assert!(session.authorize_entry(&delegate, EntryPoint::Read).is_ok());
+        assert!(session.authorize_entry(&owner, EntryPoint::Search).is_ok());
     }
 }

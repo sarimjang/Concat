@@ -1362,6 +1362,7 @@ version = "0.2.9"
 dependencies = [
  "concat-core",
  "concat-effects",
+ "concat-project",
  "concat-vision",
  "half",
  "log",

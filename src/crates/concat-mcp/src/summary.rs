@@ -116,7 +116,14 @@ fn clip_of(clip: &Value) -> Value {
     let mut out = Map::new();
     out.insert("id".into(), clip["id"].clone());
     out.insert("kind".into(), clip["kind"].clone());
-    out.insert("track".into(), clip["trackId"].clone());
+    // The engine's view names a clip's lane `trackId`; the window's reply
+    // names it `track`. Either is the lane the clip sits on.
+    let track = clip
+        .get("trackId")
+        .or_else(|| clip.get("track"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    out.insert("track".into(), track);
     out.insert("start".into(), json!(round(start, 4)));
     out.insert("duration".into(), json!(round(duration, 4)));
     out.insert("end".into(), json!(round(start + duration, 4)));
@@ -163,6 +170,9 @@ fn clip_of(clip: &Value) -> Value {
     }
     if clip["muted"] == json!(true) {
         out.insert("muted".into(), json!(true));
+    }
+    if let Some(blend) = clip["blend"].as_str().filter(|blend| !blend.is_empty()) {
+        out.insert("blend".into(), json!(blend));
     }
     for (key, name) in [("videoEffects", "effects"), ("filters", "audioFilters")] {
         let ids: Vec<Value> = clip[key]
@@ -309,6 +319,54 @@ mod tests {
             json!({ "id": "t2", "index": 1, "hidden": true, "muted": true })
         );
         assert_eq!(summary["media"][0]["hasAudio"], true);
+    }
+
+    /// A clip's lane is named `trackId` by the engine and `track` by the
+    /// window's reply; either reads, so no clip is listed with a null lane.
+    #[test]
+    fn a_clip_reads_its_lane_from_track_id_or_track() {
+        let view = json!({
+            "project": {
+                "media": [],
+                "activeTimelineId": "tl1",
+                "timelines": [{ "id": "tl1", "name": "One",
+                    "tracks": [{ "id": "T1" }, { "id": "T2" }],
+                    "clips": [
+                        { "id": "c1", "kind": "video", "trackId": "T1", "start": 0.0, "duration": 2.0 },
+                        { "id": "c2", "kind": "video", "track": "T2", "start": 2.0, "duration": 2.0 }
+                    ] }]
+            },
+            "settings": { "name": "P", "width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1 }
+        });
+        let summary = super::view(&view);
+        let clips = summary["timeline"]["clips"].as_array().expect("clips");
+        assert_eq!(clips[0]["track"], "T1");
+        assert_eq!(clips[1]["track"], "T2", "the window's `track` is read too");
+    }
+
+    /// A field an edit set that changes the picture is in the summary, not
+    /// left to `project_get`.
+    #[test]
+    fn a_clip_summary_carries_its_blend() {
+        let view = json!({
+            "project": {
+                "media": [],
+                "activeTimelineId": "tl1",
+                "timelines": [{ "id": "tl1", "name": "One",
+                    "tracks": [{ "id": "T1" }],
+                    "clips": [
+                        { "id": "c1", "kind": "video", "trackId": "T1", "start": 0.0,
+                          "duration": 2.0, "blend": "multiply" },
+                        { "id": "c2", "kind": "video", "trackId": "T1", "start": 2.0,
+                          "duration": 2.0, "blend": "" }
+                    ] }]
+            },
+            "settings": { "name": "P", "width": 1920, "height": 1080, "rateNum": 30, "rateDen": 1 }
+        });
+        let summary = super::view(&view);
+        let clips = summary["timeline"]["clips"].as_array().expect("clips");
+        assert_eq!(clips[0]["blend"], "multiply");
+        assert!(clips[1].get("blend").is_none(), "a default is left out");
     }
 
     /// Before an edit to the main lane an agent can see whether the other

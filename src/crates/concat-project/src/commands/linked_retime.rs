@@ -601,6 +601,48 @@ mod tests {
         );
     }
 
+    /// A curve that averages 1x moves the footage inside the clip but not
+    /// the clip's end, and only a moved end or a push starts a carry.
+    #[test]
+    fn a_curve_that_keeps_the_length_carries_nothing() {
+        let (mut editor, _, main) = cut();
+        let words = caption(&mut editor, 0.5, 1.5);
+        let mut curve = ramp();
+        (curve[0].speed, curve[1].speed) = (0.5, 1.5);
+        let outcome = editor
+            .apply(Command::SetClipSpeedCurve {
+                clip_id: main[0].clone(),
+                curve: Some(curve),
+                ripple: true,
+            })
+            .expect("reshapes");
+        assert!(outcome.applied && clip(&editor, &main[0]).speed_curve.is_some());
+        assert_eq!(span(&editor, &main[0]), (0.0, 4.0), "as long as before");
+        assert_eq!(span(&editor, &main[1]), (4.0, 8.0), "nothing pushed");
+        // The footage under it now starts playing at 0.83 s.
+        assert_eq!(span(&editor, &words), (0.5, 1.5), "not carried");
+    }
+
+    /// A caption may stick out by [`TOUCH`] at either end of the clip and
+    /// still be over it; past that it follows the ripple instead.
+    #[test]
+    fn a_caption_is_over_the_clip_up_to_the_touching_distance() {
+        let (within, past) = (TOUCH / 2.0, TOUCH * 2.0);
+        let (mut editor, _, main) = cut();
+        let over = caption(&mut editor, 3.0, 4.0 + within);
+        let across = caption(&mut editor, 3.0, 4.0 + past);
+        editor.apply(speed(&main[0], 2.0, true)).expect("retimes");
+        assert_span(&editor, &over, (1.5, 2.0), "carried, onto the new end");
+        assert_span(&editor, &across, (2.0, 3.0 + past), "on the cut, unscaled");
+
+        let (mut editor, _, main) = cut();
+        let over = caption(&mut editor, 4.0 - within, 5.0);
+        let across = caption(&mut editor, 4.0 - past, 5.0);
+        editor.apply(speed(&main[1], 2.0, true)).expect("retimes");
+        assert_span(&editor, &over, (4.0, 4.5), "carried, from the start");
+        assert_span(&editor, &across, (4.0 - past, 5.0), "starts before: stays");
+    }
+
     #[test]
     fn layers_shapes_sound_layers_and_stills_are_carried() {
         let (mut editor, _, main) = cut();

@@ -16,8 +16,8 @@ pub(super) fn apply(
 ) -> Result<Outcome, CommandError> {
     match command {
         Command::AddTrack { bottom } => {
+            let id = mint_track_id(&project.active().tracks, mint);
             let timeline = project.active_mut();
-            let id = mint.next("t");
             let track = Track {
                 id: id.clone(),
                 visible: true,

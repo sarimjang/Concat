@@ -72,7 +72,7 @@ pub(super) fn apply(
                     match free {
                         Some(track) => track.id.clone(),
                         None => {
-                            let id = mint.next("t");
+                            let id = mint_track_id(&timeline.tracks, mint);
                             timeline.tracks.push(Track {
                                 id: id.clone(),
                                 visible: true,

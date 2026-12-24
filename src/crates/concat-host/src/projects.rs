@@ -233,6 +233,9 @@ struct Writes {
     /// written under `writing`, so the check that skips an older snapshot
     /// and the write that follows it cannot be split by another writer.
     written: AtomicU64,
+    /// The bytes last read at open, kept before the first save and then
+    /// cleared; never replaced on disk.
+    opened: Mutex<Option<Vec<u8>>>,
 }
 
 /// The per-project write state, keyed by the folder as the filesystem
@@ -260,6 +263,7 @@ fn write_state(key: &Path) -> Arc<Writes> {
         Arc::new(Writes {
             writing: Mutex::new(()),
             written: AtomicU64::new(0),
+            opened: Mutex::new(None),
         })
     }))
 }
@@ -302,6 +306,17 @@ pub fn save_ordered(
     document: &serde_json::Value,
     ticket: Ticket,
 ) -> Result<Saved, String> {
+    let mut disk = RealDisk;
+    save_ordered_on(&mut disk, path, document, ticket)
+}
+
+/// [`save_ordered`] on `disk`.
+fn save_ordered_on(
+    disk: &mut dyn Disk,
+    path: &str,
+    document: &serde_json::Value,
+    ticket: Ticket,
+) -> Result<Saved, String> {
     let root = PathBuf::from(path);
     std::fs::create_dir_all(&root)
         .map_err(|error| format!("could not create {}: {error}", root.display()))?;
@@ -318,11 +333,88 @@ pub fn save_ordered(
         return Ok(Saved::Superseded);
     }
 
+    let manifest = manifest_path(&root);
+    let opened = state
+        .opened
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    if let Some(bytes) = opened {
+        keep_opened(disk, &manifest, &bytes)?;
+        *state
+            .opened
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
     let encoded = serde_json::to_vec_pretty(document)
         .map_err(|error| format!("could not encode the project: {error}"))?;
-    write_manifest(&root, &encoded)?;
+    write_manifest(disk, &root, &encoded)?;
     state.written.store(ticket.0, Ordering::Release);
     Ok(Saved::Written)
+}
+
+/// The file operations a save makes, so a test can fail one at a time.
+trait Disk {
+    fn create_new(&mut self, path: &Path) -> std::io::Result<std::fs::File>;
+    fn read(&mut self, path: &Path) -> std::io::Result<Vec<u8>>;
+    fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn copy(&mut self, from: &Path, to: &Path) -> std::io::Result<u64>;
+    fn exists(&mut self, path: &Path) -> bool;
+    fn write(&mut self, path: &Path, bytes: &[u8]) -> std::io::Result<()>;
+    fn remove(&mut self, path: &Path);
+    fn flush_folder(&mut self, folder: &Path) -> std::io::Result<()>;
+    fn wait(&mut self, delay: std::time::Duration);
+}
+
+/// The operating system's own files.
+struct RealDisk;
+
+impl Disk for RealDisk {
+    fn create_new(&mut self, path: &Path) -> std::io::Result<std::fs::File> {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+    }
+
+    fn read(&mut self, path: &Path) -> std::io::Result<Vec<u8>> {
+        std::fs::read(path)
+    }
+
+    fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::rename(from, to)
+    }
+
+    fn copy(&mut self, from: &Path, to: &Path) -> std::io::Result<u64> {
+        std::fs::copy(from, to)
+    }
+
+    fn exists(&mut self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn write(&mut self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)?;
+        std::io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()
+    }
+
+    fn remove(&mut self, path: &Path) {
+        let _ = std::fs::remove_file(path);
+    }
+
+    fn flush_folder(&mut self, folder: &Path) -> std::io::Result<()> {
+        std::fs::File::open(folder)?.sync_all()
+    }
+
+    fn wait(&mut self, delay: std::time::Duration) {
+        std::thread::sleep(delay);
+    }
 }
 
 /// The temporary file a save writes: flushed and renamed into place on the
@@ -341,16 +433,12 @@ impl Temporary {
     /// symlink someone planted and fails rather than sharing a temporary
     /// with another save; a leftover from a crashed run makes it try another
     /// name.
-    fn open(root: &Path) -> Result<Temporary, String> {
+    fn open(disk: &mut dyn Disk, root: &Path) -> Result<Temporary, String> {
         let mut attempts = 0;
         loop {
             let nonce = NEXT_TEMPORARY.fetch_add(1, Ordering::Relaxed);
             let path = root.join(format!("{MANIFEST}.saving.{}.{nonce}", std::process::id()));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
+            match disk.create_new(&path) {
                 Ok(file) => {
                     return Ok(Temporary {
                         path,
@@ -379,26 +467,98 @@ impl Temporary {
             .map_err(|error| format!("could not flush {}: {error}", self.path.display()))
     }
 
+    /// Reads the temporary back and compares it with what was meant to be
+    /// written: a disk that took the bytes and returns others is found
+    /// before the project's file is touched.
+    fn verify(&mut self, disk: &mut dyn Disk, encoded: &[u8]) -> Result<(), String> {
+        self.file.take();
+        let read = disk
+            .read(&self.path)
+            .map_err(|error| format!("could not read back {}: {error}", self.path.display()))?;
+        if read.as_slice() != encoded {
+            return Err(format!(
+                "the disk gave back other bytes than were written (read-back of {})",
+                self.path.display()
+            ));
+        }
+        Ok(())
+    }
+
     /// Closes the file and renames it over the manifest. Every path out but
     /// this one removes the temporary when the value drops.
-    fn commit(&mut self, manifest: &Path) -> Result<(), String> {
+    fn commit(&mut self, disk: &mut dyn Disk, manifest: &Path) -> Result<(), String> {
         // Closed first, so the name is free for Windows to replace.
         self.file.take();
         // A scanner, a sync client or a backup tool holding the manifest a
-        // moment makes Windows refuse the replace (access denied, sharing
-        // violation). That passes; a close that failed on it would not.
-        let mut wait = std::time::Duration::from_millis(50);
+        // moment makes the replace fail with access denied or a sharing
+        // violation. That passes; a close that failed on it would not.
+        let began = std::time::Instant::now();
         let mut tries = 0;
         loop {
-            match std::fs::rename(&self.path, manifest) {
+            match disk.rename(&self.path, manifest) {
                 Ok(()) => break,
-                Err(error) if tries < 5 && transient(&error) => {
+                Err(error)
+                    if held_by_another(&error)
+                        && tries < MAX_TRIES
+                        && began.elapsed() < PATIENCE =>
+                {
                     tries += 1;
-                    std::thread::sleep(wait);
-                    wait *= 2;
+                    disk.wait(RETRY_EVERY);
                 }
                 Err(error) => {
-                    return Err(format!("could not replace {}: {error}", manifest.display()));
+                    let waiting = companion(manifest, ".new");
+                    let base = companion(manifest, ".new.base");
+                    // A waiting save from an earlier refusal is never
+                    // consumed by this one: it moves to its own name first.
+                    let kept_note = match keep_earlier_pending(disk, manifest) {
+                        Ok(note) => note.unwrap_or_default(),
+                        Err(note) => {
+                            return Err(format!(
+                                "could not replace {} ({error}); {note}",
+                                manifest.display()
+                            ));
+                        }
+                    };
+                    // Record what the project file was, so a later open can
+                    // tell an unchanged file from one that moved on. Written
+                    // before the waiting save, never instead of it.
+                    match disk.read(manifest) {
+                        Ok(bytes) => {
+                            if let Err(base_error) = disk.write(&base, &bytes) {
+                                // The checked save is kept even without its
+                                // base: it can never be adopted, but is never
+                                // deleted by dropping the temporary.
+                                let kept = match disk.rename(&self.path, &waiting) {
+                                    Ok(()) => {
+                                        self.renamed = true;
+                                        format!(
+                                            "the checked save waits at {} without a base",
+                                            waiting.display()
+                                        )
+                                    }
+                                    Err(move_error) => {
+                                        format!("the checked save could not be kept: {move_error}")
+                                    }
+                                };
+                                return Err(format!(
+                                    "could not keep the base of {}: {base_error}; {kept}",
+                                    waiting.display()
+                                ));
+                            }
+                        }
+                        Err(_) => disk.remove(&base),
+                    }
+                    return match disk.rename(&self.path, &waiting) {
+                        Ok(()) => {
+                            self.renamed = true;
+                            Err(format!(
+                                "could not replace {} ({error}); the checked save waits at {}{kept_note}",
+                                manifest.display(),
+                                waiting.display()
+                            ))
+                        }
+                        Err(_) => Err(format!("could not replace {}: {error}", manifest.display())),
+                    };
                 }
             }
         }
@@ -419,25 +579,90 @@ impl Drop for Temporary {
 }
 
 /// Whether a failed replace is another program holding the file for a
-/// moment: on Windows, access denied (5) or a sharing violation (32).
-/// Elsewhere a rename is not refused that way, so nothing is retried.
-fn transient(error: &std::io::Error) -> bool {
-    cfg!(windows)
-        && (error.kind() == std::io::ErrorKind::PermissionDenied
-            || matches!(error.raw_os_error(), Some(5 | 32)))
+/// moment: access denied, or a Windows sharing or lock violation.
+fn held_by_another(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
+
+/// How long a replace refused by another program is tried again.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long between those tries.
+const RETRY_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+/// Most tries, so a test disk that does not sleep still stops.
+const MAX_TRIES: usize = 20;
+
+/// `path` with `suffix` added to its file name: the previous save and the
+/// checked save waiting for the next open.
+fn companion(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
 
 /// Writes `encoded` to the project's manifest: a temporary of its own,
 /// flushed to the disk, then renamed over the manifest, because a save
 /// interrupted halfway is worse than no save at all - a truncated manifest
 /// loses the project, while a failed rename leaves the previous one intact.
-fn write_manifest(root: &Path, encoded: &[u8]) -> Result<(), String> {
+fn write_manifest(disk: &mut dyn Disk, root: &Path, encoded: &[u8]) -> Result<(), String> {
     let manifest = manifest_path(root);
-    let mut temporary = Temporary::open(root)?;
+    // The save before is kept whole before anything else can fail, so a
+    // failed save still leaves a copy of what was there.
+    if disk.exists(&manifest) {
+        let previous = companion(&manifest, ".prev");
+        disk.copy(&manifest, &previous).map_err(|error| {
+            format!(
+                "could not keep the previous save at {}: {error}",
+                previous.display()
+            )
+        })?;
+    }
+    let mut temporary = Temporary::open(disk, root)?;
     temporary.write(encoded)?;
-    temporary.commit(&manifest)
+    temporary.verify(disk, encoded)?;
+    temporary.commit(disk, &manifest)?;
+    // The rename is atomic but not durable until the folder is flushed.
+    // Where the platform cannot flush a folder, say so instead of claiming
+    // a durability that was not established.
+    if let Some(folder) = manifest.parent()
+        && let Err(error) = disk.flush_folder(folder)
+    {
+        return Err(format!(
+            "the save is in place, but the folder could not be flushed: {error}"
+        ));
+    }
+    Ok(())
+}
+
+/// Keeps `bytes` under the first free `<manifest>.opened[.N]` name,
+/// creating it new so an existing copy is never replaced.
+fn keep_opened(disk: &mut dyn Disk, manifest: &Path, bytes: &[u8]) -> Result<(), String> {
+    let base = companion(manifest, ".opened");
+    let mut candidate = base.clone();
+    let mut number = 2u32;
+    loop {
+        match disk.create_new(&candidate) {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, bytes)
+                    .map_err(|error| format!("could not write {}: {error}", candidate.display()))?;
+                file.sync_all()
+                    .map_err(|error| format!("could not flush {}: {error}", candidate.display()))?;
+                return Ok(());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if number == u32::MAX {
+                    return Err(format!("no free name beside {}", base.display()));
+                }
+                candidate = PathBuf::from(format!("{}.{number}", base.display()));
+                number += 1;
+            }
+            Err(error) => {
+                return Err(format!("could not keep {}: {error}", candidate.display()));
+            }
+        }
+    }
 }
 
 /// True when a document carries no edit state at all - the settings-only
@@ -451,6 +676,137 @@ pub fn is_settings_only(document: &serde_json::Value) -> bool {
             .all(|key| document.get(key).is_none())
 }
 
+/// Moves a waiting save from an earlier refusal out of the way, under the
+/// first free `.new.kept[.N]` name and its base. Returns the named note.
+fn keep_earlier_pending(disk: &mut dyn Disk, manifest: &Path) -> Result<Option<String>, String> {
+    let waiting = companion(manifest, ".new");
+    let base = companion(manifest, ".new.base");
+    if !disk.exists(&waiting) && !disk.exists(&base) {
+        return Ok(None);
+    }
+    let (kept, kept_base) = free_pending_names(disk, manifest);
+    if disk.exists(&base) {
+        disk.rename(&base, &kept_base).map_err(|error| {
+            format!(
+                "could not set the earlier pending base aside at {}: {error}",
+                kept_base.display()
+            )
+        })?;
+    }
+    if disk.exists(&waiting) {
+        disk.rename(&waiting, &kept).map_err(|error| {
+            format!(
+                "could not set the earlier pending save aside at {}: {error}",
+                kept.display()
+            )
+        })?;
+    }
+    log::warn!(
+        "projects: kept the earlier pending save at {}",
+        kept.display()
+    );
+    Ok(Some(format!(
+        "the earlier pending save was kept at {}",
+        kept.display()
+    )))
+}
+
+/// The first `.new.kept[.N]` pair no file holds.
+fn free_pending_names(disk: &mut dyn Disk, manifest: &Path) -> (PathBuf, PathBuf) {
+    let base = companion(manifest, ".new.kept");
+    let mut candidate = base.clone();
+    let mut number = 2u32;
+    loop {
+        let kept_base = PathBuf::from(format!("{}.base", candidate.display()));
+        if !disk.exists(&candidate) && !disk.exists(&kept_base) {
+            return (candidate, kept_base);
+        }
+        if number == u32::MAX {
+            return (candidate, kept_base);
+        }
+        candidate = PathBuf::from(format!("{}.{number}", base.display()));
+        number += 1;
+    }
+}
+
+/// Takes a pending save left by a refused replace when the project file is
+/// the one it was made from, and keeps it aside otherwise. The base bytes
+/// decide, never a file name or a time. Returns the named note when it did
+/// not adopt.
+fn adopt_pending(manifest: &Path) -> Option<String> {
+    let waiting = companion(manifest, ".new");
+    if !waiting.is_file() {
+        return None;
+    }
+    let pending = match std::fs::read(&waiting) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let note = format!(
+                "projects: could not read the pending save at {}: {error}",
+                waiting.display()
+            );
+            log::warn!("{note}");
+            return Some(note);
+        }
+    };
+    if serde_json::from_slice::<serde_json::Value>(&pending).is_err() {
+        let note = format!(
+            "projects: kept the unreadable pending save at {}",
+            waiting.display()
+        );
+        log::warn!("{note}");
+        return Some(note);
+    }
+    let current = match std::fs::read(manifest) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            let note = format!(
+                "projects: kept the pending save at {}: could not read {}: {error}",
+                waiting.display(),
+                manifest.display()
+            );
+            log::warn!("{note}");
+            return Some(note);
+        }
+    };
+    let unchanged = match &current {
+        None => true,
+        Some(bytes) => {
+            std::fs::read(companion(manifest, ".new.base")).is_ok_and(|recorded| recorded == *bytes)
+        }
+    };
+    if !unchanged {
+        let note = format!(
+            "projects: kept the pending save at {}: the project file changed since it began",
+            waiting.display()
+        );
+        log::warn!("{note}");
+        return Some(note);
+    }
+    if current.is_some() {
+        let previous = companion(manifest, ".prev");
+        if let Err(error) = std::fs::copy(manifest, &previous) {
+            let note = format!(
+                "projects: kept the pending save at {}: could not keep the previous save: {error}",
+                waiting.display()
+            );
+            log::warn!("{note}");
+            return Some(note);
+        }
+    }
+    if let Err(error) = std::fs::rename(&waiting, manifest) {
+        let note = format!(
+            "projects: kept the pending save at {}: {error}",
+            waiting.display()
+        );
+        log::warn!("{note}");
+        return Some(note);
+    }
+    let _ = std::fs::remove_file(companion(manifest, ".new.base"));
+    None
+}
+
 /// Reads the whole project document back: `None` when the folder has no
 /// document yet, an error for one that is there and cannot be read or
 /// parsed. The two are kept apart because a caller that treats them alike
@@ -458,11 +814,18 @@ pub fn is_settings_only(document: &serde_json::Value) -> bool {
 /// (audit 2026-09-23, #1).
 pub fn read_document(path: &str) -> Result<Option<serde_json::Value>, String> {
     let manifest = manifest_path(Path::new(path));
+    let _ = adopt_pending(&manifest);
     let bytes = match std::fs::read(&manifest) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("could not read {}: {error}", manifest.display())),
     };
+    // The file as opened, before any save can replace it. A second open
+    // keeps its own copy under the next name.
+    *write_state(&project_key(Path::new(path)))
+        .opened
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(bytes.clone());
     serde_json::from_slice(&bytes)
         .map(Some)
         .map_err(|error| format!("{} is not a Concat project: {error}", manifest.display()))
@@ -820,6 +1183,7 @@ mod tests {
             .count()
     }
 
+    // spectra-scenario: project-durability / Out-of-order completion
     #[test]
     fn a_late_snapshot_never_lands_after_a_newer_one() {
         let root = scratch("late-snapshot");
@@ -945,6 +1309,367 @@ mod tests {
         assert_eq!(temporaries(&root), 0, "no temporary is left behind");
 
         let _ = std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A disk that can corrupt a read-back or refuse the final replace.
+    struct FaultyDisk {
+        corrupt_read_back: bool,
+        refuse_replace: bool,
+        refuse_flush: bool,
+    }
+
+    impl Disk for FaultyDisk {
+        fn create_new(&mut self, path: &Path) -> std::io::Result<std::fs::File> {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+        }
+
+        fn read(&mut self, path: &Path) -> std::io::Result<Vec<u8>> {
+            let mut bytes = std::fs::read(path)?;
+            let saving = path.file_name().is_some_and(|name| {
+                name.to_string_lossy()
+                    .starts_with(&format!("{MANIFEST}.saving"))
+            });
+            if self.corrupt_read_back
+                && saving
+                && let Some(first) = bytes.first_mut()
+            {
+                *first ^= 0xff;
+            }
+            Ok(bytes)
+        }
+
+        fn rename(&mut self, from: &Path, to: &Path) -> std::io::Result<()> {
+            if self.refuse_replace && to.file_name().is_some_and(|name| name == MANIFEST) {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            std::fs::rename(from, to)
+        }
+
+        fn copy(&mut self, from: &Path, to: &Path) -> std::io::Result<u64> {
+            std::fs::copy(from, to)
+        }
+
+        fn exists(&mut self, path: &Path) -> bool {
+            path.exists()
+        }
+
+        fn write(&mut self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(path)?;
+            std::io::Write::write_all(&mut file, bytes)?;
+            file.sync_all()
+        }
+
+        fn remove(&mut self, path: &Path) {
+            let _ = std::fs::remove_file(path);
+        }
+
+        fn flush_folder(&mut self, folder: &Path) -> std::io::Result<()> {
+            if self.refuse_flush {
+                return Err(std::io::Error::other("the folder refuses the flush"));
+            }
+            std::fs::File::open(folder)?.sync_all()
+        }
+
+        fn wait(&mut self, _delay: std::time::Duration) {}
+    }
+
+    // spectra-scenario: project-durability / A crash after the rename but before the folder flush
+    // spectra-scenario: project-durability / A crash after the rename but before the folder flush / Restored after a failed folder flush
+    #[test]
+    fn a_folder_that_cannot_be_flushed_says_so_and_keeps_the_previous_save() {
+        let root = scratch("flush-fails");
+        let first = serde_json::json!({ "name": "first" });
+        let second = serde_json::json!({ "name": "second" });
+        save(&root, &first).expect("first save");
+        let manifest = Path::new(&root).join(MANIFEST);
+        let mut disk = FaultyDisk {
+            corrupt_read_back: false,
+            refuse_replace: false,
+            refuse_flush: true,
+        };
+        let error = save_ordered_on(&mut disk, &root, &second, ticket())
+            .expect_err("the folder cannot be flushed");
+        assert!(error.contains("could not be flushed"), "{error}");
+        let in_place: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&manifest).expect("reads"))
+                .expect("still a document");
+        assert_eq!(in_place, second, "the verified save is in place");
+        let previous: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(Path::new(&root).join(format!("{MANIFEST}.prev")))
+                .expect("the save before is kept"),
+        )
+        .expect("still a document");
+        assert_eq!(previous, first);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / A verified save replaces the file
+    // spectra-scenario: project-durability / A verified save replaces the file / A whole new save replaces a whole old one
+    #[test]
+    fn a_verified_save_replaces_the_file() {
+        let root = scratch("verified-save");
+        let first = serde_json::json!({ "name": "first" });
+        let second = serde_json::json!({ "name": "second" });
+        save(&root, &first).expect("first save");
+        save(&root, &second).expect("second save");
+        assert_eq!(read_document(&root).expect("reads"), Some(second));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / A read-back that differs changes nothing
+    // spectra-scenario: project-durability / A failed save keeps the old file and its copy
+    #[test]
+    fn a_read_back_that_differs_changes_nothing() {
+        let root = scratch("read-back");
+        save(&root, &document("good")).expect("first save");
+        let manifest = Path::new(&root).join(MANIFEST);
+        let before = std::fs::read(&manifest).expect("reads");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: true,
+            refuse_replace: false,
+            refuse_flush: false,
+        };
+        let error = save_ordered_on(&mut disk, &root, &document("next"), ticket())
+            .expect_err("the disk gave back other bytes");
+        assert!(
+            error.contains("read back") || error.contains("read-back"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&manifest).expect("reads"), before);
+        assert_eq!(
+            std::fs::read(Path::new(&root).join(format!("{MANIFEST}.prev"))).expect("the copy"),
+            before,
+            "the save before is kept"
+        );
+        assert_eq!(temporaries(&root), 0, "the temporary is cleaned up");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / A pending save is adopted or kept aside
+    #[test]
+    fn a_replace_that_never_lands_keeps_the_checked_save() {
+        let root = scratch("replace-refused");
+        save(&root, &document("old")).expect("first save");
+        let manifest = Path::new(&root).join(MANIFEST);
+        let before = std::fs::read(&manifest).expect("reads");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: false,
+            refuse_replace: true,
+            refuse_flush: false,
+        };
+        let error = save_ordered_on(&mut disk, &root, &document("next"), ticket())
+            .expect_err("the manifest cannot be replaced");
+        assert!(error.contains("could not replace"), "{error}");
+        assert_eq!(std::fs::read(&manifest).expect("reads"), before);
+        let waiting = Path::new(&root).join(format!("{MANIFEST}.new"));
+        let held: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&waiting).expect("the checked save waits"))
+                .expect("still a document");
+        assert_eq!(held, document("next"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / An opened copy precedes an autosave
+    #[test]
+    fn the_file_as_opened_is_kept_before_the_first_save() {
+        let root = scratch("opened-copy");
+        let manifest = Path::new(&root).join(MANIFEST);
+        save(&root, &document("opened")).expect("first save");
+        let opened_bytes = std::fs::read(&manifest).expect("reads");
+        read_document(&root).expect("open").expect("a document");
+        save(&root, &document("autosaved")).expect("autosave");
+        let copy = Path::new(&root).join(format!("{MANIFEST}.opened"));
+        assert_eq!(
+            std::fs::read(&copy).expect("the opened copy"),
+            opened_bytes,
+            "the bytes read at open are kept before the first save"
+        );
+
+        // A second open never replaces the copy already there.
+        read_document(&root)
+            .expect("open again")
+            .expect("a document");
+        save(&root, &document("autosaved twice")).expect("autosave");
+        assert_eq!(
+            std::fs::read(&copy).expect("still the first copy"),
+            opened_bytes
+        );
+        assert!(
+            Path::new(&root)
+                .join(format!("{MANIFEST}.opened.2"))
+                .exists(),
+            "a new copy takes the next name"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / An opened copy precedes an autosave
+    #[test]
+    fn opening_saving_and_reopening_keeps_unread_content_and_the_opened_copy() {
+        let root = scratch("end-to-end");
+        let manifest = Path::new(&root).join(MANIFEST);
+        let original = serde_json::json!({
+            "version": 2,
+            "activeTimelineId": "TL1",
+            "timelines": [{
+                "id": "TL1",
+                "tracks": [{"id": "T1"}],
+                "clips": [
+                    {
+                        "id": "C1", "trackId": "T1", "kind": "text",
+                        "duration": 2.0, "text": {"content": "one"},
+                        "futureField": 7
+                    },
+                    {
+                        "id": "ORPHAN", "trackId": "GONE", "kind": "text",
+                        "duration": 2.0, "text": {"content": "two"}
+                    }
+                ]
+            }]
+        });
+        std::fs::write(&manifest, serde_json::to_vec(&original).expect("encodes"))
+            .expect("writes the original");
+        let opened_bytes = std::fs::read(&manifest).expect("reads");
+        let value = read_document(&root).expect("reads").expect("a document");
+        let settings = concat_project::DocumentSettings {
+            name: "End to end".into(),
+            width: 1920,
+            height: 1080,
+            rate_num: 30,
+            rate_den: 1,
+            canvas: [0, 0, 0, 255],
+        };
+        let project = concat_project::from_document(&value).expect("opens");
+        let said = concat_project::notes::take();
+        assert!(said.iter().any(|note| note.contains("ORPHAN")), "{said:?}");
+        let autosaved = concat_project::to_document(&settings, &project);
+        save(&root, &autosaved).expect("autosave");
+        assert_eq!(
+            std::fs::read(Path::new(&root).join(format!("{MANIFEST}.opened")))
+                .expect("the opened copy"),
+            opened_bytes
+        );
+
+        let _ = concat_project::notes::take();
+        let reopened = read_document(&root).expect("reads").expect("a document");
+        let project = concat_project::from_document(&reopened).expect("reopens");
+        let saved_again = concat_project::to_document(&settings, &project);
+        let clips = saved_again["timelines"][0]["clips"]
+            .as_array()
+            .expect("clips");
+        assert!(
+            clips
+                .iter()
+                .any(|clip| clip["id"] == "C1" && clip["futureField"] == 7)
+        );
+        assert!(clips.iter().any(|clip| clip["id"] == "ORPHAN"));
+
+        // A read-back that differs leaves the manifest as it was.
+        let before = std::fs::read(&manifest).expect("reads");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: true,
+            refuse_replace: false,
+            refuse_flush: false,
+        };
+        assert!(save_ordered_on(&mut disk, &root, &saved_again, ticket()).is_err());
+        assert_eq!(std::fs::read(&manifest).expect("reads"), before);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn pending(root: &str) -> PathBuf {
+        Path::new(root).join(format!("{MANIFEST}.new"))
+    }
+
+    fn held(root: &str) -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(pending(root)).expect("the pending save"))
+            .expect("still a document")
+    }
+
+    // spectra-scenario: project-durability / A pending save is adopted or kept aside
+    #[test]
+    fn a_pending_save_is_adopted_when_the_project_did_not_change() {
+        let root = scratch("adopt-pending");
+        save(&root, &document("old")).expect("first save");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: false,
+            refuse_replace: true,
+            refuse_flush: false,
+        };
+        assert!(
+            save_ordered_on(&mut disk, &root, &document("next"), ticket()).is_err(),
+            "the manifest cannot be replaced"
+        );
+        assert_eq!(held(&root), document("next"));
+        let reopened = read_document(&root).expect("reads").expect("a document");
+        assert_eq!(reopened, document("next"), "the pending save is adopted");
+        assert!(!pending(&root).exists(), "nothing is left waiting");
+        let previous: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(Path::new(&root).join(format!("{MANIFEST}.prev")))
+                .expect("the previous"),
+        )
+        .expect("a document");
+        assert_eq!(previous, document("old"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // spectra-scenario: project-durability / A pending save is adopted or kept aside
+    #[test]
+    fn a_pending_save_is_kept_aside_when_the_project_changed() {
+        let root = scratch("keep-pending");
+        save(&root, &document("old")).expect("first save");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: false,
+            refuse_replace: true,
+            refuse_flush: false,
+        };
+        assert!(save_ordered_on(&mut disk, &root, &document("next"), ticket()).is_err());
+        save(&root, &document("newer")).expect("another save");
+        let note = adopt_pending(&Path::new(&root).join(MANIFEST));
+        assert!(
+            note.as_deref().is_some_and(|line| line.contains("pending")),
+            "the kept save is reported: {note:?}"
+        );
+        let reopened = read_document(&root).expect("reads").expect("a document");
+        assert_eq!(reopened, document("newer"), "the newer save stands");
+        assert_eq!(held(&root), document("next"), "the pending save is kept");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn two_refused_replaces_keep_both_pending_saves() {
+        let root = scratch("two-pending");
+        save(&root, &document("base")).expect("first save");
+        let mut disk = FaultyDisk {
+            corrupt_read_back: false,
+            refuse_replace: true,
+            refuse_flush: false,
+        };
+        assert!(save_ordered_on(&mut disk, &root, &document("first pending"), ticket()).is_err());
+        let first = held(&root);
+        assert_eq!(first, document("first pending"));
+
+        // The manifest is still the base of the first pending save, and a
+        // second refused replace must not consume it.
+        assert!(save_ordered_on(&mut disk, &root, &document("second pending"), ticket()).is_err());
+        assert_eq!(held(&root), document("second pending"));
+        let kept = Path::new(&root).join(format!("{MANIFEST}.new.kept"));
+        let kept_document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&kept).expect("the first pending is kept"))
+                .expect("a document");
+        assert_eq!(kept_document, first);
+        assert_eq!(
+            std::fs::read(Path::new(&root).join(format!("{MANIFEST}.new.base"))).expect("base"),
+            std::fs::read(Path::new(&root).join(MANIFEST)).expect("manifest"),
+            "the second base is the manifest of its moment"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

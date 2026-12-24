@@ -33,9 +33,9 @@ mod contract;
 mod frames;
 mod jev;
 mod job;
+mod mask_track;
 pub mod message;
 mod ocr;
-mod mask_track;
 pub mod rpc;
 mod search;
 pub mod transcription;
@@ -51,18 +51,26 @@ use concat_effects::Catalogue;
 use concat_effects::manifest::Kind;
 use concat_export::{ExportClip, ExportRequest};
 pub use concat_host::AppDirs;
+use concat_host::bridge::{AuthorityBridge, BridgeReply, BridgeRequest};
 use concat_host::cutout::{self, AnalyseRequest, Cutouts};
 use concat_host::export::{self, Exporter};
 use concat_host::jobs::Claim as SlotClaim;
+use concat_host::module_workspace::ModuleWorkspaceService;
 use concat_host::preview::{FrameSpec, Monitor};
 use concat_host::session::EditorView;
 use concat_host::stabilize::{StabilizeRequest, Stabilizers};
 use concat_host::templates::{self, SlotFill};
 use concat_host::{ProjectInfo, Session, Titles, lock, media, projects};
+use concat_project::authority::{AuthorityError, Submission};
+pub use concat_project::authority::{EntryPoint, Principal};
 use concat_project::model::VideoSettings;
+use concat_project::modules::ModuleError;
+pub use concat_project::request_identity;
+use concat_project::request_identity::EpochStore;
 use concat_project::{Command, Project};
 
 pub use frames::{FrameSize, MAX_FRAMES_PER_CALL, MediaFrame, MediaFrames};
+pub use mask_track::{MaskTrackStarted, MaskTrackState, MaskTrackStatus};
 pub use message::{
     API_VERSION, ApiError, Dirs, Done, Enqueued, EnqueuedJob, ErrorCode, Event, ExportSpec, Fill,
     JobState, JobStatus, PackageInfo, ParamInfo, Picture, Reply, Request, Response, Started,
@@ -75,7 +83,6 @@ pub use message::{
     TranscriptionStatus,
 };
 pub use ocr::{OcrStarted, OcrState, OcrStatus};
-pub use mask_track::{MaskTrackStarted, MaskTrackState, MaskTrackStatus};
 pub use search::Respond;
 pub use transcription::{
     TranscriptSegment, Transcription, TranscriptionModel, TranscriptionOrder, TranscriptionStage,
@@ -97,6 +104,10 @@ const CAPABILITIES: &[&str] = &[
     "media-frames",
     "ocr-redaction",
     "mask-tracking",
+    // This transport has one shared token: the caller is the owner and no
+    // delegated entry point exists. Named so a client never assumes
+    // delegation silently.
+    "shared-token",
 ];
 
 /// The JSON Schema of [`Request`]: one alternative per method, each the
@@ -366,11 +377,19 @@ impl OpenProjects {
     }
 }
 
+/// The shared slot a window bridge lives in: the window swaps the
+/// bridge as its project changes, and an embedded API follows.
+pub type DocumentBridgeSlot = Arc<Mutex<Option<Arc<AuthorityBridge>>>>;
+
 /// The dispatcher: the open sessions and the services behind them.
 pub struct Api {
     dirs: AppDirs,
     /// Open projects by canonical folder path.
     sessions: BTreeMap<String, Session>,
+    /// The window's live-document bridge slot, when this API serves
+    /// one: shared with the window, which swaps the bridge inside it
+    /// as projects open and close, so this API need not be rebuilt.
+    bridge_slot: Option<DocumentBridgeSlot>,
     /// Where this API may write: a created project, an instantiated
     /// template, an export or a preview file lands under one of these.
     /// Empty means anywhere, for the process's own owner at a terminal.
@@ -403,6 +422,9 @@ pub struct Api {
     jev_desktop: Option<Arc<concat_host::jev::DesktopControl>>,
     /// What Jev answered to searches, and the client they ask it with.
     searches: search::Searches,
+    /// The module workspace service: lazily built, its own authority
+    /// separate from every document session's.
+    modules: Option<ModuleWorkspaceService>,
     /// An export to this output fails to start, as a thread that cannot
     /// be spawned would: how a test reaches that road.
     #[cfg(test)]
@@ -470,6 +492,7 @@ impl Api {
             monitor: Monitor::new(),
             exporter: Exporter::new(),
             sessions: BTreeMap::new(),
+            bridge_slot: None,
             roots: Vec::new(),
             open: OpenProjects::default(),
             events,
@@ -482,9 +505,36 @@ impl Api {
             jev_keys: concat_host::jev::KeySource::default(),
             jev_desktop: None,
             searches: search::Searches::default(),
+            modules: None,
             #[cfg(test)]
             refuse_launch: None,
         }
+    }
+
+    /// Serves document.* calls through the window's live-document bridge
+    /// instead of this API's own sessions.
+    pub fn with_bridge(mut self, bridge: AuthorityBridge) -> Api {
+        self.bridge_slot = Some(Arc::new(Mutex::new(Some(Arc::new(bridge)))));
+        self
+    }
+
+    /// Serves document.* calls through a bridge slot shared with the
+    /// window: the window swaps the bridge inside the slot as projects
+    /// open and close, and this API follows without being rebuilt.
+    pub fn with_bridge_slot(mut self, slot: DocumentBridgeSlot) -> Api {
+        self.bridge_slot = Some(slot);
+        self
+    }
+
+    /// The bridge currently in the slot, when there is one.
+    pub fn bridge(&self) -> Option<Arc<AuthorityBridge>> {
+        let slot = self.bridge_slot.as_ref()?;
+        let held = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        held.clone()
+    }
+
+    fn current_bridge(&self) -> Option<Arc<AuthorityBridge>> {
+        self.bridge()
     }
 
     /// The directories this API works under.
@@ -624,6 +674,17 @@ impl Api {
 
     fn run(&mut self, request: Request) -> Result<Reply, ApiError> {
         let view = |view: EditorView| Ok(Reply::View(Box::new(view)));
+        if let Some(bridge) = self.current_bridge()
+            && let Some(path) = Self::document_path(&request).map(str::to_owned)
+        {
+            if path != bridge.document_path() {
+                return Err(ApiError::new(
+                    ErrorCode::NotOpen,
+                    format!("{path} is not the document this window has open"),
+                ));
+            }
+            return Self::document_via_bridge(&bridge, request);
+        }
         match request {
             Request::Version => Ok(Reply::Version(self.version())),
             Request::ProjectCreate {
@@ -823,6 +884,625 @@ impl Api {
             Request::MaskTrackCancel { job } => {
                 Ok(Reply::MaskTrack(self.mask_track_cancel(job.as_deref())?))
             }
+            // The transport authenticates the connection. This build has one
+            // shared token, so an API attach is the owner; a request field can
+            // never name a principal.
+            Request::DocumentAttach { path } => Ok(Reply::AuthorityHandle(
+                self.session(&path)?
+                    .attach(Principal::Owner)
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentRead { path, handle } => Ok(Reply::AuthorityRead(
+                self.session(&path)?
+                    .scoped_view(&handle)
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentPrepare {
+                path,
+                handle,
+                session_epoch,
+                base_revision,
+                operation_id,
+                intent,
+                payload_digest,
+            } => Ok(Reply::AuthorityPrepared(
+                self.session_mut(&path)?
+                    .prepare(
+                        &handle,
+                        Submission {
+                            session_epoch,
+                            base_revision,
+                            operation_id,
+                            intent,
+                            payload_digest,
+                            prepared: None,
+                        },
+                    )
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentSubmit {
+                path,
+                handle,
+                session_epoch,
+                base_revision,
+                operation_id,
+                intent,
+                payload_digest,
+                prepared,
+            } => Ok(Reply::AuthorityReceipt(
+                self.session_mut(&path)?
+                    .submit(
+                        &handle,
+                        Submission {
+                            session_epoch,
+                            base_revision,
+                            operation_id,
+                            intent,
+                            payload_digest,
+                            prepared,
+                        },
+                    )
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentOperation {
+                path,
+                handle,
+                operation_id,
+            } => Ok(Reply::AuthorityOperation(
+                self.session(&path)?
+                    .operation(&handle, &operation_id)
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentCancel {
+                path,
+                handle,
+                operation_id,
+            } => {
+                self.session_mut(&path)?
+                    .cancel(&handle, &operation_id)
+                    .map_err(Self::document_refused)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::DocumentRevoke {
+                path,
+                handle,
+                task_id,
+            } => Ok(Reply::AuthorityRevoked(
+                self.session_mut(&path)?
+                    .revoke_task(&handle, &task_id)
+                    .map_err(Self::document_refused)?,
+            )),
+            Request::DocumentUndo {
+                path,
+                handle,
+                target,
+                operation_id,
+            } => Ok(Reply::AuthorityReceipt(
+                self.session_mut(&path)?
+                    .undo_receipt(&handle, &target, &operation_id)
+                    .map_err(Self::document_refused)?,
+            )),
+            // The module workspace is its own authority, separate from
+            // any document session: served in-process here, never routed
+            // to the window's document bridge. The principal is the
+            // transport's (this build's shared token attaches the owner);
+            // a request field can never name one.
+            Request::ModuleAttach => Ok(Reply::ModuleHandle(
+                self.module_service()
+                    .attach(
+                        Principal::Owner,
+                        concat_project::authority::ScopeGrant::owner(),
+                    )
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleDiscover => Ok(Reply::ModuleDiscovery(
+                concat_project::modules::discovery_json(self.module_service().workspace().limits()),
+            )),
+            Request::ModuleCreateDraft {
+                handle,
+                definition,
+                resolver,
+            } => Ok(Reply::ModuleDraft(
+                self.module_service()
+                    .create_draft(&handle, &definition, &resolver)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleTransformDraft {
+                handle,
+                draft,
+                ops,
+                resolver,
+            } => Ok(Reply::ModuleDraft(
+                self.module_service()
+                    .transform_draft(&handle, &draft, ops, &resolver)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleReadDraft { handle, draft } => Ok(Reply::ModuleDefinition(
+                self.module_service()
+                    .read_draft(&handle, &draft)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleValidateDraft {
+                handle,
+                draft,
+                resolver,
+            } => Ok(Reply::ModuleEvidence(
+                self.module_service()
+                    .validate_draft(&handle, &draft, &resolver)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleShareDraft {
+                handle,
+                draft,
+                to,
+                access,
+            } => {
+                self.module_service()
+                    .share_draft(&handle, &draft, to, access)
+                    .map_err(Self::module_refused)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::ModuleCopyDraft { handle, draft, to } => Ok(Reply::ModuleDraft(
+                self.module_service()
+                    .copy_draft(&handle, &draft, &to)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModulePreparePublish {
+                handle,
+                draft,
+                evidence,
+                target,
+                operation_id,
+                task_id,
+                resolver,
+            } => Ok(Reply::ModuleStaged(
+                self.module_service()
+                    .prepare_publish(
+                        &handle,
+                        &draft,
+                        &evidence,
+                        &target,
+                        &operation_id,
+                        task_id.as_deref(),
+                        &resolver,
+                    )
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleCommitPublish { handle, staging_id } => Ok(Reply::ModuleReceipt(
+                self.module_service()
+                    .commit_publish(&handle, &staging_id)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModulePublish {
+                handle,
+                draft,
+                evidence,
+                target,
+                operation_id,
+                task_id,
+                resolver,
+            } => Ok(Reply::ModuleReceipt(
+                self.module_service()
+                    .publish(
+                        &handle,
+                        &draft,
+                        &evidence,
+                        &target,
+                        &operation_id,
+                        task_id.as_deref(),
+                        &resolver,
+                    )
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleOperation {
+                handle,
+                operation_id,
+            } => Ok(Reply::ModuleReceipt(
+                self.module_service()
+                    .operation_outcome(&handle, &operation_id)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleCancel {
+                handle,
+                operation_id,
+            } => {
+                self.module_service()
+                    .cancel_operation(&handle, &operation_id)
+                    .map_err(Self::module_refused)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::ModuleRevokeTask { handle, task_id } => {
+                self.module_service()
+                    .revoke_task(&handle, &task_id)
+                    .map_err(Self::module_refused)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::ModuleReadPublished { handle, digest } => Ok(Reply::ModulePublished(
+                self.module_service()
+                    .read_published(&handle, &digest)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleIngestResource {
+                handle,
+                descriptor,
+                bytes_hex,
+            } => {
+                let bytes = hex_bytes(&bytes_hex)?;
+                Ok(Reply::ModuleDigest(
+                    self.module_service()
+                        .ingest_resource(&handle, descriptor, &bytes)
+                        .map_err(Self::module_refused)?,
+                ))
+            }
+            Request::ModuleBuildPackage {
+                handle,
+                definition,
+                resolver,
+            } => Ok(Reply::ModulePackage(
+                self.module_service()
+                    .build_package(&handle, &definition, &resolver)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleOpenPackage { handle, text } => Ok(Reply::ModuleParsedPackage(
+                self.module_service()
+                    .open_package(&handle, &text)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModulePrepareDelivery { handle, digest } => Ok(Reply::ModuleStaged(
+                self.module_service()
+                    .prepare_delivery(&handle, &digest)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleDeliver {
+                handle,
+                delivery_id,
+            } => Ok(Reply::ModulePackage(
+                self.module_service()
+                    .deliver(&handle, &delivery_id)
+                    .map_err(Self::module_refused)?,
+            )),
+            Request::ModuleNodeSchema { kind } => Ok(Reply::ModuleDiscovery(
+                concat_project::modules::node_schema(&kind).map_err(Self::module_refused)?,
+            )),
+        }
+    }
+
+    /// Hands a `document.*` request for the window's document to a
+    /// thread of its own, which asks the bridge and answers when the
+    /// window does, and returns `None` - nothing left for
+    /// [`dispatch`](Api::dispatch) to run here. What the hub calls after
+    /// [`search_later`](Api::search_later), so a document request
+    /// waiting on the window holds up no later cancel, revoke or
+    /// lookup, and this thread never waits for the window itself. A
+    /// thread that cannot be started answers the caller at once, as a
+    /// terminal scheduling failure. Without a bridge for this path,
+    /// hands both back for dispatch.
+    pub fn document_later(
+        &mut self,
+        request: Request,
+        respond: search::Respond,
+    ) -> Option<(Request, search::Respond)> {
+        let Some(bridge) = self.current_bridge() else {
+            return Some((request, respond));
+        };
+        let Some(path) = Self::document_path(&request) else {
+            return Some((request, respond));
+        };
+        if path != bridge.document_path() {
+            return Some((request, respond));
+        }
+        // The thread owns the request and the reply; on a scheduling
+        // failure the closure is dropped unrun, so both ride in a slot
+        // the failure branch can still take them back from and answer.
+        let held = Arc::new(Mutex::new(Some((request, respond))));
+        let worker = {
+            let held = Arc::clone(&held);
+            let bridge = Arc::clone(&bridge);
+            move || {
+                let Some((request, respond)) = held
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take()
+                else {
+                    return;
+                };
+                let response: Response = Self::document_via_bridge(&bridge, request).into();
+                respond(response);
+            }
+        };
+        match std::thread::Builder::new()
+            .name("concat document".to_owned())
+            .spawn(worker)
+        {
+            Ok(_) => None,
+            Err(_) => {
+                let back = held
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .take();
+                if let Some((_, respond)) = back {
+                    respond(Response::Error(ApiError::new(
+                        ErrorCode::Failed,
+                        "could not schedule the document request",
+                    )));
+                }
+                None
+            }
+        }
+    }
+
+    /// The document method's path, if it is one.
+    fn document_path(request: &Request) -> Option<&str> {
+        match request {
+            Request::DocumentAttach { path }
+            | Request::DocumentRead { path, .. }
+            | Request::DocumentPrepare { path, .. }
+            | Request::DocumentSubmit { path, .. }
+            | Request::DocumentOperation { path, .. }
+            | Request::DocumentCancel { path, .. }
+            | Request::DocumentRevoke { path, .. }
+            | Request::DocumentUndo { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Runs a document method on the window's own session, through the
+    /// bounded bridge. The API thread never touches that session.
+    fn document_via_bridge(bridge: &AuthorityBridge, request: Request) -> Result<Reply, ApiError> {
+        let asked = match request {
+            Request::DocumentAttach { .. } => BridgeRequest::Attach {
+                principal: Principal::Owner,
+            },
+            Request::DocumentRead { handle, .. } => BridgeRequest::Read { handle },
+            Request::DocumentPrepare {
+                handle,
+                session_epoch,
+                base_revision,
+                operation_id,
+                intent,
+                payload_digest,
+                ..
+            } => BridgeRequest::Prepare {
+                handle,
+                submission: Submission {
+                    session_epoch,
+                    base_revision,
+                    operation_id,
+                    intent,
+                    payload_digest,
+                    prepared: None,
+                },
+            },
+            Request::DocumentSubmit {
+                handle,
+                session_epoch,
+                base_revision,
+                operation_id,
+                intent,
+                payload_digest,
+                prepared,
+                ..
+            } => BridgeRequest::Submit {
+                handle,
+                submission: Submission {
+                    session_epoch,
+                    base_revision,
+                    operation_id,
+                    intent,
+                    payload_digest,
+                    prepared,
+                },
+            },
+            Request::DocumentOperation {
+                handle,
+                operation_id,
+                ..
+            } => BridgeRequest::Operation {
+                handle,
+                operation_id,
+            },
+            Request::DocumentCancel {
+                handle,
+                operation_id,
+                ..
+            } => BridgeRequest::Cancel {
+                handle,
+                operation_id,
+            },
+            Request::DocumentRevoke {
+                handle, task_id, ..
+            } => BridgeRequest::Revoke { handle, task_id },
+            Request::DocumentUndo {
+                handle,
+                target,
+                operation_id,
+                ..
+            } => BridgeRequest::Undo {
+                handle,
+                target,
+                operation_id,
+            },
+            _ => unreachable!("only document methods are routed here"),
+        };
+        Ok(match bridge.request(asked) {
+            BridgeReply::Handle(handle) => Reply::AuthorityHandle(handle),
+            BridgeReply::Read(view) => Reply::AuthorityRead(view),
+            BridgeReply::Prepared(prepared) => Reply::AuthorityPrepared(prepared),
+            BridgeReply::Receipt(receipt) => Reply::AuthorityReceipt(receipt),
+            BridgeReply::Cancelled(receipt) => Reply::AuthorityOperation(receipt),
+            BridgeReply::Operation(receipt) => Reply::AuthorityOperation(receipt),
+            BridgeReply::Revoked(outcome) => Reply::AuthorityRevoked(outcome),
+            BridgeReply::Busy => {
+                return Err(ApiError::new(
+                    ErrorCode::Busy,
+                    "busy: userInteractionPending; finish the edit in the window, then read and prepare again",
+                ));
+            }
+            BridgeReply::Full => {
+                return Err(ApiError::new(
+                    ErrorCode::Busy,
+                    "the document bridge is at its finite limit; nothing was changed",
+                ));
+            }
+            BridgeReply::Closed => {
+                return Err(ApiError::new(
+                    ErrorCode::Refused,
+                    "the document session changed; attach again",
+                ));
+            }
+            BridgeReply::TimedOut => {
+                return Err(ApiError::new(
+                    ErrorCode::Busy,
+                    "the window did not answer in time; the operation may still commit, so look it up instead of assuming it did not",
+                ));
+            }
+            BridgeReply::Refused(error) => return Err(Self::document_refused(error)),
+        })
+    }
+
+    /// Maps an authority refusal onto the API's finite error model. No
+    /// message carries a credential, a snapshot or unauthorized data.
+    fn document_refused(error: AuthorityError) -> ApiError {
+        match error {
+            AuthorityError::Unauthorized => ApiError::new(
+                ErrorCode::Unauthorized,
+                "the caller is not authorized for this document entry",
+            ),
+            AuthorityError::WrongEpoch { .. } => ApiError::new(
+                ErrorCode::Refused,
+                "the document session changed; attach again",
+            ),
+            AuthorityError::RevisionConflict { expected, actual } => ApiError::new(
+                ErrorCode::Refused,
+                format!("revision conflict: based on {expected}, the document is {actual}"),
+            ),
+            AuthorityError::ScopeViolation { .. } => ApiError::new(
+                ErrorCode::Refused,
+                "the operation is outside the caller's grant",
+            ),
+            AuthorityError::PayloadMismatch => {
+                ApiError::invalid("the payload digest does not match the canonical intent")
+            }
+            AuthorityError::OperationConflict => ApiError::new(
+                ErrorCode::Refused,
+                "the operation id was used for another intent",
+            ),
+            AuthorityError::ResourceLimit => ApiError::new(
+                ErrorCode::Busy,
+                "the document authority is at a finite limit; nothing was changed",
+            ),
+            AuthorityError::TaskRevoked => {
+                ApiError::new(ErrorCode::Refused, "the task grant is revoked")
+            }
+            AuthorityError::TaskNotFound => {
+                ApiError::new(ErrorCode::NotFound, "no such task grant")
+            }
+            AuthorityError::Cancelled => {
+                ApiError::new(ErrorCode::Cancelled, "the operation was cancelled")
+            }
+            AuthorityError::AlreadyCommitted(_) => ApiError::new(
+                ErrorCode::Refused,
+                "the operation already committed; look it up instead of cancelling",
+            ),
+            AuthorityError::UndoConflict => ApiError::new(
+                ErrorCode::Refused,
+                "the receipt is not the top of history, or a later revision exists",
+            ),
+            AuthorityError::UnknownPrepared => ApiError::new(
+                ErrorCode::Refused,
+                "the prepared handle is unknown, expired or not this caller's",
+            ),
+            AuthorityError::InvalidCommand(why) => {
+                ApiError::invalid(format!("invalid document command: {why}"))
+            }
+            AuthorityError::DependencyMissing(id) => ApiError::new(
+                ErrorCode::Refused,
+                format!("dependency {id} has not committed"),
+            ),
+        }
+    }
+
+    /// The module workspace service, built on first module use. It is
+    /// its own authority (epoch 1 of this process's module workspace),
+    /// independent of every document session.
+    fn module_service(&mut self) -> &mut ModuleWorkspaceService {
+        self.modules.get_or_insert_with(|| {
+            ModuleWorkspaceService::new("module-workspace", 1, Self::module_limits())
+        })
+    }
+
+    fn module_limits() -> concat_project::modules::Limits {
+        concat_project::modules::Limits::default()
+    }
+
+    /// Maps a module refusal onto the API's finite error model. No
+    /// message carries snapshot content, private locators or another
+    /// principal's data: unreadable and unknown digests answer alike.
+    ///
+    /// What is wrong with the definition itself leads with the code of the
+    /// refusal, as decoding one does.
+    fn module_refused(error: ModuleError) -> ApiError {
+        let code = error.code();
+        let is_capacity = error.is_capacity();
+        match error {
+            ModuleError::ScopeViolation => ApiError::new(
+                ErrorCode::Unauthorized,
+                "the caller is not authorized for this module entry",
+            ),
+            // Of the caller's own request and publications, and no other's.
+            ModuleError::DependencyRefused(_) => {
+                ApiError::new(ErrorCode::Unauthorized, error.to_string())
+            }
+            ModuleError::NotReadable => ApiError::new(ErrorCode::NotFound, "not readable"),
+            ModuleError::SessionChanged => ApiError::new(
+                ErrorCode::Refused,
+                "the module session changed; attach again",
+            ),
+            ModuleError::Cancelled => {
+                ApiError::new(ErrorCode::Cancelled, "the operation was cancelled")
+            }
+            ModuleError::ResourceLimit(what) => {
+                let most = Self::module_limits().named(what);
+                let most = most.map_or(String::new(), |most| format!(" of {most}"));
+                let over = format!("{code}: over the {what} limit{most} for");
+                if is_capacity {
+                    let why = format!("{over} the whole workspace; nothing was changed");
+                    ApiError::new(ErrorCode::Busy, why)
+                } else {
+                    ApiError::invalid(format!("{over} one definition or batch"))
+                }
+            }
+            ModuleError::LabelConflict => ApiError::new(
+                ErrorCode::Refused,
+                "the scoped label already names a different definition",
+            ),
+            ModuleError::OperationCollision => ApiError::new(
+                ErrorCode::Refused,
+                "the operation id was used for another intent",
+            ),
+            ModuleError::EvidenceMismatch => ApiError::new(
+                ErrorCode::Refused,
+                "validation evidence does not match the current graph; validate again",
+            ),
+            ModuleError::EmptyGraph => ApiError::invalid("an empty graph cannot be published"),
+            // The digest is of what the caller gave or can read, and the same is
+            // said of one that exists where they cannot see it.
+            ModuleError::MissingDependency(_) => {
+                let help = "attach or publish the definition, or ingest the resource (publishing a digest again does not change who can read it)";
+                let why = format!("{code}: nothing you can read has the digest {error}; {help}");
+                ApiError::new(ErrorCode::Refused, why)
+            }
+            ModuleError::AssetMismatch(_) => ApiError::invalid(
+                "a definition or resource does not match the digest or descriptor it is given under",
+            ),
+            ModuleError::StoreFault => ApiError::new(
+                ErrorCode::Failed,
+                "a recoverable module store failure happened before commit; nothing was published",
+            ),
+            unsupported @ ModuleError::UnsupportedCapability(_) => {
+                ApiError::new(ErrorCode::Refused, format!("{code}: {unsupported}"))
+            }
+            other => ApiError::invalid(format!("{code}: {other}")),
         }
     }
 
@@ -896,7 +1576,15 @@ impl Api {
                 format!("{} is {refusal}{how}", info.path),
             ));
         }
-        let session = match Session::open_info(&info) {
+        // A persisted, monotonic epoch: a restart never reuses one. If the
+        // config folder cannot be written, opening still edits with a fresh
+        // process epoch rather than failing the whole project.
+        let epoch = EpochStore::new(self.dirs.config.join("authority-epoch")).next();
+        let session = match epoch {
+            Ok(epoch) => Session::open_info_with_epoch(&info, epoch),
+            Err(_) => Session::open_info(&info),
+        };
+        let session = match session {
             Ok(session) => session,
             Err(error) => {
                 self.open.release(&info.path);
@@ -1792,6 +2480,25 @@ impl Drop for Api {
 }
 
 /// A frame size a caller may ask for, or why not.
+/// Lower-case (or any-case) hex to bytes, for `module.ingestResource`.
+fn hex_bytes(text: &str) -> Result<Vec<u8>, ApiError> {
+    let raw = text.as_bytes();
+    if !raw.len().is_multiple_of(2) {
+        return Err(ApiError::invalid("hex bytes have odd length"));
+    }
+    let digit = |b: u8| -> Result<u8, ApiError> {
+        (b as char)
+            .to_digit(16)
+            .map(|d| d as u8)
+            .ok_or_else(|| ApiError::invalid("bad hex byte"))
+    };
+    let mut out = Vec::with_capacity(raw.len() / 2);
+    for pair in raw.as_chunks::<2>().0 {
+        out.push(digit(pair[0])? * 16 + digit(pair[1])?);
+    }
+    Ok(out)
+}
+
 fn checked_size(width: u32, height: u32) -> Result<(u32, u32), ApiError> {
     if width == 0 || height == 0 {
         return Err(ApiError::invalid("A frame needs a width and a height"));
@@ -1984,7 +2691,8 @@ mod tests {
                 "jev".to_owned(),
                 "media-frames".to_owned(),
                 "ocr-redaction".to_owned(),
-                "mask-tracking".to_owned()
+                "mask-tracking".to_owned(),
+                "shared-token".to_owned()
             ]
         );
         assert!(!base.capabilities.iter().any(|name| name == "gpu"));
@@ -2003,6 +2711,7 @@ mod tests {
                 "media-frames",
                 "ocr-redaction",
                 "mask-tracking",
+                "shared-token",
                 "json-rpc",
                 "grpc"
             ]),
@@ -3629,5 +4338,1245 @@ mod tests {
             panic!("not chapters");
         };
         assert_eq!(named.text, "0:00 Start\n0:04 Intro");
+    }
+
+    fn attach(api: &mut Api, path: &str) -> concat_project::authority::DocumentHandle {
+        match ok(api.dispatch(Request::DocumentAttach {
+            path: path.to_owned(),
+        })) {
+            Reply::AuthorityHandle(handle) => handle,
+            _ => panic!("not a handle"),
+        }
+    }
+
+    fn title(api: &mut Api, path: &str) -> String {
+        let reply = ok(api.dispatch(Request::EditApply {
+            path: path.to_owned(),
+            command: Box::new(Command::AddTextClip {
+                above: false,
+                track_id: None,
+                start: 0.0,
+                style: None,
+                duration: Some(1.0),
+                offset_y: None,
+            }),
+        }));
+        view(reply).created_id.expect("an id")
+    }
+
+    fn revision(
+        api: &mut Api,
+        path: &str,
+        handle: &concat_project::authority::DocumentHandle,
+    ) -> u64 {
+        match ok(api.dispatch(Request::DocumentRead {
+            path: path.to_owned(),
+            handle: handle.clone(),
+        })) {
+            Reply::AuthorityRead(view) => view.revision,
+            _ => panic!("not a read"),
+        }
+    }
+
+    fn opacity_intent(base: u64, clip: &str, opacity: f64) -> concat_project::authority::Intent {
+        concat_project::authority::Intent {
+            kind: concat_project::authority::IntentKind::Edit,
+            semantic_target: "document".to_owned(),
+            task_id: None,
+            base_revision: base,
+            commands: vec![concat_project::authority::AuthorityCommand::SetOpacity {
+                clip_id: clip.to_owned(),
+                opacity,
+            }],
+            dependencies: Vec::new(),
+        }
+    }
+
+    fn prepare(
+        api: &mut Api,
+        path: &str,
+        handle: &concat_project::authority::DocumentHandle,
+        operation: &str,
+        intent: concat_project::authority::Intent,
+    ) -> concat_project::authority::PreparedView {
+        match ok(api.dispatch(Request::DocumentPrepare {
+            path: path.to_owned(),
+            handle: handle.clone(),
+            session_epoch: handle.epoch.0,
+            base_revision: intent.base_revision,
+            operation_id: operation.to_owned(),
+            intent,
+            payload_digest: None,
+        })) {
+            Reply::AuthorityPrepared(prepared) => prepared,
+            _ => panic!("not prepared"),
+        }
+    }
+
+    fn submit(
+        api: &mut Api,
+        path: &str,
+        handle: &concat_project::authority::DocumentHandle,
+        operation: &str,
+        intent: concat_project::authority::Intent,
+        prepared: Option<String>,
+    ) -> Response {
+        api.dispatch(Request::DocumentSubmit {
+            path: path.to_owned(),
+            handle: handle.clone(),
+            session_epoch: handle.epoch.0,
+            base_revision: intent.base_revision,
+            operation_id: operation.to_owned(),
+            intent,
+            payload_digest: None,
+            prepared,
+        })
+    }
+
+    #[test]
+    fn document_attach_binds_the_owner_and_a_payload_cannot_claim_one() {
+        use concat_project::authority::Principal;
+
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let handle = attach(&mut api, &path);
+        assert_eq!(handle.principal, Principal::Owner);
+
+        let spoofed = serde_json::from_value::<Request>(json!({
+            "method": "document.attach",
+            "path": path,
+            "principal": "delegated",
+        }));
+        if let Ok(request) = spoofed {
+            match ok(api.dispatch(request)) {
+                Reply::AuthorityHandle(handle) => {
+                    assert_eq!(
+                        handle.principal,
+                        Principal::Owner,
+                        "the payload was ignored"
+                    )
+                }
+                _ => panic!("not a handle"),
+            }
+        }
+    }
+
+    #[test]
+    fn document_prepare_submit_read_and_retry() {
+        use concat_project::authority::ReceiptStatus;
+
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+        let handle = attach(&mut api, &path);
+        let base = revision(&mut api, &path, &handle);
+        let intent = opacity_intent(base, &clip, 0.5);
+        let prepared = prepare(&mut api, &path, &handle, "1", intent.clone());
+        assert_eq!(prepared.base_revision, base);
+        let receipt = match ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "1",
+            intent.clone(),
+            Some(prepared.prepared),
+        )) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        assert!(matches!(receipt.status, ReceiptStatus::Committed { .. }));
+
+        let read = match ok(api.dispatch(Request::DocumentRead {
+            path: path.clone(),
+            handle: handle.clone(),
+        })) {
+            Reply::AuthorityRead(view) => view,
+            _ => panic!("not a read"),
+        };
+        assert_eq!(read.clips.len(), 1);
+        assert_eq!(read.clips[0].opacity, 0.5);
+
+        let found = match ok(api.dispatch(Request::DocumentOperation {
+            path: path.clone(),
+            handle: handle.clone(),
+            operation_id: "1".to_owned(),
+        })) {
+            Reply::AuthorityOperation(found) => found,
+            _ => panic!("not an operation"),
+        };
+        assert_eq!(found, Some(receipt.clone()));
+
+        let retried = match ok(submit(&mut api, &path, &handle, "1", intent, None)) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        assert_eq!(retried, receipt, "a retry returns the original");
+    }
+
+    #[test]
+    fn document_refuses_a_stale_base_without_a_partial_apply() {
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+        let handle = attach(&mut api, &path);
+        let base = revision(&mut api, &path, &handle);
+        let first = opacity_intent(base, &clip, 0.5);
+        let second = opacity_intent(base, &clip, 0.25);
+        let first_prepared = prepare(&mut api, &path, &handle, "1", first.clone());
+        let second_prepared = prepare(&mut api, &path, &handle, "2", second.clone());
+        ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "1",
+            first,
+            Some(first_prepared.prepared),
+        ));
+        let refused = err(submit(
+            &mut api,
+            &path,
+            &handle,
+            "2",
+            second,
+            Some(second_prepared.prepared),
+        ));
+        assert_eq!(refused.code, ErrorCode::Refused);
+        assert!(
+            refused.message.contains("revision conflict"),
+            "{}",
+            refused.message
+        );
+
+        let read = match ok(api.dispatch(Request::DocumentRead { path, handle })) {
+            Reply::AuthorityRead(view) => view,
+            _ => panic!("not a read"),
+        };
+        assert_eq!(read.clips[0].opacity, 0.5, "the first edit stands");
+    }
+
+    #[test]
+    fn document_cancel_reserves_before_admission_and_unknown_task_is_not_found() {
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+        let handle = attach(&mut api, &path);
+        let base = revision(&mut api, &path, &handle);
+        match ok(api.dispatch(Request::DocumentCancel {
+            path: path.clone(),
+            handle: handle.clone(),
+            operation_id: "9".to_owned(),
+        })) {
+            Reply::Done(_) => {}
+            _ => panic!("not done"),
+        }
+        let refused = err(submit(
+            &mut api,
+            &path,
+            &handle,
+            "9",
+            opacity_intent(base, &clip, 0.5),
+            None,
+        ));
+        assert_eq!(refused.code, ErrorCode::Cancelled);
+
+        let unknown = err(api.dispatch(Request::DocumentRevoke {
+            path,
+            handle,
+            task_id: "no-such-task".to_owned(),
+        }));
+        assert_eq!(unknown.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn document_undo_is_top_only_and_retries_once() {
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+        let handle = attach(&mut api, &path);
+        let base = revision(&mut api, &path, &handle);
+        let first = match ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "1",
+            opacity_intent(base, &clip, 0.5),
+            None,
+        )) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        let second = match ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "2",
+            opacity_intent(base + 1, &clip, 0.25),
+            None,
+        )) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        let not_top = err(api.dispatch(Request::DocumentUndo {
+            path: path.clone(),
+            handle: handle.clone(),
+            target: first,
+            operation_id: "u1".to_owned(),
+        }));
+        assert_eq!(not_top.code, ErrorCode::Refused);
+
+        let undone = match ok(api.dispatch(Request::DocumentUndo {
+            path: path.clone(),
+            handle: handle.clone(),
+            target: second.clone(),
+            operation_id: "u1".to_owned(),
+        })) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        let retried = match ok(api.dispatch(Request::DocumentUndo {
+            path,
+            handle,
+            target: second,
+            operation_id: "u1".to_owned(),
+        })) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        assert_eq!(retried, undone, "the retry does not undo again");
+    }
+
+    #[test]
+    fn the_shared_token_mode_is_named_and_attach_is_the_owner() {
+        use concat_project::authority::Principal;
+
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let capabilities = api.version().capabilities;
+        assert!(capabilities.iter().any(|name| name == "shared-token"));
+        assert!(
+            !capabilities.iter().any(|name| name == "delegation"),
+            "one shared token cannot present a delegation"
+        );
+        let handle = attach(&mut api, &path);
+        assert_eq!(handle.principal, Principal::Owner);
+    }
+
+    #[test]
+    fn the_authority_epoch_is_persisted_and_an_old_prepared_is_refused() {
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+        let handle = attach(&mut api, &path);
+        let base = revision(&mut api, &path, &handle);
+        let intent = opacity_intent(base, &clip, 0.5);
+        let prepared = prepare(&mut api, &path, &handle, "1", intent.clone());
+        ok(api.dispatch(Request::ProjectClose {
+            path: path.clone(),
+            save: true,
+        }));
+        ok(api.dispatch(Request::ProjectOpen { path: path.clone() }));
+        let reopened = attach(&mut api, &path);
+        assert!(
+            reopened.epoch.0 > handle.epoch.0,
+            "a reopen takes a new epoch: {:?} -> {:?}",
+            handle.epoch,
+            reopened.epoch
+        );
+        let refused = err(submit(
+            &mut api,
+            &path,
+            &handle,
+            "1",
+            intent,
+            Some(prepared.prepared),
+        ));
+        assert_eq!(refused.code, ErrorCode::Unauthorized);
+        assert!(
+            !refused.message.contains("prep-"),
+            "no prepared handle leaks: {}",
+            refused.message
+        );
+    }
+
+    /// The full M0 journey at the API layer, in one sitting: attach,
+    /// scoped read, prepare, submit, receipt by operation lookup,
+    /// same-intent retry executing once, stale epoch and stale base
+    /// refused, top-receipt undo, and a reopened session under a
+    /// strictly newer epoch. Piecewise coverage lives in the
+    /// document_* tests above and in concat-project's authority and
+    /// epoch-store tests; this pins them into one causal chain.
+    #[test]
+    fn document_authority_journey_attach_read_prepare_submit_lookup_and_undo() {
+        use concat_project::authority::{Epoch, Principal, ReceiptStatus};
+
+        let (mut api, scratch, _events) = api();
+        let path = project(&mut api, &scratch, "Doc");
+        let clip = title(&mut api, &path);
+
+        // Attach: the caller is the transport-authenticated owner, and
+        // the handle names the live epoch.
+        let handle = attach(&mut api, &path);
+        assert_eq!(handle.principal, Principal::Owner);
+        let epoch0 = handle.epoch.0;
+        assert!(
+            epoch0 >= 1,
+            "a persisted epoch, not a default zero: {epoch0}"
+        );
+
+        // Scoped read: this caller, this epoch, only its clips.
+        let read = match ok(api.dispatch(Request::DocumentRead {
+            path: path.clone(),
+            handle: handle.clone(),
+        })) {
+            Reply::AuthorityRead(view) => view,
+            _ => panic!("not a read"),
+        };
+        assert_eq!(read.authority, handle.authority);
+        assert_eq!(read.epoch, handle.epoch);
+        assert!(read.clips.iter().any(|c| c.id == clip), "{read:?}");
+        let base = read.revision;
+        let opacity_before = read
+            .clips
+            .iter()
+            .find(|c| c.id == clip)
+            .expect("the clip is readable")
+            .opacity;
+
+        // Prepare, then submit under the prepared handle.
+        let intent = opacity_intent(base, &clip, 0.5);
+        let digest = intent.digest();
+        let prepared = prepare(&mut api, &path, &handle, "journey-1", intent.clone());
+        assert_eq!(prepared.digest, digest);
+        assert_eq!(prepared.base_revision, base);
+        let receipt = match ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "journey-1",
+            intent.clone(),
+            Some(prepared.prepared.clone()),
+        )) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        // The receipt is this caller's, for exactly this operation and
+        // intent, and carries nothing else: no snapshot, no path, no
+        // credential, no prepared handle.
+        assert_eq!(receipt.operation_id, "journey-1");
+        assert_eq!(receipt.digest, digest);
+        assert!(matches!(
+            receipt.status,
+            ReceiptStatus::Committed { revision, .. } if revision == base + 1
+        ));
+        let value = serde_json::to_value(&receipt).expect("serialises");
+        let keys: std::collections::BTreeSet<&str> = value
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            ["digest", "operationId", "status"].into_iter().collect()
+        );
+        let text = value.to_string();
+        for private in ["snapshot", "token", "credential", "secret", "prepared"] {
+            assert!(!text.contains(private), "{private} in {text}");
+        }
+        assert!(!text.contains(&path), "no filesystem path in {text}");
+        assert_eq!(revision(&mut api, &path, &handle), base + 1);
+
+        // Same intent, same operation id: the ledger answers the
+        // original receipt and nothing executes twice.
+        let retried = match ok(submit(
+            &mut api,
+            &path,
+            &handle,
+            "journey-1",
+            intent.clone(),
+            None,
+        )) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        assert_eq!(retried, receipt, "a matching retry returns the original");
+        assert_eq!(revision(&mut api, &path, &handle), base + 1);
+
+        // Operation lookup by id returns that same receipt.
+        let found = match ok(api.dispatch(Request::DocumentOperation {
+            path: path.clone(),
+            handle: handle.clone(),
+            operation_id: "journey-1".to_owned(),
+        })) {
+            Reply::AuthorityOperation(found) => found,
+            _ => panic!("not an operation"),
+        };
+        assert_eq!(found, Some(receipt.clone()));
+
+        // An old epoch is refused before anything is consulted, and an
+        // old base conflicts - neither moves the document.
+        let mut stale_epoch = handle.clone();
+        stale_epoch.epoch = Epoch(epoch0 - 1);
+        let now = revision(&mut api, &path, &handle);
+        let refused = err(submit(
+            &mut api,
+            &path,
+            &stale_epoch,
+            "journey-old-epoch",
+            opacity_intent(now, &clip, 0.25),
+            None,
+        ));
+        assert_eq!(refused.code, ErrorCode::Refused);
+        assert!(refused.message.contains("session changed"), "{refused}");
+
+        let refused = err(submit(
+            &mut api,
+            &path,
+            &handle,
+            "journey-old-base",
+            opacity_intent(base, &clip, 0.25),
+            None,
+        ));
+        assert_eq!(refused.code, ErrorCode::Refused);
+        assert!(refused.message.contains("revision conflict"), "{refused}");
+        assert_eq!(revision(&mut api, &path, &handle), base + 1);
+
+        // Undo the top receipt as its own operation: the document
+        // returns to the pre-submit opacity under a new revision.
+        let undone = match ok(api.dispatch(Request::DocumentUndo {
+            path: path.clone(),
+            handle: handle.clone(),
+            target: receipt.clone(),
+            operation_id: "journey-undo".to_owned(),
+        })) {
+            Reply::AuthorityReceipt(receipt) => receipt,
+            _ => panic!("not a receipt"),
+        };
+        assert!(matches!(
+            undone.status,
+            ReceiptStatus::Committed { revision, .. } if revision == base + 2
+        ));
+        let read = match ok(api.dispatch(Request::DocumentRead {
+            path: path.clone(),
+            handle: handle.clone(),
+        })) {
+            Reply::AuthorityRead(view) => view,
+            _ => panic!("not a read"),
+        };
+        assert_eq!(read.revision, base + 2);
+        assert_eq!(
+            read.clips
+                .iter()
+                .find(|c| c.id == clip)
+                .expect("clip")
+                .opacity,
+            opacity_before
+        );
+
+        // Reopen the same project: the epoch store has moved on, so the
+        // new handle is strictly newer and the old handle is refused
+        // against the new session rather than silently revived.
+        match ok(api.dispatch(Request::ProjectClose {
+            path: path.clone(),
+            save: true,
+        })) {
+            Reply::Done(_) => {}
+            _ => panic!("not done"),
+        }
+        match ok(api.dispatch(Request::ProjectOpen { path: path.clone() })) {
+            Reply::View(_) => {}
+            _ => panic!("not a view"),
+        }
+        let reopened = attach(&mut api, &path);
+        assert!(
+            reopened.epoch.0 > epoch0,
+            "epoch monotonic across reopen: {} -> {}",
+            epoch0,
+            reopened.epoch.0
+        );
+        // A reopened session is a new authority under a new epoch, so
+        // the old handle is refused outright (its authority no longer
+        // exists here), never silently carried over.
+        let refused = err(api.dispatch(Request::DocumentRead { path, handle }));
+        assert_eq!(refused.code, ErrorCode::Unauthorized, "{refused}");
+    }
+
+    #[test]
+    fn document_errors_name_no_credential_or_snapshot() {
+        use concat_project::authority::{AuthorityError, Receipt, ReceiptStatus};
+
+        let receipt = Receipt {
+            operation_id: "1".to_owned(),
+            digest: "abc".to_owned(),
+            status: ReceiptStatus::Committed {
+                revision: 2,
+                history: 3,
+            },
+        };
+        let errors = [
+            AuthorityError::Unauthorized,
+            AuthorityError::WrongEpoch { handle: 1, live: 2 },
+            AuthorityError::RevisionConflict {
+                expected: 1,
+                actual: 2,
+            },
+            AuthorityError::ScopeViolation {
+                diff: "clips +0 -1 ~0".to_owned(),
+            },
+            AuthorityError::PayloadMismatch,
+            AuthorityError::OperationConflict,
+            AuthorityError::ResourceLimit,
+            AuthorityError::TaskRevoked,
+            AuthorityError::TaskNotFound,
+            AuthorityError::Cancelled,
+            AuthorityError::AlreadyCommitted(receipt),
+            AuthorityError::UndoConflict,
+            AuthorityError::UnknownPrepared,
+            AuthorityError::InvalidCommand("opacity is outside 0..=1".to_owned()),
+            AuthorityError::DependencyMissing("1".to_owned()),
+        ];
+        for error in errors {
+            let mapped = Api::document_refused(error);
+            let text = mapped.message.to_lowercase();
+            for private in [
+                "token",
+                "signature",
+                "snapshot",
+                "prep-",
+                "secret",
+                "credential",
+            ] {
+                assert!(!text.contains(private), "{private} in {text}");
+            }
+        }
+    }
+
+    #[test]
+    fn document_calls_go_through_the_window_bridge() {
+        use concat_host::bridge::{AuthorityBridge, BridgeLimits, BridgeReply, BridgeRequest};
+        use concat_host::session::Session;
+        use concat_project::DocumentSettings;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let scratch = tempfile::tempdir().expect("scratch");
+        let folder = scratch.path().join("Doc");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let path = folder.to_string_lossy().into_owned();
+        let settings = DocumentSettings {
+            name: "Doc".to_owned(),
+            width: 1920,
+            height: 1080,
+            rate_num: 30,
+            rate_den: 1,
+            canvas: [0, 0, 0, 255],
+        };
+        let bridge = AuthorityBridge::new(&path, BridgeLimits::default());
+        let gate = bridge.interaction();
+        let stop = Arc::new(AtomicBool::new(false));
+        let gui = {
+            let bridge = bridge.clone();
+            let stop = Arc::clone(&stop);
+            let path = path.clone();
+            std::thread::spawn(move || {
+                let session = Session::open(&path, settings).expect("the window's session");
+                while !stop.load(Ordering::SeqCst) {
+                    bridge.poll(|request| match request {
+                        BridgeRequest::Attach { principal } => match session.attach(principal) {
+                            Ok(handle) => BridgeReply::Handle(handle),
+                            Err(error) => BridgeReply::Refused(error),
+                        },
+                        BridgeRequest::Read { handle } => match session.scoped_view(&handle) {
+                            Ok(view) => BridgeReply::Read(view),
+                            Err(error) => BridgeReply::Refused(error),
+                        },
+                        _ => BridgeReply::Refused(
+                            concat_project::authority::AuthorityError::Unauthorized,
+                        ),
+                    });
+                    std::thread::yield_now();
+                }
+            })
+        };
+
+        let (api, _scratch, _events) = api();
+        let mut api = api.with_bridge(bridge);
+        let handle = match ok(api.dispatch(Request::DocumentAttach { path: path.clone() })) {
+            Reply::AuthorityHandle(handle) => handle,
+            _ => panic!("not a handle"),
+        };
+        let read = match ok(api.dispatch(Request::DocumentRead {
+            path: path.clone(),
+            handle: handle.clone(),
+        })) {
+            Reply::AuthorityRead(view) => view,
+            _ => panic!("not a read"),
+        };
+        assert_eq!(read.revision, 0);
+        assert_eq!(read.clips.len(), 0);
+
+        let guard = gate.begin();
+        let busy = err(api.dispatch(Request::DocumentRead {
+            path: path.clone(),
+            handle: handle.clone(),
+        }));
+        assert_eq!(busy.code, ErrorCode::Busy);
+        drop(guard);
+
+        api.bridge().expect("a bridge").close();
+        let closed = err(api.dispatch(Request::DocumentRead { path, handle }));
+        assert_eq!(closed.code, ErrorCode::Refused);
+        assert!(
+            closed.message.contains("session changed"),
+            "a closed bridge is a session change, not a missing project: {closed}"
+        );
+        stop.store(true, Ordering::SeqCst);
+        gui.join().expect("the window thread");
+    }
+    #[test]
+    fn module_operations_journey_over_dispatch() {
+        use concat_project::modules::{Limits as ModuleLimits, PublishTarget, parse_definition};
+        let (mut api, _scratch, _events) = api();
+        let discovery = match ok(api.dispatch(Request::ModuleDiscover)) {
+            Reply::ModuleDiscovery(text) => text,
+            _other => panic!("discovery: not a discovery reply"),
+        };
+        assert!(discovery.contains("shape.rectangle"), "{discovery}");
+        assert!(discovery.contains("\"evaluation\":false"), "{discovery}");
+
+        let handle = match ok(api.dispatch(Request::ModuleAttach)) {
+            Reply::ModuleHandle(handle) => handle,
+            _other => panic!("attach: not a module handle"),
+        };
+        assert_eq!(handle.principal, Principal::Owner);
+
+        let tile = parse_definition(
+            r#"{"schemaVersion":1,"parameters":[],"surfaces":[{"id":"tile","width":{"kind":"literal","value":100},"height":{"kind":"literal","value":100}}],"nodes":[{"kind":"surface.input","id":"surf","version":1,"surfaceId":"tile"},{"kind":"shape.rectangle","id":"rect","version":1,"surfaceId":"tile","inputs":{"surface":{"kind":"nodeOutput","node":"surf","port":"value"},"x":{"kind":"literalScalar","value":0,"unit":"px"},"y":{"kind":"literalScalar","value":0,"unit":"px"},"width":{"kind":"literalScalar","value":100,"unit":"px"},"height":{"kind":"literalScalar","value":100,"unit":"px"},"fill":{"kind":"literalColor","rgba":[1,0,0,1]}}}],"outputs":[{"id":"pic","node":"rect","port":"value","ty":{"kind":"picture","surfaceId":"tile"}}]}"#,
+            &ModuleLimits::default(),
+        )
+        .unwrap();
+        let draft = match ok(api.dispatch(Request::ModuleCreateDraft {
+            handle: handle.clone(),
+            definition: tile.clone(),
+            resolver: Default::default(),
+        })) {
+            Reply::ModuleDraft(draft) => draft,
+            _other => panic!("create: not a draft reply"),
+        };
+        let evidence = match ok(api.dispatch(Request::ModuleValidateDraft {
+            handle: handle.clone(),
+            draft: draft.clone(),
+            resolver: Default::default(),
+        })) {
+            Reply::ModuleEvidence(evidence) => evidence,
+            _other => panic!("validate: not evidence"),
+        };
+        let target = PublishTarget {
+            scope: "team".into(),
+            label: "tile".into(),
+            audience: [Principal::Owner].into_iter().collect(),
+        };
+        let receipt = match ok(api.dispatch(Request::ModulePublish {
+            handle: handle.clone(),
+            draft: draft.clone(),
+            evidence: evidence.clone(),
+            target,
+            operation_id: "api-1".into(),
+            task_id: None,
+            resolver: Default::default(),
+        })) {
+            Reply::ModuleReceipt(receipt) => receipt,
+            _other => panic!("publish: not a receipt"),
+        };
+        assert_eq!(receipt.definition_digest, tile.digest());
+        let record = match ok(api.dispatch(Request::ModuleReadPublished {
+            handle,
+            digest: tile.digest(),
+        })) {
+            Reply::ModulePublished(record) => record,
+            _other => panic!("read published: not a record"),
+        };
+        assert_eq!(record.label, "tile");
+    }
+
+    #[test]
+    fn module_read_of_unknown_digest_leaks_nothing() {
+        let (mut api, _scratch, _events) = api();
+        let handle = match ok(api.dispatch(Request::ModuleAttach)) {
+            Reply::ModuleHandle(handle) => handle,
+            _other => panic!("attach: not a module handle"),
+        };
+        let unknown = "e".repeat(64);
+        let refused = err(api.dispatch(Request::ModuleReadPublished {
+            handle,
+            digest: unknown.clone(),
+        }));
+        // Same answer shape as any unreadable digest: nothing about what
+        // exists, and the guessed digest is not echoed back as a oracle.
+        assert_eq!(refused.code, ErrorCode::NotFound);
+        assert!(!refused.message.contains(&unknown), "{}", refused.message);
+    }
+    #[test]
+    fn module_existing_but_unreadable_matches_unknown() {
+        use concat_project::modules::{Limits as ModuleLimits, PublishTarget, parse_definition};
+        let (mut api, _scratch, _events) = api();
+        let handle = match ok(api.dispatch(Request::ModuleAttach)) {
+            Reply::ModuleHandle(handle) => handle,
+            _other => panic!("attach: not a module handle"),
+        };
+        let tile = parse_definition(
+            r#"{"schemaVersion":1,"parameters":[],"surfaces":[{"id":"tile","width":{"kind":"literal","value":100},"height":{"kind":"literal","value":100}}],"nodes":[{"kind":"surface.input","id":"surf","version":1,"surfaceId":"tile"},{"kind":"shape.rectangle","id":"rect","version":1,"surfaceId":"tile","inputs":{"surface":{"kind":"nodeOutput","node":"surf","port":"value"},"x":{"kind":"literalScalar","value":0,"unit":"px"},"y":{"kind":"literalScalar","value":0,"unit":"px"},"width":{"kind":"literalScalar","value":100,"unit":"px"},"height":{"kind":"literalScalar","value":100,"unit":"px"},"fill":{"kind":"literalColor","rgba":[1,0,0,1]}}}],"outputs":[{"id":"pic","node":"rect","port":"value","ty":{"kind":"picture","surfaceId":"tile"}}]}"#,
+            &ModuleLimits::default(),
+        )
+        .unwrap();
+        let draft = match ok(api.dispatch(Request::ModuleCreateDraft {
+            handle: handle.clone(),
+            definition: tile.clone(),
+            resolver: Default::default(),
+        })) {
+            Reply::ModuleDraft(draft) => draft,
+            _other => panic!("create: not a draft reply"),
+        };
+        let evidence = match ok(api.dispatch(Request::ModuleValidateDraft {
+            handle: handle.clone(),
+            draft: draft.clone(),
+            resolver: Default::default(),
+        })) {
+            Reply::ModuleEvidence(evidence) => evidence,
+            _other => panic!("validate: not evidence"),
+        };
+        // Published for somebody else only: even the publishing owner,
+        // not being in the audience, reads it as unknown.
+        ok(api.dispatch(Request::ModulePublish {
+            handle: handle.clone(),
+            draft,
+            evidence,
+            target: PublishTarget {
+                scope: "team".into(),
+                label: "theirs".into(),
+                audience: [Principal::Delegated("other".into())].into_iter().collect(),
+            },
+            operation_id: "api-other".into(),
+            task_id: None,
+            resolver: Default::default(),
+        }));
+        let existing = err(api.dispatch(Request::ModuleReadPublished {
+            handle: handle.clone(),
+            digest: tile.digest(),
+        }));
+        let unknown = err(api.dispatch(Request::ModuleReadPublished {
+            handle,
+            digest: "f".repeat(64),
+        }));
+        assert_eq!(existing, unknown);
+    }
+
+    /// A request as a caller writes it, and how it is answered.
+    fn asked(api: &mut Api, method: &str, params: serde_json::Value) -> Result<Reply, ApiError> {
+        let line =
+            serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        let call = crate::rpc::Call::parse(&line.to_string()).map_err(|(_, error)| error)?;
+        match api.dispatch(call.request) {
+            Response::Result(reply) => Ok(reply),
+            Response::Error(error) => Err(error),
+        }
+    }
+
+    /// The reply to one `module.*` request of the owner as JSON, or its error.
+    fn module(
+        api: &mut Api,
+        method: &str,
+        mut params: serde_json::Value,
+    ) -> Result<serde_json::Value, ApiError> {
+        let Ok(Reply::ModuleHandle(handle)) = asked(api, "module.attach", serde_json::json!({}))
+        else {
+            panic!("attach: not a module handle");
+        };
+        params["handle"] = serde_json::to_value(handle).unwrap();
+        let reply = asked(api, &format!("module.{method}"), params)?;
+        Ok(serde_json::to_value(reply).unwrap())
+    }
+
+    /// Drafts, validates and publishes `definition` for `audience`; `label` is
+    /// the operation too. The reply is the draft and its evidence.
+    fn publish_module(
+        api: &mut Api,
+        definition: &serde_json::Value,
+        label: &str,
+        audience: serde_json::Value,
+    ) -> Result<[serde_json::Value; 2], ApiError> {
+        use serde_json::json;
+        let draft = module(api, "createDraft", json!({ "definition": definition }))?;
+        let evidence = module(api, "validateDraft", json!({ "draft": draft }))?;
+        let target = json!({"scope": "team", "label": label, "audience": audience});
+        let params =
+            json!({"draft": draft, "evidence": evidence, "target": target, "operationId": label});
+        module(api, "publish", params)?;
+        Ok([draft, evidence])
+    }
+
+    // spectra-scenario: module-authoring / Own published module is reused
+    // spectra-scenario: module-authoring / Wider audience than a dependency allows
+    #[test]
+    fn a_published_module_is_called_published_and_packaged() {
+        use serde_json::{Value, json};
+        let scenes: Value =
+            serde_json::from_str(include_str!("fixtures/module_calls.json")).unwrap();
+        for kind in ["compound.call", "compound.timedCall", "compound.repeat"] {
+            let (mut api, _scratch, _events) = api();
+            let [child, _] =
+                publish_module(&mut api, &scenes[kind]["child"], "child", json!(["owner"]))
+                    .unwrap();
+            let child = child["digest"].as_str().unwrap();
+            let parent = scenes[kind]["parent"].to_string().replace("CHILD", child);
+            let parent: Value = serde_json::from_str(&parent).unwrap();
+            let wide = json!(["owner", {"delegated": "w1"}]);
+            let refused = publish_module(&mut api, &parent, "wide", wide).unwrap_err();
+            assert_eq!(refused.code, ErrorCode::Unauthorized, "{kind}: {refused}");
+            assert_eq!(
+                refused.message,
+                format!(
+                    "not readable by all of the target audience: {child} (delegated:w1); publish to a narrower audience, or publish a changed copy of each to this audience (publishing the same digest again never widens it)"
+                )
+            );
+            let [draft, _] = publish_module(&mut api, &parent, "parent", json!(["owner"]))
+                .unwrap_or_else(|e| panic!("{kind}: {e}"));
+            let digest = &draft["digest"];
+            let record = module(&mut api, "readPublished", json!({ "digest": digest })).unwrap();
+            assert_eq!(record["label"], "parent", "the refused one left no record");
+            let held = |of: &Value| {
+                of["closure"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(held(&record), [child]);
+            let staged = module(&mut api, "prepareDelivery", json!({ "digest": digest })).unwrap();
+            let text = module(&mut api, "deliver", json!({ "deliveryId": staged })).unwrap();
+            let opened = module(&mut api, "openPackage", json!({ "text": text })).unwrap();
+            assert_eq!(opened["definition"], record["definition"]);
+            assert_eq!(opened["closure"], record["closure"]);
+        }
+    }
+
+    /// Published for others only, a module is to its own publisher as one that
+    /// does not exist; and which one is missing is told.
+    // spectra-scenario: module-authoring / Wider audience than a dependency allows
+    #[test]
+    fn a_missing_module_is_named_whether_or_not_it_exists() {
+        use serde_json::{Value, json};
+        let scenes: Value =
+            serde_json::from_str(include_str!("fixtures/module_calls.json")).unwrap();
+        let (mut api, _scratch, _events) = api();
+        let child = &scenes["compound.call"]["child"];
+        let [hidden, _] =
+            publish_module(&mut api, child, "child", json!([{"delegated": "w1"}])).unwrap();
+        for digest in [hidden["digest"].as_str().unwrap(), &"f".repeat(64)] {
+            let parent = scenes["compound.call"]["parent"].to_string();
+            let parent: Value = serde_json::from_str(&parent.replace("CHILD", digest)).unwrap();
+            let refused = module(&mut api, "createDraft", json!({ "definition": parent }));
+            let refused = refused.unwrap_err();
+            assert_eq!(refused.code, ErrorCode::Refused);
+            assert_eq!(
+                refused.message,
+                format!(
+                    "missingDependency: nothing you can read has the digest {digest}; attach or publish the definition, or ingest the resource (publishing a digest again does not change who can read it)"
+                )
+            );
+        }
+    }
+
+    /// Two groups of six modules and five principals without a right, as long
+    /// as they come: the message arrives as the kernel made it.
+    #[test]
+    fn a_refusal_of_many_modules_arrives_whole() {
+        use serde_json::{Value, json};
+        let scenes: Value =
+            serde_json::from_str(include_str!("fixtures/module_calls.json")).unwrap();
+        let made: Vec<Value> = (0..12)
+            .map(|at| {
+                let mut child = scenes["compound.call"]["child"].clone();
+                child["surfaces"][0]["width"]["value"] = json!(20 + at);
+                child
+            })
+            .collect();
+        // Where the owner published all of them, for the evidence alone.
+        let (mut other, _scratch, _events) = api();
+        let mut digests = Vec::new();
+        for (at, child) in made.iter().enumerate() {
+            let [draft, _] =
+                publish_module(&mut other, child, &format!("c{at}"), json!(["owner"])).unwrap();
+            digests.push(draft["digest"].as_str().unwrap().to_owned());
+        }
+        let mut parent = scenes["compound.call"]["parent"].clone();
+        let nodes = parent["nodes"].as_array_mut().unwrap();
+        let call = nodes.remove(1);
+        nodes.extend(digests.iter().enumerate().map(|(at, digest)| {
+            let mut call = call.clone();
+            let id = if at == 0 {
+                "inner".to_owned()
+            } else {
+                format!("inner{at}")
+            };
+            (call["id"], call["definitionDigest"]) = (json!(id), json!(digest));
+            call
+        }));
+        let [_, evidence] = publish_module(&mut other, &parent, "all", json!(["owner"])).unwrap();
+
+        let (mut api, _scratch, _events) = api();
+        for (at, child) in made[6..].iter().enumerate() {
+            publish_module(&mut api, child, &format!("c{at}"), json!(["owner"])).unwrap();
+        }
+        let attached: serde_json::Map<String, Value> =
+            digests.iter().cloned().zip(made).take(6).collect();
+        let ids: Vec<String> = (0..5)
+            .map(|at| format!("{at}{}{at}", "x".repeat(5000)))
+            .collect();
+        let mut audience: Vec<Value> = ids.iter().map(|id| json!({ "delegated": id })).collect();
+        audience.push(json!("owner"));
+        let params = json!({"definition": parent, "resolver": attached});
+        let draft = module(&mut api, "createDraft", params).unwrap();
+        let refused = module(
+            &mut api,
+            "publish",
+            json!({"draft": draft, "evidence": evidence,
+            "target": {"scope": "team", "label": "all", "audience": audience},
+            "operationId": "all", "resolver": attached}),
+        )
+        .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Unauthorized);
+
+        let x = "x".repeat(61);
+        let lacking = format!("(delegated:0{x}...{x}0, delegated:1{x}...{x}1 and 3 more)");
+        let four = |digests: &mut [String], after: &str| {
+            digests.sort();
+            let named: Vec<String> = digests[..4]
+                .iter()
+                .map(|digest| format!("{digest}{after}"))
+                .collect();
+            format!("{} and 2 more", named.join(", "))
+        };
+        let (unknown, narrow) = digests.split_at_mut(6);
+        let (unknown, narrow) = (four(unknown, ""), four(narrow, &format!(" {lacking}")));
+        assert_eq!(
+            refused.message,
+            format!(
+                "not first published by you, or not readable by you: {unknown}; publish each, or change it so it gets a new digest and publish that (publishing a digest again changes neither its publisher nor its readers); not readable by all of the target audience: {narrow}; publish to a narrower audience, or publish a changed copy of each to this audience (publishing the same digest again never widens it)"
+            )
+        );
+    }
+
+    // spectra-scenario: composition-evaluation / Structural validity is insufficient
+    #[test]
+    fn a_module_refusal_says_its_code_the_node_and_the_limit() {
+        use serde_json::json;
+        let (mut api, _scratch, _events) = api();
+        let Ok(Reply::ModuleHandle(handle)) = asked(&mut api, "module.attach", json!({})) else {
+            panic!("attach: not a module handle");
+        };
+        let mut create = |nodes: serde_json::Value| {
+            let made = asked(
+                &mut api,
+                "module.createDraft",
+                json!({"handle": handle, "definition": {"schemaVersion": 1,
+                "nodes": nodes, "outputs": [{"id": "o", "node": "n", "port": "value", "ty": {"kind": "scalar", "unit": "px"}}]}}),
+            );
+            made.map(|_| ())
+                .map_err(|error| (error.code, error.message))
+        };
+        let curve = |version: u32, keys: usize| {
+            let key = |at: usize| json!({"at": at as f64 / 1000.0, "value": 1, "ease": {"tag": "linear"}});
+            json!({"kind": "scalar.curve", "id": "n", "version": version, "unit": "px", "inputs": {},
+                "keys": (0..keys).map(key).collect::<Vec<_>>()})
+        };
+        assert_eq!(create(json!([curve(2, 256)])), Ok(()));
+        let literal = |id: usize| json!({"kind": "literal.scalar", "id": format!("n{id}"), "version": 1, "value": 1, "unit": "px"});
+        let long = "x".repeat(1_000_000);
+        let (invalid, refused) = (ErrorCode::Invalid, ErrorCode::Refused);
+        for (nodes, code, led, named) in [
+            (
+                json!([curve(2, 257)]),
+                invalid,
+                "resourceLimit",
+                &["curvePoints", "256"][..],
+            ),
+            (
+                (0..257).map(literal).collect(),
+                invalid,
+                "resourceLimit",
+                &["nodes", "256"],
+            ),
+            (
+                json!([curve(1, 1)]),
+                refused,
+                "unsupportedCapability",
+                &["node n", "scalar.curve@1"],
+            ),
+            (
+                json!([{"kind": "effect.glow", "id": "n", "version": 1}]),
+                invalid,
+                "unknownNodeKind",
+                &["node n", "effect.glow"],
+            ),
+            (
+                json!([{"kind": long, "id": "n", "version": 1}]),
+                invalid,
+                "unknownNodeKind",
+                &["node n"],
+            ),
+            (
+                json!([{"kind": "literal.scalar", "id": "n", "version": 1, "value": 1, "unit": long}]),
+                invalid,
+                "invalidDefinition",
+                &["node n"],
+            ),
+            (
+                json!([{"kind": "scalar.curve", "id": "n", "version": 2, "unit": "px", "inputs": {}, "keys": []}]),
+                invalid,
+                "invalidValue",
+                &["node n"],
+            ),
+        ] {
+            let (got, message) = create(nodes).unwrap_err();
+            assert_eq!(got, code, "{message}");
+            assert!(
+                message.starts_with(&format!("{led}: ")) && message.len() <= 4096,
+                "{message}"
+            );
+            assert!(named.iter().all(|part| message.contains(part)), "{message}");
+        }
+        // Only a full workspace is busy: it may have room again later.
+        let most = concat_project::modules::Limits::default().max_snapshots;
+        for _ in 1..most {
+            assert_eq!(create(json!([curve(2, 1)])), Ok(()));
+        }
+        let (code, message) = create(json!([curve(2, 1)])).unwrap_err();
+        assert_eq!(code, ErrorCode::Busy, "{message}");
+        assert!(
+            message.starts_with("resourceLimit: ") && message.contains("snapshots"),
+            "{message}"
+        );
+        // What another caller holds stays out of every message.
+        for (error, text) in [
+            (
+                ModuleError::ScopeViolation,
+                "the caller is not authorized for this module entry",
+            ),
+            (ModuleError::NotReadable, "not readable"),
+            (
+                ModuleError::MissingDependency("d".repeat(64)),
+                "missingDependency: nothing you can read has the digest \
+                 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd; attach or \
+                 publish the definition, or ingest the resource (publishing a digest again does not \
+                 change who can read it)",
+            ),
+            (
+                ModuleError::AssetMismatch("secret".into()),
+                "a definition or resource does not match the digest or descriptor it is given under",
+            ),
+        ] {
+            assert_eq!(Api::module_refused(error).message, text);
+        }
+    }
+
+    /// The descriptor of a resource and the lists of a package, in each form
+    /// serde would let through.
+    #[test]
+    fn a_descriptor_and_a_package_have_one_form() {
+        use serde_json::json;
+        let (mut api, _scratch, _events) = api();
+        let Ok(Reply::ModuleHandle(handle)) = asked(&mut api, "module.attach", json!({})) else {
+            panic!("attach: not a module handle");
+        };
+        let clip = json!({"id": "clip", "blobDigest": "67905ad3cc2dd52b1f5f6a6d2814de0396618b29b4238b9af5207aeb69936e6d", "kind": "blob", "packing": "allowed"});
+        let mut ingest = |descriptor: &serde_json::Value, bytes: &str| {
+            let params = json!({"handle": handle, "descriptor": descriptor, "bytesHex": bytes});
+            let made = asked(&mut api, "module.ingestResource", params);
+            made.map(|_| ())
+                .map_err(|error| (error.code, error.message))
+        };
+        for bytes in ["636c6970", "636C6970"] {
+            assert_eq!(ingest(&clip, bytes), Ok(()));
+        }
+        for (field, value) in [
+            ("kind", json!({"blob": null})),
+            ("kind", json!({"blob": {}})),
+            ("kind", json!(0)),
+            ("packing", json!({"allowed": null})),
+            ("packing", json!({"allowed": {}})),
+            ("", json!(["clip", clip["blobDigest"], "blob", "allowed"])),
+            ("", json!(null)),
+        ] {
+            let mut descriptor = clip.clone();
+            if field.is_empty() {
+                descriptor = value.clone();
+            } else {
+                descriptor[field] = value.clone();
+            }
+            let (code, message) =
+                ingest(&descriptor, "636c6970").expect_err(&descriptor.to_string());
+            assert_eq!(code, ErrorCode::Invalid, "{message}");
+            assert!(
+                message.starts_with("invalidDefinition: descriptor: "),
+                "{message}"
+            );
+            assert!(message.contains(field), "{field}: {message}");
+        }
+        let empty = json!({"schemaVersion": 1, "requiredFeatures": [], "definition": {"schemaVersion": 1},
+            "closure": [], "resources": []});
+        let mut open = |package: &serde_json::Value| {
+            let params = json!({"handle": handle, "text": package.to_string()});
+            let made = asked(&mut api, "module.openPackage", params);
+            made.map(|_| ())
+                .map_err(|error| (error.code, error.message))
+        };
+        assert_eq!(open(&empty), Ok(()));
+        for list in ["closure", "resources"] {
+            for value in [json!(null), json!(true), json!(0), json!(""), json!({})] {
+                let mut package = empty.clone();
+                package[list] = value;
+                let (code, message) = open(&package).expect_err(&package.to_string());
+                assert_eq!(code, ErrorCode::Invalid, "{message}");
+                assert!(
+                    message.starts_with(&format!("invalidDefinition: {list}: ")),
+                    "{message}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn node_schema_answers_for_every_kind_without_the_schema_feature() {
+        use serde_json::json;
+        let (mut api, _scratch, _events) = api();
+        let kinds = concat_project::modules::registry_index();
+        let names = kinds.iter().map(|entry| entry.kind.as_str());
+        for name in names.chain(["definition", "editOps"]) {
+            let Ok(Reply::ModuleDiscovery(text)) =
+                asked(&mut api, "module.nodeSchema", json!({"kind": name}))
+            else {
+                panic!("{name}: no schema");
+            };
+            eprintln!("node_schema {name}: {} bytes", text.len());
+            assert!(
+                serde_json::from_str::<serde_json::Value>(&text).unwrap()["description"]
+                    .is_string(),
+                "{name}"
+            );
+        }
+        let Err(refused) = asked(
+            &mut api,
+            "module.nodeSchema",
+            json!({"kind": "effect.glow"}),
+        ) else {
+            panic!("a schema for no kind");
+        };
+        assert_eq!(refused.code, ErrorCode::Invalid);
+        assert!(
+            refused.message.starts_with("unknownNodeKind: ")
+                && refused.message.contains("effect.glow"),
+            "{refused}"
+        );
     }
 }

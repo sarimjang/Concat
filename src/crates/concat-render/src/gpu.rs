@@ -272,7 +272,7 @@ fn fs_darken(in: VsOut) -> @location(0) vec4<f32> {
 /// one, between the upload and the one conversion to eight bits at the
 /// end (see `resolve`). Uploaded frames are converted into it on the GPU
 /// as they arrive (see `upload`).
-const WORK: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const WORK: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// What a texture in the pool costs a pixel, in [`WORK`].
 const WORK_BYTES: u64 = 8;
@@ -948,7 +948,7 @@ impl WgpuCompositor {
     /// It blocks on the adapter and device requests. A caller that already
     /// holds a device hands it to [`WgpuCompositor::with_device`] instead.
     pub fn new() -> Option<Self> {
-        Self::own_api_first(false)
+        Opened::own_api_first(false).map(Self::on)
     }
 
     /// A compositor on the machine's software adapter alone - WARP on
@@ -956,13 +956,31 @@ impl WgpuCompositor {
     /// has not. For going on with an export whose GPU has died under it
     /// (#223): slower, and nothing left to lose.
     pub fn software() -> Option<Self> {
-        Self::own_api_first(true)
+        Opened::own_api_first(true).map(Self::on)
     }
 
+    fn on(opened: Opened) -> Self {
+        let mut compositor = Self::drawing_in(opened.device, opened.queue, opened.work);
+        compositor.uncaught = opened.uncaught;
+        compositor
+    }
+}
+
+/// A device opened to draw on, by the compositor or for pictures.
+pub(crate) struct Opened {
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    /// What it can draw and blend in: [`WORK`], or the fallback.
+    pub(crate) work: wgpu::TextureFormat,
+    /// How many errors it has reported that no scope caught.
+    pub(crate) uncaught: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Opened {
     /// [`WgpuCompositor::new`]'s order of asking: the platform's own API,
     /// then every API wgpu was built with. `software_only` leaves the
     /// hardware adapters out.
-    fn own_api_first(software_only: bool) -> Option<Self> {
+    pub(crate) fn own_api_first(software_only: bool) -> Option<Self> {
         // CONCAT_GPU=software - set by hand, or by a safe start after a
         // launch the GPU's driver killed - keeps the compositor off the GPU
         // too, so an export or a card does not meet that driver either.
@@ -992,7 +1010,7 @@ impl WgpuCompositor {
             .find_map(|backends| Self::on_backends(backends, software_only))
     }
 
-    /// A compositor on the best adapter among `backends`, hardware before
+    /// A device on the best adapter among `backends`, hardware before
     /// software - or software alone - or `None` when none of them opens a
     /// device.
     fn on_backends(backends: wgpu::Backends, software_only: bool) -> Option<Self> {
@@ -1083,12 +1101,17 @@ impl WgpuCompositor {
                 counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 log::error!("the compositor's GPU device on {name} reported an error: {error}");
             }));
-            let mut compositor = Self::drawing_in(device, queue, work);
-            compositor.uncaught = uncaught;
-            Some(compositor)
+            Some(Opened {
+                device,
+                queue,
+                work,
+                uncaught,
+            })
         })
     }
+}
 
+impl WgpuCompositor {
     /// The adapter this compositor's device was opened on - its name, its
     /// kind and its API - for the log line that says what an export drew
     /// on.

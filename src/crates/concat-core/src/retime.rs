@@ -23,6 +23,21 @@
 //! speeds it joins and never dips below the floor; and a stretch cut in two
 //! is still the same cubic, so a split or a trim keeps the curve exactly.
 
+mod enclosure;
+
+pub use enclosure::Enclosure;
+use std::ops::{Add, Div, Mul, Sub};
+
+/// What an area can be worked out in.
+trait Number
+where
+    Self: Copy + From<f64> + Add<Output = Self> + Sub<Output = Self>,
+    Self: Mul<Output = Self> + Div<Output = Self>,
+{
+}
+impl Number for f64 {}
+impl Number for Enclosure {}
+
 /// Speed over a clip, as points joined by straight lines or smooth bends.
 #[derive(Clone, PartialEq, Debug)]
 pub struct SpeedCurve {
@@ -119,15 +134,15 @@ impl SpeedCurve {
 
     /// The ends of stretch `index`: width, speeds and, for a smooth curve,
     /// the slopes scaled to the stretch (speed per unit of `u`).
-    fn ends(&self, index: usize) -> (f64, f64, f64, Option<(f64, f64)>) {
+    fn ends<N: Number>(&self, index: usize) -> (N, N, N, Option<(N, N)>) {
         let (x0, v0) = self.points[index];
         let (x1, v1) = self.points[index + 1];
-        let width = x1 - x0;
-        let slopes = self
-            .slopes
-            .as_ref()
-            .map(|slopes| (slopes[index] * width, slopes[index + 1] * width));
-        (width, v0, v1, slopes)
+        let width = N::from(x1) - x0.into();
+        let slopes = self.slopes.as_ref().map(|slopes| {
+            let scaled = |slope: f64| N::from(slope) * width;
+            (scaled(slopes[index]), scaled(slopes[index + 1]))
+        });
+        (width, v0.into(), v1.into(), slopes)
     }
 
     /// Speed at `x`, a fraction of the clip's length.
@@ -137,7 +152,7 @@ impl SpeedCurve {
         }
         let x = x.clamp(0.0, 1.0);
         let (index, u) = self.stretch(x);
-        let (_, v0, v1, slopes) = self.ends(index);
+        let (_, v0, v1, slopes) = self.ends::<f64>(index);
         match slopes {
             Some((m0, m1)) => {
                 let (u2, u3) = (u * u, u * u * u);
@@ -157,7 +172,7 @@ impl SpeedCurve {
             return 0.0;
         }
         let (index, u) = self.stretch(x);
-        let (width, v0, v1, slopes) = self.ends(index);
+        let (width, v0, v1, slopes) = self.ends::<f64>(index);
         if width <= 0.0 {
             return 0.0;
         }
@@ -176,19 +191,20 @@ impl SpeedCurve {
 
     /// The area under stretch `index` from its start to `u` of the way
     /// along it.
-    fn area(&self, index: usize, u: f64) -> f64 {
+    fn area<N: Number>(&self, index: usize, u: N) -> N {
         let (width, v0, v1, slopes) = self.ends(index);
+        let [two, three, four] = [2.0, 3.0, 4.0].map(N::from);
         let shape = match slopes {
             // The integrals of the four Hermite basis functions.
             Some((m0, m1)) => {
                 let (u2, u3, u4) = (u * u, u * u * u, u * u * u * u);
-                (u - u3 + u4 / 2.0) * v0
-                    + (u4 / 4.0 - 2.0 * u3 / 3.0 + u2 / 2.0) * m0
-                    + (u3 - u4 / 2.0) * v1
-                    + (u4 / 4.0 - u3 / 3.0) * m1
+                (u - u3 + u4 / two) * v0
+                    + (u4 / four - two * u3 / three + u2 / two) * m0
+                    + (u3 - u4 / two) * v1
+                    + (u4 / four - u3 / three) * m1
             }
             // The trapezoid up to `u`.
-            None => u * (v0 + (v0 + (v1 - v0) * u)) / 2.0,
+            None => u * (v0 + (v0 + (v1 - v0) * u)) / two,
         };
         width * shape
     }
@@ -215,6 +231,38 @@ impl SpeedCurve {
             }
         }
         total
+    }
+
+    /// The exact area up to each number in `x`, and what
+    /// [`SpeedCurve::consumed`] gives for it: the same steps, over
+    /// enclosures.
+    pub fn consumed_within(&self, x: Enclosure) -> Enclosure {
+        let mut total = Enclosure::from(0.0);
+        for (index, pair) in self.points.windows(2).enumerate() {
+            let (x0, x1) = (pair[0].0, pair[1].0);
+            if x.high <= x0 {
+                break;
+            }
+            if x1 > x0 {
+                let u = (x - x0.into()) / (Enclosure::from(x1) - x0.into());
+                let held = [u.low, u.high].map(|end| end.clamp(0.0, 1.0));
+                total = total + self.area(index, Enclosure::around(&held));
+            }
+        }
+        total
+    }
+
+    /// Every speed it runs at, from below the least to above the greatest:
+    /// a bend stays between its control values.
+    pub fn speeds(&self) -> Enclosure {
+        let mut ends: Vec<f64> = self.points.iter().map(|point| point.1).collect();
+        for index in 0..self.points.len().saturating_sub(1) {
+            if let (_, v0, v1, Some((m0, m1))) = self.ends::<Enclosure>(index) {
+                let [first, last] = [v0 + m0 / 3.0.into(), v1 - m1 / 3.0.into()];
+                ends.extend([first.low, first.high, last.low, last.high]);
+            }
+        }
+        Enclosure::around(&ends)
     }
 
     /// Where in the clip, as a fraction of its length, `consumed` of the
@@ -514,5 +562,44 @@ mod tests {
                 assert!((curve.consumed(x) - consumed).abs() < 1e-12);
             }
         }
+    }
+
+    /// To the bit, what each function gave before an area could also be
+    /// worked out over an [`Enclosure`].
+    #[test]
+    fn no_value_of_a_curve_has_moved() {
+        let next = 0.5_f64.next_up();
+        let made = |points: &[(f64, f64)], slopes: Option<&[f64]>| {
+            SpeedCurve::with_slopes(points, slopes).unwrap()
+        };
+        let curves = [
+            made(&[(0.0, 1.0), (1.0, 1.0)], None),
+            made(&[(0.0, 0.0625), (0.3, 16.0), (1.0, 0.1)], None),
+            made(&[(0.2, 1.0), (0.5, 1.0), (0.5, 4.0), (0.7, 3.0)], None),
+            made(&[(0.0, 1.0), (0.5, 1.0), (next, 16.0), (1.0, 16.0)], None),
+            made(&[(0.0, 1.0), (1.0, 3.0)], Some(&[0.0, 0.0])),
+            made(
+                &[(0.0, 0.7), (0.1, 5.3), (0.9, 5.4), (1.0, 0.2)],
+                Some(&[9.0, 0.1, 0.0, -30.0]),
+            ),
+        ];
+        let mut all = 0_u64;
+        let mut count = 0;
+        let mut see = |value: f64| {
+            all = (all ^ value.to_bits()).wrapping_mul(0x0100_0000_01b3);
+            all ^= all >> 29;
+            count += 1;
+        };
+        for curve in &curves {
+            see(curve.mean());
+            let grid = (-3..=1000).map(|step| f64::from(step) / 997.0);
+            for x in grid.chain([next, 0.5, 1e-300, 1.0_f64.next_down()]) {
+                see(curve.consumed(x));
+                see(curve.speed_at(x));
+                see(curve.slope_at(x));
+                see(curve.fraction_at_consumed(x * curve.mean()));
+            }
+        }
+        assert_eq!((count, all), (24_198, 18_389_554_921_419_157_424));
     }
 }

@@ -27,13 +27,22 @@
 
 use concat_host::export::Progress;
 use concat_host::media::MediaSummary;
+use concat_host::module_workspace::ModuleHandle;
 use concat_host::session::EditorView;
 use concat_host::templates::TemplateInfo;
 use concat_host::{AppDirs, ProjectInfo};
 use concat_project::Command;
+use concat_project::authority::{
+    DocumentHandle, Intent, PreparedView, Principal, Receipt, RevokeOutcome, ScopedView,
+};
 use concat_project::model::VideoSettings;
+use concat_project::modules::{
+    Access, Definition, DraftHandle, EditOp, PublishReceipt, PublishTarget, PublishedRecord,
+    ResourceDescriptor, ValidationEvidence, read_descriptor,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// The version of this contract. Bumped when a method's shape changes in a
 /// way a caller written against the previous one would misread; adding a
@@ -78,14 +87,14 @@ pub enum Request {
     /// as it stands, edits and all.
     #[serde(rename = "project.open")]
     ProjectOpen {
-        /// The project folder.
+        /// Project folder.
         path: String,
     },
     /// Closes an open project, saving first when asked. Unsaved edits are
     /// dropped otherwise.
     #[serde(rename = "project.close")]
     ProjectClose {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// Whether to write the document before closing.
         #[serde(default)]
@@ -97,19 +106,19 @@ pub enum Request {
     /// The state of an open project.
     #[serde(rename = "project.get")]
     ProjectGet {
-        /// The project folder.
+        /// Project folder.
         path: String,
     },
     /// The document exactly as a save would write it.
     #[serde(rename = "project.document")]
     ProjectDocument {
-        /// The project folder.
+        /// Project folder.
         path: String,
     },
     /// Writes the document to the project folder.
     #[serde(rename = "project.save")]
     ProjectSave {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// A new name for the project, when renaming.
         #[serde(default)]
@@ -118,7 +127,7 @@ pub enum Request {
     /// Sets the active timeline's frame and rate, as an undoable edit.
     #[serde(rename = "project.setVideo")]
     ProjectSetVideo {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The frame and rate.
         video: VideoSettings,
@@ -128,7 +137,7 @@ pub enum Request {
     /// does; a refusal comes back as the sentence the window would show.
     #[serde(rename = "edit.apply")]
     EditApply {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The edit. Boxed because a command is the largest thing a
         /// request carries; the JSON is the command as it is.
@@ -137,13 +146,13 @@ pub enum Request {
     /// Steps the history back one edit.
     #[serde(rename = "edit.undo")]
     EditUndo {
-        /// The project folder.
+        /// Project folder.
         path: String,
     },
     /// Steps the history forward one edit.
     #[serde(rename = "edit.redo")]
     EditRedo {
-        /// The project folder.
+        /// Project folder.
         path: String,
     },
 
@@ -157,7 +166,7 @@ pub enum Request {
     /// on the window does. A path already in the bin is a no-op.
     #[serde(rename = "media.import")]
     MediaImport {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The file to import.
         file: String,
@@ -198,7 +207,7 @@ pub enum Request {
     /// Packs an open project into a new template bundle.
     #[serde(rename = "template.save")]
     TemplateSave {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The template's name.
         name: String,
@@ -215,7 +224,7 @@ pub enum Request {
     /// or anyone waiting for it - is refused as [`ErrorCode::Busy`].
     #[serde(rename = "export.run")]
     ExportRun {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// How to render it.
         #[serde(flatten)]
@@ -250,7 +259,7 @@ pub enum Request {
     /// spec's own `queue` and `release` are not read.
     #[serde(rename = "export.enqueue")]
     ExportEnqueue {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// Releases the project once the jobs are queued. False when absent.
         #[serde(default)]
@@ -264,7 +273,7 @@ pub enum Request {
     /// [`Picture`] otherwise, for a caller on the far side of a socket.
     #[serde(rename = "preview.frame")]
     PreviewFrame {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The timeline instant, in seconds.
         time: f64,
@@ -286,7 +295,7 @@ pub enum Request {
     /// project, its undo history and its unsaved state are left as they were.
     #[serde(rename = "timeline.mapSourceTime")]
     TimelineMapSourceTime {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The bin item the source times are in.
         media_id: String,
@@ -309,7 +318,7 @@ pub enum Request {
     /// Served when `version` lists `transcription`.
     #[serde(rename = "transcription.start")]
     TranscriptionStart {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The bin item whose speech is transcribed.
         media_id: String,
@@ -368,7 +377,7 @@ pub enum Request {
     /// only.
     #[serde(rename = "timeline.chapters")]
     TimelineChapters {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The timeline; the active one when absent.
         #[serde(default)]
@@ -379,7 +388,7 @@ pub enum Request {
     /// project's cache, one page at a time.
     #[serde(rename = "media.frames")]
     MediaFrames {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The bin item, a video.
         media_id: String,
@@ -412,7 +421,7 @@ pub enum Request {
     /// pictures: a background job, asked after with `ocr.status`.
     #[serde(rename = "ocr.start")]
     OcrStart {
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The bin item, a video.
         media_id: String,
@@ -497,6 +506,362 @@ pub enum Request {
         /// The job; the last one started when absent.
         #[serde(default)]
         job: Option<String>,
+    },
+
+    /// Binds a handle to the live document of an open project. The
+    /// principal is the transport's, never a field here: this build has one
+    /// shared token and therefore attaches the owner.
+    #[serde(rename = "document.attach")]
+    DocumentAttach {
+        /// The open project folder.
+        path: String,
+    },
+
+    /// Reads only the clips the handle may reach, never a whole editor view
+    /// or a media path.
+    #[serde(rename = "document.read")]
+    DocumentRead {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle from `document.attach`.
+        handle: DocumentHandle,
+    },
+
+    /// Stages the strict M0 command subset against an immutable snapshot and
+    /// mints a handle bound to caller, epoch, base, intent and dependencies.
+    #[serde(rename = "document.prepare")]
+    DocumentPrepare {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The epoch the handle names.
+        session_epoch: u64,
+        /// The public revision this intent is based on.
+        base_revision: u64,
+        /// The caller's operation id, unique per principal and epoch.
+        operation_id: String,
+        /// What the operation means.
+        intent: Intent,
+        /// The caller's digest, if it computed one; the server recomputes.
+        #[serde(default)]
+        payload_digest: Option<String>,
+    },
+
+    /// Revalidates every precondition and installs the complete prepared
+    /// diff atomically, or returns the original receipt for a retry.
+    #[serde(rename = "document.submit")]
+    DocumentSubmit {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The epoch the handle names.
+        session_epoch: u64,
+        /// The public revision this intent is based on.
+        base_revision: u64,
+        /// The caller's operation id.
+        operation_id: String,
+        /// What the operation means.
+        intent: Intent,
+        /// The caller's digest, if it computed one.
+        #[serde(default)]
+        payload_digest: Option<String>,
+        /// A handle from `document.prepare`, when one was prepared.
+        #[serde(default)]
+        prepared: Option<String>,
+    },
+
+    /// Reads one own-operation's minimal outcome.
+    #[serde(rename = "document.operation")]
+    DocumentOperation {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The operation id to look up.
+        operation_id: String,
+    },
+
+    /// Cancels one operation, or reserves a tombstone before admission.
+    #[serde(rename = "document.cancel")]
+    DocumentCancel {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The operation id to cancel.
+        operation_id: String,
+    },
+
+    /// Revokes a task authorization. Committed operations stay committed.
+    #[serde(rename = "document.revoke")]
+    DocumentRevoke {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The task grant to revoke.
+        task_id: String,
+    },
+
+    /// Undoes one top receipt as its own operation identity.
+    #[serde(rename = "document.undo")]
+    DocumentUndo {
+        /// The open project folder.
+        path: String,
+        /// The caller's handle.
+        handle: DocumentHandle,
+        /// The receipt to undo; it must be the top of history.
+        target: Receipt,
+        /// The undo's own operation id.
+        operation_id: String,
+    },
+    /// Binds the transport-authenticated principal to the module
+    /// workspace. Identity comes from the transport, never a field. The
+    /// whole reply is the `handle` of every operation that takes one. From
+    /// there a module is published by `createDraft`, `validateDraft` and
+    /// `publish`.
+    #[serde(rename = "module.attach")]
+    ModuleAttach,
+
+    /// The module registry index, capability boundaries and limits.
+    #[serde(rename = "module.discover")]
+    ModuleDiscover,
+
+    /// Creates one immutable module draft. Needs the `submit` entry.
+    #[serde(rename = "module.createDraft")]
+    ModuleCreateDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The definition to snapshot.
+        definition: Definition,
+        /// Every definition called, directly or further down, by its digest.
+        /// What the caller can read as published may be left out.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Applies one atomic generic edit batch to a draft. Needs `submit`.
+    #[serde(rename = "module.transformDraft")]
+    ModuleTransformDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to transform: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// The batch; only a fully valid final graph is exposed.
+        ops: Vec<EditOp>,
+        /// Every definition called, directly or further down, by its digest.
+        /// What the caller can read as published may be left out.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Reads a draft the caller may reach. Needs `read`.
+    #[serde(rename = "module.readDraft")]
+    ModuleReadDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to read: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+    },
+
+    /// Validates a draft exactly and returns its evidence. Needs `prepare`.
+    #[serde(rename = "module.validateDraft")]
+    ModuleValidateDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to validate: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// Every definition called, directly or further down, by its digest.
+        /// What the caller can read as published may be left out.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Shares a draft with another principal. Needs `grant`.
+    #[serde(rename = "module.shareDraft")]
+    ModuleShareDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to share: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// The recipient principal.
+        to: Principal,
+        /// Read or copy access.
+        access: Access,
+    },
+
+    /// Copies a draft into the caller's own snapshot. Needs `read`.
+    #[serde(rename = "module.copyDraft")]
+    ModuleCopyDraft {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to copy: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// The recipient principal (the caller, in this build).
+        to: Principal,
+    },
+
+    /// Stages a publication, for `commitPublish` to make later or never;
+    /// `publish` does both at once. Needs `prepare`.
+    #[serde(rename = "module.preparePublish")]
+    ModulePreparePublish {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to publish: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// The whole reply of `validateDraft` for that draft.
+        evidence: ValidationEvidence,
+        /// `scope`, `label` and `audience` of the publication.
+        target: PublishTarget,
+        /// A name the caller chooses, for one intent only: one that was
+        /// published under is refused.
+        operation_id: String,
+        /// The task grant it runs under, if any.
+        #[serde(default)]
+        task_id: Option<String>,
+        /// Every definition called, directly or further down, by its digest.
+        /// What the caller can read as published may be left out.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Commits one staged publication. Needs `submit`.
+    #[serde(rename = "module.commitPublish")]
+    ModuleCommitPublish {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The staging id from `module.preparePublish`.
+        staging_id: String,
+    },
+
+    /// Publishes one draft in one call. Needs `submit`.
+    #[serde(rename = "module.publish")]
+    ModulePublish {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The draft to publish: the whole reply of `createDraft`,
+        /// `transformDraft` or `copyDraft`.
+        draft: DraftHandle,
+        /// The whole reply of `validateDraft` for that draft.
+        evidence: ValidationEvidence,
+        /// `scope`, `label` and `audience` of the publication.
+        target: PublishTarget,
+        /// A name the caller chooses, for one intent only: the same call
+        /// again gives the same receipt, any other is refused.
+        operation_id: String,
+        /// The task grant it runs under, if any.
+        #[serde(default)]
+        task_id: Option<String>,
+        /// Every definition called, directly or further down, by its digest.
+        /// What the caller can read as published may be left out.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Reads one own-operation outcome. Needs `operation`.
+    #[serde(rename = "module.operation")]
+    ModuleOperation {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The operation id to look up.
+        operation_id: String,
+    },
+
+    /// Cancels one operation. Needs `cancel`.
+    #[serde(rename = "module.cancel")]
+    ModuleCancel {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The operation id to cancel.
+        operation_id: String,
+    },
+
+    /// Revokes a task authorization. Needs `revokeTask`.
+    #[serde(rename = "module.revokeTask")]
+    ModuleRevokeTask {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The task grant to revoke.
+        task_id: String,
+    },
+
+    /// Reads one published record. Needs `read`; unreadable and unknown
+    /// digests answer alike.
+    #[serde(rename = "module.readPublished")]
+    ModuleReadPublished {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The definition digest to read.
+        digest: String,
+    },
+
+    /// Freezes resource bytes into the module store. Needs `submit`.
+    #[serde(rename = "module.ingestResource")]
+    ModuleIngestResource {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The resource descriptor to freeze under.
+        #[serde(deserialize_with = "read_descriptor")]
+        descriptor: ResourceDescriptor,
+        /// The bytes in hex, two digits each, in either case.
+        bytes_hex: String,
+    },
+
+    /// Builds a standalone package for a definition. Needs `artifact`.
+    #[serde(rename = "module.buildPackage")]
+    ModuleBuildPackage {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The definition to package.
+        definition: Definition,
+        /// Every definition called, directly or further down, by its digest:
+        /// here the published ones as well.
+        #[serde(default)]
+        resolver: BTreeMap<String, Definition>,
+    },
+
+    /// Parses a standalone package strictly. Needs `read`.
+    #[serde(rename = "module.openPackage")]
+    ModuleOpenPackage {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The package text.
+        text: String,
+    },
+
+    /// Stages a package delivery for a published record. Needs `read`.
+    #[serde(rename = "module.prepareDelivery")]
+    ModulePrepareDelivery {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The published definition digest.
+        digest: String,
+    },
+
+    /// Delivers one staged package, rechecking authorization now.
+    /// Needs `artifact`; a refused delivery discards the content.
+    #[serde(rename = "module.deliver")]
+    ModuleDeliver {
+        /// The whole reply of `attach`.
+        handle: ModuleHandle,
+        /// The delivery id from `module.prepareDelivery`.
+        delivery_id: String,
+    },
+
+    /// The JSON schema of one registry kind, or of what holds the nodes.
+    #[serde(rename = "module.nodeSchema")]
+    ModuleNodeSchema {
+        /// The registry kind name, `definition` or `editOps`; over MCP also
+        /// `operations`.
+        kind: String,
     },
 }
 
@@ -644,6 +1009,44 @@ pub enum Reply {
     MaskTrackStarted(crate::mask_track::MaskTrackStarted),
     /// [`Request::MaskTrackStatus`] and [`Request::MaskTrackCancel`].
     MaskTrack(crate::mask_track::MaskTrackStatus),
+    /// [`Request::DocumentAttach`].
+    AuthorityHandle(DocumentHandle),
+    /// [`Request::DocumentRead`].
+    AuthorityRead(ScopedView),
+    /// [`Request::DocumentPrepare`].
+    AuthorityPrepared(PreparedView),
+    /// [`Request::DocumentSubmit`] and [`Request::DocumentUndo`].
+    AuthorityReceipt(Receipt),
+    /// [`Request::DocumentOperation`].
+    AuthorityOperation(Option<Receipt>),
+    /// [`Request::DocumentRevoke`].
+    AuthorityRevoked(RevokeOutcome),
+    /// [`Request::ModuleAttach`].
+    ModuleHandle(ModuleHandle),
+    /// [`Request::ModuleDiscover`] and [`Request::ModuleNodeSchema`].
+    ModuleDiscovery(String),
+    /// [`Request::ModuleCreateDraft`], [`Request::ModuleTransformDraft`]
+    /// and [`Request::ModuleCopyDraft`].
+    ModuleDraft(DraftHandle),
+    /// [`Request::ModuleReadDraft`].
+    ModuleDefinition(Definition),
+    /// [`Request::ModuleValidateDraft`].
+    ModuleEvidence(ValidationEvidence),
+    /// [`Request::ModulePreparePublish`] and
+    /// [`Request::ModulePrepareDelivery`]: the staging/delivery id.
+    ModuleStaged(String),
+    /// [`Request::ModulePublish`], [`Request::ModuleCommitPublish`] and
+    /// [`Request::ModuleOperation`].
+    ModuleReceipt(PublishReceipt),
+    /// [`Request::ModuleReadPublished`].
+    ModulePublished(PublishedRecord),
+    /// [`Request::ModuleIngestResource`]: the frozen blob digest.
+    ModuleDigest(String),
+    /// [`Request::ModuleBuildPackage`] and [`Request::ModuleDeliver`]:
+    /// the standalone package text.
+    ModulePackage(String),
+    /// [`Request::ModuleOpenPackage`].
+    ModuleParsedPackage(concat_project::modules::ParsedPackage),
 }
 
 /// The build and the contract it speaks.
@@ -1082,6 +1485,31 @@ pub enum Response {
     Error(ApiError),
 }
 
+impl Reply {
+    /// Whether this reply carries an artifact: a file path (written
+    /// frame, export job) or picture content (an inline frame, media
+    /// frames). Delivery of an artifact reply needs the caller's
+    /// Artifact entry for its project; everything else - views,
+    /// summaries, spans, boxes, diagnostics, errors - is content the
+    /// ordinary entries already govern. Owner-confirmed classification
+    /// (M0 4.1): `Written` and `Picture` both count (a PNG either way),
+    /// `Started`/`Job`/`Jobs`/`Enqueued` count because they carry the
+    /// project path and the output file, `MediaFrames` counts as
+    /// picture content.
+    pub fn is_artifact(&self) -> bool {
+        matches!(
+            self,
+            Reply::Started(_)
+                | Reply::Job(_)
+                | Reply::Jobs(_)
+                | Reply::Enqueued(_)
+                | Reply::Written(_)
+                | Reply::Picture(_)
+                | Reply::MediaFrames(_)
+        )
+    }
+}
+
 impl From<Result<Reply, ApiError>> for Response {
     fn from(result: Result<Reply, ApiError>) -> Self {
         match result {
@@ -1103,7 +1531,7 @@ pub enum Event {
     CutoutProgress {
         /// The job.
         job: String,
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The media being analysed.
         media_id: String,
@@ -1117,7 +1545,7 @@ pub enum Event {
     StabilizeProgress {
         /// The job.
         job: String,
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The media being measured.
         media_id: String,
@@ -1129,7 +1557,7 @@ pub enum Event {
     ExportProgress {
         /// The job.
         job: String,
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// Frames done.
         frame: i64,
@@ -1144,7 +1572,7 @@ pub enum Event {
     ExportDone {
         /// The job.
         job: String,
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// The file written.
         output: String,
@@ -1162,7 +1590,7 @@ pub enum Event {
     ExportFailed {
         /// The job.
         job: String,
-        /// The project folder.
+        /// Project folder.
         path: String,
         /// Why: [`ErrorCode::Cancelled`] when asked to stop, otherwise what
         /// went wrong.
@@ -1180,6 +1608,13 @@ impl Event {
             total: progress.total,
             stage: progress.stage.to_owned(),
         }
+    }
+
+    /// Whether this event carries an artifact: `ExportDone` names the
+    /// finished file beside its project. Progress events name only the
+    /// project folder and the work, so they are not artifacts.
+    pub fn is_artifact(&self) -> bool {
+        matches!(self, Event::ExportDone { .. })
     }
 
     /// The job this event is about.

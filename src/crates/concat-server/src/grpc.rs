@@ -40,6 +40,10 @@ pub mod proto {
 
 use proto::concat_server::{Concat, ConcatServer};
 
+/// The largest request or reply this transport carries, matching the JSON
+/// line cap: a document-sized edit fits, an unbounded buffer does not.
+const MAX_GRPC_MESSAGE: usize = 4 * 1024 * 1024;
+
 /// The service: the hub, and nothing else.
 struct Service {
     hub: Hub,
@@ -161,7 +165,9 @@ pub(crate) fn serve(
                 };
                 let incoming = tokio_stream::wrappers::TcpListenerStream::new(listener);
                 let service =
-                    ConcatServer::with_interceptor(Service { hub }, bearer(token, throttle));
+                    ConcatServer::with_interceptor(Service { hub }, bearer(token, throttle))
+                        .max_decoding_message_size(MAX_GRPC_MESSAGE)
+                        .max_encoding_message_size(MAX_GRPC_MESSAGE);
                 let stopped = async move {
                     while !stop.load(Ordering::SeqCst) {
                         tokio::time::sleep(Duration::from_millis(100)).await;

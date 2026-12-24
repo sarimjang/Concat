@@ -9,8 +9,8 @@
 //! the export builds for it, and asks the engine: it does no time
 //! arithmetic of its own.
 
-use concat_core::{FrameRate, Rational};
 use concat_core::timeline::MediaRef;
+use concat_core::{FrameRate, Rational};
 
 use crate::model::ranges::{MAX_SPEED, MAX_TIME, MIN_SPEED};
 use crate::model::{Clip, ClipKind, Timeline};
@@ -930,8 +930,8 @@ mod tests {
     #[test]
     // spectra-scenario: time-mapping / Shared video frame-grid quantisation matches export and resists non-finite inputs
     fn quantise_video_time_rounds_to_frame_grid_and_resists_extremes() {
-        use concat_core::FrameRate;
         use crate::model::VideoSettings;
+        use concat_core::FrameRate;
 
         let ntsc = FrameRate::NTSC_30;
         assert_eq!(
@@ -1017,7 +1017,10 @@ mod tests {
         let v_up = video_source_at(&ramp_up, 29.0 / 30.0, rate);
         assert!((v_up - 1.901111).abs() < 1e-6, "{v_up}");
         assert_eq!(source_id_300fps(v_up), 570);
-        assert_eq!(source_id_300fps(micro_source_at(&ramp_up, 29.0 / 30.0)), 567);
+        assert_eq!(
+            source_id_300fps(micro_source_at(&ramp_up, 29.0 / 30.0)),
+            567
+        );
 
         // 3. Linear ramp 16->0.1 off-grid: start=0, dur=1.01, at=29/30 -> video ID 2411, micro ID 2433.
         let mut ramp_down = cut("down", "T1", "M", 0.0, 1.01, 0.0);
@@ -1037,7 +1040,10 @@ mod tests {
         let v_down = video_source_at(&ramp_down, 29.0 / 30.0, rate);
         assert!((v_down - 8.037833).abs() < 1e-6, "{v_down}");
         assert_eq!(source_id_300fps(v_down), 2411);
-        assert_eq!(source_id_300fps(micro_source_at(&ramp_down, 29.0 / 30.0)), 2433);
+        assert_eq!(
+            source_id_300fps(micro_source_at(&ramp_down, 29.0 / 30.0)),
+            2433
+        );
 
         // 4. In-point 0.01 off-grid: start=0, dur=1.0, source_start=0.01, at=0.5 -> video 0.5 (ID 150), micro ID 153.
         let inpoint = cut("in", "T1", "M", 0.0, 1.0, 0.01);
@@ -1050,7 +1056,10 @@ mod tests {
         // and within <= 2 us (same 300 fps source frame ID) under f64 microsecond rounding.
         let mut ctrl = cut("ctrl", "T1", "M", 2.0, 1.0, 0.0);
         ctrl.speed = 2.0;
-        assert_eq!(video_source_at(&ctrl, 2.5, rate), micro_source_at(&ctrl, 2.5));
+        assert_eq!(
+            video_source_at(&ctrl, 2.5, rate),
+            micro_source_at(&ctrl, 2.5)
+        );
         let mut ctrl_up = ramp_up.clone();
         ctrl_up.duration = 1.0;
         assert_eq!(

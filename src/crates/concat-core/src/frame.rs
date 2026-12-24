@@ -127,7 +127,7 @@ impl Frame {
     /// An opaque black frame.
     pub fn black(width: u32, height: u32) -> Self {
         let mut pixels = vec![0u8; Self::byte_len(width, height)];
-        for pixel in pixels.chunks_exact_mut(BYTES_PER_PIXEL) {
+        for pixel in pixels.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
             pixel[3] = 255;
         }
         Self {
@@ -295,8 +295,8 @@ impl Frame {
     /// Fills the whole frame with one colour.
     pub fn fill(&mut self, rgba: [u8; 4]) {
         self.id = mint();
-        for pixel in self.pixels.chunks_exact_mut(BYTES_PER_PIXEL) {
-            pixel.copy_from_slice(&rgba);
+        for pixel in self.pixels.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
+            *pixel = rgba;
         }
     }
 

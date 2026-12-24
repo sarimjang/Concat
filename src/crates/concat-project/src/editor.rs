@@ -34,6 +34,8 @@ const UNDO_DEPTH: usize = 200;
 /// The state before one recorded step, and the gesture it belonged to.
 struct Snapshot {
     before: Project,
+    /// The public history identity of `before`.
+    before_state: u64,
     /// Set while the gesture that produced this step may still continue;
     /// cleared by [`Editor::end_gesture`] or by any step of another kind.
     gesture: Option<String>,
@@ -48,7 +50,12 @@ pub struct Editor {
     /// Oldest snapshot at the front: overflowing the depth cap evicts from
     /// the front in constant time, where a Vec would shuffle the whole stack.
     undo: VecDeque<Snapshot>,
-    redo: Vec<Project>,
+    redo: Vec<(Project, u64)>,
+    /// The public identity of the state the project is in now. It changes on
+    /// a recorded edit, on undo and on redo, and is what a receipt names.
+    history_state: u64,
+    /// The next identity to hand out.
+    next_history: u64,
 }
 
 impl Editor {
@@ -64,6 +71,8 @@ impl Editor {
             mint: IdMint::default(),
             undo: VecDeque::new(),
             redo: Vec::new(),
+            history_state: 0,
+            next_history: 1,
         }
     }
 
@@ -78,6 +87,8 @@ impl Editor {
             mint,
             undo: VecDeque::new(),
             redo: Vec::new(),
+            history_state: 0,
+            next_history: 1,
         }
     }
 
@@ -93,6 +104,8 @@ impl Editor {
             mint,
             undo: VecDeque::new(),
             redo: Vec::new(),
+            history_state: 0,
+            next_history: 1,
         })
     }
 
@@ -297,11 +310,13 @@ impl Editor {
         if !continues {
             self.undo.push_back(Snapshot {
                 before,
+                before_state: self.history_state,
                 gesture: gesture.map(str::to_owned),
             });
             if self.undo.len() > UNDO_DEPTH {
                 self.undo.pop_front();
             }
+            self.history_state = self.mint_history();
         }
         self.redo.clear();
         Ok(outcome)
@@ -405,8 +420,11 @@ impl Editor {
     pub fn undo(&mut self) -> bool {
         match self.undo.pop_back() {
             Some(previous) => {
-                self.redo
-                    .push(std::mem::replace(&mut self.project, previous.before));
+                self.redo.push((
+                    std::mem::replace(&mut self.project, previous.before),
+                    self.history_state,
+                ));
+                self.history_state = previous.before_state;
                 true
             }
             None => false,
@@ -416,16 +434,71 @@ impl Editor {
     /// Steps forward again. Returns whether anything changed.
     pub fn redo(&mut self) -> bool {
         match self.redo.pop() {
-            Some(next) => {
+            Some((next, state)) => {
                 let before = std::mem::replace(&mut self.project, next);
                 self.undo.push_back(Snapshot {
                     before,
+                    before_state: self.history_state,
                     gesture: None,
                 });
+                self.history_state = state;
                 true
             }
             None => false,
         }
+    }
+
+    /// The public identity of the current document state.
+    pub fn history_state(&self) -> u64 {
+        self.history_state
+    }
+
+    fn mint_history(&mut self) -> u64 {
+        let state = self.next_history;
+        self.next_history += 1;
+        state
+    }
+
+    /// The document as it was before the step that produced `expected`, if
+    /// `expected` is the current state and there is such a step.
+    pub fn project_before_undo(&self, expected: u64) -> Option<&Project> {
+        if self.history_state != expected {
+            return None;
+        }
+        self.undo.back().map(|snapshot| &snapshot.before)
+    }
+
+    /// Steps back only from `expected`, returning the state it landed on.
+    /// None leaves the editor untouched.
+    pub fn undo_to(&mut self, expected: u64) -> Option<u64> {
+        if self.history_state != expected || self.undo.is_empty() {
+            return None;
+        }
+        self.undo();
+        Some(self.history_state)
+    }
+
+    /// Installs a staged document as one recorded step, keeping this
+    /// editor's live history and id mint. The caller has already reserved
+    /// whatever receipt capacity it needs; this itself cannot fail.
+    pub fn install_prepared(&mut self, staged: &Editor) -> u64 {
+        if self.project == *staged.project() {
+            return self.history_state;
+        }
+        let before = self.project.clone();
+        self.mint.adopt_project(staged.project());
+        self.project = staged.project().clone();
+        self.undo.push_back(Snapshot {
+            before,
+            before_state: self.history_state,
+            gesture: None,
+        });
+        if self.undo.len() > UNDO_DEPTH {
+            self.undo.pop_front();
+        }
+        self.redo.clear();
+        self.history_state = self.mint_history();
+        self.history_state
     }
 
     /// Whether [`Editor::undo`] would do anything - what the UI's undo
@@ -559,7 +632,11 @@ mod staged_tests {
     #[test]
     fn keyprecision_gui_replay_staged_editor_is_isolated_and_adopts_ids() {
         let mut live = Editor::new();
-        let id = live.apply(Command::AddTrack { bottom: true }).unwrap().created_id.unwrap();
+        let id = live
+            .apply(Command::AddTrack { bottom: true })
+            .unwrap()
+            .created_id
+            .unwrap();
         live.apply(Command::AddTrack { bottom: true }).unwrap();
         assert!(live.undo());
         let original = live.project().clone();
@@ -567,9 +644,19 @@ mod staged_tests {
         assert_eq!(staged.project(), &original);
         assert!(!staged.can_undo());
         assert!(!staged.can_redo());
-        let created = staged.apply(Command::AddTrack { bottom: true }).unwrap().created_id.unwrap();
+        let created = staged
+            .apply(Command::AddTrack { bottom: true })
+            .unwrap()
+            .created_id
+            .unwrap();
         assert_ne!(created, id);
-        assert!(!original.active().tracks.iter().any(|track| track.id == created));
+        assert!(
+            !original
+                .active()
+                .tracks
+                .iter()
+                .any(|track| track.id == created)
+        );
         assert_eq!(live.project(), &original);
         assert!(live.can_undo());
         assert!(live.can_redo());
@@ -608,47 +695,89 @@ mod mask_upgrade_tests {
         // Construct stored runs directly: interactive insertion must not decide
         // which of an older document's distinct keys the reader preserves.
         for (id, param, properties, expected) in [
-            ("concat.mask-circle", "size", vec![KeyProperty::MaskWidth, KeyProperty::MaskHeight], [0.2, 0.4, 0.8]),
-            ("concat.mask-rectangle", "width", vec![KeyProperty::MaskWidth], [0.4, 0.8, 1.6]),
-            ("concat.mask-linear", "position", vec![KeyProperty::MaskX], [-0.3, -0.1, 0.3]),
+            (
+                "concat.mask-circle",
+                "size",
+                vec![KeyProperty::MaskWidth, KeyProperty::MaskHeight],
+                [0.2, 0.4, 0.8],
+            ),
+            (
+                "concat.mask-rectangle",
+                "width",
+                vec![KeyProperty::MaskWidth],
+                [0.4, 0.8, 1.6],
+            ),
+            (
+                "concat.mask-linear",
+                "position",
+                vec![KeyProperty::MaskX],
+                [-0.3, -0.1, 0.3],
+            ),
         ] {
             let positions = [0.5, 0.5005, 0.501];
             let eases = [KeyEase::IN, KeyEase::OUT, KeyEase::IN_OUT];
             let mut link = AppliedFilter::new(id);
-            link.keys.insert(param.into(), (0..3).rev().map(|i| ParamKey {
-                at: positions[i],
-                value: [20.0, 40.0, 80.0][i],
-                ease: eases[i],
-            }).collect());
+            link.keys.insert(
+                param.into(),
+                (0..3)
+                    .rev()
+                    .map(|i| ParamKey {
+                        at: positions[i],
+                        value: [20.0, 40.0, 80.0][i],
+                        ease: eases[i],
+                    })
+                    .collect(),
+            );
             let fixture = with_link(link, (200, 100));
             let settings = DocumentSettings {
-                name: "Legacy dense keys".into(), width: 200, height: 100,
-                rate_num: 30, rate_den: 1, canvas: [0, 0, 0, 255],
+                name: "Legacy dense keys".into(),
+                width: 200,
+                height: 100,
+                rate_num: 30,
+                rate_den: 1,
+                canvas: [0, 0, 0, 255],
             };
             let mut editor = Editor::from_document(&fixture.to_document(&settings))
                 .expect("legacy effect document opens");
             let source = editor.project().active().clips[0].video_effects[1].keys_on(param);
             assert_eq!(source.len(), 3, "reader retains dense source keys");
-            assert_eq!(source.iter().map(|key| key.at).collect::<Vec<_>>(), positions);
+            assert_eq!(
+                source.iter().map(|key| key.at).collect::<Vec<_>>(),
+                positions
+            );
             assert_eq!(editor.upgrade_mask_effects(), vec![id]);
             let check = |editor: &Editor| {
                 let clip = &editor.project().active().clips[0];
-                assert_eq!(clip.keys.len(), properties.len() * 3, "{id}: no converted keys lost");
+                assert_eq!(
+                    clip.keys.len(),
+                    properties.len() * 3,
+                    "{id}: no converted keys lost"
+                );
                 assert_eq!(clip.video_effects, vec![AppliedFilter::new("concat.mono")]);
                 for property in &properties {
-                    let run: Vec<_> = clip.keys.iter().filter(|key| key.property == *property).collect();
+                    let run: Vec<_> = clip
+                        .keys
+                        .iter()
+                        .filter(|key| key.property == *property)
+                        .collect();
                     assert_eq!(run.len(), 3, "{id}: all nearby positions survive");
                     for (i, key) in run.iter().enumerate() {
                         assert_eq!(key.at, positions[i]);
                         assert_eq!(key.ease, eases[i]);
-                        assert!((key.value - expected[i]).abs() < 1e-12, "{id}: converted value");
+                        assert!(
+                            (key.value - expected[i]).abs() < 1e-12,
+                            "{id}: converted value"
+                        );
                     }
                 }
             };
             check(&editor);
             assert!(editor.upgrade_mask_effects().is_empty());
             let saved = editor.to_document(&settings);
-            assert_eq!(saved["version"], serde_json::json!(crate::doc::DOCUMENT_VERSION));
+            assert_eq!(
+                saved["version"],
+                serde_json::json!(crate::doc::DOCUMENT_VERSION)
+            );
             check(&Editor::from_document(&saved).expect("converted keys reopen"));
         }
     }
@@ -664,8 +793,20 @@ mod mask_upgrade_tests {
         link.params.insert("x".into(), 75.0);
         link.params.insert("invert".into(), 1.0);
         // Construct stored legacy keys without an interactive timeline lookup.
-        link.set_key_with_tolerance("y", 0.0, 50.0, KeyEase::LINEAR, crate::model::KeyTolerance::exact());
-        link.set_key_with_tolerance("y", 1.0, 25.0, KeyEase::LINEAR, crate::model::KeyTolerance::exact());
+        link.set_key_with_tolerance(
+            "y",
+            0.0,
+            50.0,
+            KeyEase::LINEAR,
+            crate::model::KeyTolerance::exact(),
+        );
+        link.set_key_with_tolerance(
+            "y",
+            1.0,
+            25.0,
+            KeyEase::LINEAR,
+            crate::model::KeyTolerance::exact(),
+        );
         let mut editor = with_link(link, (1920, 1080));
         assert_eq!(editor.upgrade_mask_effects(), vec!["concat.mask-circle"]);
         let clip = &editor.project.timelines[0].clips[0];

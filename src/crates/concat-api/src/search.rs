@@ -13,9 +13,9 @@
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use concat_effects::Catalogue;
+use concat_host::jev::desktop::{DesktopCapture, DesktopControl, SearchConsumer};
 use concat_host::jev::search::{self, Candidate, Ranking, SearchCache, SearchKey};
 use concat_host::jev::{EndpointRefused, JevClient, Unavailable};
-use concat_host::jev::desktop::{DesktopCapture, DesktopControl, SearchConsumer};
 
 use crate::message::{Search, Searched};
 use crate::{Api, ApiError, ErrorCode, PackageInfo, Reply, Request, Response};
@@ -243,15 +243,25 @@ impl Api {
         };
         if let Some(reason) = skip {
             let error = desktop_refusal(&control, &capture);
-            return done(Ok(reply(&key, &candidates, packages,
-                Err(error.as_ref().map_or(reason, Unavailable::reason)))));
+            return done(Ok(reply(
+                &key,
+                &candidates,
+                packages,
+                Err(error.as_ref().map_or(reason, Unavailable::reason)),
+            )));
         }
         let epoch = self.searches.desktop.as_mut().expect("desktop epoch");
         let cache = Arc::clone(&epoch.cache);
-        let ranking = cache.lock().unwrap_or_else(PoisonError::into_inner).ranking(&key).cloned();
+        let ranking = cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ranking(&key)
+            .cloned();
         if let Some(ranking) = ranking {
             let error = desktop_refusal(&control, &capture);
-            let answer = error.as_ref().map_or(Ok(&ranking), |error| Err(error.reason()));
+            let answer = error
+                .as_ref()
+                .map_or(Ok(&ranking), |error| Err(error.reason()));
             return done(Ok(reply(&key, &candidates, packages, answer)));
         }
         let client = match &epoch.client {
@@ -312,7 +322,9 @@ impl Api {
         }
         let first = held.wait(key.clone(), waiter);
         drop(held);
-        if !first { return; }
+        if !first {
+            return;
+        }
         let work = match capture.reserve_search(SearchConsumer::Api) {
             Ok(work) => work,
             Err(error) => return answered(&cache, &key, Err(error)),
@@ -330,8 +342,11 @@ impl Api {
             .name("concat desktop search".to_owned())
             .spawn(move || {
                 #[cfg(test)]
-                if let Some(before_ask) = before_ask { before_ask(); }
-                let answer = search::caught(|| search::ask_with_work(&client, &ask_key, &candidates, &work));
+                if let Some(before_ask) = before_ask {
+                    before_ask();
+                }
+                let answer =
+                    search::caught(|| search::ask_with_work(&client, &ask_key, &candidates, &work));
                 let answer = match desktop_refusal(&control, &capture) {
                     Some(error) => Err(error),
                     None => answer,
@@ -602,7 +617,8 @@ mod tests {
 
     impl Drop for DesktopFake {
         fn drop(&mut self) {
-            self.stopping.store(true, std::sync::atomic::Ordering::Release);
+            self.stopping
+                .store(true, std::sync::atomic::Ordering::Release);
             // Wake blocking accept so the listener and its readers can exit.
             let _ = std::net::TcpStream::connect(self.url.trim_start_matches("http://"));
             if let Some(listener) = self.listener.take() {
@@ -627,17 +643,25 @@ mod tests {
             let listener = std::thread::spawn(move || {
                 let mut readers = Vec::new();
                 for stream in listener.incoming().flatten() {
-                    if stop.load(std::sync::atomic::Ordering::Acquire) { break; }
+                    if stop.load(std::sync::atomic::Ordering::Acquire) {
+                        break;
+                    }
                     let sent = sent.clone();
                     readers.push(std::thread::spawn(move || {
-                        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                        stream
+                            .set_read_timeout(Some(Duration::from_secs(5)))
+                            .unwrap();
                         let mut reader = BufReader::new(&stream);
                         let mut length = 0;
                         let mut authorization = String::new();
                         loop {
                             let mut line = String::new();
-                            if reader.read_line(&mut line).unwrap_or(0) == 0 { return; }
-                            if line == "\r\n" { break; }
+                            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                                return;
+                            }
+                            if line == "\r\n" {
+                                break;
+                            }
                             if let Some((name, value)) = line.split_once(':') {
                                 if name.eq_ignore_ascii_case("content-length") {
                                     length = value.trim().parse().unwrap();
@@ -651,25 +675,49 @@ mod tests {
                         reader.read_exact(&mut bytes).unwrap();
                         let body = serde_json::from_slice(&bytes).unwrap();
                         drop(reader);
-                        let _ = sent.send(DesktopRequest { stream, authorization, body });
+                        let _ = sent.send(DesktopRequest {
+                            stream,
+                            authorization,
+                            body,
+                        });
                     }));
                 }
-                for reader in readers { let _ = reader.join(); }
+                for reader in readers {
+                    let _ = reader.join();
+                }
             });
-            Self { url, requests, stopping, listener: Some(listener) }
+            Self {
+                url,
+                requests,
+                stopping,
+                listener: Some(listener),
+            }
         }
 
         fn next(&self) -> DesktopRequest {
-            self.requests.recv_timeout(Duration::from_secs(5)).expect("an admitted fake HTTP request")
+            self.requests
+                .recv_timeout(Duration::from_secs(5))
+                .expect("an admitted fake HTTP request")
         }
     }
 
     impl DesktopRequest {
         fn answer(mut self, winner: &str) {
-            let options = self.body["questions"]["best"]["criteria"].as_object().expect("Choice criteria");
-            assert!(options.contains_key(winner), "winner must be an actual option");
-            let probabilities: serde_json::Map<String, Value> = options.keys()
-                .map(|option| (option.clone(), json!(if option == winner { 0.99 } else { 0.0 })))
+            let options = self.body["questions"]["best"]["criteria"]
+                .as_object()
+                .expect("Choice criteria");
+            assert!(
+                options.contains_key(winner),
+                "winner must be an actual option"
+            );
+            let probabilities: serde_json::Map<String, Value> = options
+                .keys()
+                .map(|option| {
+                    (
+                        option.clone(),
+                        json!(if option == winner { 0.99 } else { 0.0 }),
+                    )
+                })
                 .collect();
             let body = json!({
                 "model": "jev-1.14.0",
@@ -681,29 +729,57 @@ mod tests {
             }).to_string();
             // Obsolete work may have already closed its socket; publication is
             // checked at the API callback, not by assuming a write succeeds.
-            let _ = write!(self.stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = write!(
+                self.stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
         }
     }
 
-    fn desktop_fixture(fake: &DesktopFake) -> (Api, tempfile::TempDir, Arc<concat_host::jev::DesktopControl>) {
+    fn desktop_fixture(
+        fake: &DesktopFake,
+    ) -> (
+        Api,
+        tempfile::TempDir,
+        Arc<concat_host::jev::DesktopControl>,
+    ) {
         let (mut api, root) = api_asking(Some(&fake.url));
         let control = Arc::new(concat_host::jev::DesktopControl::load(api.dirs()));
-        control.save_policy(concat_host::jev::DesktopPolicy { enabled: true, monthly_budget_usd: 1.0 }).unwrap();
+        control
+            .save_policy(concat_host::jev::DesktopPolicy {
+                enabled: true,
+                monthly_budget_usd: 1.0,
+            })
+            .unwrap();
         api.use_jev_desktop(Arc::clone(&control));
         (api, root, control)
     }
 
     fn desktop_query(api: &mut Api, query: &str) -> mpsc::Receiver<Response> {
         let (sent, received) = mpsc::channel();
-        assert!(api.search_later(Request::CatalogueList {
-            kind: Some("effect".into()), query: Some(query.into()),
-        }, Box::new(move |response| { let _ = sent.send(response); })).is_none());
+        assert!(
+            api.search_later(
+                Request::CatalogueList {
+                    kind: Some("effect".into()),
+                    query: Some(query.into()),
+                },
+                Box::new(move |response| {
+                    let _ = sent.send(response);
+                })
+            )
+            .is_none()
+        );
         received
     }
 
     fn desktop_result(received: &mpsc::Receiver<Response>) -> Value {
-        let response = received.recv_timeout(Duration::from_secs(5)).expect("one completion");
-        let Response::Result(reply) = response else { panic!("search must fall back, not fail"); };
+        let response = received
+            .recv_timeout(Duration::from_secs(5))
+            .expect("one completion");
+        let Response::Result(reply) = response else {
+            panic!("search must fall back, not fail");
+        };
         let value = serde_json::to_value(reply).unwrap();
         assert!(!value.to_string().contains("ts_search_secret"));
         assert!(!value.to_string().contains("ts_desktop_replacement"));
@@ -711,9 +787,15 @@ mod tests {
     }
 
     fn desktop_ranked(value: &Value, winner: &str) {
-        assert_eq!(value["jev"]["state"], "ranked", "priming must succeed: {value}");
+        assert_eq!(
+            value["jev"]["state"], "ranked",
+            "priming must succeed: {value}"
+        );
         assert_eq!(value["jev"]["model"], "jev-1.14.0");
-        assert_eq!(value["jev"]["judgement"], json!({"decision": format!("concat.{winner}"), "jevConfidence": 0.99, "jevBand": "review"}));
+        assert_eq!(
+            value["jev"]["judgement"],
+            json!({"decision": format!("concat.{winner}"), "jevConfidence": 0.99, "jevBand": "review"})
+        );
         assert_eq!(ids(value), [format!("concat.{winner}")]);
     }
 
@@ -741,24 +823,47 @@ mod tests {
         let release_rx = Mutex::new(release_rx);
         api.searches.before_desktop_ask = Some(Arc::new(move || {
             entered_tx.send(()).unwrap();
-            release_rx.lock().unwrap().recv_timeout(Duration::from_secs(5)).unwrap();
+            release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
         }));
         let first = desktop_query(&mut api, "馬賽克");
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         let joined = desktop_query(&mut api, "馬賽克");
-        control.save_policy(concat_host::jev::DesktopPolicy { enabled: false, monthly_budget_usd: 1.0 }).unwrap();
+        control
+            .save_policy(concat_host::jev::DesktopPolicy {
+                enabled: false,
+                monthly_budget_usd: 1.0,
+            })
+            .unwrap();
         release_tx.send(()).unwrap();
         for waiter in [&first, &joined] {
             let value = desktop_result(waiter);
             desktop_fallback(&value, "user_disabled");
-            assert!(ids(&value).is_empty(), "Chinese query has no substring matches in this fixture");
-            assert!(matches!(waiter.recv_timeout(Duration::from_secs(1)), Err(mpsc::RecvTimeoutError::Disconnected)));
+            assert!(
+                ids(&value).is_empty(),
+                "Chinese query has no substring matches in this fixture"
+            );
+            assert!(matches!(
+                waiter.recv_timeout(Duration::from_secs(1)),
+                Err(mpsc::RecvTimeoutError::Disconnected)
+            ));
         }
-        assert!(matches!(fake.requests.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(matches!(
+            fake.requests.try_recv(),
+            Err(mpsc::TryRecvError::Empty)
+        ));
         // The host admission-race test separately observes zero socket accepts.
         // Here, positive control proves the same API/fixture can actually send.
         api.searches.before_desktop_ask = None;
-        control.save_policy(concat_host::jev::DesktopPolicy { enabled: true, monthly_budget_usd: 1.0 }).unwrap();
+        control
+            .save_policy(concat_host::jev::DesktopPolicy {
+                enabled: true,
+                monthly_budget_usd: 1.0,
+            })
+            .unwrap();
         desktop_prime(&mut api, &fake);
     }
 
@@ -768,14 +873,37 @@ mod tests {
         let fake = DesktopFake::new();
         let (mut api, _root, control) = desktop_fixture(&fake);
         desktop_prime(&mut api, &fake);
-        control.save_policy(concat_host::jev::DesktopPolicy { enabled: false, monthly_budget_usd: 1.0 }).unwrap();
-        for (kind, query) in [(Some("effect"), "馬賽克"), (None, "blur"), (Some("generator"), "馬賽克")] {
+        control
+            .save_policy(concat_host::jev::DesktopPolicy {
+                enabled: false,
+                monthly_budget_usd: 1.0,
+            })
+            .unwrap();
+        for (kind, query) in [
+            (Some("effect"), "馬賽克"),
+            (None, "blur"),
+            (Some("generator"), "馬賽克"),
+        ] {
             let result = searched(&mut api, kind, query);
             desktop_fallback(&result, "user_disabled");
-            if query == "馬賽克" { assert!(ids(&result).is_empty()); }
+            if query == "馬賽克" {
+                assert!(ids(&result).is_empty());
+            }
         }
-        assert!(matches!(api.dispatch(Request::CatalogueList { kind: Some("sticker".into()), query: Some("x".into()) }), Response::Error(_)));
-        assert!(matches!(api.dispatch(Request::CatalogueList { kind: None, query: None }), Response::Result(Reply::Packages(_))));
+        assert!(matches!(
+            api.dispatch(Request::CatalogueList {
+                kind: Some("sticker".into()),
+                query: Some("x".into())
+            }),
+            Response::Error(_)
+        ));
+        assert!(matches!(
+            api.dispatch(Request::CatalogueList {
+                kind: None,
+                query: None
+            }),
+            Response::Result(Reply::Packages(_))
+        ));
         assert!(fake.requests.try_recv().is_err(), "off must not send HTTP");
     }
 
@@ -785,11 +913,17 @@ mod tests {
         let (mut api, _root, control) = desktop_fixture(&fake);
         desktop_prime(&mut api, &fake);
         let result = control.mutate_key(|| {
-            desktop_fallback(&searched(&mut api, Some("effect"), "馬賽克"), "user_disabled");
+            desktop_fallback(
+                &searched(&mut api, Some("effect"), "馬賽克"),
+                "user_disabled",
+            );
             Err(concat_host::jev::DesktopError::KeyWrite)
         });
         assert!(result.is_err());
-        desktop_fallback(&searched(&mut api, Some("effect"), "馬賽克"), "user_disabled");
+        desktop_fallback(
+            &searched(&mut api, Some("effect"), "馬賽克"),
+            "user_disabled",
+        );
         assert!(fake.requests.try_recv().is_err());
     }
 
@@ -800,9 +934,19 @@ mod tests {
             let (mut api, _root, control) = desktop_fixture(&fake);
             desktop_prime(&mut api, &fake);
             if clear {
-                control.mutate_key(|| concat_host::secrets::forget_jev_key(api.dirs()).map_err(|_| concat_host::jev::DesktopError::KeyWrite)).unwrap();
+                control
+                    .mutate_key(|| {
+                        concat_host::secrets::forget_jev_key(api.dirs())
+                            .map_err(|_| concat_host::jev::DesktopError::KeyWrite)
+                    })
+                    .unwrap();
             } else {
-                control.save_policy(concat_host::jev::DesktopPolicy { enabled: true, monthly_budget_usd: 0.0 }).unwrap();
+                control
+                    .save_policy(concat_host::jev::DesktopPolicy {
+                        enabled: true,
+                        monthly_budget_usd: 0.0,
+                    })
+                    .unwrap();
             }
             let result = searched(&mut api, Some("effect"), "馬賽克");
             desktop_fallback(&result, if clear { "no_key" } else { "budget_exceeded" });
@@ -816,7 +960,12 @@ mod tests {
         let fake = DesktopFake::new();
         let (mut api, _root, control) = desktop_fixture(&fake);
         desktop_prime(&mut api, &fake);
-        control.mutate_key(|| save_jev_key(api.dirs(), &Secret::new("ts_desktop_replacement").unwrap()).map_err(|_| concat_host::jev::DesktopError::KeyWrite)).unwrap();
+        control
+            .mutate_key(|| {
+                save_jev_key(api.dirs(), &Secret::new("ts_desktop_replacement").unwrap())
+                    .map_err(|_| concat_host::jev::DesktopError::KeyWrite)
+            })
+            .unwrap();
         let received = desktop_query(&mut api, "馬賽克");
         let request = fake.next();
         assert_eq!(request.authorization, "Bearer ts_desktop_replacement");
@@ -833,14 +982,22 @@ mod tests {
             let received = desktop_query(&mut api, "舊世代");
             let pending = fake.next();
             let generation = control.snapshot().generation;
-            control.save_policy(concat_host::jev::DesktopPolicy { enabled, monthly_budget_usd: 0.5 }).unwrap();
+            control
+                .save_policy(concat_host::jev::DesktopPolicy {
+                    enabled,
+                    monthly_budget_usd: 0.5,
+                })
+                .unwrap();
             assert!(control.snapshot().generation > generation);
             // No later API query performs invalidation on this path.
             pending.answer("pixelate");
             let result = desktop_result(&received);
             desktop_fallback(&result, if enabled { "busy" } else { "user_disabled" });
             assert!(ids(&result).is_empty());
-            assert!(matches!(received.recv_timeout(Duration::from_secs(1)), Err(mpsc::RecvTimeoutError::Disconnected)));
+            assert!(matches!(
+                received.recv_timeout(Duration::from_secs(1)),
+                Err(mpsc::RecvTimeoutError::Disconnected)
+            ));
         }
     }
 
@@ -854,7 +1011,12 @@ mod tests {
         desktop_prime(&mut api, &fake);
         let old = desktop_query(&mut api, "同一查詢");
         let old_request = fake.next();
-        control.mutate_key(|| save_jev_key(api.dirs(), &Secret::new("ts_desktop_replacement").unwrap()).map_err(|_| concat_host::jev::DesktopError::KeyWrite)).unwrap();
+        control
+            .mutate_key(|| {
+                save_jev_key(api.dirs(), &Secret::new("ts_desktop_replacement").unwrap())
+                    .map_err(|_| concat_host::jev::DesktopError::KeyWrite)
+            })
+            .unwrap();
         let new = desktop_query(&mut api, "同一查詢");
         let new_request = fake.next();
         assert_eq!(new_request.authorization, "Bearer ts_desktop_replacement");
@@ -866,8 +1028,13 @@ mod tests {
         desktop_ranked(&desktop_result(&new), "zoom-blur");
         desktop_ranked(&desktop_result(&joined), "zoom-blur");
         for waiter in [&old, &new, &joined] {
-            assert!(matches!(waiter.recv_timeout(Duration::from_secs(1)), Err(mpsc::RecvTimeoutError::Disconnected)),
-                "each old and new generation waiter must complete exactly once");
+            assert!(
+                matches!(
+                    waiter.recv_timeout(Duration::from_secs(1)),
+                    Err(mpsc::RecvTimeoutError::Disconnected)
+                ),
+                "each old and new generation waiter must complete exactly once"
+            );
         }
         desktop_ranked(&searched(&mut api, Some("effect"), "同一查詢"), "zoom-blur");
         assert!(fake.requests.try_recv().is_err());
@@ -882,7 +1049,12 @@ mod tests {
                 .env_clear().env("HOME", home.path()).env(CHILD, "1")
                 .arg("--exact").arg("search::tests::desktop_cache_invalidation_binding_overrides_legacy_environment_source")
                 .output().unwrap();
-            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
             assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
             return;
         }
@@ -901,13 +1073,26 @@ mod tests {
     fn desktop_cache_invalidation_no_query_and_invalid_kind_keep_original_shape() {
         let fake = DesktopFake::new();
         let (mut api, _root, control) = desktop_fixture(&fake);
-        control.save_policy(concat_host::jev::DesktopPolicy::default()).unwrap();
+        control
+            .save_policy(concat_host::jev::DesktopPolicy::default())
+            .unwrap();
         let expected = serde_json::to_value(crate::catalogue(None).unwrap()).unwrap();
-        match api.dispatch(Request::CatalogueList { kind: None, query: None }) {
-            Response::Result(Reply::Packages(list)) => assert_eq!(serde_json::to_value(list).unwrap(), expected),
+        match api.dispatch(Request::CatalogueList {
+            kind: None,
+            query: None,
+        }) {
+            Response::Result(Reply::Packages(list)) => {
+                assert_eq!(serde_json::to_value(list).unwrap(), expected)
+            }
             _ => panic!("no-query must retain the plain list"),
         }
-        assert!(matches!(api.dispatch(Request::CatalogueList { kind: Some("sticker".into()), query: Some("x".into()) }), Response::Error(_)));
+        assert!(matches!(
+            api.dispatch(Request::CatalogueList {
+                kind: Some("sticker".into()),
+                query: Some("x".into())
+            }),
+            Response::Error(_)
+        ));
         assert!(fake.requests.try_recv().is_err());
     }
 
@@ -923,12 +1108,20 @@ mod tests {
         }
         for n in 0..3 {
             let generation = control.snapshot().generation;
-            control.save_policy(concat_host::jev::DesktopPolicy { enabled: true, monthly_budget_usd: 0.5 + n as f64 * 0.1 }).unwrap();
+            control
+                .save_policy(concat_host::jev::DesktopPolicy {
+                    enabled: true,
+                    monthly_budget_usd: 0.5 + n as f64 * 0.1,
+                })
+                .unwrap();
             assert!(control.snapshot().generation > generation);
             let received = desktop_query(&mut api, &format!("新工作 {n}"));
             desktop_fallback(&desktop_result(&received), "busy");
         }
-        assert!(fake.requests.try_recv().is_err(), "generation changes must not reset capacity");
+        assert!(
+            fake.requests.try_recv().is_err(),
+            "generation changes must not reset capacity"
+        );
         for (received, request) in held {
             request.answer("pixelate");
             desktop_fallback(&desktop_result(&received), "busy");
@@ -943,11 +1136,21 @@ mod tests {
         let (mut api, _root, first) = desktop_fixture(&fake);
         desktop_prime(&mut api, &fake);
         let other_root = tempfile::tempdir().unwrap();
-        let other = Arc::new(concat_host::jev::DesktopControl::load(&AppDirs::under(other_root.path())));
-        other.save_policy(concat_host::jev::DesktopPolicy { enabled: true, monthly_budget_usd: 0.0 }).unwrap();
+        let other = Arc::new(concat_host::jev::DesktopControl::load(&AppDirs::under(
+            other_root.path(),
+        )));
+        other
+            .save_policy(concat_host::jev::DesktopPolicy {
+                enabled: true,
+                monthly_budget_usd: 0.0,
+            })
+            .unwrap();
         assert_eq!(first.snapshot().generation, other.snapshot().generation);
         api.use_jev_desktop(other);
-        desktop_fallback(&searched(&mut api, Some("effect"), "馬賽克"), "budget_exceeded");
+        desktop_fallback(
+            &searched(&mut api, Some("effect"), "馬賽克"),
+            "budget_exceeded",
+        );
     }
 
     #[test]
@@ -956,10 +1159,15 @@ mod tests {
         if std::env::var_os(CHILD).is_none() {
             let home = tempfile::tempdir().unwrap();
             let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-                .env_clear().env("HOME", home.path()).env(CHILD, "1")
-                .arg("--exact").arg("search::tests::without_a_key_a_search_is_the_substring_search")
-                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-                .spawn().unwrap();
+                .env_clear()
+                .env("HOME", home.path())
+                .env(CHILD, "1")
+                .arg("--exact")
+                .arg("search::tests::without_a_key_a_search_is_the_substring_search")
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
             let deadline = std::time::Instant::now() + Duration::from_secs(30);
             while child.try_wait().unwrap().is_none() {
                 if std::time::Instant::now() >= deadline {
@@ -970,7 +1178,12 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
             let output = child.wait_with_output().unwrap();
-            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
             assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
             return;
         }
@@ -1228,15 +1441,21 @@ mod tests {
 
         // Non-ASCII candidate and no_match keep jevBand == "review" regardless of Noul exists.
         for exists in [0.99, 0.01] {
-            let (url, _) =
-                stand_in_with(Some(&[("pixelate", 0.99), ("no_match", 0.01)]), 2563, exists);
+            let (url, _) = stand_in_with(
+                Some(&[("pixelate", 0.99), ("no_match", 0.01)]),
+                2563,
+                exists,
+            );
             let (mut api, _scratch) = api_asking(Some(&url));
             let cand = searched(&mut api, Some("effect"), "馬賽克");
             assert_eq!(cand["jev"]["judgement"]["decision"], "concat.pixelate");
             assert_eq!(cand["jev"]["judgement"]["jevBand"], "review");
 
-            let (url, _) =
-                stand_in_with(Some(&[("no_match", 0.90), ("motion-blur", 0.05)]), 2563, exists);
+            let (url, _) = stand_in_with(
+                Some(&[("no_match", 0.90), ("motion-blur", 0.05)]),
+                2563,
+                exists,
+            );
             let (mut api, _scratch) = api_asking(Some(&url));
             let none = searched(&mut api, Some("effect"), "畫面晃動");
             assert_eq!(none["jev"]["judgement"]["decision"], "no_match");

@@ -2964,7 +2964,34 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         Shell::with(|_, app| platform::apply_ui_scale(app.window()));
     });
 
+    // The document authority bridge: an agent's document calls are
+    // served here, on the event-loop thread, against this window's one
+    // session (crate::studio::authority_bridge). Thirty milliseconds
+    // bounds how long a caller waits to be noticed; the bridge's own
+    // deadline bounds how long it waits in all.
+    let document_pump = slint::Timer::default();
+    document_pump.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(30),
+        move || {
+            Shell::with(|shell, app| {
+                let served = shell.studio.borrow_mut().poll_document_bridge();
+                if served {
+                    shell.studio.borrow().publish(&app, &shell.models);
+                }
+            });
+        },
+    );
+
     let result = app.run();
+    drop(document_pump);
+    // The window is gone: answer every queued document caller
+    // `Closed` instead of leaving it to its deadline.
+    Shell::with(|shell, _| {
+        if let Some(bridge) = shell.studio.borrow().host.document_bridge.clone() {
+            bridge.close();
+        }
+    });
     drop(reader_sweep);
     log::info!("close: event loop exited (ok={})", result.is_ok());
     // The loop failing is the window never having run at all - on a phone

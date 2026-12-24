@@ -24,14 +24,16 @@ pub(super) fn apply(
                     .iter()
                     .map(|timeline| timeline.name.clone()),
             );
-            let tracks = (1..=4)
-                .map(|_| Track {
-                    id: mint.next("t"),
+            let mut tracks: Vec<Track> = Vec::with_capacity(4);
+            for _ in 1..=4 {
+                let id = mint_track_id(&tracks, mint);
+                tracks.push(Track {
+                    id,
                     visible: true,
                     muted: false,
                     extra: Default::default(),
-                })
-                .collect();
+                });
+            }
             // Born at the frame of the timeline you were looking at: the
             // likeliest second timeline is another cut of the same picture,
             // and the one that is not is a sheet away from being told so.

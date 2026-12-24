@@ -14,6 +14,7 @@
 //! them. A tool is added, never renamed; a removed one would be a version
 //! bump of this server.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -23,7 +24,7 @@ use serde_json::{Map, Value, json};
 use crate::backend::SOURCE_TIME;
 use crate::backend::TRANSCRIPTION;
 use crate::backend::{Backend, EXPORT_QUEUE};
-use crate::schema::Schemas;
+use crate::schema::{Schemas, first_sentence};
 use crate::summary;
 
 /// The longest preview side handed back when the agent names no size: a
@@ -164,6 +165,12 @@ pub enum Action {
     /// `maskTrack.start`, `maskTrack.status` or `maskTrack.cancel` by the
     /// arguments, then waiting until the job ends or the time is up.
     MaskTrack,
+    /// The document authority's compact operation index, or one
+    /// operation's schema on demand; no request.
+    AuthorityIndex,
+    /// The generic module-authoring operations over `module.*` methods,
+    /// picked by the `operation` argument; identity is the transport's.
+    ModuleAuthor,
 }
 
 /// How a reply is shown to the agent.
@@ -302,7 +309,7 @@ pub fn catalogue() -> Vec<Tool> {
         Tool {
             name: "timeline_read",
             title: "Read the timeline",
-            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks` with their ids, bottom to top: index 0 is the bottom lane, the last is drawn on top), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need. `timeline.linkage` true means a ripple, trim or speed change on the main lane moves the other lanes with it (`timeline_linkage` turns it off).",
+            description: "An open project's active timeline as a compact summary: frame size and fps, the lanes (`tracks` with their ids, bottom to top: index 0 is the bottom lane, the last is drawn on top), every clip in time order with its id, kind, track, start, duration and end in seconds and whatever is not at its default (speed, volume, opacity, transform, effects, keyframed properties, text), and the media bin with each item's id. Read this to learn the ids other tools need. It is a summary, not the whole document: `project_get` returns every field. `timeline.linkage` true means a ripple, trim or speed change on the main lane moves the other lanes with it (`timeline_linkage` turns it off).",
             read_only: true,
             destructive: false,
             idempotent: true,
@@ -697,6 +704,24 @@ pub fn catalogue() -> Vec<Tool> {
             destructive: false,
             idempotent: false,
             action: Action::MaskTrack,
+        },
+        Tool {
+            name: "document_authority",
+            title: "Document authority",
+            description: "The M0 shared-document authority: with no `operation`, a compact index of its operations; with one, that operation's request fields, reply fields and refusal codes. Identity comes from the authenticated transport and never from arguments - there is no `principal` argument. This build does not yet serve document.* calls over MCP, so the index is the contract, not a working call.",
+            read_only: true,
+            destructive: false,
+            idempotent: true,
+            action: Action::AuthorityIndex,
+        },
+        Tool {
+            name: "module_author",
+            title: "Module authoring",
+            description: "Typed creation modules, not projects. `attach` first: its whole reply is the `handle` most steps take. nodeSchema `operations` lists all arguments. No evaluation, preview or instances.",
+            read_only: false,
+            destructive: false,
+            idempotent: false,
+            action: Action::ModuleAuthor,
         },
     ]
 }
@@ -1143,6 +1168,8 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
         }
         Action::JevStatus => schemas.method("jev.status"),
         Action::EditSchema => Some(schemas.edit_schema_input()),
+        Action::AuthorityIndex => Some(authority_index_input()),
+        Action::ModuleAuthor => Some(module_author_input()),
         Action::Ocr => {
             let mut schema = schemas.method("ocr.start")?;
             if let Some(fields) = schema.as_object_mut() {
@@ -1205,6 +1232,407 @@ fn input_schema(schemas: &Schemas, tool: &Tool) -> Option<Value> {
     }
 }
 
+/// The generic `module_author` operations: argument name, API method.
+const MODULE_OPERATIONS: &[(&str, &str)] = &[
+    ("attach", "module.attach"),
+    ("discover", "module.discover"),
+    ("nodeSchema", "module.nodeSchema"),
+    ("createDraft", "module.createDraft"),
+    ("transformDraft", "module.transformDraft"),
+    ("readDraft", "module.readDraft"),
+    ("validateDraft", "module.validateDraft"),
+    ("shareDraft", "module.shareDraft"),
+    ("copyDraft", "module.copyDraft"),
+    ("preparePublish", "module.preparePublish"),
+    ("commitPublish", "module.commitPublish"),
+    ("publish", "module.publish"),
+    ("operation", "module.operation"),
+    ("cancel", "module.cancel"),
+    ("revokeTask", "module.revokeTask"),
+    ("readPublished", "module.readPublished"),
+    ("ingestResource", "module.ingestResource"),
+    ("buildPackage", "module.buildPackage"),
+    ("openPackage", "module.openPackage"),
+    ("prepareDelivery", "module.prepareDelivery"),
+    ("deliver", "module.deliver"),
+];
+
+/// The arguments of every operation, for `nodeSchema` of kind `operations`.
+fn module_operations() -> &'static Value {
+    static ALL: OnceLock<Value> = OnceLock::new();
+    let elsewhere = [
+        (
+            "Definition",
+            "A definition; nodeSchema of kind `definition` has its schema.",
+        ),
+        (
+            "EditOp",
+            "One edit; nodeSchema of kind `editOps` has its schema.",
+        ),
+    ];
+    ALL.get_or_init(|| Schemas::generate().operations(MODULE_OPERATIONS, &elsewhere))
+}
+
+/// Refuse arguments the operation does not take, which may be optional ones
+/// spelt wrong, and arguments it lacks, all of them at once.
+fn check_module_arguments(operation: &str, given: &Value) -> Result<(), ApiError> {
+    let all = module_operations();
+    let own = &all["operations"][operation];
+    let names = |fields: &Value, most: usize, unless: &Value| {
+        let names = fields.as_object().into_iter().flatten();
+        let names = names.filter(|(name, _)| unless.get(name.as_str()).is_none());
+        // A name that is not known may be of any length.
+        let names =
+            names.map(|(name, _)| format!("`{}`", name.chars().take(64).collect::<String>()));
+        names.take(most).collect::<Vec<_>>().join(", ")
+    };
+    let mut wrong = Vec::new();
+    // Nearly every operation takes the handle, so one too many is let by.
+    let mut taken = own["properties"].clone();
+    taken["handle"] = json!({});
+    let unknown = names(given, 8, &taken);
+    if !unknown.is_empty() {
+        let mut known = names(&own["properties"], usize::MAX, &Value::Null);
+        if known.is_empty() {
+            known = "no arguments".to_owned();
+        }
+        wrong.push(format!(
+            "`{operation}` takes no {unknown}; it takes {known}"
+        ));
+    }
+    let mut out = Vec::new();
+    lacking(own, &all["$defs"], given, "", &mut out);
+    if !out.is_empty() {
+        wrong.push(format!("`{operation}` lacks {}", out.join(", ")));
+    }
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError::invalid(format!(
+        "invalid arguments: {}; nodeSchema of kind `operations` has the type of each",
+        wrong.join("; ")
+    )))
+}
+
+/// Adds to `out` each name `schema` requires and `given` has not, with what
+/// it is; one inside an argument that is given goes by its path.
+fn lacking(schema: &Value, defs: &Value, given: &Value, at: &str, out: &mut Vec<String>) {
+    let reference = schema["$ref"]
+        .as_str()
+        .and_then(|name| name.strip_prefix("#/$defs/"));
+    let schema = reference.map_or(schema, |name| &defs[name]);
+    let Some(given) = given.as_object() else {
+        return;
+    };
+    let required = schema["required"].as_array().into_iter().flatten();
+    for name in required.filter_map(Value::as_str) {
+        let (field, path) = (&schema["properties"][name], format!("{at}{name}"));
+        match given.get(name) {
+            Some(value) => lacking(field, defs, value, &format!("{path}."), out),
+            None => {
+                let what = first_sentence(field["description"].as_str().unwrap_or_default());
+                out.push(format!("`{path}` ({})", what.trim_end_matches('.')));
+            }
+        }
+    }
+}
+
+/// The JSON types a value of `schema` may have: more than one where it has
+/// forms of different types. That it may be left out is not one of them.
+fn types_of<'a>(schema: &'a Value, defs: &'a Value) -> Vec<&'a str> {
+    let reference = schema["$ref"].as_str();
+    if let Some(name) = reference.and_then(|name| name.strip_prefix("#/$defs/")) {
+        return types_of(&defs[name], defs);
+    }
+    let forms = schema["oneOf"].as_array().or(schema["anyOf"].as_array());
+    let mut types: Vec<&str> = match forms {
+        Some(forms) => forms.iter().flat_map(|form| types_of(form, defs)).collect(),
+        None => match &schema["type"] {
+            Value::Array(any) => any.iter().filter_map(Value::as_str).collect(),
+            one => one.as_str().into_iter().collect(),
+        },
+    };
+    types.retain(|name| *name != "null");
+    types.sort_unstable();
+    types.dedup();
+    types
+}
+
+/// Kept to a bare index of every argument any operation takes: which takes
+/// what is the API's own, told by `nodeSchema` and checked on every call.
+fn module_author_input() -> Value {
+    let mut named = json!({
+        "operation": {
+            "type": "string",
+            "enum": MODULE_OPERATIONS.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        },
+    });
+    let all = module_operations();
+    let operations = all["operations"].as_object().into_iter().flatten();
+    for (name, of) in
+        operations.flat_map(|(_, own)| own["properties"].as_object().into_iter().flatten())
+    {
+        named[name] = match types_of(of, &all["$defs"])[..] {
+            [] => json!({}),
+            [one] => json!({ "type": one }),
+            ref any => json!({ "type": any }),
+        };
+    }
+    named["kind"]["description"] = json!("A kind, `definition`, `editOps` or `operations`.");
+    json!({ "type": "object", "properties": named, "required": ["operation"] })
+}
+
+/// One generic module operation over the backend. No argument may name
+/// a principal: identity comes from the authenticated transport.
+fn module_author(arguments: Value, backend: &mut dyn Backend) -> Result<Outcome, ApiError> {
+    let Value::Object(mut fields) = arguments else {
+        return Err(ApiError::invalid("the arguments are an object"));
+    };
+    for claimed in ["principal", "actorId", "actor"] {
+        if fields.contains_key(claimed) {
+            return Err(ApiError::invalid(format!(
+                "unknown field `{claimed}`: a caller cannot name its own principal; identity comes from the authenticated transport"
+            )));
+        }
+    }
+    let operation = fields
+        .remove("operation")
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .ok_or_else(|| ApiError::invalid("`operation` names the step, as in `attach`"))?;
+    let Some((_, method)) = MODULE_OPERATIONS
+        .iter()
+        .find(|(name, _)| *name == operation.as_str())
+    else {
+        let names: Vec<String> = MODULE_OPERATIONS
+            .iter()
+            .map(|(name, _)| format!("`{name}`"))
+            .collect();
+        return Err(ApiError::invalid(format!(
+            "there is no module operation `{operation}`: use one of {}",
+            names.join(", ")
+        )));
+    };
+    let given = Value::Object(fields);
+    check_module_arguments(&operation, &given)?;
+    if *method == "module.nodeSchema" && given["kind"] == "operations" {
+        return Ok(Outcome::json(json!(module_operations().to_string())));
+    }
+    let asked = request(method, given).map_err(|error| {
+        // A definition that cannot be decoded leads with its code, wherever
+        // it is found.
+        let rest = error.message.strip_prefix("invalid arguments: ");
+        match rest.filter(|rest| rest.starts_with("invalidDefinition: ")) {
+            Some(rest) => ApiError::invalid(rest),
+            None => error,
+        }
+    })?;
+    match backend.call(asked) {
+        Ok(result) => Ok(Outcome::json(result)),
+        Err(error) if error.message.starts_with("unknown variant `module.") => {
+            Err(ApiError::invalid(
+                "the Concat window this server goes through is an older build that cannot author modules (it does not know module.attach): update Concat",
+            ))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The M0 authority operations this index names, with one line each.
+const AUTHORITY_OPERATIONS: &[(&str, &str)] = &[
+    (
+        "attach",
+        "Bind an authenticated principal to the live document; the transport decides who.",
+    ),
+    (
+        "read",
+        "Return only the clips the handle may reach, never a whole editor view.",
+    ),
+    (
+        "prepare",
+        "Stage the strict command subset against an immutable snapshot; mint a bound handle.",
+    ),
+    (
+        "submit",
+        "Revalidate epoch, base, grant, task and the complete diff; install atomically.",
+    ),
+    ("operation", "Read one own-operation's minimal receipt."),
+    (
+        "cancel",
+        "Cancel one operation, or reserve a tombstone before admission.",
+    ),
+    (
+        "revoke",
+        "Revoke a task authorization; committed operations stay committed.",
+    ),
+    (
+        "undo",
+        "Undo one top receipt as its own operation identity.",
+    ),
+    (
+        "grant",
+        "Owner-only: give a principal a scope, including delivery entries.",
+    ),
+    (
+        "grant_task",
+        "Owner-only: register a bounded task authorization.",
+    ),
+];
+
+/// The one argument: an optional operation name. No principal.
+fn authority_index_input() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "operation": {
+                "type": "string",
+                "enum": AUTHORITY_OPERATIONS.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+                "description": "One operation to explain; leave it out for the index.",
+            },
+        },
+        "additionalProperties": false,
+    })
+}
+
+/// The index, or one operation's fields and refusals.
+fn authority_index(arguments: &Value) -> Result<Outcome, ApiError> {
+    let fields = arguments
+        .as_object()
+        .ok_or_else(|| ApiError::invalid("the arguments are an object"))?;
+    if let Some(unknown) = fields.keys().find(|key| *key != "operation") {
+        return Err(ApiError::invalid(format!(
+            "unknown field `{unknown}`: a caller cannot name its own principal; identity comes from the authenticated transport"
+        )));
+    }
+    let Some(operation) = fields.get("operation").filter(|value| !value.is_null()) else {
+        let operations: Vec<Value> = AUTHORITY_OPERATIONS
+            .iter()
+            .map(|(name, summary)| json!({ "name": name, "summary": summary }))
+            .collect();
+        return Ok(Outcome::json(json!({
+            "operations": operations,
+            "identity": "the transport authenticates the principal; no argument can set it",
+            "availability": "document.* calls are not served over MCP in this build; the engine contract is indexed here",
+        })));
+    };
+    let operation = operation
+        .as_str()
+        .ok_or_else(|| ApiError::invalid("`operation` is a string"))?;
+    let (name, summary) = AUTHORITY_OPERATIONS
+        .iter()
+        .find(|(name, _)| *name == operation)
+        .copied()
+        .ok_or_else(|| {
+            let names: Vec<String> = AUTHORITY_OPERATIONS
+                .iter()
+                .map(|(name, _)| format!("`{name}`"))
+                .collect();
+            ApiError::invalid(format!(
+                "there is no authority operation `{operation}`: use one of {}",
+                names.join(", ")
+            ))
+        })?;
+    let (request, reply, refusals): (&[&str], &[&str], &[&str]) = match name {
+        "attach" => (
+            &["principal"],
+            &["authority", "epoch", "principal", "scope"],
+            &["unauthorized"],
+        ),
+        "read" => (
+            &["documentHandle"],
+            &["authority", "epoch", "revision", "clips"],
+            &["unauthorized", "wrongEpoch"],
+        ),
+        "prepare" => (
+            &[
+                "documentHandle",
+                "sessionEpoch",
+                "baseRevision",
+                "operationId",
+                "intent",
+                "payloadDigest",
+            ],
+            &["prepared", "baseRevision", "digest", "diff"],
+            &[
+                "unauthorized",
+                "wrongEpoch",
+                "revisionConflict",
+                "scopeViolation",
+                "payloadMismatch",
+                "taskRevoked",
+                "cancelled",
+                "resourceLimit",
+            ],
+        ),
+        "submit" => (
+            &[
+                "documentHandle",
+                "sessionEpoch",
+                "baseRevision",
+                "operationId",
+                "intent",
+                "payloadDigest",
+                "preparedHandle",
+            ],
+            &["operationId", "digest", "status", "revision", "history"],
+            &[
+                "unauthorized",
+                "wrongEpoch",
+                "revisionConflict",
+                "scopeViolation",
+                "payloadMismatch",
+                "operationConflict",
+                "taskRevoked",
+                "cancelled",
+                "dependenciesMissing",
+                "resourceLimit",
+                "unknownPrepared",
+            ],
+        ),
+        "operation" => (
+            &["documentHandle", "operationId"],
+            &["operationId", "digest", "status", "revision", "history"],
+            &["unauthorized", "wrongEpoch"],
+        ),
+        "cancel" => (
+            &["documentHandle", "operationId"],
+            &["operationId", "status"],
+            &["unauthorized", "alreadyCommitted", "resourceLimit"],
+        ),
+        "revoke" => (
+            &["documentHandle", "taskId"],
+            &["committed"],
+            &["unauthorized", "taskNotFound"],
+        ),
+        "undo" => (
+            &["documentHandle", "targetReceipt", "operationId"],
+            &["operationId", "digest", "status", "revision", "history"],
+            &[
+                "unauthorized",
+                "undoConflict",
+                "scopeViolation",
+                "resourceLimit",
+            ],
+        ),
+        "grant" => (
+            &["documentHandle", "principal", "scope"],
+            &[],
+            &["unauthorized", "resourceLimit"],
+        ),
+        "grant_task" => (
+            &["documentHandle", "taskId"],
+            &[],
+            &["unauthorized", "resourceLimit"],
+        ),
+        _ => (&[], &[], &[]),
+    };
+    Ok(Outcome::json(json!({
+        "operation": name,
+        "summary": summary,
+        "request": { "fields": request },
+        "reply": { "fields": reply },
+        "refusals": refusals,
+    })))
+}
 /// `edit_schema`'s answer: the schema of the command its `op` names.
 fn edit_schema(arguments: &Value) -> Result<Outcome, ApiError> {
     let op = arguments
@@ -1426,6 +1854,8 @@ fn run(tool: &Tool, arguments: Value, context: Context<'_>) -> Result<Outcome, A
             ))
         }
         Action::EditSchema => edit_schema(&arguments),
+        Action::AuthorityIndex => authority_index(&arguments),
+        Action::ModuleAuthor => module_author(arguments, backend),
         Action::Ocr => ocr_redaction(arguments, backend, context.cancelled, context.progress),
         Action::MaskTrack => mask_track(arguments, backend, context.cancelled, context.progress),
     }
@@ -2000,6 +2430,8 @@ mod tests {
                 "mask_track",
                 json!({ "path": "/tmp/Cut", "mediaId": "m1", "seedRect": {"x0": 60.0, "y0": 50.0, "x1": 180.0, "y1": 130.0}, "space": "media-source", "unit": "px", "start": 0.0, "end": 1.0, "every": 0.033333, "timeoutSeconds": 0 }),
             ),
+            ("document_authority", json!({ "operation": "submit" })),
+            ("module_author", json!({ "operation": "attach" })),
         ]
     }
 
@@ -2166,20 +2598,28 @@ mod tests {
             match request {
                 Request::MaskTrackStart { .. } => {
                     self.sent.push("maskTrack.start".to_owned());
-                    Ok(json!({ "job": "mt1", "mediaId": "m1", "start": 0.0, "end": 1.0, "every": 0.033333, "samples": 30 }))
+                    Ok(
+                        json!({ "job": "mt1", "mediaId": "m1", "start": 0.0, "end": 1.0, "every": 0.033333, "samples": 30 }),
+                    )
                 }
                 Request::MaskTrackStatus { .. } => {
                     self.sent.push("maskTrack.status".to_owned());
                     self.statuses += 1;
                     if self.statuses < 3 {
-                        Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "running", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }))
+                        Ok(
+                            json!({ "job": "mt1", "mediaId": "m1", "state": "running", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }),
+                        )
                     } else {
-                        Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "finished", "done": 1.0, "read": 30, "samples": 30, "rawSamples": 30, "simplifiedCount": 2, "keyframes": [] }))
+                        Ok(
+                            json!({ "job": "mt1", "mediaId": "m1", "state": "finished", "done": 1.0, "read": 30, "samples": 30, "rawSamples": 30, "simplifiedCount": 2, "keyframes": [] }),
+                        )
                     }
                 }
                 Request::MaskTrackCancel { .. } => {
                     self.sent.push("maskTrack.cancel".to_owned());
-                    Ok(json!({ "job": "mt1", "mediaId": "m1", "state": "cancelled", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }))
+                    Ok(
+                        json!({ "job": "mt1", "mediaId": "m1", "state": "cancelled", "done": 0.5, "read": 15, "samples": 30, "rawSamples": 0, "simplifiedCount": 0, "keyframes": [] }),
+                    )
                 }
                 _ => panic!("unexpected mask_track backend request"),
             }
@@ -2209,7 +2649,12 @@ mod tests {
         );
         assert_eq!(
             window.sent,
-            vec!["maskTrack.start", "maskTrack.status", "maskTrack.status", "maskTrack.status"]
+            vec![
+                "maskTrack.start",
+                "maskTrack.status",
+                "maskTrack.status",
+                "maskTrack.status"
+            ]
         );
 
         let mut window = Tracking {
@@ -2217,10 +2662,18 @@ mod tests {
             statuses: 0,
             serves: true,
         };
-        let waiting = call_tool(&mut window, "mask_track", json!({ "job": "mt1", "timeoutSeconds": 0 }));
+        let waiting = call_tool(
+            &mut window,
+            "mask_track",
+            json!({ "job": "mt1", "timeoutSeconds": 0 }),
+        );
         let waiting = waiting.structured.expect("structured");
         assert_eq!(waiting["state"], json!("running"));
-        assert!(waiting["note"].as_str().is_some_and(|n| n.contains("`job`")));
+        assert!(
+            waiting["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("`job`"))
+        );
         assert_eq!(window.sent, vec!["maskTrack.status"]);
 
         let mut window = Tracking {
@@ -2228,7 +2681,11 @@ mod tests {
             statuses: 5,
             serves: true,
         };
-        call_tool(&mut window, "mask_track", json!({ "job": "mt1", "cancel": true }));
+        call_tool(
+            &mut window,
+            "mask_track",
+            json!({ "job": "mt1", "cancel": true }),
+        );
         assert_eq!(window.sent, vec!["maskTrack.cancel", "maskTrack.status"]);
     }
 
@@ -2396,7 +2853,7 @@ mod tests {
                     request(method, sample)
                 }
                 Action::JevStatus => request("jev.status", sample.clone()),
-                Action::EditSchema => continue,
+                Action::EditSchema | Action::AuthorityIndex | Action::ModuleAuthor => continue,
                 Action::Ocr => {
                     let mut sample = sample.clone();
                     timeout_seconds(&mut sample).expect("a timeout");
@@ -3522,5 +3979,915 @@ mod tests {
             .filter(|op| !message.contains(&format!("`{op}`")))
             .collect();
         assert!(missing.is_empty(), "{missing:?} not in {message}");
+    }
+
+    #[test]
+    fn document_authority_is_a_compact_local_index() {
+        let listed = Toolbox::new().list();
+        let tool = listed
+            .iter()
+            .find(|tool| tool["name"] == "document_authority")
+            .expect("listed");
+        assert_eq!(tool["annotations"]["readOnlyHint"], json!(true));
+        assert_eq!(tool["annotations"]["idempotentHint"], json!(true));
+        assert!(
+            tool["inputSchema"].get("$defs").is_none(),
+            "no whole vocabulary in tools/list"
+        );
+        let ops = tool["inputSchema"]["properties"]["operation"]["enum"]
+            .as_array()
+            .expect("ops");
+        assert!(ops.len() >= 8, "{ops:?}");
+    }
+
+    #[test]
+    fn document_authority_gives_the_index_and_one_schema_on_demand() {
+        let mut backend = Untouched;
+        let index = call_tool(&mut backend, "document_authority", json!({}));
+        assert!(!index.is_error, "{:?}", index.content);
+        let index = index.structured.expect("structured");
+        let ops = index["operations"].as_array().expect("operations");
+        assert!(ops.len() >= 8);
+        assert!(
+            ops.iter()
+                .all(|op| op["name"].is_string() && op["summary"].is_string())
+        );
+
+        let submit = call_tool(
+            &mut backend,
+            "document_authority",
+            json!({ "operation": "submit" }),
+        );
+        assert!(!submit.is_error, "{:?}", submit.content);
+        let submit = submit.structured.expect("structured");
+        assert_eq!(submit["operation"], json!("submit"));
+        assert!(
+            submit["request"]["fields"]
+                .as_array()
+                .is_some_and(|fields| fields.iter().any(|field| field == "baseRevision"))
+        );
+        assert!(
+            submit["refusals"]
+                .as_array()
+                .is_some_and(|refusals| refusals.iter().any(|why| why == "revisionConflict"))
+        );
+    }
+
+    #[test]
+    fn document_authority_refuses_an_unknown_operation_and_a_claimed_principal() {
+        let mut backend = Untouched;
+        let (code, message) = refusal(&call_tool(
+            &mut backend,
+            "document_authority",
+            json!({ "operation": "doTheThing" }),
+        ));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("attach"), "{message}");
+
+        let (code, message) = refusal(&call_tool(
+            &mut backend,
+            "document_authority",
+            json!({ "operation": "submit", "principal": "owner" }),
+        ));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("principal"), "{message}");
+    }
+    #[test]
+    fn module_author_is_one_compact_tool() {
+        let listed = Toolbox::new().list();
+        let module_tools: Vec<&Value> = listed
+            .iter()
+            .filter(|tool| {
+                tool["name"]
+                    .as_str()
+                    .is_some_and(|name| name.starts_with("module_"))
+            })
+            .collect();
+        assert_eq!(
+            module_tools.len(),
+            1,
+            "one generic module tool, not one per node kind"
+        );
+        let tool = module_tools[0];
+        assert_eq!(tool["name"], json!("module_author"));
+        assert!(tool.to_string().len() < 36_000);
+        let total: usize = listed.iter().map(|tool| tool.to_string().len()).sum();
+        eprintln!("MCP tools/list with module_author: {total} bytes");
+        assert!(total < 140_000, "{total}");
+        let ops = tool["inputSchema"]["properties"]["operation"]["enum"]
+            .as_array()
+            .expect("ops");
+        for expected in [
+            "attach",
+            "createDraft",
+            "validateDraft",
+            "publish",
+            "discover",
+        ] {
+            assert!(ops.iter().any(|op| op == expected), "{expected} in {ops:?}");
+        }
+    }
+
+    /// A client that sends only what the schema names can still send every
+    /// argument, as what it is.
+    #[test]
+    fn module_author_names_every_argument_of_every_operation() {
+        let listed = Toolbox::new().list();
+        let tool = listed.iter().find(|tool| tool["name"] == "module_author");
+        let named = &tool.expect("the tool")["inputSchema"]["properties"];
+        // By hand, from what the API reads each of them into.
+        let expected = json!({
+            "operation": "string",
+            "access": "string",
+            "bytesHex": "string",
+            "definition": "object",
+            "deliveryId": "string",
+            "descriptor": "object",
+            "digest": "string",
+            "draft": "object",
+            "evidence": "object",
+            "handle": "object",
+            "kind": "string",
+            "operationId": "string",
+            "ops": "array",
+            "resolver": "object",
+            "stagingId": "string",
+            "target": "object",
+            "taskId": "string",
+            "text": "string",
+            // `"owner"`, or `{"delegated": "..."}`.
+            "to": ["object", "string"],
+        });
+        let named = named.as_object().expect("arguments").iter();
+        let named = named.map(|(name, of)| (name.clone(), of["type"].clone()));
+        assert_eq!(Value::Object(named.collect()), expected);
+        let all = module_operations();
+        for (operation, method) in all["operations"].as_object().expect("operations") {
+            for (name, of) in method["properties"].as_object().expect("arguments") {
+                let types = json!(types_of(of, &all["$defs"]));
+                let told = &expected[name];
+                let told = if told.is_array() {
+                    told.clone()
+                } else {
+                    json!([told])
+                };
+                assert_eq!(types, told, "{operation}: {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn module_author_journey_over_headless_backend() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        let mut backend = crate::backend::Headless::with_api(api);
+        let discovered = call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "discover" }),
+        );
+        assert!(!discovered.is_error, "{:?}", discovered.content);
+        let text = discovered.content[0]["text"]
+            .as_str()
+            .and_then(|shown| serde_json::from_str::<String>(shown).ok())
+            .expect("discovery text");
+        assert!(text.contains("shape.rectangle"), "{text}");
+        assert!(text.contains("\"evaluation\":false"), "{text}");
+        let mut call = |arguments: Value| {
+            let outcome = call_tool(&mut backend, "module_author", arguments);
+            assert!(!outcome.is_error, "{:?}", outcome.content);
+            outcome.structured.expect("structured")
+        };
+
+        let handle = call(json!({ "operation": "attach" }));
+        let tile: Value = serde_json::from_str(
+            r#"{"schemaVersion":1,"parameters":[],"surfaces":[{"id":"tile","width":{"kind":"literal","value":100},"height":{"kind":"literal","value":100}}],"nodes":[{"kind":"surface.input","id":"surf","version":1,"surfaceId":"tile"},{"kind":"shape.rectangle","id":"rect","version":1,"surfaceId":"tile","inputs":{"surface":{"kind":"nodeOutput","node":"surf","port":"value"},"x":{"kind":"literalScalar","value":0,"unit":"px"},"y":{"kind":"literalScalar","value":0,"unit":"px"},"width":{"kind":"literalScalar","value":100,"unit":"px"},"height":{"kind":"literalScalar","value":100,"unit":"px"},"fill":{"kind":"literalColor","rgba":[1,0,0,1]}}}],"outputs":[{"id":"pic","node":"rect","port":"value","ty":{"kind":"picture","surfaceId":"tile"}}]}"#,
+        )
+        .unwrap();
+        let draft =
+            call(json!({ "operation": "createDraft", "handle": handle, "definition": tile }));
+        assert!(draft["digest"].is_string(), "{draft}");
+        let evidence =
+            call(json!({ "operation": "validateDraft", "handle": handle, "draft": draft }));
+        assert!(evidence["definitionDigest"].is_string(), "{evidence}");
+        let receipt = call(json!({
+            "operation": "publish",
+            "handle": handle,
+            "draft": draft,
+            "evidence": evidence,
+            "target": { "scope": "team", "label": "tile", "audience": ["owner"] },
+            "operationId": "mcp-1",
+        }));
+        let digest = receipt["definitionDigest"]
+            .as_str()
+            .expect("receipt digest")
+            .to_owned();
+        let record =
+            call(json!({ "operation": "readPublished", "handle": handle, "digest": digest }));
+        assert_eq!(record["label"], json!("tile"));
+    }
+
+    /// `module_author` as the owner calls it, in a workspace of its own.
+    struct Author {
+        backend: crate::backend::Headless,
+        handle: Value,
+        _scratch: tempfile::TempDir,
+    }
+
+    impl Author {
+        fn new() -> Self {
+            let scratch = tempfile::tempdir().expect("scratch");
+            let dirs = concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            };
+            let api = concat_api::Api::with_dirs(dirs, std::sync::Arc::new(|_| {}));
+            let mut author = Author {
+                backend: crate::backend::Headless::with_api(api),
+                handle: Value::Null,
+                _scratch: scratch,
+            };
+            let attached = call_tool(
+                &mut author.backend,
+                "module_author",
+                json!({ "operation": "attach" }),
+            );
+            author.handle = attached.structured.expect("a handle");
+            author
+        }
+
+        /// The reply to one operation, or the code and message of its error.
+        fn ask(
+            &mut self,
+            operation: &str,
+            mut arguments: Value,
+        ) -> Result<Value, (String, String)> {
+            arguments["operation"] = json!(operation);
+            arguments["handle"] = self.handle.clone();
+            let outcome = call_tool(&mut self.backend, "module_author", arguments);
+            if outcome.is_error {
+                return Err(refusal(&outcome));
+            }
+            // A reply that is only text has no structured form.
+            let text = || serde_json::from_str(outcome.content[0]["text"].as_str().unwrap());
+            Ok(outcome
+                .structured
+                .clone()
+                .unwrap_or_else(|| text().unwrap()))
+        }
+
+        /// Drafts, validates and publishes `definition` for `audience`; the
+        /// draft and its evidence. `label` is the operation too.
+        fn publish(
+            &mut self,
+            definition: &Value,
+            label: &str,
+            audience: Value,
+        ) -> Result<[Value; 2], (String, String)> {
+            let draft = self.ask("createDraft", json!({ "definition": definition }))?;
+            let evidence = self.ask("validateDraft", json!({ "draft": draft }))?;
+            let target = json!({ "scope": "team", "label": label, "audience": audience });
+            self.ask("publish", json!({ "draft": draft, "evidence": evidence, "target": target, "operationId": label }))?;
+            Ok([draft, evidence])
+        }
+    }
+
+    /// A module and one that calls it by each kind of call.
+    const MODULE_CALLS: &str = include_str!("../../concat-api/src/fixtures/module_calls.json");
+
+    // spectra-scenario: module-authoring / Own published module is reused
+    // spectra-scenario: module-authoring / Wider audience than a dependency allows
+    #[test]
+    fn module_author_calls_publishes_and_packages_a_published_module() {
+        let scenes: Value = serde_json::from_str(MODULE_CALLS).unwrap();
+        for kind in ["compound.call", "compound.timedCall", "compound.repeat"] {
+            let mut author = Author::new();
+            let [child, _] = author
+                .publish(&scenes[kind]["child"], "child", json!(["owner"]))
+                .unwrap();
+            let child = child["digest"].as_str().unwrap();
+            let parent = scenes[kind]["parent"].to_string().replace("CHILD", child);
+            let parent: Value = serde_json::from_str(&parent).unwrap();
+            let wide = json!(["owner", { "delegated": "w1" }]);
+            let message = format!(
+                "not readable by all of the target audience: {child} (delegated:w1); publish to a narrower audience, or publish a changed copy of each to this audience (publishing the same digest again never widens it)"
+            );
+            assert_eq!(
+                author.publish(&parent, "wide", wide).unwrap_err(),
+                ("unauthorized".to_owned(), message),
+                "{kind}"
+            );
+            let [draft, _] = author.publish(&parent, "parent", json!(["owner"])).unwrap();
+            let digest = &draft["digest"];
+            let record = author
+                .ask("readPublished", json!({ "digest": digest }))
+                .unwrap();
+            assert_eq!(record["label"], "parent", "the refused one left no record");
+            assert!(record["closure"][child].is_object(), "{kind}: {record}");
+            let staged = author
+                .ask("prepareDelivery", json!({ "digest": digest }))
+                .unwrap();
+            let text = author
+                .ask("deliver", json!({ "deliveryId": staged }))
+                .unwrap();
+            let opened = author.ask("openPackage", json!({ "text": text })).unwrap();
+            assert_eq!(opened["definition"], record["definition"]);
+            assert_eq!(opened["closure"], record["closure"]);
+        }
+    }
+
+    /// The longest refusal there is: two groups of modules, and principals of
+    /// any length.
+    #[test]
+    fn module_author_passes_on_a_refusal_of_many_modules_whole() {
+        let scenes: Value = serde_json::from_str(MODULE_CALLS).unwrap();
+        let children = (0..12).map(|at| {
+            let mut child = scenes["compound.call"]["child"].clone();
+            child["surfaces"][0]["width"]["value"] = json!(20 + at);
+            child
+        });
+        let children: Vec<Value> = children.collect();
+        // Where the owner published all of them, for the evidence alone.
+        let mut other = Author::new();
+        let mut parent = scenes["compound.call"]["parent"].clone();
+        let call = parent["nodes"].as_array_mut().unwrap().remove(1);
+        let mut digests = Vec::new();
+        for (at, child) in children.iter().enumerate() {
+            let [draft, _] = other
+                .publish(child, &format!("c{at}"), json!(["owner"]))
+                .unwrap();
+            let mut call = call.clone();
+            call["definitionDigest"] = draft["digest"].clone();
+            if at > 0 {
+                call["id"] = json!(format!("inner{at}"));
+            }
+            parent["nodes"].as_array_mut().unwrap().push(call);
+            digests.push(draft["digest"].as_str().unwrap().to_owned());
+        }
+        let [_, evidence] = other.publish(&parent, "all", json!(["owner"])).unwrap();
+
+        let mut author = Author::new();
+        for (at, child) in children[6..].iter().enumerate() {
+            author
+                .publish(child, &format!("c{at}"), json!(["owner"]))
+                .unwrap();
+        }
+        let attached = digests.iter().cloned().zip(children).take(6);
+        let attached: serde_json::Map<String, Value> = attached.collect();
+        let x = "x".repeat(5000);
+        let audience = (0..5).map(|at| json!({ "delegated": format!("{at}{x}{at}") }));
+        let audience: Vec<Value> = audience.chain([json!("owner")]).collect();
+        let draft = author
+            .ask(
+                "createDraft",
+                json!({ "definition": parent, "resolver": attached }),
+            )
+            .unwrap();
+        let target = json!({ "scope": "team", "label": "all", "audience": audience });
+        let (code, message) = author
+            .ask(
+                "publish",
+                json!({ "draft": draft, "evidence": evidence,
+            "target": target, "operationId": "all", "resolver": attached }),
+            )
+            .unwrap_err();
+        assert_eq!(code, "unauthorized");
+
+        let x = &x[..61];
+        let lacking = format!(" (delegated:0{x}...{x}0, delegated:1{x}...{x}1 and 3 more)");
+        let four = |digests: &mut [String], after: &str| {
+            digests.sort();
+            let named: Vec<String> = digests[..4]
+                .iter()
+                .map(|digest| format!("{digest}{after}"))
+                .collect();
+            format!("{} and 2 more", named.join(", "))
+        };
+        let (unknown, narrow) = digests.split_at_mut(6);
+        let (unknown, narrow) = (four(unknown, ""), four(narrow, &lacking));
+        assert_eq!(
+            message,
+            format!(
+                "not first published by you, or not readable by you: {unknown}; publish each, or change it so it gets a new digest and publish that (publishing a digest again changes neither its publisher nor its readers); not readable by all of the target audience: {narrow}; publish to a narrower audience, or publish a changed copy of each to this audience (publishing the same digest again never widens it)"
+            )
+        );
+    }
+
+    /// What `nodeSchema` with kind `operations` replies.
+    fn module_operations() -> Value {
+        let reply = call_tool(
+            &mut Untouched,
+            "module_author",
+            json!({ "operation": "nodeSchema", "kind": "operations" }),
+        );
+        assert!(!reply.is_error, "{:?}", reply.content);
+        let shown = reply.content[0]["text"].as_str().expect("text");
+        let text: String =
+            serde_json::from_str(shown).expect("a string, as every nodeSchema reply");
+        eprintln!("nodeSchema operations: {} bytes", text.len());
+        assert!(text.len() < 36_000, "{}", text.len());
+        serde_json::from_str(&text).expect("JSON")
+    }
+
+    #[test]
+    fn module_author_lists_the_arguments_of_every_operation() {
+        let listed = module_operations();
+        let operations = listed["operations"].as_object().expect("operations");
+        let names: std::collections::BTreeSet<&str> =
+            operations.keys().map(String::as_str).collect();
+        assert_eq!(
+            names,
+            MODULE_OPERATIONS.iter().map(|(name, _)| *name).collect()
+        );
+        // A type is given once, under $defs, and none is left out.
+        for name in crate::schema::references(&listed) {
+            assert!(listed["$defs"][&name].is_object(), "{name}");
+        }
+        for (name, method) in MODULE_OPERATIONS {
+            let operation = &operations[*name];
+            assert!(operation["description"].is_string(), "{name}");
+            let fields = operation["properties"].as_object().expect("properties");
+            for (field, schema) in fields {
+                assert!(
+                    schema["description"].is_string(),
+                    "{name} {field}: {schema}"
+                );
+            }
+            // The request itself has the same fields, as it has the same type.
+            let own = Schemas::generate().method(method).expect("a method");
+            let own_fields: Vec<_> = own["properties"].as_object().unwrap().keys().collect();
+            assert_eq!(fields.keys().collect::<Vec<_>>(), own_fields, "{name}");
+            assert_eq!(operation["required"], own["required"], "{name}");
+        }
+        let said = |at: &str| {
+            let text = listed
+                .pointer(&format!("{at}/description"))
+                .and_then(Value::as_str);
+            text.unwrap_or_else(|| panic!("{at}: {listed}")).to_owned()
+        };
+        for (at, phrases) in [
+            ("/operations/attach", &["whole reply", "`handle`"][..]),
+            (
+                "/operations/publish/properties/handle",
+                &["whole reply", "`attach`"],
+            ),
+            (
+                "/operations/publish/properties/draft",
+                &["whole reply", "`createDraft`"],
+            ),
+            (
+                "/operations/publish/properties/evidence",
+                &["whole reply", "`validateDraft`"],
+            ),
+            (
+                "/operations/publish/properties/target",
+                &["`scope`", "`label`", "`audience`"],
+            ),
+            (
+                "/operations/publish/properties/operationId",
+                &["one intent"],
+            ),
+            (
+                "/operations/preparePublish/properties/operationId",
+                &["one intent"],
+            ),
+            (
+                "/operations/preparePublish/properties/evidence",
+                &["whole reply", "`validateDraft`"],
+            ),
+            (
+                "/$defs/PublishTarget/properties/scope",
+                &["`label`", "not who can read"],
+            ),
+            (
+                "/$defs/PublishTarget/properties/audience",
+                &["\"owner\"", "delegated"],
+            ),
+            (
+                "/operations/ingestResource/properties/bytesHex",
+                &["either case"],
+            ),
+            (
+                "/operations/nodeSchema/properties/kind",
+                &["`definition`", "`editOps`", "`operations`"],
+            ),
+            ("/$defs/Definition", &["nodeSchema", "`definition`"]),
+            ("/$defs/EditOp", &["nodeSchema", "`editOps`"]),
+        ] {
+            let text = said(at);
+            assert!(
+                phrases.iter().all(|phrase| text.contains(phrase)),
+                "{at}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn module_author_names_every_missing_argument_at_once() {
+        let refused = |arguments: Value| {
+            let (code, message) = refusal(&call_tool(&mut Untouched, "module_author", arguments));
+            assert_eq!(code, "invalid", "{message}");
+            message
+        };
+        let listed = module_operations();
+        for (name, _) in MODULE_OPERATIONS {
+            let required = listed["operations"][name]["required"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if required.is_empty() {
+                continue;
+            }
+            let message = refused(json!({ "operation": name }));
+            for field in &required {
+                assert!(
+                    message.contains(&format!("`{}`", field.as_str().unwrap())),
+                    "{name} {field}: {message}"
+                );
+            }
+            assert!(
+                message.contains(&format!("`{name}` lacks")) && message.contains("`operations`"),
+                "{message}"
+            );
+        }
+        // Only what is missing, also inside of an argument that is there.
+        let message = refused(
+            json!({ "operation": "publish", "operationId": "one", "target": { "label": "tile" } }),
+        );
+        for lacking in [
+            "`handle`",
+            "`draft`",
+            "`evidence`",
+            "`target.scope`",
+            "`target.audience`",
+        ] {
+            assert!(message.contains(lacking), "{lacking}: {message}");
+        }
+        for given in [
+            "`operationId`",
+            "`target.label`",
+            "`target`",
+            "`taskId`",
+            "`resolver`",
+        ] {
+            assert!(!message.contains(given), "{given}: {message}");
+        }
+        // With nothing missing, what is wrong is said as before.
+        let message = refused(json!({ "operation": "nodeSchema", "kind": 3 }));
+        assert!(message.contains("expected a string"), "{message}");
+    }
+
+    /// As the API's own test of the same forms, through the tool.
+    #[test]
+    fn module_author_takes_a_descriptor_and_a_package_in_one_form() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        let mut backend = crate::backend::Headless::with_api(api);
+        let mut call = |arguments: Value| call_tool(&mut backend, "module_author", arguments);
+        let handle = call(json!({ "operation": "attach" })).structured;
+        let ingest = |field: &str, value: Value| {
+            let mut asked = json!({ "operation": "ingestResource", "handle": handle, "bytesHex": "636C6970",
+                "descriptor": { "id": "clip", "blobDigest": "67905ad3cc2dd52b1f5f6a6d2814de0396618b29b4238b9af5207aeb69936e6d", "kind": "blob", "packing": "allowed" } });
+            *asked.pointer_mut(field).expect(field) = value;
+            asked
+        };
+        let open = |field: &str, value: Value| {
+            let mut package = json!({ "schemaVersion": 1, "requiredFeatures": [], "definition": { "schemaVersion": 1 },
+                "closure": [], "resources": [] });
+            package[field] = value;
+            json!({ "operation": "openPackage", "handle": handle, "text": package.to_string() })
+        };
+        for good in [
+            ingest("/bytesHex", json!("636c6970")),
+            open("closure", json!([])),
+        ] {
+            let reply = call(good);
+            assert!(!reply.is_error, "{:?}", reply.content);
+        }
+        let mut rows = vec![
+            (
+                ingest("/descriptor/kind", json!({ "blob": null })),
+                "descriptor: kind: ",
+            ),
+            (
+                ingest("/descriptor/kind", json!({ "blob": {} })),
+                "descriptor: kind: ",
+            ),
+            (
+                ingest("/descriptor/packing", json!({ "allowed": null })),
+                "descriptor: packing: ",
+            ),
+            (
+                ingest("/descriptor/packing", json!({ "allowed": {} })),
+                "descriptor: packing: ",
+            ),
+            (
+                ingest(
+                    "/descriptor",
+                    json!([
+                        "clip",
+                        "67905ad3cc2dd52b1f5f6a6d2814de0396618b29b4238b9af5207aeb69936e6d",
+                        "blob",
+                        "allowed"
+                    ]),
+                ),
+                "descriptor: ",
+            ),
+        ];
+        for value in [json!(null), json!(true), json!(0), json!(""), json!({})] {
+            rows.push((open("closure", value.clone()), "closure: "));
+            rows.push((open("resources", value), "resources: "));
+        }
+        for (asked, named) in rows {
+            let reply = call(asked.clone());
+            assert!(reply.is_error, "{asked}");
+            let (code, message) = refusal(&reply);
+            assert_eq!(code, "invalid", "{message}");
+            assert!(
+                message.starts_with(&format!("invalidDefinition: {named}")),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn module_author_refuses_an_argument_the_operation_does_not_take() {
+        let refused = |arguments: &Value| {
+            let (code, message) = refusal(&call_tool(
+                &mut Untouched,
+                "module_author",
+                arguments.clone(),
+            ));
+            assert_eq!(code, "invalid", "{message}");
+            message
+        };
+        let listed = module_operations();
+        for (name, _) in MODULE_OPERATIONS {
+            let operation = &listed["operations"][name];
+            let fields = operation["properties"].as_object().expect("properties");
+            let required = operation["required"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let optional = fields
+                .keys()
+                .find(|field| !required.contains(&json!(field)));
+            // An optional one with its last letter doubled, or one of no use.
+            let typo = optional.map_or("timeout".to_owned(), |field| {
+                format!("{field}{}", &field[field.len() - 1..])
+            });
+            let mut asked = json!({ "operation": name });
+            for field in &required {
+                asked[field.as_str().unwrap()] = json!(null);
+            }
+            let known = asked.clone();
+            asked[&typo] = json!(null);
+            let message = refused(&asked);
+            assert!(
+                message.contains(&format!("`{name}` takes no `{typo}`")),
+                "{message}"
+            );
+            assert!(!message.contains("lacks"), "{message}");
+            for field in fields.keys() {
+                assert!(
+                    message.contains(&format!("`{field}`")),
+                    "{name} {field}: {message}"
+                );
+            }
+            if !required.is_empty() {
+                let message = refused(&known);
+                assert!(!message.contains("takes no"), "{message}");
+            }
+        }
+        // The handle goes with nearly every step, so one too many is let by.
+        for (name, given) in [
+            ("attach", json!({ "handle": {} })),
+            ("discover", json!({ "handle": {} })),
+            ("nodeSchema", json!({ "handle": {}, "kind": "operations" })),
+        ] {
+            assert!(listed["operations"][name]["properties"]["handle"].is_null());
+            assert!(check_module_arguments(name, &given).is_ok(), "{name}");
+        }
+        // A required one spelt wrong is told of from both sides, and what is
+        // asked for is not repeated at length.
+        let message = refused(
+            &json!({ "operation": "readDraft", "handle": {}, "drfat": {}, "é".repeat(1 << 20): 1 }),
+        );
+        for part in ["takes no", "`drfat`", "lacks", "`draft` ("] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert!(message.len() <= 4096, "{} bytes", message.len());
+        for claimed in ["principal", "actorId", "actor"] {
+            let message = refused(&json!({ "operation": "attach", claimed: "owner" }));
+            assert!(
+                message.contains("a caller cannot name its own principal"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn module_author_refuses_claimed_principal_and_unknown_operation() {
+        let mut backend = Untouched;
+        let (code, message) = refusal(&call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "attach", "principal": "owner" }),
+        ));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("principal"), "{message}");
+
+        let (code, message) = refusal(&call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "doTheThing" }),
+        ));
+        assert_eq!(code, "invalid");
+        assert!(message.contains("attach"), "{message}");
+    }
+    #[test]
+    fn module_author_node_schema_and_invalid_definition() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        let mut backend = crate::backend::Headless::with_api(api);
+        let schema = call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "nodeSchema", "kind": "shape.rectangle" }),
+        );
+        assert!(!schema.is_error, "{:?}", schema.content);
+        let shown = schema.content[0]["text"].as_str().expect("schema text");
+        let inner: String = serde_json::from_str(shown).expect("schema string");
+        let parsed: Value = serde_json::from_str(&inner).expect("schema json");
+        assert_eq!(
+            parsed["properties"]["kind"]["const"],
+            json!("shape.rectangle")
+        );
+
+        let unknown = call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "nodeSchema", "kind": "effect.glow" }),
+        );
+        assert!(unknown.is_error);
+
+        // A definition the kernel refuses surfaces as the tool's error,
+        // never as a silently accepted draft.
+        let handle = call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "attach" }),
+        )
+        .structured
+        .expect("handle");
+        let bad = call_tool(
+            &mut backend,
+            "module_author",
+            json!({ "operation": "createDraft", "handle": handle, "definition": { "schemaVersion": 1, "nodes": [{ "kind": "shape.rectangle", "id": "r", "version": 1, "surfaceId": "nope", "inputs": {} }] } }),
+        );
+        assert!(
+            bad.is_error,
+            "invalid definition must refuse, got {:?}",
+            bad.content
+        );
+    }
+
+    // spectra-scenario: composition-evaluation / Old graph is not silently retimed
+    #[test]
+    fn module_author_names_the_node_whose_version_it_refuses() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        let mut backend = crate::backend::Headless::with_api(api);
+        let mut call = |arguments: Value| call_tool(&mut backend, "module_author", arguments);
+        let handle = call(json!({ "operation": "attach" })).structured;
+        let start = json!({ "schemaVersion": 1,
+            "resources": [{ "id": "clip", "blobDigest": "a".repeat(64), "kind": "blob", "packing": "allowed" }],
+            "nodes": [{ "kind": "literal.color", "id": "c", "version": 1, "rgba": [1, 0, 0, 1] }],
+            "outputs": [{ "id": "o", "node": "c", "port": "value", "ty": { "kind": "color" } }] });
+        let draft =
+            call(json!({ "operation": "createDraft", "handle": handle, "definition": start }));
+        let draft = draft.structured.expect("draft");
+        let time = |num: &str| json!({ "num": num, "den": "1" });
+        let video = json!({ "kind": "source.video", "id": "old", "version": 3, "resourceId": "clip", "streamIndex": 0,
+            "sourceSpan": { "start": time("0"), "end": time("8") }, "moduleStart": time("0"),
+            "leafTiming": { "tag": "rateRational", "rate": time("2") }, "colorInterpretation": "metadata" });
+        let mut add = |node: &Value| {
+            let ops = json!([{ "AddNode": node }]);
+            call(
+                json!({ "operation": "transformDraft", "handle": handle, "draft": draft, "ops": ops }),
+            )
+        };
+        assert!(!add(&video).is_error, "{:?}", add(&video).content);
+        for (kind, version, code, why) in [
+            ("source.video", 1, "refused", "source.video@1"),
+            ("source.video", 2, "refused", "source.video@2"),
+            ("source.video", 4, "invalid", "unsupported version 4"),
+            ("compound.timedCall", 1, "refused", "compound.timedCall@1"),
+            ("compound.timedCall", 3, "invalid", "unsupported version 3"),
+        ] {
+            let mut node = video.clone();
+            (node["kind"], node["version"]) = (json!(kind), json!(version));
+            let (got, message) = refusal(&add(&node));
+            assert_eq!(got, code, "{message}");
+            assert!(
+                message.contains("node old") && message.contains(why),
+                "{message}"
+            );
+        }
+        // What cannot be decoded is refused by the same words, and briefly.
+        let timed = |version: Value| {
+            json!({ "kind": "compound.timedCall", "id": "old", "version": 2,
+            "definitionDigest": "d".repeat(64), "outputPort": "pic", "callerStart": time("0"),
+            "playbackMap": { "formatVersion": version }, "bindings": {} })
+        };
+        let mut long = video.clone();
+        long["colorInterpretation"] = json!("9".repeat(1 << 20));
+        for (node, why) in [
+            (timed(json!(-1)), "formatVersion"),
+            (timed(json!(2.5)), "formatVersion"),
+            (timed(json!(2f64.powi(64))), "formatVersion"),
+            (long, "expected"),
+        ] {
+            let (got, message) = refusal(&add(&node));
+            assert_eq!(got, "invalid", "{message}");
+            assert!(
+                message.contains("node old") && message.contains(why),
+                "{message}"
+            );
+            assert!(message.len() < 1024, "{} bytes", message.len());
+        }
+    }
+
+    // spectra-scenario: composition-evaluation / Structural validity is insufficient
+    #[test]
+    fn module_author_refusals_lead_with_their_code() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let api = concat_api::Api::with_dirs(
+            concat_api::AppDirs {
+                config: scratch.path().join("config"),
+                data: scratch.path().join("data"),
+            },
+            std::sync::Arc::new(|_| {}),
+        );
+        let mut backend = crate::backend::Headless::with_api(api);
+        let mut call = |arguments: Value| call_tool(&mut backend, "module_author", arguments);
+        let handle = call(json!({ "operation": "attach" })).structured;
+        let keys: Vec<Value> = (0..257)
+            .map(|at| json!({ "at": at as f64 / 256.0, "value": 1, "ease": { "tag": "linear" } }))
+            .collect();
+        let curve = |unit: &str| json!({ "kind": "scalar.curve", "id": "n", "version": 2, "unit": unit, "keys": keys, "inputs": {} });
+        let glow = json!({ "kind": "effect.glow", "id": "n", "version": 1 });
+        for (node, led, named) in [
+            (curve("px"), "resourceLimit: ", ["curvePoints", "256"]),
+            (glow, "unknownNodeKind: ", ["node n", "effect.glow"]),
+            (
+                json!({ "kind": "literal.scalar", "id": "n", "version": 1, "value": 1, "unit": { "px": null } }),
+                "invalidDefinition: ",
+                ["node n", "unit"],
+            ),
+            (
+                curve(&"x".repeat(1 << 20)),
+                "invalidDefinition: ",
+                ["node n", "expected"],
+            ),
+        ] {
+            let definition = json!({ "schemaVersion": 1, "nodes": [node], "outputs": [] });
+            let (code, message) = refusal(&call(
+                json!({ "operation": "createDraft", "handle": handle, "definition": definition }),
+            ));
+            assert_eq!(code, "invalid", "{message}");
+            assert!(message.starts_with(led), "{message}");
+            assert!(named.iter().all(|part| message.contains(part)), "{message}");
+            assert!(message.len() <= 4096, "{} bytes", message.len());
+        }
+        let (code, message) = refusal(&call(
+            json!({ "operation": "nodeSchema", "kind": "effect.glow" }),
+        ));
+        assert_eq!(code, "invalid", "{message}");
+        assert!(message.starts_with("unknownNodeKind: "), "{message}");
     }
 }

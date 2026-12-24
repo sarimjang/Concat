@@ -20,6 +20,7 @@
 //! and cancels through flags, and the caller decides which thread it runs on.
 
 pub mod analysis_lock;
+pub mod bridge;
 pub mod brush;
 pub mod capcut;
 pub mod cards;
@@ -31,6 +32,7 @@ pub mod dirs;
 pub mod enhance;
 pub mod export;
 pub mod frames;
+pub mod identity;
 pub mod jev;
 pub mod jobs;
 pub mod lock;
@@ -38,6 +40,8 @@ pub mod logs;
 pub mod machine;
 pub mod media;
 pub mod memory;
+pub mod module_store;
+pub mod module_workspace;
 pub mod models;
 pub mod net;
 pub mod playback;

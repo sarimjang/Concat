@@ -159,7 +159,7 @@ impl Lut {
             return None;
         }
         let mut rgba = Vec::with_capacity(texels * 4);
-        for triple in rgb.chunks_exact(3) {
+        for triple in rgb.as_chunks::<3>().0 {
             rgba.extend_from_slice(triple);
             rgba.push(1.0);
         }

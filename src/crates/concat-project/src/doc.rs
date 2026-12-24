@@ -33,6 +33,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::model::{Clip, ColorSpace, MediaItem, Project, Timeline, VideoSettings};
+use crate::notes;
 
 /// Bumped only when a change cannot be absorbed by defaulting. Read back
 /// on load: a document from a later version is refused whole rather than
@@ -187,8 +188,240 @@ const WRITER_OWNED: &[&str] = &[
 /// build, or one with no timeline that has a lane.
 pub fn from_document(document: &Value) -> Option<Project> {
     let document = migrate(document)?;
-    let project: Project = serde_json::from_value(Value::Object(document)).ok()?;
-    settle(project)
+    let parsed: Project = serde_json::from_value(Value::Object(document.clone())).ok()?;
+    let mut project = settle(parsed.clone())?;
+    keep_unread(&document, &parsed, &mut project);
+    Some(project)
+}
+
+/// Raw records this build could not read, kept in the project's `extra`
+/// map and merged back into the document on write. Nothing is dropped
+/// without a named note.
+const UNREAD_KEY: &str = "concatUnread";
+
+/// Raw entries the reader understood but settle dropped: matched by `id`
+/// against what parsed and what survived. Entries serde never parsed are
+/// left to the existing settle rules and are not re-inserted.
+fn settle_dropped(raw: &[Value], parsed: &[&str], settled: &[&str]) -> Vec<Value> {
+    let mut parsed_left: Vec<Option<&str>> = parsed.iter().copied().map(Some).collect();
+    let mut settled_left: Vec<Option<&str>> = settled.iter().copied().map(Some).collect();
+    let mut kept = Vec::new();
+    for entry in raw {
+        let id = entry.get("id").and_then(Value::as_str);
+        let Some(position) =
+            id.and_then(|id| parsed_left.iter().position(|slot| *slot == Some(id)))
+        else {
+            continue;
+        };
+        parsed_left[position] = None;
+        if let Some(position) =
+            id.and_then(|id| settled_left.iter().position(|slot| *slot == Some(id)))
+        {
+            settled_left[position] = None;
+        } else {
+            kept.push(entry.clone());
+        }
+    }
+    kept
+}
+
+/// Whether a dropped clip was understood: its raw kind is the kind the
+/// reader kept. An unknown kind falls back to video and is left to the old
+/// settle rule instead of being written back under a wrong kind.
+fn kind_known(entry: &Value, parsed: &Timeline) -> bool {
+    let Some(id) = entry.get("id").and_then(Value::as_str) else {
+        return false;
+    };
+    let Some(clip) = parsed.clips.iter().find(|clip| clip.id == id) else {
+        return false;
+    };
+    let raw = entry.get("kind").and_then(Value::as_str).unwrap_or("video");
+    serde_json::to_value(clip.kind)
+        .ok()
+        .and_then(|kind| kind.as_str().map(str::to_owned))
+        .is_some_and(|kind| kind == raw)
+}
+
+/// Says what was kept, once per record, and returns the same entries.
+fn noted(kind: &str, entries: Vec<Value>) -> Vec<Value> {
+    for entry in &entries {
+        let id = entry
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("without an id");
+        notes::note(&format!(
+            "kept an unreadable {kind} from the project file: {id}"
+        ));
+    }
+    entries
+}
+
+/// Keeps every raw record the settled project no longer holds, per list,
+/// so a later save cannot silently shorten the project.
+fn keep_unread(document: &Map<String, Value>, parsed: &Project, project: &mut Project) {
+    let mut unread = Map::new();
+    let mut tracks = Map::new();
+    let mut clips = Map::new();
+
+    let raw_timelines = document
+        .get("timelines")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if raw_timelines.is_empty() {
+        // Documents before multiple timelines kept the lanes at the top.
+        if let Some(active) = project
+            .timelines
+            .iter()
+            .find(|timeline| timeline.id == project.active_timeline_id)
+        {
+            let id = active.id.clone();
+            let Some(parsed_active) = parsed.timelines.iter().find(|timeline| timeline.id == id)
+            else {
+                return;
+            };
+            for (key, parsed_ids, settled_ids) in [
+                (
+                    "tracks",
+                    parsed_active
+                        .tracks
+                        .iter()
+                        .map(|track| track.id.as_str())
+                        .collect::<Vec<_>>(),
+                    active
+                        .tracks
+                        .iter()
+                        .map(|track| track.id.as_str())
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    "clips",
+                    parsed_active
+                        .clips
+                        .iter()
+                        .map(|clip| clip.id.as_str())
+                        .collect::<Vec<_>>(),
+                    active
+                        .clips
+                        .iter()
+                        .map(|clip| clip.id.as_str())
+                        .collect::<Vec<_>>(),
+                ),
+            ] {
+                let raw = document
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let mut dropped = settle_dropped(raw, &parsed_ids, &settled_ids);
+                if key == "clips" {
+                    dropped.retain(|entry| kind_known(entry, parsed_active));
+                }
+                let kept = noted(key.trim_end_matches('s'), dropped);
+                if kept.is_empty() {
+                    continue;
+                }
+                let map = if key == "tracks" {
+                    &mut tracks
+                } else {
+                    &mut clips
+                };
+                map.insert(id.clone(), Value::Array(kept));
+            }
+        }
+    } else {
+        for raw in &raw_timelines {
+            let Some(id) = raw.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(kept) = project.timelines.iter().find(|timeline| timeline.id == id) else {
+                continue;
+            };
+            let Some(parsed_timeline) = parsed.timelines.iter().find(|timeline| timeline.id == id)
+            else {
+                continue;
+            };
+            for (key, parsed_ids, kept_ids) in [
+                (
+                    "tracks",
+                    parsed_timeline
+                        .tracks
+                        .iter()
+                        .map(|track| track.id.as_str())
+                        .collect::<Vec<_>>(),
+                    kept.tracks
+                        .iter()
+                        .map(|track| track.id.as_str())
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    "clips",
+                    parsed_timeline
+                        .clips
+                        .iter()
+                        .map(|clip| clip.id.as_str())
+                        .collect::<Vec<_>>(),
+                    kept.clips
+                        .iter()
+                        .map(|clip| clip.id.as_str())
+                        .collect::<Vec<_>>(),
+                ),
+            ] {
+                let raw = raw
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let mut dropped = settle_dropped(raw, &parsed_ids, &kept_ids);
+                if key == "clips" {
+                    dropped.retain(|entry| kind_known(entry, parsed_timeline));
+                }
+                let kept = noted(key.trim_end_matches('s'), dropped);
+                if kept.is_empty() {
+                    continue;
+                }
+                let map = if key == "tracks" {
+                    &mut tracks
+                } else {
+                    &mut clips
+                };
+                map.insert(id.to_owned(), Value::Array(kept));
+            }
+        }
+    }
+
+    let parsed_media: Vec<&str> = parsed.media.iter().map(|item| item.id.as_str()).collect();
+    let settled_media: Vec<&str> = project.media.iter().map(|item| item.id.as_str()).collect();
+    let raw = document
+        .get("media")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let media = noted(
+        "media item",
+        settle_dropped(raw, &parsed_media, &settled_media),
+    );
+    if !media.is_empty() {
+        unread.insert("media".into(), Value::Array(media));
+    }
+    if !tracks.is_empty() {
+        unread.insert("tracks".into(), Value::Object(tracks));
+    }
+    if !clips.is_empty() {
+        unread.insert("clips".into(), Value::Object(clips));
+    }
+    if !unread.is_empty() {
+        project
+            .extra
+            .insert(UNREAD_KEY.to_owned(), Value::Object(unread));
+    }
+}
+
+/// Appends the unread records kept for one document list.
+fn append_unread(target: &mut Value, extra: Option<&Value>) {
+    if let (Some(list), Some(extra)) = (target.as_array_mut(), extra.and_then(Value::as_array)) {
+        list.extend(extra.iter().cloned());
+    }
 }
 
 /// Everything the derives cannot decide about a freshly parsed project;
@@ -362,32 +595,52 @@ pub fn to_document(settings: &DocumentSettings, project: &Project) -> Value {
             "rateDen": active.video.rate_den,
         }),
     );
-    document.insert(
-        "media".into(),
-        serde_json::to_value(&project.media).expect("serialises"),
-    );
+    let unread = project
+        .extra
+        .get(UNREAD_KEY)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let active_unread = |key: &str| unread.get(key).and_then(|list| list.get(&active.id));
+    let mut media = serde_json::to_value(&project.media).expect("serialises");
+    append_unread(&mut media, unread.get("media"));
+    document.insert("media".into(), media);
     // The flat mirror of the active timeline, for builds that predate
     // multiple timelines.
-    document.insert(
-        "tracks".into(),
-        serde_json::to_value(&active.tracks).expect("serialises"),
-    );
-    document.insert(
-        "clips".into(),
-        serde_json::to_value(&active.clips).expect("serialises"),
-    );
+    let mut tracks = serde_json::to_value(&active.tracks).expect("serialises");
+    append_unread(&mut tracks, active_unread("tracks"));
+    document.insert("tracks".into(), tracks);
+    let mut clips = serde_json::to_value(&active.clips).expect("serialises");
+    append_unread(&mut clips, active_unread("clips"));
+    document.insert("clips".into(), clips);
     document.insert(
         "fonts".into(),
         serde_json::to_value(&project.fonts).expect("serialises"),
     );
-    document.insert(
-        "timelines".into(),
-        serde_json::to_value(&project.timelines).expect("serialises"),
-    );
+    let mut timelines = serde_json::to_value(&project.timelines).expect("serialises");
+    if let Some(list) = timelines.as_array_mut() {
+        for timeline in list {
+            let id = timeline
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            for key in ["tracks", "clips"] {
+                let extra = unread.get(key).and_then(|list| list.get(&id));
+                if let Some(slot) = timeline.get_mut(key) {
+                    append_unread(slot, extra);
+                }
+            }
+        }
+    }
+    document.insert("timelines".into(), timelines);
     document.insert("activeTimelineId".into(), json!(project.active_timeline_id));
     // Whatever a newer or a different build put at the top level, back
     // where it was; never over a field this writer owns.
     for (key, value) in &project.extra {
+        if key == UNREAD_KEY {
+            continue;
+        }
         document.entry(key.clone()).or_insert_with(|| value.clone());
     }
     Value::Object(document)
@@ -428,11 +681,14 @@ mod key_precision_tests {
             ease,
         })
         .collect();
-        let run: Vec<ParamKey> = keys.iter().map(|key| ParamKey {
-            at: key.at,
-            value: key.value,
-            ease: key.ease,
-        }).collect();
+        let run: Vec<ParamKey> = keys
+            .iter()
+            .map(|key| ParamKey {
+                at: key.at,
+                value: key.value,
+                ease: key.ease,
+            })
+            .collect();
         let input = json!({
             "version": DOCUMENT_VERSION,
             "activeTimelineId": "TL1",
@@ -452,13 +708,21 @@ mod key_precision_tests {
         let editor = Editor::from_document(&input).expect("editor opens");
         check(editor.project());
         let settings = DocumentSettings {
-            name: "Dense keys".into(), width: 1920, height: 1080,
-            rate_num: 30, rate_den: 1, canvas: [0, 0, 0, 255],
+            name: "Dense keys".into(),
+            width: 1920,
+            height: 1080,
+            rate_num: 30,
+            rate_den: 1,
+            canvas: [0, 0, 0, 255],
         };
         let saved = editor.to_document(&settings);
         assert_eq!(saved["version"], json!(DOCUMENT_VERSION));
         check(&from_document(&saved).expect("saved document opens"));
-        check(Editor::from_document(&saved).expect("editor reopens").project());
+        check(
+            Editor::from_document(&saved)
+                .expect("editor reopens")
+                .project(),
+        );
     }
 }
 
@@ -550,5 +814,98 @@ mod caption_confidence_tests {
                     .is_none()
             );
         }
+    }
+
+    #[cfg(test)]
+    mod durability_tests {
+        use super::*;
+        use serde_json::json;
+
+        fn settings() -> DocumentSettings {
+            DocumentSettings {
+                name: "Durable".into(),
+                width: 1920,
+                height: 1080,
+                rate_num: 30,
+                rate_den: 1,
+                canvas: [0, 0, 0, 255],
+            }
+        }
+
+        fn document() -> Value {
+            json!({
+                "version": DOCUMENT_VERSION,
+                "activeTimelineId": "TL1",
+                "timelines": [{
+                    "id": "TL1",
+                    "tracks": [{"id": "T1"}],
+                    "clips": [
+                        {
+                            "id": "C1", "trackId": "T1", "kind": "text",
+                            "duration": 2.0, "text": {"content": "one"},
+                            "futureField": 7
+                        },
+                        {
+                            "id": "ORPHAN", "trackId": "GONE", "kind": "text",
+                            "duration": 2.0, "text": {"content": "two"},
+                            "futureField": 9
+                        }
+                    ]
+                }]
+            })
+        }
+
+        // spectra-scenario: project-durability / Opening keeps what this build cannot read
+        // spectra-scenario: project-durability / Opening keeps what this build cannot read / Unknown fields survive a save
+        // spectra-scenario: project-durability / Opening keeps what this build cannot read / A settle drop is recorded, not silent
+        pub(super) fn unknown_fields_and_orphans_survive_a_save_with_a_note() {
+            let project = from_document(&document()).expect("opens");
+            let said = crate::notes::take();
+            assert!(said.iter().any(|note| note.contains("ORPHAN")), "{said:?}");
+            let saved = to_document(&settings(), &project);
+            let clips = saved["timelines"][0]["clips"].as_array().expect("clips");
+            assert!(
+                clips
+                    .iter()
+                    .any(|clip| clip["id"] == "C1" && clip["futureField"] == 7)
+            );
+            assert!(
+                clips
+                    .iter()
+                    .any(|clip| clip["id"] == "ORPHAN" && clip["futureField"] == 9)
+            );
+            let again = from_document(&saved).expect("reopens");
+            let _ = crate::notes::take();
+            let saved_again = to_document(&settings(), &again);
+            assert!(
+                saved_again["timelines"][0]["clips"]
+                    .as_array()
+                    .expect("clips")
+                    .iter()
+                    .any(|clip| clip["id"] == "ORPHAN")
+            );
+        }
+
+        // spectra-scenario: project-durability / Opening keeps what this build cannot read / A newer version is refused whole
+        pub(super) fn a_newer_document_version_is_refused_whole() {
+            let mut newer = document();
+            newer["version"] = serde_json::json!(3);
+            let before = newer.clone();
+            assert!(from_document(&newer).is_none());
+            assert_eq!(newer, before, "the document is not changed");
+        }
+    }
+
+    // spectra-scenario: project-durability / Unknown fields survive a save
+    // spectra-scenario: project-durability / A settle drop is recorded, not silent
+    #[test]
+    fn unknown_fields_and_settle_drops_are_covered() {
+        durability_tests::unknown_fields_and_orphans_survive_a_save_with_a_note();
+    }
+
+    // spectra-scenario: project-durability / A newer version is refused whole
+    #[test]
+    fn a_newer_version_is_refused_whole() {
+        durability_tests::a_newer_document_version_is_refused_whole();
     }
 }

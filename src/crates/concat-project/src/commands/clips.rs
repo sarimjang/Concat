@@ -147,14 +147,12 @@ pub(super) fn apply(
             if [confidence.min_token_p, confidence.no_speech_p]
                 .into_iter()
                 .all(|p| p.is_finite() && (0.0..=1.0).contains(&p))
-            {
-                if let Some(clip) = outcome
+                && let Some(clip) = outcome
                     .created_id
                     .as_deref()
                     .and_then(|id| project.active_mut().clip_mut(id))
-                {
-                    clip.caption_confidence = Some(confidence);
-                }
+            {
+                clip.caption_confidence = Some(confidence);
             }
             Ok(outcome)
         }
@@ -391,7 +389,10 @@ pub(super) fn apply(
                     let applied = assign(&mut clip.duration, duration);
                     if applied {
                         clip.rewindow_keys_with_tolerance(
-                            old, 0.0, duration, KeyTolerance::new(old, fps),
+                            old,
+                            0.0,
+                            duration,
+                            KeyTolerance::new(old, fps),
                         );
                         crate::speed::rewindow_clip(clip, old, 0.0, duration);
                     }
@@ -429,7 +430,10 @@ pub(super) fn apply(
                         | assign(&mut clip.source_start, source_start);
                     if applied {
                         clip.rewindow_keys_with_tolerance(
-                            old, moved, old, KeyTolerance::new(old, fps),
+                            old,
+                            moved,
+                            old,
+                            KeyTolerance::new(old, fps),
                         );
                         clip.speed = retimed.speed;
                         clip.speed_curve = retimed.speed_curve;
@@ -477,7 +481,9 @@ pub(super) fn apply(
             let mut created = None;
             for clip_id in clip_ids {
                 let Some(index) = timeline.clips.iter().position(|clip| clip.id == clip_id) else {
-                    continue;
+                    return Err(CommandError::ClipGone {
+                        clip_id: clip_id.clone(),
+                    });
                 };
                 let clip: &Clip = &timeline.clips[index];
                 let offset = time - clip.start;
@@ -505,7 +511,10 @@ pub(super) fn apply(
                 tail.transition_in = None;
                 tail.fade_in = 0.0;
                 tail.rewindow_keys_with_tolerance(
-                    whole, offset, whole, KeyTolerance::new(whole, fps),
+                    whole,
+                    offset,
+                    whole,
+                    KeyTolerance::new(whole, fps),
                 );
                 created = Some(tail.id.clone());
                 let head = timeline.clip_at_mut(index);
@@ -514,7 +523,10 @@ pub(super) fn apply(
                 head.source_start = head_source;
                 head.fade_out = 0.0;
                 head.rewindow_keys_with_tolerance(
-                    whole, 0.0, offset, KeyTolerance::new(whole, fps),
+                    whole,
+                    0.0,
+                    offset,
+                    KeyTolerance::new(whole, fps),
                 );
                 timeline.clips.insert(index + 1, Arc::new(tail));
             }
@@ -722,7 +734,10 @@ pub(super) fn apply(
             tail.transition_in = None;
             tail.fade_in = 0.0;
             tail.rewindow_keys_with_tolerance(
-                clip_duration, offset, clip_duration, KeyTolerance::new(clip_duration, fps),
+                clip_duration,
+                offset,
+                clip_duration,
+                KeyTolerance::new(clip_duration, fps),
             );
             let head = timeline.clip_at_mut(index);
             crate::speed::rewindow_clip(head, clip_duration, 0.0, offset);
@@ -730,7 +745,10 @@ pub(super) fn apply(
             head.source_start = head_source;
             head.fade_out = 0.0;
             head.rewindow_keys_with_tolerance(
-                clip_duration, 0.0, offset, KeyTolerance::new(clip_duration, fps),
+                clip_duration,
+                0.0,
+                offset,
+                KeyTolerance::new(clip_duration, fps),
             );
             timeline.clips.insert(index + 1, Arc::new(tail));
 
@@ -807,7 +825,10 @@ pub(super) fn apply(
             // Every piece's keys land where they were on the picture; the
             // way out is the last piece's, as the way in is the first's.
             survivor.rewindow_keys_with_tolerance(
-                first.duration, 0.0, merged_duration, KeyTolerance::new(first.duration, fps),
+                first.duration,
+                0.0,
+                merged_duration,
+                KeyTolerance::new(first.duration, fps),
             );
             let tolerance = KeyTolerance::new(merged_duration, fps);
             for piece in ordered.iter().skip(1) {
@@ -1113,7 +1134,7 @@ fn first_free_track(timeline: &Timeline, start: f64, duration: f64) -> Option<St
 
 /// A new, empty lane at the top, for a clip with nowhere else to go.
 pub(super) fn fresh_track(timeline: &mut Timeline, mint: &mut IdMint) -> String {
-    let id = mint.next("t");
+    let id = mint_track_id(&timeline.tracks, mint);
     timeline.tracks.push(Track {
         id: id.clone(),
         visible: true,

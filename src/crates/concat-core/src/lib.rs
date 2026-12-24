@@ -12,6 +12,7 @@
 //!   graphs.
 //! - [`frame`] - a decoded RGBA8 image buffer.
 //! - [`timeline`] - projects, tracks and clips.
+//! - [`picture`] - the picture of a module as data, and how to draw it.
 //!
 //! If you are about to add a dependency to this crate, the thing you are adding
 //! probably belongs in `concat-media` or `concat-render` instead.
@@ -20,13 +21,18 @@ pub mod animate;
 pub mod arena;
 pub mod frame;
 pub mod mask;
+pub mod picture;
 pub mod retime;
 pub mod shader;
 pub mod time;
 pub mod timeline;
+pub mod wide_source;
+pub mod wide_time;
 
 pub use frame::Frame;
-pub use retime::SpeedCurve;
+pub use retime::{Enclosure, SpeedCurve};
 pub use shader::{Lut, RevealMap, ShaderPass, Stage, TransitionPass};
 pub use time::{FrameRate, Rational, TimeRange};
 pub use timeline::{Blend, Clip, ClipId, Project, Timeline, Track, TrackId, TrackKind};
+pub use wide_source::wide_source_time;
+pub use wide_time::{Interval, Ratio128, Time128, WideTimeError};

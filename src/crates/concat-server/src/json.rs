@@ -37,10 +37,13 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use concat_api::request_identity::{Delegation, PresentedCredential};
+use concat_api::Request;
 use concat_api::rpc::{Call, Id, Message};
 use concat_api::{ApiError, Done, ErrorCode, Reply, Response};
 use serde_json::Value;
 
+use crate::identity::{IdentityGate, IdentitySource, now};
 use crate::throttle::{Peer, Throttle};
 use crate::{Connections, Hub, Subscriber, token};
 
@@ -61,6 +64,14 @@ pub const MAX_PENDING: usize = 32;
 /// How long one write to a caller may take before the caller is taken to
 /// have stopped reading and is hung up on.
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How many data requests one authority channel may have outstanding -
+/// admitted, awaiting a reply - before the next is refused `busy` at
+/// once. Control requests have their own reserved seats below.
+pub const AUTHORITY_DATA_OUTSTANDING: usize = 8;
+/// How many control requests (cancel, revoke, lookup) one authority
+/// channel may have outstanding. Reserved: a full data quota never
+/// consumes these seats, nor blocks them.
+pub const AUTHORITY_CONTROL_OUTSTANDING: usize = 4;
 /// How many lines may wait for a caller that is not reading them before
 /// the connection is closed rather than the queue grown.
 const OUTBOX_LINES: usize = 256;
@@ -127,6 +138,7 @@ pub(crate) struct Door {
     pub(crate) pending: Arc<AtomicUsize>,
     pub(crate) throttle: Arc<Throttle>,
     pub(crate) next_id: Arc<AtomicU64>,
+    pub(crate) identity: IdentitySource,
 }
 
 /// One of a counted number of places, given back when dropped.
@@ -256,6 +268,47 @@ fn admit<S: Socket>(stream: S, door: &Door) {
         .spawn(move || connection(stream, door, id, peer, pending));
 }
 
+/// Whether a request is a `document.*` request.
+fn is_document(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::DocumentAttach { .. }
+            | Request::DocumentRead { .. }
+            | Request::DocumentPrepare { .. }
+            | Request::DocumentSubmit { .. }
+            | Request::DocumentOperation { .. }
+            | Request::DocumentCancel { .. }
+            | Request::DocumentRevoke { .. }
+            | Request::DocumentUndo { .. }
+    )
+}
+
+/// Whether a document request travels on the reserved control lane:
+/// cancelling, revoking and looking up an outcome.
+fn is_control(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::DocumentOperation { .. }
+            | Request::DocumentCancel { .. }
+            | Request::DocumentRevoke { .. }
+    )
+}
+
+/// Whether the auth line asks for the authority channel: a dedicated,
+/// multiplexed mode for `document.*` on this connection, entered with
+/// `"channel": "authority"` beside the token (or delegation). Legacy
+/// work stays on plain connections, which keep their older behaviour.
+fn authority_channel(line: &str) -> bool {
+    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(line) else {
+        return false;
+    };
+    let channel = object
+        .get("params")
+        .and_then(|params| params.get("channel"))
+        .or_else(|| object.get("channel"));
+    channel.and_then(Value::as_str) == Some("authority")
+}
+
 /// One caller, start to end: the handshake, then a call per line.
 fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending: Place) {
     let deadline = Instant::now() + AUTH_TIMEOUT;
@@ -264,13 +317,17 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
         // drops, and nothing else was ever held for it.
         return;
     };
-    let (call, outcome) = handshake(&first, &door.token);
-    if let Err(error) = outcome {
-        door.throttle.failed(peer);
-        refuse(stream, call, error.code, error.message);
-        return;
-    }
+    let (call, outcome) = handshake(&first, &door.token, &door.identity, now());
+    let gate = match outcome {
+        Ok(gate) => gate,
+        Err(error) => {
+            door.throttle.failed(peer);
+            refuse(stream, call, error.code, error.message);
+            return;
+        }
+    };
     door.throttle.succeeded(peer);
+    let authority = authority_channel(&first);
     drop(pending);
     let Some(_seat) = Place::take(&door.seats, MAX_CONNECTIONS) else {
         refuse(
@@ -292,7 +349,7 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
     if stream.read_timeout(None).is_err() || writer.write_timeout(Some(WRITE_TIMEOUT)).is_err() {
         return;
     }
-    let Some(outbox) = Outbox::start(writer, id) else {
+    let Some(outbox) = Outbox::start(writer, id, gate.clone()) else {
         return;
     };
     let _registered = match door.connections.lock() {
@@ -325,19 +382,102 @@ fn connection<S: Socket>(mut stream: S, door: Door, id: u64, peer: Peer, pending
     // hub's fan-out, which drops it once a send fails.
     let events = outbox.clone();
     let subscriber: Subscriber = Arc::new(move |event| events.send(Message::Event(event.clone())));
-    door.hub.subscribe(Arc::clone(&subscriber));
+    door.hub.subscribe_as(gate.clone(), Arc::clone(&subscriber));
 
     let mut reader = BufReader::new(std::io::Cursor::new(rest).chain(stream));
-    while let Some(line) = read_line(&mut reader, MAX_LINE) {
-        if line.trim().is_empty() {
-            continue;
+    if authority {
+        // The authority channel: requests are admitted onto the bridge
+        // without this reader waiting for any answer, replies land by
+        // id as they come, and the reader goes straight back to the
+        // socket - so a revoke sent behind a preparation is read and
+        // admitted while the preparation is still running. Data and
+        // control admissions have separate outstanding quotas; legacy
+        // work is refused here rather than mixed in.
+        let data_out = Arc::new(AtomicUsize::new(0));
+        let control_out = Arc::new(AtomicUsize::new(0));
+        while let Some(line) = read_line(&mut reader, MAX_LINE) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let call = match Call::parse(&line) {
+                Ok(call) => call,
+                Err((id, error)) => {
+                    if !outbox.send(Message::Reply {
+                        id,
+                        response: Response::Error(error),
+                    }) {
+                        break;
+                    }
+                    continue;
+                }
+            };
+            if !is_document(&call.request) {
+                if !outbox.send(Message::Reply {
+                    id: call.id,
+                    response: Response::Error(ApiError::new(
+                        ErrorCode::Refused,
+                        "legacy requests are not accepted on the authority channel; use a plain connection for them",
+                    )),
+                }) {
+                    break;
+                }
+                continue;
+            }
+            let control = is_control(&call.request);
+            let (outstanding, cap) = if control {
+                (&control_out, AUTHORITY_CONTROL_OUTSTANDING)
+            } else {
+                (&data_out, AUTHORITY_DATA_OUTSTANDING)
+            };
+            if outstanding.fetch_add(1, Ordering::SeqCst) >= cap {
+                outstanding.fetch_sub(1, Ordering::SeqCst);
+                if !outbox.send(Message::Reply {
+                    id: call.id,
+                    response: Response::Error(ApiError::new(
+                        ErrorCode::Busy,
+                        if control {
+                            "the authority channel control quota is full; nothing was changed"
+                        } else {
+                            "the authority channel data quota is full; nothing was changed"
+                        },
+                    )),
+                }) {
+                    break;
+                }
+                continue;
+            }
+            let counter = Arc::clone(outstanding);
+            let sink = outbox.clone();
+            let reply_id = call.id.clone();
+            let respond = Box::new(move |response: Response| {
+                counter.fetch_sub(1, Ordering::SeqCst);
+                sink.send(Message::Reply {
+                    id: reply_id,
+                    response,
+                });
+            });
+            if let Err(error) = door.hub.call_later_as(gate.clone(), call.request, respond) {
+                outstanding.fetch_sub(1, Ordering::SeqCst);
+                if !outbox.send(Message::Reply {
+                    id: call.id,
+                    response: Response::Error(error),
+                }) {
+                    break;
+                }
+            }
         }
-        let (id, response) = match Call::parse(&line) {
-            Ok(call) => (call.id, door.hub.call(call.request)),
-            Err((id, error)) => (id, Response::Error(error)),
-        };
-        if !outbox.send(Message::Reply { id, response }) {
-            break;
+    } else {
+        while let Some(line) = read_line(&mut reader, MAX_LINE) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let (id, response) = match Call::parse(&line) {
+                Ok(call) => (call.id, door.hub.call_as(gate.clone(), call.request)),
+                Err((id, error)) => (id, Response::Error(error)),
+            };
+            if !outbox.send(Message::Reply { id, response }) {
+                break;
+            }
         }
     }
     door.hub.unsubscribe(&subscriber);
@@ -395,7 +535,12 @@ fn read_line(reader: &mut impl BufRead, cap: usize) -> Option<String> {
 
 /// Reads the first line as the `auth` call and checks its token, in
 /// constant time.
-fn handshake(line: &str, token: &str) -> (Option<Id>, Result<(), ApiError>) {
+fn handshake(
+    line: &str,
+    token: &str,
+    identity: &IdentitySource,
+    at: u64,
+) -> (Option<Id>, Result<IdentityGate, ApiError>) {
     let refuse = |id: Option<Id>, why: &str| {
         (
             id,
@@ -409,15 +554,36 @@ fn handshake(line: &str, token: &str) -> (Option<Id>, Result<(), ApiError>) {
     if object.get("method").and_then(Value::as_str) != Some("auth") {
         return refuse(id, "the first line is the auth call");
     }
-    let presented = object
-        .get("params")
+    let params = object.get("params");
+    let presented = params
         .and_then(|params| params.get("token"))
         .or_else(|| object.get("token"))
         .and_then(Value::as_str);
-    if token::matches(presented.unwrap_or_default().as_bytes(), token.as_bytes()) {
-        (id, Ok(()))
-    } else {
-        refuse(id, "wrong token")
+    // A delegation is a credential of its own: it is presented instead of
+    // the shared token, never alongside it. It is parsed and verified here,
+    // at the transport terminator; no request field can make one.
+    if let Some(delegation) = params
+        .and_then(|params| params.get("delegation"))
+        .or_else(|| object.get("delegation"))
+    {
+        if presented.is_some() {
+            return refuse(id, "present either the token or a delegation, not both");
+        }
+        let Ok(delegation) = serde_json::from_value::<Delegation>(delegation.clone()) else {
+            return refuse(id, "the delegation is not readable");
+        };
+        return match identity.identify(PresentedCredential::Delegation(Box::new(delegation)), at) {
+            Ok(gate) => (id, Ok(gate)),
+            // The error names a reason, never the credential.
+            Err(error) => refuse(id, &error.to_string()),
+        };
+    }
+    if !token::matches(presented.unwrap_or_default().as_bytes(), token.as_bytes()) {
+        return refuse(id, "wrong token");
+    }
+    match identity.identify(PresentedCredential::SharedToken, at) {
+        Ok(gate) => (id, Ok(gate)),
+        Err(error) => refuse(id, &error.to_string()),
     }
 }
 
@@ -430,7 +596,7 @@ struct Outbox {
 
 impl Outbox {
     /// `None` when no thread could be started for it.
-    fn start<S: Socket>(mut writer: S, id: u64) -> Option<Outbox> {
+    fn start<S: Socket>(mut writer: S, id: u64, gate: IdentityGate) -> Option<Outbox> {
         // Bounded: a caller that stops reading is hung up on at the cap,
         // not kept in memory line by line.
         let (queue, messages) = mpsc::sync_channel::<Message>(OUTBOX_LINES);
@@ -438,6 +604,12 @@ impl Outbox {
             .name(format!("concat json {id} out"))
             .spawn(move || {
                 for message in messages {
+                    // Re-checked as each queued line is written: a revoked
+                    // or expired caller gets nothing already queued.
+                    if !gate.is_live(now()) {
+                        writer.hang_up();
+                        break;
+                    }
                     if writeln!(writer, "{}", message.to_json()).is_err() || writer.flush().is_err()
                     {
                         // Gone, or stalled past the write timeout: hang up
@@ -847,5 +1019,480 @@ mod tests {
             assert_eq!(event["params"]["frame"], frame, "{event}");
         }
         assert!(client.closed());
+    }
+
+    #[test]
+    fn a_delegation_is_a_transport_credential_and_only_gets_its_entries() {
+        use crate::identity::IdentitySource;
+        use concat_api::EntryPoint;
+        use concat_api::request_identity::{Delegation, IdentityLimits, ProjectScope};
+        use concat_host::identity::{HmacVerifier, ServerKey};
+        use std::sync::Arc;
+
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dirs = concat_host::AppDirs {
+            config: scratch.path().join("config"),
+            data: scratch.path().join("data"),
+        };
+        let verifier = HmacVerifier::new(ServerKey::from_bytes([5u8; 32]));
+        let source =
+            IdentitySource::delegating(Arc::new(verifier.clone()), IdentityLimits::default());
+        let registry = Arc::clone(source.registry());
+        let config = crate::Config {
+            json: Some("127.0.0.1:0".parse().expect("an address")),
+            token: Some(TOKEN.to_owned()),
+            roots: vec![scratch.path().to_path_buf()],
+            ..crate::Config::default()
+        };
+        let server = crate::Server::start_with_identity(config, source, move |events| {
+            Ok(concat_api::Api::with_dirs(dirs, events))
+        })
+        .expect("starts");
+
+        let at = crate::identity::now();
+        let mut delegation = Delegation {
+            version: 1,
+            id: "d1".to_owned(),
+            grantor: concat_api::Principal::Owner,
+            subject: concat_api::Principal::Delegated("w1".to_owned()),
+            entries: [EntryPoint::Read].into_iter().collect(),
+            project: ProjectScope::All,
+            issued_at: at.saturating_sub(1),
+            expires_at: at + 3600,
+            depth: 1,
+            signature: String::new(),
+        };
+        delegation.signature = verifier.sign(&delegation.canonical_bytes());
+
+        fn ask(client: &mut Client, value: serde_json::Value) -> Value {
+            client.ask(&value.to_string())
+        }
+
+        let check_source =
+            IdentitySource::delegating(Arc::new(verifier.clone()), IdentityLimits::default());
+        let auth_line = serde_json::json!({
+            "jsonrpc": "2.0", "id": 0, "method": "auth",
+            "params": { "delegation": delegation },
+        })
+        .to_string();
+        let (_, checked) = handshake(&auth_line, TOKEN, &check_source, at);
+        assert!(
+            checked.is_ok(),
+            "handshake refused: {:?}",
+            checked.err().map(|error| error.message)
+        );
+
+        let mut client = Client::reach(&server);
+        let welcomed = ask(
+            &mut client,
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": 0, "method": "auth",
+                "params": { "delegation": delegation },
+            }),
+        );
+        assert_eq!(welcomed["result"], serde_json::json!({}), "{welcomed}");
+        let version = ask(
+            &mut client,
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": "version",
+            }),
+        );
+        assert!(version["result"]["apiVersion"].is_string(), "{version}");
+        // Search is not in the delegation's entries: refused before admission.
+        let search = ask(
+            &mut client,
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": 2, "method": "catalogue.list",
+                "params": { "query": "anything" },
+            }),
+        );
+        assert_eq!(search["error"]["data"]["code"], "unauthorized", "{search}");
+
+        // Revocation is visible to the same gate.
+        registry.lock().expect("registry").revoke("d1");
+        let mut again = Client::reach(&server);
+        let token_and_delegation = ask(
+            &mut again,
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": 3, "method": "auth",
+                "params": { "token": TOKEN, "delegation": delegation },
+            }),
+        );
+        assert_eq!(
+            token_and_delegation["error"]["data"]["code"], "unauthorized",
+            "one credential, not two"
+        );
+    }
+
+
+    /// Takes the reply for `id` from `pending` if it already landed,
+    /// else reads until it does, keeping every other reply in
+    /// `pending` - replies land out of order on this channel.
+    fn take_reply(client: &mut Client, pending: &mut Vec<Value>, id: i64) -> Value {
+        loop {
+            if let Some(at) = pending
+                .iter()
+                .position(|reply| reply["id"] == serde_json::json!(id))
+            {
+                return pending.remove(at);
+            }
+            pending.push(client.read());
+        }
+    }
+
+    // spectra-scenario: document-authority / Cancel is not starved by preparation
+    #[test]
+    fn authority_channel_revoke_passes_reserved_control_while_prepare_waits() {
+        use concat_api::Principal;
+        use concat_host::Session;
+        use concat_host::bridge::{AuthorityBridge, BridgeLimits, BridgeReply, BridgeRequest};
+        use std::sync::Condvar;
+
+        let scratch = tempfile::tempdir().expect("scratch");
+        let location = scratch.path().to_string_lossy().into_owned();
+        let info = concat_host::projects::create(&location, "AuthBridge", 1920, 1080, 30, 1, [0, 0, 0, 255])
+            .expect("project");
+        let path = info.path.clone();
+
+        // The window's one session. The clip is added through the wire's
+        // own command shape, so this crate needs no direct dependency
+        // on the project crate.
+        let mut session = Session::open_info(&info).expect("window session");
+        let add: concat_api::Request = serde_json::from_value(serde_json::json!({
+            "method": "edit.apply", "path": path,
+            "command": { "op": "addTextClip", "start": 0.0, "duration": 1.0 },
+        }))
+        .expect("a request");
+        let concat_api::Request::EditApply { command, .. } = add else {
+            panic!("edit.apply");
+        };
+        let clip = session.apply(*command).expect("adds a clip").created_id.expect("an id");
+        let owner = session.attach(Principal::Owner).expect("owner");
+        session.grant_task(&owner, "task-1").expect("grants the task");
+        let base = session.document_revision();
+        let session = Arc::new(Mutex::new(session));
+
+        let bridge = AuthorityBridge::new(
+            &path,
+            BridgeLimits {
+                max_data: 16,
+                max_control: 4,
+                wait: Duration::from_secs(30),
+            },
+        );
+        // The preparation barrier: a preparation waits here, in the
+        // window's own serve step, until released.
+        let barrier = Arc::new((Mutex::new(false), Condvar::new()));
+        let preparing = Arc::new(AtomicUsize::new(0));
+        let pump = |bridge: AuthorityBridge, control_lane: bool| {
+            let session = Arc::clone(&session);
+            let barrier = Arc::clone(&barrier);
+            let preparing = Arc::clone(&preparing);
+            std::thread::spawn(move || {
+                while !bridge.is_closed() || bridge.queued() != (0, 0) {
+                    let serve = |request: BridgeRequest| {
+                        // The barrier comes before the session lock: a
+                        // preparation waiting here holds no lock, so the
+                        // other pump thread can still serve a revoke.
+                        if matches!(request, BridgeRequest::Prepare { .. }) {
+                            preparing.fetch_add(1, Ordering::SeqCst);
+                            let (lock, changed) = &*barrier;
+                            let mut released = lock.lock().expect("barrier");
+                            while !*released {
+                                released = changed.wait(released).expect("barrier");
+                            }
+                            drop(released);
+                        }
+                        let mut held = session.lock().expect("window session");
+                        match request {
+                            BridgeRequest::Attach { principal } => held
+                                .attach(principal)
+                                .map(BridgeReply::Handle)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Read { handle } => held
+                                .scoped_view(&handle)
+                                .map(BridgeReply::Read)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Prepare { handle, submission } => held
+                                .prepare(&handle, submission)
+                                .map(BridgeReply::Prepared)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Submit { handle, submission } => held
+                                .submit(&handle, submission)
+                                .map(BridgeReply::Receipt)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Operation {
+                                handle,
+                                operation_id,
+                            } => held
+                                .operation(&handle, &operation_id)
+                                .map(BridgeReply::Operation)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Cancel {
+                                handle,
+                                operation_id,
+                            } => held
+                                .cancel(&handle, &operation_id)
+                                .map(BridgeReply::Cancelled)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Revoke { handle, task_id } => held
+                                .revoke_task(&handle, &task_id)
+                                .map(BridgeReply::Revoked)
+                                .unwrap_or_else(BridgeReply::Refused),
+                            BridgeRequest::Undo {
+                                handle,
+                                target,
+                                operation_id,
+                            } => {
+                                held.undo_receipt(&handle, &target, &operation_id)
+                                    .map(BridgeReply::Receipt)
+                                    .unwrap_or_else(BridgeReply::Refused)
+                            }
+                        }
+                    };
+                    let served = if control_lane {
+                        bridge.poll_control(serve)
+                    } else {
+                        bridge.poll_data(serve)
+                    };
+                    if served == 0 {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+            })
+        };
+        let pump_one = pump(bridge.clone(), false);
+        let pump_two = pump(bridge.clone(), true);
+
+        let dirs = concat_api::AppDirs {
+            config: scratch.path().join("config"),
+            data: scratch.path().join("data"),
+        };
+        let served_bridge = bridge.clone();
+        let config = crate::Config {
+            json: Some("127.0.0.1:0".parse().expect("an address")),
+            token: Some(TOKEN.to_owned()),
+            roots: vec![scratch.path().to_path_buf()],
+            ..crate::Config::default()
+        };
+        let server = crate::Server::start(config, move |events| {
+            Ok(concat_api::Api::with_dirs(dirs, events).with_bridge(served_bridge))
+        })
+        .expect("starts");
+
+        // One authority-channel connection for the whole scenario.
+        let mut auth = Client::reach(&server);
+        auth.writer
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("a timeout");
+        let welcomed = auth.ask(
+            &serde_json::json!({
+                "jsonrpc": "2.0", "id": 0, "method": "auth",
+                "params": { "token": TOKEN, "channel": "authority" },
+            })
+            .to_string(),
+        );
+        assert_eq!(welcomed["result"], serde_json::json!({}), "{welcomed}");
+
+        let attached = auth.ask(
+            &serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": "document.attach",
+                "params": { "path": path },
+            })
+            .to_string(),
+        );
+        let handle = attached["result"].clone();
+        assert!(handle.is_object(), "attached: {attached}");
+        let epoch = handle["epoch"].as_u64().expect("an epoch");
+
+        let prepare = |id: i64, task: &str| {
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": id, "method": "document.prepare",
+                "params": {
+                    "path": path, "handle": handle, "sessionEpoch": epoch,
+                    "baseRevision": base, "operationId": format!("prep-{id}"),
+                    "intent": {
+                        "kind": "edit", "semanticTarget": "document", "taskId": task,
+                        "baseRevision": base,
+                        "commands": [{ "setOpacity": { "clip_id": clip, "opacity": 0.5 } }],
+                    },
+                },
+            })
+            .to_string()
+        };
+
+        // The first preparation is admitted and waits at the barrier,
+        // inside the window's serve step.
+        writeln!(auth.writer, "{}", prepare(10, "task-1")).expect("writes");
+        assert!(
+            eventually(|| preparing.load(Ordering::SeqCst) >= 1),
+            "the first preparation reached the barrier"
+        );
+        // Fill the channel's data quota behind it.
+        for id in 11..=17 {
+            writeln!(auth.writer, "{}", prepare(id, "task-1")).expect("writes");
+        }
+        assert!(
+            eventually(|| {
+                preparing.load(Ordering::SeqCst) + bridge.queued().0
+                    >= super::AUTHORITY_DATA_OUTSTANDING
+            }),
+            "quota admitted: preparing={} queued={:?}",
+            preparing.load(Ordering::SeqCst),
+            bridge.queued()
+        );
+        // One more data request is refused at once, by id, reader unblocked.
+        writeln!(auth.writer, "{}", prepare(99, "task-1")).expect("writes");
+        let mut pending: Vec<Value> = Vec::new();
+        let overflow = take_reply(&mut auth, &mut pending, 99);
+        assert_eq!(overflow["error"]["data"]["code"], "busy", "{overflow}");
+
+        // Revoke travels the reserved control lane on the same
+        // connection while every data seat is taken and the barrier held.
+        writeln!(
+            auth.writer,
+            "{}",
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": 50, "method": "document.revoke",
+                "params": { "path": path, "handle": handle, "taskId": "task-1" },
+            })
+        )
+        .expect("writes");
+        let revoked = take_reply(&mut auth, &mut pending, 50);
+        assert_eq!(
+            revoked["result"]["committed"],
+            serde_json::json!([]),
+            "revoked during the barrier: {revoked}"
+        );
+
+        // Legacy work is not accepted on the authority channel...
+        let legacy = auth.ask(r#"{"jsonrpc":"2.0","id":60,"method":"version"}"#);
+        assert_eq!(legacy["error"]["data"]["code"], "refused", "{legacy}");
+        assert!(
+            legacy["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("authority channel")),
+            "{legacy}"
+        );
+        // ...and a legacy connection still works while preparation waits:
+        // the hub thread was never blocked behind the bridge.
+        let mut legacy_conn = Client::connect(&server);
+        let version = legacy_conn.ask(r#"{"jsonrpc":"2.0","id":1,"method":"version"}"#);
+        assert_eq!(version["id"], 1);
+        assert!(version["result"]["apiVersion"].is_string(), "{version}");
+        drop(legacy_conn);
+
+        // Open the barrier: every queued preparation now meets the
+        // revocation at its sequence point and refuses whole.
+        {
+            let (lock, changed) = &*barrier;
+            *lock.lock().expect("barrier") = true;
+            changed.notify_all();
+        }
+        for id in 10..=17 {
+            let reply = take_reply(&mut auth, &mut pending, id);
+            assert_eq!(reply["error"]["data"]["code"], "refused", "prepare {id}: {reply}");
+            assert!(
+                reply["error"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains("revoked")),
+                "prepare {id}: {reply}"
+            );
+        }
+        let held = session.lock().expect("window session");
+        assert_eq!(held.document_revision(), base, "nothing committed");
+        assert_eq!(
+            held.project().active().clip(&clip).expect("clip").opacity,
+            1.0
+        );
+        drop(held);
+
+        bridge.close();
+        let _ = pump_one.join();
+        let _ = pump_two.join();
+        drop(auth);
+        server.stop();
+    }
+
+    /// A socket that keeps what is written to it.
+    #[derive(Clone, Default)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+
+    impl Sink {
+        fn written(&self) -> String {
+            String::from_utf8(self.0.lock().expect("sink").clone()).expect("utf-8")
+        }
+    }
+
+    impl std::io::Read for Sink {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Ok(0)
+        }
+    }
+
+    impl std::io::Write for Sink {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("sink").extend_from_slice(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Socket for Sink {
+        fn duplicate(&self) -> std::io::Result<Self> {
+            Ok(self.clone())
+        }
+        fn hang_up(&self) {}
+        fn read_timeout(&self, _timeout: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn write_timeout(&self, _timeout: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn peer(&self) -> Peer {
+            Peer::Local
+        }
+    }
+
+    #[test]
+    fn a_revoked_callers_queued_line_is_not_written() {
+        use crate::identity::IdentitySource;
+        use concat_api::request_identity::{
+            Delegation, IdentityLimits, PresentedCredential, ProjectScope,
+        };
+        use concat_host::identity::{HmacVerifier, ServerKey};
+        use std::sync::Arc;
+
+        let verifier = HmacVerifier::new(ServerKey::from_bytes([3u8; 32]));
+        let source =
+            IdentitySource::delegating(Arc::new(verifier.clone()), IdentityLimits::default());
+        let at = now();
+        let mut delegation = Delegation {
+            version: 1,
+            id: "d1".to_owned(),
+            grantor: concat_api::Principal::Owner,
+            subject: concat_api::Principal::Delegated("w1".to_owned()),
+            entries: [concat_api::EntryPoint::Read].into_iter().collect(),
+            project: ProjectScope::All,
+            issued_at: at.saturating_sub(1),
+            expires_at: at + 3600,
+            depth: 1,
+            signature: String::new(),
+        };
+        delegation.signature = verifier.sign(&delegation.canonical_bytes());
+        let gate = source
+            .identify(PresentedCredential::Delegation(Box::new(delegation)), at)
+            .expect("delegated");
+        let sink = Sink::default();
+        let outbox = Outbox::start(sink.clone(), 1, gate).expect("starts");
+        source.registry().lock().expect("registry").revoke("d1");
+        assert!(outbox.send(Message::Reply {
+            id: None,
+            response: Response::Result(Reply::Done(Done {})),
+        }));
+        outbox.close();
+        assert_eq!(sink.written(), "", "the queued line was discarded");
     }
 }

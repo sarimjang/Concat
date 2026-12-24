@@ -45,7 +45,7 @@ pub const PERSIST_IOU: f64 = 0.5;
 pub enum Edge {
     /// `media-source` px added to the text box's edge; negative is left or up.
     Px(f64),
-    /// The frame's edge on that side: the string `"frame"`.
+    /// The frame's edge on that side: `"frame"`.
     Frame(FrameEdge),
 }
 

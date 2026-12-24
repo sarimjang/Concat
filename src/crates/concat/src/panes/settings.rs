@@ -946,6 +946,7 @@ impl SettingsPane {
         self.server_error.clear();
         let exporter = studio.host.exporter.clone();
         let open_projects = studio.host.open_projects.clone();
+        let document_bridge = studio.host.document_bridge_slot.clone();
         let transcriber = studio.host.transcriber.clone();
         let jev_desktop = studio.host.jev_desktop.clone();
         let dirs = studio.host.dirs.clone();
@@ -981,7 +982,8 @@ impl SettingsPane {
                     // Preserve Api::new's desktop decoding preference while
                     // sharing the host's exact directories with its policy.
                     concat_media::set_hardware_decode(true);
-                    let mut api = concat_api::Api::with_dirs(dirs.clone(), events);
+                    let mut api =
+                        concat_api::Api::with_dirs(dirs.clone(), events).with_bridge_slot(document_bridge);
                     // This binding supplies both shared policy and Saved-only
                     // credentials; do not also select the legacy key route.
                     api.use_jev_desktop(jev_desktop.clone());

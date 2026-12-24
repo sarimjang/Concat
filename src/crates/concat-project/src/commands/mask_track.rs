@@ -251,8 +251,7 @@ pub(super) fn apply(project: &mut Project, command: Command) -> Result<Outcome, 
     let min_last_t = (span_end - frame_duration).max(span_start);
     let first_t = points.first().expect("non-empty").source_time;
     let last_t = points.last().expect("non-empty").source_time;
-    if first_t > span_start + GRID_TOLERANCE_SECONDS
-        || last_t < min_last_t - GRID_TOLERANCE_SECONDS
+    if first_t > span_start + GRID_TOLERANCE_SECONDS || last_t < min_last_t - GRID_TOLERANCE_SECONDS
     {
         return Err(refuse(format!(
             "Tracked points [{first_t:.6}, {last_t:.6}] do not cover the full target span [{span_start:.6}, {span_end:.6}] of clip {clip_id} (last sample must reach at least {min_last_t:.6} s)."
@@ -753,12 +752,17 @@ mod tests {
             invert: None,
             lost_at: None,
         };
-        let first = editor.apply(cmd.clone()).expect("accepts 29/30 final frame");
+        let first = editor
+            .apply(cmd.clone())
+            .expect("accepts 29/30 final frame");
         assert!(first.applied);
 
         // 2. Re-applying identical command does not record a phantom undo step.
         let second = editor.apply(cmd).expect("idempotent re-apply succeeds");
-        assert!(!second.applied, "re-applying identical track must report applied=false");
+        assert!(
+            !second.applied,
+            "re-applying identical track must report applied=false"
+        );
 
         // 3. Keyed maskWidth/Height/Rotation must be refused atomically.
         editor
@@ -825,8 +829,16 @@ mod tests {
             .collect();
         assert_eq!(mx.len(), 2);
         // At t=1.0 (u=0.2), x0=960 -> center=1060 -> offset=+100 px -> 100/1920
-        assert!((mx[0].value - 100.0 / 1920.0).abs() < 1e-6, "got {}", mx[0].value);
+        assert!(
+            (mx[0].value - 100.0 / 1920.0).abs() < 1e-6,
+            "got {}",
+            mx[0].value
+        );
         // At t=3.0 (u=0.6), x0=1160 -> center=1260 -> offset=+300 px -> 300/1920
-        assert!((mx[1].value - 300.0 / 1920.0).abs() < 1e-6, "got {}", mx[1].value);
+        assert!(
+            (mx[1].value - 300.0 / 1920.0).abs() < 1e-6,
+            "got {}",
+            mx[1].value
+        );
     }
 }

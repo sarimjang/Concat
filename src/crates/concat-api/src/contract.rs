@@ -100,7 +100,9 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         "ocr.start" => of::<crate::ocr::OcrStarted>(generator),
         "ocr.status" | "ocr.cancel" => of::<crate::ocr::OcrStatus>(generator),
         "maskTrack.start" => of::<crate::mask_track::MaskTrackStarted>(generator),
-        "maskTrack.status" | "maskTrack.cancel" => of::<crate::mask_track::MaskTrackStatus>(generator),
+        "maskTrack.status" | "maskTrack.cancel" => {
+            of::<crate::mask_track::MaskTrackStatus>(generator)
+        }
         "transcription.models" => of::<TranscriptionModels>(generator),
         "transcription.start" => of::<TranscriptionStarted>(generator),
         "transcription.status" | "transcription.cancel" => of::<TranscriptionStatus>(generator),
@@ -109,6 +111,32 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
             "description": "The file written when the request names an `output`; the picture itself when it does not.",
             "oneOf": [of::<Written>(generator), of::<Picture>(generator)]
         }),
+        "document.attach" => of::<concat_project::authority::DocumentHandle>(generator),
+        "document.read" => of::<concat_project::authority::ScopedView>(generator),
+        "document.prepare" => of::<concat_project::authority::PreparedView>(generator),
+        "document.submit" | "document.undo" => of::<concat_project::authority::Receipt>(generator),
+        "document.operation" => of::<Option<concat_project::authority::Receipt>>(generator),
+        "document.cancel" => of::<Done>(generator),
+        "document.revoke" => of::<concat_project::authority::RevokeOutcome>(generator),
+        "module.attach" => of::<concat_host::module_workspace::ModuleHandle>(generator),
+        "module.discover"
+        | "module.nodeSchema"
+        | "module.preparePublish"
+        | "module.prepareDelivery"
+        | "module.ingestResource"
+        | "module.buildPackage"
+        | "module.deliver" => of::<String>(generator),
+        "module.createDraft" | "module.transformDraft" | "module.copyDraft" => {
+            of::<concat_project::modules::DraftHandle>(generator)
+        }
+        "module.readDraft" => of::<concat_project::modules::Definition>(generator),
+        "module.validateDraft" => of::<concat_project::modules::ValidationEvidence>(generator),
+        "module.commitPublish" | "module.publish" | "module.operation" => {
+            of::<concat_project::modules::PublishReceipt>(generator)
+        }
+        "module.cancel" | "module.revokeTask" | "module.shareDraft" => of::<Done>(generator),
+        "module.readPublished" => of::<concat_project::modules::PublishedRecord>(generator),
+        "module.openPackage" => of::<concat_project::modules::ParsedPackage>(generator),
         _ => return None,
     })
 }

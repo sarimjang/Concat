@@ -42,6 +42,8 @@
 
 pub mod client;
 pub mod discovery;
+mod identity;
+pub use identity::{IdentityGate, IdentitySource};
 mod hub;
 pub mod json;
 pub mod throttle;
@@ -192,6 +194,16 @@ impl Server {
         config: Config,
         make: impl FnOnce(EventSink) -> Result<Api, String> + Send + 'static,
     ) -> Result<Server, String> {
+        Server::start_with_identity(config, identity::IdentitySource::shared_token(), make)
+    }
+
+    /// [`Server::start`] with an explicit identity source: the shared-token
+    /// mode, or one that can verify delegation credentials.
+    pub fn start_with_identity(
+        config: Config,
+        identity: identity::IdentitySource,
+        make: impl FnOnce(EventSink) -> Result<Api, String> + Send + 'static,
+    ) -> Result<Server, String> {
         config.check()?;
         let token = match config.token.filter(|token| !token.is_empty()) {
             Some(token) => token,
@@ -231,6 +243,7 @@ impl Server {
             pending: Arc::new(AtomicUsize::new(0)),
             throttle: Arc::clone(&throttle),
             next_id: Arc::new(AtomicU64::new(1)),
+            identity,
         };
         // Built before the first bind, so a bind that fails drops a server
         // that shuts down what it had already started.

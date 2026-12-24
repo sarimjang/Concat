@@ -13,7 +13,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use concat_host::export::Exporter;
 pub use concat_host::media::{strip_window, window_span, window_start};
@@ -61,6 +61,14 @@ pub struct Host {
     pub server: Option<concat_server::Server>,
     /// Which project folders are open, here or over the socket.
     pub open_projects: concat_api::OpenProjects,
+    /// The slot the window's document bridge lives in, shared with the
+    /// embedded API so it follows the window's project without being
+    /// rebuilt. The bridge inside it is swapped as projects open and
+    /// close; see `studio::authority_bridge`.
+    pub document_bridge_slot: concat_api::DocumentBridgeSlot,
+    /// The bridge for the project currently open, if any. Kept beside
+    /// the slot so the event loop can close it on the way out.
+    pub document_bridge: Option<Arc<concat_host::bridge::AuthorityBridge>>,
 }
 
 impl Host {
@@ -100,6 +108,8 @@ impl Host {
             speech: Arc::new(Speech::with_store(store)),
             server: None,
             open_projects: concat_api::OpenProjects::default(),
+            document_bridge_slot: Arc::new(Mutex::new(None)),
+            document_bridge: None,
         })
     }
 }

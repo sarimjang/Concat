@@ -83,8 +83,11 @@ mod tests {
             );
         }
 
-        std::fs::write(_scratch.path().join("config/jev-policy.json"),
-            br#"{"enabled":false,"monthlyBudgetUsd":0}"#).unwrap();
+        std::fs::write(
+            _scratch.path().join("config/jev-policy.json"),
+            br#"{"enabled":false,"monthlyBudgetUsd":0}"#,
+        )
+        .unwrap();
         api.read_jev_key_from(KeySource::Saved);
         let window = asked(&mut api);
         assert_eq!(window["state"], "enabled", "{window}");
@@ -97,16 +100,29 @@ mod tests {
     // spectra-scenario: jev-mcp-tools / The window's API reads the saved key
     fn desktop_status_policy_two_apis_observe_shared_updates_without_recreation() {
         let (mut first, scratch) = api_with_saved_key();
-        let dirs = AppDirs { config: scratch.path().join("config"), data: scratch.path().join("data") };
+        let dirs = AppDirs {
+            config: scratch.path().join("config"),
+            data: scratch.path().join("data"),
+        };
         // Existing preferences and saved credentials do not constitute consent.
         std::fs::write(dirs.config.join("settings.json"), b"{}").unwrap();
         let control = Arc::new(jev::DesktopControl::load(&dirs));
         let mut second = Api::with_dirs(dirs, Arc::new(|_| {}));
         first.use_jev_desktop(Arc::clone(&control));
         second.use_jev_desktop(Arc::clone(&control));
-        for (enabled, budget, expected) in [(false, 1.0, "user_disabled"), (true, 1.0, ""), (true, 0.0, "budget_exceeded"), (false, 0.04, "user_disabled")] {
+        for (enabled, budget, expected) in [
+            (false, 1.0, "user_disabled"),
+            (true, 1.0, ""),
+            (true, 0.0, "budget_exceeded"),
+            (false, 0.04, "user_disabled"),
+        ] {
             if enabled || budget != 1.0 {
-                control.save_policy(jev::DesktopPolicy { enabled, monthly_budget_usd: budget }).unwrap();
+                control
+                    .save_policy(jev::DesktopPolicy {
+                        enabled,
+                        monthly_budget_usd: budget,
+                    })
+                    .unwrap();
             }
             for api in [&mut first, &mut second] {
                 // Desktop binding must win even if legacy key-source selection changes.
@@ -117,8 +133,11 @@ mod tests {
                 assert_eq!(value["usage"]["budgetUsd"], json!(budget));
                 assert_eq!(value["usage"]["inputTokens"], 0);
                 assert_eq!(value["usage"]["usd"], 0.0);
-                assert!(value["usage"]["month"].as_str().is_some_and(|month|
-                    month.len() == 7 && month.as_bytes()[4] == b'-'));
+                assert!(
+                    value["usage"]["month"]
+                        .as_str()
+                        .is_some_and(|month| month.len() == 7 && month.as_bytes()[4] == b'-')
+                );
                 if expected.is_empty() {
                     assert_eq!(value["state"], "enabled");
                     assert!(value.get("reason").is_none());
@@ -142,11 +161,17 @@ mod tests {
             let config = scratch.path().join("config");
             // Keep the valid saved key: headless must ignore it literally, not
             // merely tolerate damaged storage. Also exercise an explicit off policy.
-            std::fs::write(config.join("jev-policy.json"),
-                br#"{"enabled":false,"monthlyBudgetUsd":0}"#).unwrap();
+            std::fs::write(
+                config.join("jev-policy.json"),
+                br#"{"enabled":false,"monthlyBudgetUsd":0}"#,
+            )
+            .unwrap();
             let utc_month = || {
                 let output = std::process::Command::new("/bin/date")
-                    .env_clear().args(["-u", "+%Y-%m"]).output().unwrap();
+                    .env_clear()
+                    .args(["-u", "+%Y-%m"])
+                    .output()
+                    .unwrap();
                 assert!(output.status.success());
                 String::from_utf8(output.stdout).unwrap().trim().to_owned()
             };
@@ -154,7 +179,8 @@ mod tests {
                 if damaged {
                     std::fs::remove_file(config.join("jev-policy.json")).unwrap();
                     std::fs::create_dir(config.join("jev-policy.json")).unwrap();
-                    std::fs::write(config.join("secrets.json"), b"not json ts_secret_value").unwrap();
+                    std::fs::write(config.join("secrets.json"), b"not json ts_secret_value")
+                        .unwrap();
                 }
                 let before = utc_month();
                 let value = asked(&mut api);
@@ -182,11 +208,20 @@ mod tests {
         for mode in ["key", "absent"] {
             let home = tempfile::tempdir().unwrap();
             let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-            child.env_clear().env("HOME", home.path()).env(CHILD, mode)
-                .arg("--exact").arg("jev::tests::headless_policy_unchanged_hermetic_environment");
-            if mode == "key" { child.env("CONCAT_JEV_API_KEY", "ts_hermetic_env"); }
-            let mut child = child.stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped()).spawn().unwrap();
+            child
+                .env_clear()
+                .env("HOME", home.path())
+                .env(CHILD, mode)
+                .arg("--exact")
+                .arg("jev::tests::headless_policy_unchanged_hermetic_environment");
+            if mode == "key" {
+                child.env("CONCAT_JEV_API_KEY", "ts_hermetic_env");
+            }
+            let mut child = child
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while child.try_wait().unwrap().is_none() {
                 if std::time::Instant::now() >= deadline {
@@ -197,8 +232,17 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             let output = child.wait_with_output().unwrap();
-            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "child test must actually run: {}", String::from_utf8_lossy(&output.stdout));
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "child test must actually run: {}",
+                String::from_utf8_lossy(&output.stdout)
+            );
         }
     }
 

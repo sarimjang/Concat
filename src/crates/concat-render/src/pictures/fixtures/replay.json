@@ -1,0 +1,110 @@
+{
+ "nodes": [
+  {
+   "id": "stage-in",
+   "kind": "surface.input",
+   "surfaceId": "stage",
+   "version": 1
+  },
+  {
+   "bindings": {},
+   "callerStart": {
+    "den": "1",
+    "num": "1"
+   },
+   "definitionDigest": "5aa86247407c5be5cbd31ce2f077c85bcd0909a64e97847a135bd90d529ce3c7",
+   "id": "replay",
+   "kind": "compound.timedCall",
+   "outputPort": "picture",
+   "playbackMap": {
+    "formatVersion": 2,
+    "legacyRecords": {},
+    "records128": {
+     "32e4e82e16519e00b56e110a18117ad9e4a958eec249e87c44131ebf1d4c8bb0": {
+      "contentSpan": {
+       "end": {
+        "den": "1",
+        "num": "6"
+       },
+       "start": {
+        "den": "1",
+        "num": "0"
+       }
+      },
+      "duration": {
+       "den": "1",
+       "num": "8"
+      },
+      "numericVersion": "module-wide-map-v1",
+      "rate": {
+       "den": "4",
+       "num": "3"
+      },
+      "recordVersion": 2,
+      "tag": "rateRational"
+     }
+    },
+    "rootRef": {
+     "digest": "32e4e82e16519e00b56e110a18117ad9e4a958eec249e87c44131ebf1d4c8bb0",
+     "recordVersion": 2
+    }
+   },
+   "version": 2
+  },
+  {
+   "id": "frame",
+   "items": [
+    {
+     "picture": {
+      "kind": "nodeOutput",
+      "node": "replay",
+      "port": "value"
+     },
+     "placement": {
+      "pivotX": 0.0,
+      "pivotY": 0.0,
+      "positionX": 0.0,
+      "positionY": 0.0,
+      "rotationDeg": 0.0,
+      "scale": 1.0
+     }
+    }
+   ],
+   "kind": "composite.ordered",
+   "surface": {
+    "kind": "nodeOutput",
+    "node": "stage-in",
+    "port": "value"
+   },
+   "surfaceId": "stage",
+   "version": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "picture",
+   "node": "frame",
+   "port": "value",
+   "ty": {
+    "kind": "picture",
+    "surfaceId": "stage"
+   }
+  }
+ ],
+ "parameters": [],
+ "resources": [],
+ "schemaVersion": 1,
+ "surfaces": [
+  {
+   "height": {
+    "kind": "literal",
+    "value": 1080.0
+   },
+   "id": "stage",
+   "width": {
+    "kind": "literal",
+    "value": 1920.0
+   }
+  }
+ ]
+}

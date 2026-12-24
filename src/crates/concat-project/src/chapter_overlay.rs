@@ -317,7 +317,9 @@ mod tests {
 
     #[test]
     fn the_spans_follow_the_chapter_markers_and_end_with_the_footage() {
-        let table: [(&[f64], f64, (f64, f64), &[(f64, f64)]); 4] = [
+        type Span = (f64, f64);
+        type Case<'a> = (&'a [f64], f64, Span, &'a [Span]);
+        let table: [Case<'_>; 4] = [
             (
                 &[0.0, 3.0, 9.0],
                 12.0,
@@ -753,7 +755,9 @@ mod tests {
         assert_eq!(expected.keys.len(), 3);
         expected.duration = 8.0;
         expected.rewindow_keys_with_tolerance(
-            12.0, 0.0, 8.0,
+            12.0,
+            0.0,
+            8.0,
             crate::model::KeyTolerance::new(12.0, editor.project().active().video.rate()),
         );
         remove(&mut editor, vec![clips[1].clone()], true);

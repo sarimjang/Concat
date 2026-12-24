@@ -247,8 +247,8 @@ fn is_true(value: &bool) -> bool {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Track {
-    /// Minted per timeline ("t5", or "T1".."T4" for the first timeline's
-    /// starter lanes); never shared between timelines.
+    /// Minted per timeline ("T5" after the first timeline's starter lanes
+    /// T1..T4); never shared between timelines.
     pub id: String,
     /// Video clips on this track are left out of the composite when false.
     pub visible: bool,
@@ -1523,8 +1523,10 @@ mod key_precision_tests {
     #[test]
     fn contextual_write_rewindow_absorb_and_wire() {
         let t = KeyTolerance::new(10000.0, 30.0);
-        let mut c = Clip::default();
-        c.duration = 10000.0;
+        let mut c = Clip {
+            duration: 10000.0,
+            ..Clip::default()
+        };
         c.set_key_with_tolerance(P, 0.5, 1.0, E, t);
         c.write_at_with_tolerance(P, 2.0, 0.50001, t);
         assert_eq!(c.keys.len(), 2);

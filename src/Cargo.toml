@@ -24,7 +24,9 @@ concat-text = { path = "crates/concat-text" }
 concat-vision = { path = "crates/concat-vision" }
 concat = { path = "crates/concat" }
 
-serde_json = "1"
+# `float_roundtrip`: without it a parsed double can be one ulp off the one
+# written, and a content digest over a reopened definition would change.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 clap = { version = "4", features = ["derive", "env"] }
 # JSON Schemas for the API's request types, behind the `schema` features of

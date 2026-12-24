@@ -77,7 +77,7 @@ impl Schemas {
         let inlined = inline(def, &self.defs, &mut vec![name.to_owned()], &mut kept);
         // A type that nests itself would need its definitions carried; none
         // a tool builds around does, and `finish` is for whole schemas.
-        Some(inlined)
+        Some(terse(inlined))
     }
 
     /// `edit_apply`'s arguments: the project's `path` and a command named
@@ -105,27 +105,55 @@ impl Schemas {
             .commands()
             .into_iter()
             .find(|variant| tag_of(variant, "op") == Some(op))?;
-        let mut defs = Map::new();
-        let mut pending: Vec<String> = references(&schema).into_iter().collect();
-        while let Some(name) = pending.pop() {
-            if defs.contains_key(&name) {
-                continue;
-            }
-            let body = if SHARED.contains(&name.as_str()) {
-                self.index()
-            } else {
-                let Some(def) = self.defs.get(&name) else {
-                    continue;
-                };
-                def.clone()
-            };
-            pending.extend(references(&body));
-            defs.insert(name, body);
-        }
+        let index = |name: &str| SHARED.contains(&name).then(|| self.index());
+        let defs = self.carried(&schema, &index);
         if !defs.is_empty() {
             schema["$defs"] = Value::Object(defs);
         }
         Some(schema)
+    }
+
+    /// The arguments of several methods, each under a name of its own, with
+    /// each type they use once under `$defs`; `elsewhere` says of a type
+    /// where its schema is instead.
+    pub fn operations(&self, methods: &[(&str, &str)], elsewhere: &[(&str, &str)]) -> Value {
+        let arguments = |method: &str| {
+            let mut all = self.methods.iter();
+            let variant = all.find(|variant| tag_of(variant, "method") == Some(method));
+            without(variant.cloned().unwrap_or_default(), "method")
+        };
+        let operations: Map<String, Value> = methods
+            .iter()
+            .map(|(name, method)| ((*name).to_owned(), arguments(method)))
+            .collect();
+        let operations = Value::Object(operations);
+        let defs = self.carried(&operations, &|name| {
+            let (_, place) = elsewhere.iter().find(|(of, _)| *of == name)?;
+            Some(json!({ "type": "object", "description": place }))
+        });
+        json!({ "operations": operations, "$defs": defs })
+    }
+
+    /// Every type `schema` leads to, by name, as the API writes it or as
+    /// `instead` does.
+    fn carried(
+        &self,
+        schema: &Value,
+        instead: &dyn Fn(&str) -> Option<Value>,
+    ) -> Map<String, Value> {
+        let mut defs = Map::new();
+        let mut pending: Vec<String> = references(schema).into_iter().collect();
+        while let Some(name) = pending.pop() {
+            if defs.contains_key(&name) {
+                continue;
+            }
+            let Some(body) = instead(&name).or_else(|| self.defs.get(&name).cloned()) else {
+                continue;
+            };
+            pending.extend(references(&body));
+            defs.insert(name, body);
+        }
+        defs
     }
 
     /// `edit_schema`'s arguments: one of the commands' names.
@@ -198,7 +226,7 @@ impl Schemas {
     fn path_property(&self) -> Value {
         self.method("project.get")
             .and_then(|schema| schema.pointer("/properties/path").cloned())
-            .unwrap_or_else(|| json!({ "type": "string", "description": "The project folder." }))
+            .unwrap_or_else(|| json!({ "type": "string", "description": "Project folder." }))
     }
 
     /// Inlines every reference that can be, and carries the definitions of
@@ -238,7 +266,7 @@ impl Schemas {
 }
 
 /// Every `#/$defs/` name `schema` refers to.
-fn references(schema: &Value) -> BTreeSet<String> {
+pub(crate) fn references(schema: &Value) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut stack = vec![schema];
     while let Some(value) = stack.pop() {
@@ -256,6 +284,28 @@ fn references(schema: &Value) -> BTreeSet<String> {
         }
     }
     found
+}
+
+/// A type a tool carries made short: every description to its first
+/// sentence - what the field does, its unit and range - with the rest of
+/// the API's prose left to `edit_schema`, which gives one command's fields
+/// whole. Structure, types, defaults and limits are untouched.
+fn terse(schema: Value) -> Value {
+    match schema {
+        Value::Object(object) => Value::Object(
+            object
+                .into_iter()
+                .map(|(key, value)| match (key.as_str(), value) {
+                    ("description", Value::String(text)) => {
+                        (key, Value::String(first_sentence(&text)))
+                    }
+                    (_, value) => (key, terse(value)),
+                })
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.into_iter().map(terse).collect()),
+        other => other,
+    }
 }
 
 /// A definition made short: descriptions to their first sentence, and the
@@ -283,12 +333,36 @@ fn compact(schema: Value) -> Value {
 }
 
 /// The first sentence of a doc comment, on one line.
-fn first_sentence(text: &str) -> String {
+pub(crate) fn first_sentence(text: &str) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    match flat.find(". ") {
+    match sentence_end(&flat) {
         Some(end) => flat[..=end].to_owned(),
         None => flat,
     }
+}
+
+/// Where the first sentence of `flat` ends: the first ". " that is not
+/// after an abbreviation ("e.g.", "i.e.", "vs.") or an initial.
+fn sentence_end(flat: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(found) = flat[from..].find(". ") {
+        let at = from + found;
+        let word = flat[..at]
+            .rsplit(char::is_whitespace)
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let abbreviated = word.chars().count() == 1
+            || matches!(
+                word.as_str(),
+                "e.g" | "i.e" | "etc" | "vs" | "cf" | "approx" | "no" | "fig" | "dr" | "mr" | "mrs"
+            );
+        if !abbreviated {
+            return Some(at);
+        }
+        from = at + 2;
+    }
+    None
 }
 
 /// The alternatives of a tagged enum's schema: `oneOf`, or `anyOf`.
@@ -378,6 +452,7 @@ fn inline(
                 stack.push(name.clone());
                 let body = inline(defs[&name].clone(), defs, stack, kept);
                 stack.pop();
+                let body = terse(body);
                 // What sat beside the reference - a field's own
                 // description, its default - wins over the type's.
                 let mut merged = match body {
@@ -579,8 +654,10 @@ mod tests {
         // commands and edit_schema gives one command's fields: 131,586 over
         // 56, edit_apply 9,155, the largest clip_update at 27,756; with
         // command described in this server's words, 131,383 and edit_apply
-        // 8,952. The caps leave about 18 KB for media-frames-api and the tools after it
-        // (docs/research/2026-11-06-mcp-tool-budget). A type that grows past
+        // 8,952. On 2026-12-19, at 149,557 bytes, every type inlined inside
+        // a tool's arguments kept its first sentence only (the rest is
+        // edit_schema's) and the cap was lowered to 140,000: 137,984 over 60
+        // tools, clip_update the largest at 23,116. A type that grows past
         // these is worth a look before it ships.
         let toolbox = crate::tools::Toolbox::new();
         let sizes: Vec<(String, usize)> = toolbox
@@ -589,7 +666,8 @@ mod tests {
             .map(|tool| (tool["name"].to_string(), tool.to_string().len()))
             .collect();
         let total: usize = sizes.iter().map(|(_, size)| size).sum();
-        assert!(total < 150_000, "{total}: {sizes:?}");
+        eprintln!("MCP tools/list: {total} bytes over {} tools", sizes.len());
+        assert!(total < 140_000, "{total}: {sizes:?}");
         for (name, size) in &sizes {
             assert!(*size < 36_000, "{name}: {size}");
         }

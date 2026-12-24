@@ -817,7 +817,10 @@ mod tests {
             .expect("widened, not refused");
         assert!(outcome.applied);
         let notes = crate::notes::take();
-        assert!(notes.iter().any(|note| note.contains("widened")), "{notes:?}");
+        assert!(
+            notes.iter().any(|note| note.contains("widened")),
+            "{notes:?}"
+        );
     }
 
     #[test]

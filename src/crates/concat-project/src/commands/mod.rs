@@ -399,12 +399,19 @@ pub enum Command {
     /// Invalid confidence is discarded, not a reason to reject the title.
     #[serde(skip)]
     AddTranscribedCaption {
+        /// Destination track, or `None` to choose a free lane.
         track_id: Option<String>,
+        /// When choosing a lane, place the caption above overlapping clips.
         above: bool,
+        /// Timeline position in seconds, floored at zero.
         start: f64,
+        /// Caption text and appearance, or the default text style.
         style: Option<TextStyle>,
+        /// Duration in seconds, or the default title duration.
         duration: Option<f64>,
+        /// Vertical offset as a fraction of the frame height.
         offset_y: Option<f64>,
+        /// Recognition evidence, discarded if either probability is invalid.
         confidence: crate::model::CaptionConfidence,
     },
     /// Places a shape: a clip with no media behind it that draws one
@@ -849,7 +856,7 @@ pub enum Command {
         /// The video clip - or its detached sound.
         clip_id: String,
     },
-    /// Adds a lane, minting a "t" id: on top of the stack, or with
+    /// Adds a lane, minting a "T" id: on top of the stack, or with
     /// `bottom` under every other lane. Absent is the top, which is what
     /// the command did before it could do anything else.
     AddTrack {
@@ -1185,6 +1192,30 @@ pub enum CommandError {
         /// What failed v1 admission or trajectory validation.
         reason: String,
     },
+    /// A command named a clip the timeline does not have.
+    #[error("There is no clip {clip_id} on this timeline.")]
+    ClipGone {
+        /// The id the command named.
+        clip_id: String,
+    },
+}
+
+/// A fresh lane id: "T" and a number no track of `timeline` holds in any
+/// case. The first timeline's starter lanes are T1..T4, so the next is T5;
+/// an older document's lower-case "t3" still keeps T3 and t3 apart.
+pub(crate) fn mint_track_id(tracks: &[Track], mint: &mut IdMint) -> String {
+    for track in tracks {
+        mint.adopt(&track.id);
+    }
+    loop {
+        let id = mint.next("T");
+        if !tracks
+            .iter()
+            .any(|track| track.id.eq_ignore_ascii_case(&id))
+        {
+            return id;
+        }
+    }
 }
 
 /// Mints ids. Owned by the editor so restored projects advance it past every
@@ -1196,7 +1227,7 @@ pub struct IdMint {
 }
 
 impl IdMint {
-    /// The next fresh id: the prefix ("c", "t", "tl", "m") plus a counter
+    /// The next fresh id: the prefix ("c", "T", "tl", "m") plus a counter
     /// shared across all prefixes, so no two ids ever share a number.
     pub fn next(&mut self, prefix: &str) -> String {
         self.counter += 1;

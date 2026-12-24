@@ -44,6 +44,7 @@ use concat_project::model::{
 };
 use concat_project::{Command, PlayheadSide};
 
+mod authority_bridge;
 mod backdrop;
 mod consolidate;
 use consolidate::MergeJob;

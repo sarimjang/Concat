@@ -153,4 +153,23 @@ fn main() {
         .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
         .unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=BUILD_RUSTC={version}");
+
+    // The routing tests in jev_routing_tests.rs re-exec this binary with
+    // env_clear, and a process with no environment has no
+    // DYLD_FALLBACK_LIBRARY_PATH: dyld has only the binary's own rpath to
+    // find ONNX Runtime's dylib by. ort-sys copies it beside the artifacts
+    // it builds (the profile directory, deps/ and examples/), and Cargo
+    // keeps each unit's output in its own directory under build/, three
+    // levels below the profile directory. Both places are named, relative
+    // to the executable, never to this machine.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        for path in [
+            "@loader_path",
+            "@loader_path/deps",
+            "@loader_path/../../..",
+            "@loader_path/../../../deps",
+        ] {
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{path}");
+        }
+    }
 }

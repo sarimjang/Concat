@@ -21,6 +21,7 @@
 pub mod compositor;
 pub mod gpu;
 pub mod metrics;
+pub mod pictures;
 pub mod plan;
 #[cfg(test)]
 mod reference;
@@ -31,6 +32,7 @@ pub mod upscale;
 pub use compositor::{Compositor, Drawn};
 pub use gpu::WgpuCompositor;
 pub use metrics::ssim;
+pub use pictures::{PictureError, PictureRenderer, Rendered};
 pub use plan::{
     Backdrop, Crop, FramePlan, Geometry, PlannedLayer, PlannedTreatment, Shading, Transition, Warp,
     detached_clip, plan_frame,

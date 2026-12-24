@@ -1,0 +1,488 @@
+{
+ "nodes": [
+  {
+   "id": "stage-in",
+   "kind": "surface.input",
+   "surfaceId": "stage",
+   "version": 1
+  },
+  {
+   "id": "red-x",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.0,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": -400.0
+    },
+    {
+     "at": 0.16666666666666666,
+     "ease": {
+      "tag": "bezier",
+      "x1": 0.65,
+      "x2": 0.35,
+      "y1": 0.0,
+      "y2": 1.0
+     },
+     "value": 260.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "px",
+   "version": 2
+  },
+  {
+   "id": "red-fade",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.0,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 0.0
+    },
+    {
+     "at": 0.16666666666666666,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 1.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "unitless",
+   "version": 2
+  },
+  {
+   "id": "red-rect",
+   "inputs": {
+    "fill": {
+     "kind": "literalColor",
+     "rgba": [
+      1.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "height": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 240.0
+    },
+    "surface": {
+     "kind": "nodeOutput",
+     "node": "stage-in",
+     "port": "value"
+    },
+    "width": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 400.0
+    },
+    "x": {
+     "kind": "nodeOutput",
+     "node": "red-x",
+     "port": "value"
+    },
+    "y": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 420.0
+    }
+   },
+   "kind": "shape.rectangle",
+   "surfaceId": "stage",
+   "version": 1
+  },
+  {
+   "id": "red-faded",
+   "inputs": {
+    "amount": {
+     "kind": "nodeOutput",
+     "node": "red-fade",
+     "port": "value"
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "red-rect",
+     "port": "value"
+    }
+   },
+   "kind": "picture.opacity",
+   "version": 1
+  },
+  {
+   "id": "red-shown",
+   "inputs": {
+    "end": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 1.0
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "red-faded",
+     "port": "value"
+    },
+    "start": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 0.0
+    }
+   },
+   "kind": "visibility.window",
+   "version": 2
+  },
+  {
+   "id": "green-x",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.08333333333333333,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": -400.0
+    },
+    {
+     "at": 0.25,
+     "ease": {
+      "tag": "bezier",
+      "x1": 0.65,
+      "x2": 0.35,
+      "y1": 0.0,
+      "y2": 1.0
+     },
+     "value": 760.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "px",
+   "version": 2
+  },
+  {
+   "id": "green-fade",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.08333333333333333,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 0.0
+    },
+    {
+     "at": 0.25,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 1.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "unitless",
+   "version": 2
+  },
+  {
+   "id": "green-rect",
+   "inputs": {
+    "fill": {
+     "kind": "literalColor",
+     "rgba": [
+      0.0,
+      1.0,
+      0.0,
+      1.0
+     ]
+    },
+    "height": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 240.0
+    },
+    "surface": {
+     "kind": "nodeOutput",
+     "node": "stage-in",
+     "port": "value"
+    },
+    "width": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 400.0
+    },
+    "x": {
+     "kind": "nodeOutput",
+     "node": "green-x",
+     "port": "value"
+    },
+    "y": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 420.0
+    }
+   },
+   "kind": "shape.rectangle",
+   "surfaceId": "stage",
+   "version": 1
+  },
+  {
+   "id": "green-faded",
+   "inputs": {
+    "amount": {
+     "kind": "nodeOutput",
+     "node": "green-fade",
+     "port": "value"
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "green-rect",
+     "port": "value"
+    }
+   },
+   "kind": "picture.opacity",
+   "version": 1
+  },
+  {
+   "id": "green-shown",
+   "inputs": {
+    "end": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 1.0
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "green-faded",
+     "port": "value"
+    },
+    "start": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 0.08333333333333333
+    }
+   },
+   "kind": "visibility.window",
+   "version": 2
+  },
+  {
+   "id": "blue-x",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.16666666666666666,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": -400.0
+    },
+    {
+     "at": 0.3333333333333333,
+     "ease": {
+      "tag": "bezier",
+      "x1": 0.65,
+      "x2": 0.35,
+      "y1": 0.0,
+      "y2": 1.0
+     },
+     "value": 1260.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "px",
+   "version": 2
+  },
+  {
+   "id": "blue-fade",
+   "inputs": {},
+   "keys": [
+    {
+     "at": 0.16666666666666666,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 0.0
+    },
+    {
+     "at": 0.3333333333333333,
+     "ease": {
+      "tag": "linear"
+     },
+     "value": 1.0
+    }
+   ],
+   "kind": "scalar.curve",
+   "unit": "unitless",
+   "version": 2
+  },
+  {
+   "id": "blue-rect",
+   "inputs": {
+    "fill": {
+     "kind": "literalColor",
+     "rgba": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    },
+    "height": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 240.0
+    },
+    "surface": {
+     "kind": "nodeOutput",
+     "node": "stage-in",
+     "port": "value"
+    },
+    "width": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 400.0
+    },
+    "x": {
+     "kind": "nodeOutput",
+     "node": "blue-x",
+     "port": "value"
+    },
+    "y": {
+     "kind": "literalScalar",
+     "unit": "px",
+     "value": 420.0
+    }
+   },
+   "kind": "shape.rectangle",
+   "surfaceId": "stage",
+   "version": 1
+  },
+  {
+   "id": "blue-faded",
+   "inputs": {
+    "amount": {
+     "kind": "nodeOutput",
+     "node": "blue-fade",
+     "port": "value"
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "blue-rect",
+     "port": "value"
+    }
+   },
+   "kind": "picture.opacity",
+   "version": 1
+  },
+  {
+   "id": "blue-shown",
+   "inputs": {
+    "end": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 1.0
+    },
+    "picture": {
+     "kind": "nodeOutput",
+     "node": "blue-faded",
+     "port": "value"
+    },
+    "start": {
+     "kind": "literalScalar",
+     "unit": "fraction",
+     "value": 0.16666666666666666
+    }
+   },
+   "kind": "visibility.window",
+   "version": 2
+  },
+  {
+   "id": "frame",
+   "items": [
+    {
+     "picture": {
+      "kind": "nodeOutput",
+      "node": "red-shown",
+      "port": "value"
+     },
+     "placement": {
+      "pivotX": 0.0,
+      "pivotY": 0.0,
+      "positionX": 0.0,
+      "positionY": 0.0,
+      "rotationDeg": 0.0,
+      "scale": 1.0
+     }
+    },
+    {
+     "picture": {
+      "kind": "nodeOutput",
+      "node": "green-shown",
+      "port": "value"
+     },
+     "placement": {
+      "pivotX": 0.0,
+      "pivotY": 0.0,
+      "positionX": 0.0,
+      "positionY": 0.0,
+      "rotationDeg": 0.0,
+      "scale": 1.0
+     }
+    },
+    {
+     "picture": {
+      "kind": "nodeOutput",
+      "node": "blue-shown",
+      "port": "value"
+     },
+     "placement": {
+      "pivotX": 0.0,
+      "pivotY": 0.0,
+      "positionX": 0.0,
+      "positionY": 0.0,
+      "rotationDeg": 0.0,
+      "scale": 1.0
+     }
+    }
+   ],
+   "kind": "composite.ordered",
+   "surface": {
+    "kind": "nodeOutput",
+    "node": "stage-in",
+    "port": "value"
+   },
+   "surfaceId": "stage",
+   "version": 1
+  }
+ ],
+ "outputs": [
+  {
+   "id": "picture",
+   "node": "frame",
+   "port": "value",
+   "ty": {
+    "kind": "picture",
+    "surfaceId": "stage"
+   }
+  }
+ ],
+ "parameters": [],
+ "resources": [],
+ "schemaVersion": 1,
+ "surfaces": [
+  {
+   "height": {
+    "kind": "literal",
+    "value": 1080.0
+   },
+   "id": "stage",
+   "width": {
+    "kind": "literal",
+    "value": 1920.0
+   }
+  }
+ ]
+}
